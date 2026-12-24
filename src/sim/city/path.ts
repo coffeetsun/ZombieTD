@@ -121,7 +121,7 @@ function* nearestSteps(map: WalkMap, from: Spot, x: number, z: number, level: 0 
   const away = (piece: number): number => (chart.levelOf(piece) === level ? 0 : OTHER_LEVEL);
   let most = Infinity;
   for (let piece = 0; piece < chart.count; piece++) {
-    if (piece % 40_000 === 0) yield { done: 0, total: 1 };
+    if (piece % 20_000 === 0) yield { done: 0, total: 1 };
     if (chart.regionOf(piece) !== home) continue;
     const heart = chart.heart[piece] as number;
     const col = heart % width;
@@ -132,7 +132,7 @@ function* nearestSteps(map: WalkMap, from: Spot, x: number, z: number, level: 0 
   most += 1e-6;
   const side = BLOCK * cell;
   for (let piece = 0; piece < chart.count; piece++) {
-    if (piece % 40_000 === 0) yield { done: 0, total: 1 };
+    if (piece % 10_000 === 0) yield { done: 0, total: 1 };
     if (chart.regionOf(piece) !== home) continue;
     const on = chart.levelOf(piece);
     const flat = (chart.blockOf[piece] as number) - on * chart.blocks;
