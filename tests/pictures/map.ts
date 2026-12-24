@@ -25,6 +25,11 @@ export interface FakeMap {
 export async function fakeMap(page: Page, name: Landmark = 'levittown'): Promise<FakeMap> {
   const { centre, radius, raw } = landmark(name);
   const files = filesFrom(raw, centre, radius);
+  // Guessed heights come from the world's seed. A fixed one makes the pictures the same every time.
+  await page.addInitScript(() => {
+    const real = crypto.getRandomValues.bind(crypto);
+    crypto.getRandomValues = (array) => (array instanceof Uint32Array ? (array.fill(1), array) : real(array));
+  });
   const map: FakeMap = { asked: [], breaks: () => false };
   const answer = (route: Route, status: number, body: Uint8Array | string): Promise<void> =>
     route.fulfill({ status, headers: CORS, body: typeof body === 'string' ? body : Buffer.from(body) });
