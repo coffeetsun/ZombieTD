@@ -319,7 +319,8 @@ export async function fetchPlace(
     });
     const archive = new PMTiles(source);
     const { maxZoom } = await archive.getHeader();
-    const places = tilesCovering(centre, radius, maxZoom);
+    // A building on the rim may reach into a tile that the circle does not.
+    const places = tilesCovering(centre, theme === 'buildings' ? radius * REACH : radius, maxZoom);
     total = places.length;
     tell();
     return Promise.all(

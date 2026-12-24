@@ -256,6 +256,9 @@ canvas.flat {
   gap: 12px;
   margin-top: auto;
 }
+.panel .choices.end {
+  justify-content: flex-end;
+}
 .panel .choices .primary {
   flex: 1;
 }

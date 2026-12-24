@@ -258,3 +258,18 @@ test('a transaction that only reports an error is a failure at once', async () =
   );
   expect(await store.write(saveA, 1)).toEqual(err('storage-failed'));
 });
+
+test('storage that was slow at the start is tried again when there is something to keep', async () => {
+  const factory = new IDBFactory();
+  const real = factory.open.bind(factory);
+  vi.spyOn(factory, 'open').mockImplementationOnce(() => ({}) as never).mockImplementation(real);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const opening = openSaves(factory);
+  await vi.advanceTimersByTimeAsync(5_000);
+  vi.useRealTimers();
+  const store = await opening;
+  expect(store.usable).toBe(false);
+  expect(await store.write(saveA, 1)).toEqual(ok(undefined));
+  expect(store.usable).toBe(true);
+  expect((await listOf(store)).map((l) => l.id)).toEqual(['a']);
+});

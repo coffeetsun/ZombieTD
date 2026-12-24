@@ -22,6 +22,8 @@ const POOL = 2000;
 /** Bends smaller than this do not show, and take room in the save. */
 const FINE = 0.2;
 const HIGHEST = 900;
+/** Parts that cover this much of the ground are the whole building. */
+const MAPPED = 0.8;
 
 const WIDTH: Record<StreetClass, number> = { main: 14, street: 8, lane: 5, footpath: 2, steps: 2, rail: 4 };
 
@@ -61,10 +63,21 @@ function crossesItself(ring: readonly number[]): boolean {
 
 const sound = (ring: readonly number[]): boolean => ring.length >= 6 && Math.abs(area(ring)) > 0.01 && !crossesItself(ring);
 
-/** An outline and its holes, or null when the outline is broken. Broken holes are filled in. */
+/** The same ring, turning the way asked for. */
+const turned = (ring: number[], way: 1 | -1): number[] => {
+  if (Math.sign(area(ring)) === way) return ring;
+  const out: number[] = [];
+  for (let i = ring.length - 2; i >= 0; i -= 2) out.push(ring[i] as number, ring[i + 1] as number);
+  return out;
+};
+
+/**
+ * An outline and its holes, or null when the outline is broken. Broken holes are filled in.
+ * Outlines have positive area and holes negative, so that shapes laid over each other never cut one another.
+ */
 function outline(centre: LatLon, rings: readonly (readonly LonLat[])[]): number[][] | null {
   const [outer, ...holes] = rings.map((ring) => flatten(centre, ring, true));
-  return outer !== undefined && sound(outer) ? [outer, ...holes.filter(sound)] : null;
+  return outer !== undefined && sound(outer) ? [turned(outer, 1), ...holes.filter(sound).map((hole) => turned(hole, -1))] : null;
 }
 
 const footprint = (rings: readonly number[][]): number =>
@@ -171,6 +184,7 @@ function draftAll(raw: RawFeatures, centre: LatLon, radius: number): Draft[] {
       area: size,
       x: x / size,
       z: z / size,
+      ownHeight: highest(all.map((b) => b.height)),
       realHeight: highest([...all.map((b) => b.height), ...parts.map((p) => p.raw.height)]),
       realFloors: wholeFloors(first.floors),
       shops: [],
@@ -191,11 +205,13 @@ function solids(d: Draft, height: number, storey: number): Building['parts'] {
     const bottom = Math.min(base, top - 0.5);
     return { rings, base: round(Math.max(0, bottom)), height: round(top) };
   });
-  // Some towers are mapped only from their upper parts: those stand on the outline.
+  // Parts that leave much of the ground bare are only details: a tower from its upper floors, or a hut on a wing.
+  // The outline stands under them, up to the lowest raised part, else to the building's own height.
   const onGround = parts.filter((p) => p.base < 3).reduce((sum, p) => sum + footprint(p.rings), 0);
-  const lowest = Math.min(...parts.filter((p) => p.base >= 3).map((p) => p.base));
-  if (onGround < d.area / 2 && Number.isFinite(lowest)) {
-    parts.unshift(...d.pieces.map((rings) => ({ rings, base: 0, height: lowest })));
+  if (onGround < d.area * MAPPED) {
+    const raised = parts.filter((p) => p.base >= 3).map((p) => p.base);
+    const body = raised.length > 0 ? Math.min(...raised) : Math.min(height, d.ownHeight ?? Math.min(...parts.map((p) => p.height)));
+    parts.unshift(...d.pieces.map((rings) => ({ rings, base: 0, height: round(body) })));
   }
   return parts;
 }

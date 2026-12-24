@@ -354,6 +354,7 @@ export function attachPanZoom(
       e.preventDefault();
       const points = e.deltaMode === 0 ? e.deltaY : e.deltaY * LINE;
       zoom(Math.exp(points * (e.ctrlKey ? WHEEL_PINCH : WHEEL)), place(e));
+      opts.rest?.();
     },
     { passive: false },
   );

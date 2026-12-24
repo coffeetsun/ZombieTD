@@ -108,6 +108,10 @@ export function showNewGame(root: HTMLElement, deps: NewGameDeps, on: { start(sa
       setView(next);
     },
     {
+      // The pin stays in the middle of the screen, so zooming must not carry the map away from under it.
+      get middle() {
+        return state.at === 'pin';
+      },
       rest() {
         if (state.at === 'pin' && touched && view !== null) {
           send({ type: 'move', centre: toLatLon(state.map?.centre ?? state.centre, view.cx, view.cz) });
@@ -271,7 +275,8 @@ export function showNewGame(root: HTMLElement, deps: NewGameDeps, on: { start(sa
       h('p', 'quiet', S.downloadNote),
       h('ul', 'themes', ...[...bars].map(([theme, bar]) => h('li', '', h('span', '', THEME_WORDS[theme]), bar))),
       megabytes,
-      h('div', 'choices', button(S.back, () => send({ type: 'back' }))),
+      // Away from where the last screen had its main button: a double tap there must not turn back.
+      h('div', 'choices end', button(S.back, () => send({ type: 'back' }))),
     ];
   };
 

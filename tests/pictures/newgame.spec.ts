@@ -126,3 +126,38 @@ test('a device that will not keep the place says so, and lists no save', async (
   await expect(page.getByRole('button', { name: S.newGame })).toBeVisible();
   await expect(page.getByRole('button', { name: S.continue })).toHaveCount(0);
 });
+
+test('zooming with a wheel in a corner leaves the pin on its spot', async ({ page }) => {
+  await fakeMap(page, 'marina-bay-sands');
+  await page.goto('/');
+  await toPin(page);
+  const map = page.locator('canvas.flat');
+  /** The map after coming closer with the mouse here. */
+  const closerAt = async (x: number, y: number): Promise<Buffer> => {
+    await page.mouse.move(x, y);
+    await page.mouse.wheel(0, -600);
+    await page.waitForTimeout(300);
+    const picture = await map.screenshot();
+    await page.mouse.wheel(0, 600);
+    await page.waitForTimeout(300);
+    return picture;
+  };
+  const middle = await closerAt(417, 417);
+  expect((await closerAt(100, 100)).equals(middle)).toBe(true);
+});
+
+test('a double tap on the way to the download does not cancel it', async ({ page }) => {
+  await fakeMap(page, 'marina-bay-sands');
+  await page.goto('/');
+  await toPin(page);
+  const here = await page.getByRole('button', { name: S.here, exact: true }).boundingBox();
+  await page.evaluate(() => {
+    // Holds the download on its first screen.
+    const real = window.fetch;
+    window.fetch = (...args) => new Promise((resolve) => setTimeout(resolve, 1500)).then(() => real(...args));
+  });
+  await tap(page, S.here);
+  const back = await page.locator('[data-at="downloading"] .choices button').boundingBox();
+  if (!here || !back) throw new Error('no buttons');
+  expect(back.x).toBeGreaterThanOrEqual(here.x + here.width);
+});

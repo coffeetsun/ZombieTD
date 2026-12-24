@@ -20,7 +20,9 @@ export interface Draft {
   area: number;
   x: number;
   z: number;
-  /** From the map. */
+  /** From the map, for the building itself. */
+  ownHeight: number | undefined;
+  /** From the map, its parts counted too. */
   realHeight: number | undefined;
   realFloors: number | undefined;
   /** The shops and services inside. */

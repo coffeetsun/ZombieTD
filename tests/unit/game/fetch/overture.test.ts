@@ -283,3 +283,13 @@ test('a range that was read once is not asked for again', async () => {
   // only the listing
   expect(bucket.asked.slice(before)).toEqual([`${BUCKET}/?list-type=2&prefix=tiles/&delimiter=/`]);
 });
+
+test('a building near the rim is read from the next tile too, though the circle stops short of it', async () => {
+  // The circle ends 30 m short of the edge. The building's middle is inside, its far side in the next tile.
+  const radius = 2048 * 0.597 - 30;
+  const town = {
+    buildings: { building: [square('b', 3700, 2000, 500)] },
+    east: { buildings: { building: [square('b', -396, 2000, 500)] } },
+  };
+  expect((await features(town, CENTRE, radius)).buildings).toHaveLength(2);
+});

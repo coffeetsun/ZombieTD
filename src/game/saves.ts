@@ -75,6 +75,8 @@ function readExport(text: string): Result<Save, SaveProblem> {
 
 export async function openSaves(factory?: IDBFactory): Promise<SaveStore> {
   let db: IDBDatabase | null = null;
+  /** False until storage has opened once. */
+  let usable = false;
 
   const connect = async (): Promise<IDBDatabase> => {
     const from = factory ?? globalThis.indexedDB;
@@ -88,15 +90,18 @@ export async function openSaves(factory?: IDBFactory): Promise<SaveStore> {
       if (db === opened) db = null;
     };
     db = opened;
+    usable = true;
     return opened;
   };
 
   /** One transaction. It settles only when the whole transaction is done or undone. */
   const run = async <T>(mode: IDBTransactionMode, act: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> => {
     let tx: IDBTransaction;
+    const before = db;
     try {
-      tx = (db ?? (await connect())).transaction(STORE, mode);
-    } catch {
+      tx = (before ?? (await connect())).transaction(STORE, mode);
+    } catch (error) {
+      if (before === null) throw error;
       // Safari drops connections while the app is in the background: open again, once.
       tx = (await connect()).transaction(STORE, mode);
     }
@@ -138,8 +143,6 @@ export async function openSaves(factory?: IDBFactory): Promise<SaveStore> {
     }
   };
 
-  let usable = true;
-
   const get = async (id: string): Promise<Result<SaveRecord, 'missing' | 'storage-failed'>> => {
     if (!usable) return err('missing');
     try {
@@ -153,11 +156,13 @@ export async function openSaves(factory?: IDBFactory): Promise<SaveStore> {
   try {
     await connect();
   } catch {
-    usable = false;
+    // The title says so. Storage that was only slow is tried again by the next write.
   }
 
   return {
-    usable,
+    get usable() {
+      return usable;
+    },
     async list() {
       if (!usable) return ok([]);
       try {
@@ -175,7 +180,7 @@ export async function openSaves(factory?: IDBFactory): Promise<SaveStore> {
       if (save.ok && prop(record.save, 'version') !== SAVE_VERSION) await put({ ...record, save: save.value });
       return save;
     },
-    write: async (save, now) => (usable ? put({ id: save.id, savedAt: now, save }) : err('storage-failed')),
+    write: (save, now) => put({ id: save.id, savedAt: now, save }),
     async remove(id) {
       if (!usable) return;
       try {
@@ -194,7 +199,6 @@ export async function openSaves(factory?: IDBFactory): Promise<SaveStore> {
       const read = readExport(text);
       if (!read.ok) return read;
       const save: Save = { ...read.value, id: newId };
-      if (!usable) return err('storage-failed');
       const written = await put({ id: newId, savedAt: now, save });
       return written.ok ? ok(save) : written;
     },

@@ -9,7 +9,11 @@ export default defineConfig({
   forbidOnly: true,
   reporter: 'list',
   snapshotPathTemplate: '{testDir}/kept/{arg}{ext}',
-  expect: { toHaveScreenshot: { maxDiffPixels: 100 }, timeout: 15_000 },
+  expect: {
+    // The game is dark, and the default threshold calls dark blue and black the same.
+    toHaveScreenshot: { maxDiffPixels: 100, threshold: 0.05 },
+    timeout: 15_000,
+  },
   use: {
     baseURL: `http://localhost:${PORT}`,
     viewport: { width: 1194, height: 834 },

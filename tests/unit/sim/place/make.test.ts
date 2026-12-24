@@ -3,6 +3,7 @@ import { makePlace, sketchPlace } from '../../../../src/sim/place/make.ts';
 import type { RawFeatures } from '../../../../src/sim/place/raw.ts';
 import { type Building, type PlaceFile, PlaceSchema } from '../../../../src/sim/place/shape.ts';
 import { summarise } from '../../../../src/sim/place/summary.ts';
+import { area } from '../../../../src/core/poly.ts';
 import { box, building, CENTRE, houses, lonLat, raw, ring, shopAt } from './rawTown.ts';
 
 const make = (features: RawFeatures, seed = 1): PlaceFile => {
@@ -320,4 +321,26 @@ test('a sketch has the streets and the land of the place it is for', () => {
   const { streets, ground } = make(features);
   expect(sketchPlace(features, CENTRE, 800)).toEqual({ streets, ground });
   expect(streets).toHaveLength(1);
+});
+
+test('a building mapped with only a few small parts keeps its whole body', () => {
+  const b = find(
+    town([
+      building('w', 0, 0, 40, { height: 20, cls: 'office' }),
+      building('p', 0, 0, 10, { height: 30, partOf: 'w' }),
+    ]),
+    'w',
+  );
+  expect(b.parts.map((x) => [Math.round(Math.abs(area(x.rings[0] ?? []))), x.base, x.height])).toEqual([[1600, 0, 20], [100, 0, 30]]);
+});
+
+test('every outline turns one way and every hole the other, whichever way the map had them', () => {
+  const reversed = (r: [number, number][]) => r.toReversed();
+  const p = town([], {
+    areas: [
+      { rings: [box(0, 0, 40), box(10, 10, 5)], cls: 'water' },
+      { rings: [reversed(box(100, 0, 40)), reversed(box(110, 10, 5))], cls: 'water' },
+    ],
+  });
+  expect(p.ground.map((g) => g.rings.map((r) => Math.sign(area(r))))).toEqual([[1, -1], [1, -1]]);
 });

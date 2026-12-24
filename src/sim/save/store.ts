@@ -12,7 +12,7 @@ export interface ListedSave {
 }
 
 export interface SaveStore {
-  /** False when storage is missing or refuses to open. */
+  /** False while storage is missing or has not opened. A write tries again, and may turn it true. */
   readonly usable: boolean;
   /** Empty when storage is not usable. An error means there may be saves that could not be read just now. */
   list(): Promise<Result<ListedSave[], 'storage-failed'>>;

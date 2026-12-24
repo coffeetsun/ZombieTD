@@ -30,7 +30,8 @@
 - Buildings with no data are mostly guessed to be 住宅楼 near towers, so pavilions in a park can come out as tall flats.
 - The list of saves reads every save whole, and leaving the game writes the whole save again. A place is about 1 MB as text. Fine for a few saves.
 - Without storage a new game cannot be started, because the place cannot be kept.
-- Turning back during a download stops waiting for it, but does not stop the download itself.
+- Turning back during a download stops waiting for it, but the download goes on, and the place is still made from it before it is dropped.
+- If the device's clock moves back, search says 太频繁 until it catches up or the page is opened again.
 
 - 复制 puts a save on the clipboard, but 导入存档 takes only a file. A paste box would close the loop.
 - After importing an old backup, 继续 points at the backup, and the two rows can share a name.
