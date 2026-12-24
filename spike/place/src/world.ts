@@ -1,11 +1,11 @@
 // Turns a Place into merged geometry, plus the footprint maths for walking, see-through walls and taps.
 import * as THREE from 'three';
-import { Building, P, Place, hash, inPoly, signedArea } from './osm';
+import { Body, P, Place, hash, inPoly, signedArea } from './place';
 import { Poi, S } from './strings';
 
 const rgb = (s: string) => { const c = new THREE.Color(s); return [c.r, c.g, c.b]; };
 const TINT = { home: rgb('#a8a49c'), shop: rgb('#b9803f'), health: rgb('#6f9ca3'), school: rgb('#a8734f'), other: rgb('#7d8494') };
-const FLAT = { ground: rgb('#46523f'), green: rgb('#4d6e38'), water: rgb('#27475c'), kerb: rgb('#6a6c6c'), path: rgb('#77715f'), road: rgb('#3b3d44'), line: rgb('#8d8560') };
+const FLAT = { ground: rgb('#46523f'), green: rgb('#4d6e38'), water: rgb('#27475c'), sand: rgb('#9a8c68'), plaza: rgb('#74706a'), rail: rgb('#4b4039'), zebra: rgb('#b9b7ae'), kerb: rgb('#6a6c6c'), path: rgb('#77715f'), road: rgb('#3b3d44'), line: rgb('#8d8560') };
 const TILE = 400;
 
 // ---------- buildings ----------
@@ -34,16 +34,16 @@ function triangulate(rings: P[][], put: (p: P) => number, idx: number[]) {
 export class Buildings {
   meshes: THREE.Mesh[] = [];
   private fade: Uint8Array<ArrayBuffer>; private goal: Uint8Array; private tex: THREE.DataTexture;
-  constructor(public list: Building[], scene: THREE.Scene) {
-    const side = Math.max(1, Math.ceil(Math.sqrt(list.length)));
+  constructor(public list: Body[], private count: number, scene: THREE.Scene) {
+    const side = Math.max(1, Math.ceil(Math.sqrt(count)));
     this.fade = new Uint8Array(side * side); this.goal = new Uint8Array(side * side);
     this.tex = new THREE.DataTexture(this.fade, side, side, THREE.RedFormat); this.tex.unpackAlignment = 1; this.tex.needsUpdate = true;
     const mat = this.material();
     const tiles = new Map<string, Mesher>();
-    list.forEach((b, i) => {
-      const k = Math.floor(b.c[0] / TILE) + ',' + Math.floor(b.c[1] / TILE);
+    list.forEach(b => {
+      const i = b.g, k = Math.floor(b.c[0] / TILE) + ',' + Math.floor(b.c[1] / TILE);
       let m = tiles.get(k); if (!m) tiles.set(k, m = new Mesher());
-      const shade = 0.82 + hash(b.osm) * 0.36, c = TINT[b.kind].map(x => x * shade), roof = c.map(x => x * 1.1);
+      const shade = 0.82 + hash(i + 11) * 0.36, c = TINT[b.kind].map(x => x * shade), roof = c.map(x => x * 1.1);
       for (const r of b.rings) {
         let u = 0;
         for (let q = 0; q < r.length; q++) {
@@ -102,21 +102,21 @@ export class Buildings {
     const d = Math.hypot(at.x - eye.x, at.z - eye.z) || 1, sx = -(at.z - eye.z) / d, sz = (at.x - eye.x) / d;
     for (const [side, y] of [[0, 0.3], [0, 2], [-4, 0.5], [4, 0.5]]) {
       const tx = at.x + sx * side, tz = at.z + sz * side;
-      this.list.forEach((b, i) => { if (!this.goal[i] && hit(b, eye, tx, y, tz) < 1) this.goal[i] = 255; });
+      for (const b of this.list) if (!this.goal[b.g] && hit(b, eye, tx, y, tz) < 1) this.goal[b.g] = 255;
     }
   }
   step(dt: number) {
     let ch = false; const k = Math.max(1, Math.round(dt * 1100));
-    for (let i = 0; i < this.list.length; i++) { const g = this.goal[i], f = this.fade[i]; if (g !== f) { this.fade[i] = g > f ? Math.min(g, f + k) : Math.max(g, f - k); ch = true; } }
+    for (let i = 0; i < this.count; i++) { const g = this.goal[i], f = this.fade[i]; if (g !== f) { this.fade[i] = g > f ? Math.min(g, f + k) : Math.max(g, f - k); ch = true; } }
     if (ch) this.tex.needsUpdate = true;
   }
   /** First solid building on the line from the eye to a ground point: how far along, or 1. */
   firstHit(eye: THREE.Vector3, x: number, z: number) {
-    let t = 1; this.list.forEach((b, i) => { if (!this.isFaded(i)) t = Math.min(t, hit(b, eye, x, 0, z)); }); return t;
+    let t = 1; this.list.forEach(b => { if (!this.isFaded(b.g)) t = Math.min(t, hit(b, eye, x, 0, z)); }); return t;
   }
 }
 /** Where the 3D segment eye -> (x,y,z) first enters the building's body, as 0..1, or 1 if it does not. */
-function hit(b: Building, e: THREE.Vector3, x: number, y: number, z: number): number {
+function hit(b: Body, e: THREE.Vector3, x: number, y: number, z: number): number {
   const [x0, z0, x1, z1] = b.box;
   if (Math.max(e.x, x) < x0 || Math.min(e.x, x) > x1 || Math.max(e.z, z) < z0 || Math.min(e.z, z) > z1 || b.height < y) return 1;
   const dx = x - e.x, dz = z - e.z, dy = y - e.y, ts: number[] = [];
@@ -137,7 +137,7 @@ function hit(b: Building, e: THREE.Vector3, x: number, y: number, z: number): nu
 
 // ---------- flat things: one mesh, painted in order, no depth fighting ----------
 export function flatMesh(p: Place): THREE.Mesh {
-  const pos: number[] = [], col: number[] = [], idx: number[] = [], R = p.radius * 1.25;
+  const pos: number[] = [], col: number[] = [], idx: number[] = [], R = p.radius * 1.5;
   const put = (c: number[]) => (q: P) => { pos.push(q[0], 0, q[1]); col.push(c[0], c[1], c[2]); return pos.length / 3 - 1; };
   const disc = (c: P, r: number, n: number, color: number[]) => {
     const v = put(color), m = v(c), ring = Array.from({ length: n }, (_, i) => v([c[0] + r * Math.cos(i * 2 * Math.PI / n), c[1] + r * Math.sin(i * 2 * Math.PI / n)]));
@@ -162,15 +162,16 @@ export function flatMesh(p: Place): THREE.Mesh {
 
   disc([0, 0], R, 64, FLAT.ground);
   const size = (a: { rings: P[][] }) => Math.abs(signedArea(a.rings[0]));
-  for (const type of ['green', 'water'] as const) for (const a of p.areas.filter(a => a.type === type).sort((a, b) => size(b) - size(a))) fill(a.rings, FLAT[type]);
+  for (const type of ['green', 'sand', 'plaza', 'water'] as const) for (const a of p.areas.filter(a => a.type === type).sort((a, b) => size(b) - size(a))) fill(a.rings, FLAT[type]);
   const rs = p.roads.filter(r => r.pts.length > 1).sort((a, b) => a.rank - b.rank);
   for (const r of rs) if (r.rank < 0) strip(r.pts, r.width, FLAT.water);
-  for (const r of rs) if (r.rank >= 3 && !r.area) strip(r.pts, r.width + 4, FLAT.kerb); // pavement both sides
-  for (const r of rs) if (r.rank >= 0) {
-    const c = r.rank < 2 || r.cls === 'pedestrian' ? FLAT.path : FLAT.road;
-    if (r.area) fill([r.pts], c); else strip(r.pts, r.width, c);
+  for (const r of rs) if (r.rank >= 3) strip(r.pts, r.width + 4, FLAT.kerb); // pavement both sides
+  for (const r of rs) if (r.rank >= 0 && r.cls !== 'crosswalk') {
+    const c = r.cls === 'rail' ? FLAT.rail : r.rank < 2 || r.cls === 'pedestrian' ? FLAT.path : FLAT.road;
+    strip(r.pts, r.width, c);
   }
-  for (const r of rs) if (r.rank >= 5 && !r.area) dashes(r.pts, q => strip(q, 0.25, FLAT.line, false));
+  for (const r of rs) if (r.rank >= 5) dashes(r.pts, 3, 8, q => strip(q, 0.25, FLAT.line, false));
+  for (const r of rs) if (r.cls === 'crosswalk') dashes(r.pts, 0.5, 1, q => strip(q, 3.6, FLAT.zebra, false));
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(idx);
@@ -178,10 +179,10 @@ export function flatMesh(p: Place): THREE.Mesh {
   m.renderOrder = -10; m.receiveShadow = true; m.frustumCulled = false;
   return m;
 }
-function dashes(pts: P[], out: (q: P[]) => void) {
+function dashes(pts: P[], on: number, every: number, out: (q: P[]) => void) {
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1], b = pts[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]), at = (d: number): P => [a[0] + (b[0] - a[0]) * d / l, a[1] + (b[1] - a[1]) * d / l];
-    for (let d = 2; d + 3 < l; d += 8) out([at(d), at(d + 3)]);
+    for (let d = every / 4; d + on < l; d += every) out([at(d), at(d + on)]);
   }
 }
 
@@ -205,7 +206,7 @@ export function tagMesh(p: Place): THREE.Mesh {
   });
   const at: number[] = [], row: number[] = [];
   const add = (x: number, y: number, z: number, poi: Poi, stack: number) => { at.push(x, y, z); row.push(names.indexOf(poi), stack); };
-  for (const b of p.buildings) [...b.pois].forEach((q, i) => add(b.c[0], Math.min(b.height, 14), b.c[1], q, i));
+  for (const b of p.buildings) [...b.pois].forEach((q, i) => add(b.at[0], Math.min(b.top, 14), b.at[1], q, i));
   for (const l of p.loose) add(l.at[0], 3, l.at[1], l.poi, 0);
   const geo = new THREE.InstancedBufferGeometry(), quad = new THREE.PlaneGeometry(1, 1);
   geo.index = quad.index; geo.setAttribute('position', quad.getAttribute('position')); geo.setAttribute('uv', quad.getAttribute('uv'));
@@ -231,7 +232,7 @@ const CELL = 12, key = (x: number, z: number) => (Math.floor(x / CELL) + 4096) *
 export class Walls {
   private cells = new Map<number, number[]>(); private seg: number[] = [];
   constructor(private p: Place) {
-    for (const b of p.buildings) if (b.base < 2.5) for (const r of b.rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    for (const b of p.bodies) if (b.base < 2.5) for (const r of b.rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
       const [ax, az] = r[j], [bx, bz] = r[i], id = this.seg.length; this.seg.push(ax, az, bx, bz);
       for (let x = Math.floor((Math.min(ax, bx) - 1) / CELL); x <= Math.floor((Math.max(ax, bx) + 1) / CELL); x++)
         for (let z = Math.floor((Math.min(az, bz) - 1) / CELL); z <= Math.floor((Math.max(az, bz) + 1) / CELL); z++) {
@@ -246,18 +247,18 @@ export class Walls {
       if (d < r) f(nx, nz, d);
     }
   }
-  inside(p: P) { return this.p.buildings.some(b => b.base < 2.5 && p[0] >= b.box[0] && p[0] <= b.box[2] && p[1] >= b.box[1] && p[1] <= b.box[3] && inPoly(p, b.rings)); }
+  inside(p: P) { return this.p.bodies.some(b => b.base < 2.5 && p[0] >= b.box[0] && p[0] <= b.box[2] && p[1] >= b.box[1] && p[1] <= b.box[3] && inPoly(p, b.rings)); }
   /** One small step (keep it well under the radius); slides along walls. */
   move(at: P, dx: number, dz: number, r = 0.6): P {
     let x = at[0] + dx, z = at[1] + dz;
-    for (let i = 0; i < 4; i++) { let hit = false; this.near(x, z, r, (nx, nz, d) => { if (hit || d < 1e-6) return; hit = true; x += nx / d * (r - d + 1e-4); z += nz / d * (r - d + 1e-4); }); if (!hit) return [x, z]; }
+    for (let i = 0; i < 4; i++) { let hit = false; this.near(x, z, r, (nx, nz, d) => { if (hit || d < 1e-6) return; hit = true; x += nx / d * (r - d + 1e-4); z += nz / d * (r - d + 1e-4); }); if (!hit) return this.inside([x, z]) && !this.inside(at) ? at : [x, z]; } // in a gap narrower than the person, being pushed off one wall can land inside the next
     let bad = false; this.near(x, z, r - 0.02, () => { bad = true; });
-    return bad ? at : [x, z];
+    return bad || this.inside([x, z]) ? at : [x, z];
   }
   /** The nearest free spot on a street to the chosen point. */
   start(): P {
     const c: [number, P][] = [];
-    for (const r of this.p.roads) if (r.rank >= 0 && r.rank < 8 && !r.area) for (let i = 1; i < r.pts.length; i++) {
+    for (const r of this.p.roads) if (r.rank >= 0 && r.rank < 8 && r.cls !== 'rail') for (let i = 1; i < r.pts.length; i++) {
       const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 3));
       for (let k = 0; k <= n; k++) { const q: P = [ax + (bx - ax) * k / n, az + (bz - az) * k / n]; c.push([Math.hypot(...q) + (r.rank < 3 ? 12 : 0), q]); }
     }

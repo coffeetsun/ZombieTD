@@ -11,66 +11,76 @@ Pick a real place, fetch its map, walk it in 3D. Built to be judged on the owner
 
 Vercel: root directory `spike/place`, framework Vite, build command `npm run build`, output folder `dist`. No environment variables.
 
-The chosen place goes only to Nominatim (search) and Overpass (map). The last area is kept in the browser's IndexedDB. It is never in the page address or the console.
+## Where the map comes from
 
-## What was checked, and what was not
+Overture Maps' public PMTiles on Amazon S3, read straight from the browser by ranged requests. The three public Overpass servers all failed on the owner's iPad, so that code is gone. Search is still Nominatim, once per submit.
 
-Checked in Chromium, on the invented town:
+- The newest release is found by listing the bucket. The listing is readable from a browser (`Access-Control-Allow-Origin: *`). If it fails, two known release names are tried. If a release is half published, the one before is used.
+- **Releases are deleted after about 60 days**, so a fixed address would die.
+- The place goes only to Nominatim (search) and Amazon (which map squares). The last area is kept in the browser's IndexedDB, never in the page address or the console.
 
-- Real touch events: tap to walk, one-finger turn, pinch, two-finger tilt. Also mouse wheel and W.
-- About 300 random 200 m walks: none ended inside a building.
-- Search against the live Nominatim: one request on submit, none while typing.
-- Fetching, with **faked** servers: a dead server and a half-finished answer both move on to the next; all failing gives a clear message; reopening uses the saved copy without a request.
+## Real places (600 m radius, 24 Dec 2026)
 
-**Not checked:**
+| Place | Buildings | Real height | From floors | Guessed | Downloaded | Requests | Tap to picture | Triangles |
+|---|---|---|---|---|---|---|---|---|
+| Shibuya Crossing | 1,979 | 969 (49%) | 84 (4%) | 926 (47%) | 15.7 MB | 23 | 4.6 s | 82,000 to 88,000 |
+| Marina Bay Sands | 164 | 43 (26%) | 0 | 121 (74%) | 6.3 MB | 16 | 2.8 to 3.5 s | 26,000 to 30,000 |
+| 札幌駅 | 690 | 11 (2%) | 268 (39%) | 411 (60%) | 9.4 MB | 27 | 3.6 s | 72,000 |
+| Levittown, New York (low-rise) | 1,045 | 870 (83%) | 0 | 175 (17%) | 0.8 to 2.5 MB | 13 or more | 2.2 s | 25,000 |
 
-- **A real Overpass answer has never been through this app.** `overpass-api.de` reset both attempts from the build machine. The query text itself has not been run on a real server either.
-- Safari, an iPad, or any real graphics chip.
+Draw calls stayed between 8 and 14. Shibuya at 1,000 m: 6,055 buildings, only 24% real heights, 213,000 triangles, 21 draw calls, the same 15.7 MB.
 
-## What this taught us
+Times are from a cloud machine with a fast line. They will be longer on home Wi-Fi. Levittown was fetched at two slightly different points, hence the range.
 
-### Data quality: no numbers yet
+**Do they read as themselves?** (my eyes, from the screenshots)
 
-No landmark could be fetched, so there is no count of real heights for any real place. The percentages in the screenshots belong to the invented town and mean nothing. The 数据 panel shows real / from floors / guessed for each place opened. Fill these in from the iPad:
+- **Marina Bay Sands: yes.** Three towers over the water, stepped mall roofs. The SkyPark is in the data (193 m up, 319 m long), but the camera cannot look up far enough to show it from the street.
+- **札幌駅: yes.** The south plaza, its curved canopies, the tower and the street grid are there, although almost no building has a real height.
+- **Levittown: yes.** Curving streets of small houses. Flat roofs look wrong on houses.
+- **Shibuya: the crossing yes, the skyline half.** The zebra stripes make it. Around it, guessed heights sit beside real ones and look the same.
 
-| Place | Buildings | Real height | From floors | Guessed | Size, time |
-|---|---|---|---|---|---|
-| Times Square (high-rise) | | | | | |
-| A low-rise area | | | | | |
+Searching 北海道 lands on empty mountains. The app now marks such results as very large, and says plainly when fewer than 30 buildings are in range.
 
-Things to look for, known from how OpenStreetMap is drawn, not measured here:
+## Is this source good enough?
 
-- Shops and clinics are often a point inside a building, not the building. The spike attaches the point to the building around it.
-- Schools and hospitals are often a plot with several plain buildings on it. The spike tints what stands on the plot.
-- Detailed towers are drawn as stacked `building:part` pieces. The spike ignores them, so stepped towers look like plain blocks.
-- The sea is a coastline, not an area, so it shows as ground. Marina Bay may be partly wrong for this reason.
-- Bridges and flyovers lie flat, hills do not exist, and passages through buildings are blocked.
+Good:
 
-### Performance
+- Heights, floors, kinds, stacked tower parts, sea, rails, crossings and trees all arrive in one format, in seconds.
+- The saved copy of an area is small: 0.4 to 1.5 MB as text.
 
-| Invented town | Buildings | Draw calls | Triangles | Script time per frame |
-|---|---|---|---|---|
-| 600 m | 1,012 | 10 to 14 | about 20,000 | about 1 ms |
-| 1,000 m | 3,954 | 10 to 18 | 39,000 to 51,000 | about 1 ms |
+Found wanting:
 
-The build machine draws in software, so its frame rate says nothing about the iPad (about 1 a second at iPad size on 高, 60 in a tiny window on 低). Real footprints have more corners than invented ones, so expect more triangles. Safari may cap the rate at 60, so also read 最慢一帧 (slowest frame).
+- **Outlines are rounded to about half a metre** (0.44 to 0.60 m) at the deepest zoom. Fine for looks. Narrow gaps between buildings close or overlap.
+- **Buildings on a square's edge are cut**, with about 30 m of overlap. The app uses a whole copy if any square has one, else joins the pieces.
+- **Marks on part of a road do not survive cutting.** "Tunnel from 10% to 30%" refers to the full road, and a square holds only a piece. Short roads are exact. Long rail lines are guessed: if more than a quarter is hidden, the line is left out.
+- **No lane counts**, so all main roads of a class have the same width. Real widths are rare (about 20 to 30 roads per square).
+- **More than half of a city download is shops** (8.7 of 15.7 MB at Shibuya), most of it phone numbers and links we do not use.
+- **Shop kinds are noisy.** Most "hospitals" in Japan and Singapore are one-doctor clinics, so the name decides here. Entries below 75% confidence are dropped. A bus stop was filed as a school.
+- Overture calls these tiles inspection files, not a product.
 
-What keeps it light: buildings merged into 400 m tiles; windows drawn by the shader, not geometry; all flat ground in one mesh; shadows redrawn only after 12 m of walking.
+**My view:** good enough for part 1 if the fetched area is kept in the save for good. The full GeoParquet files would fix the cut roads and rounding, but I have not tried reading them on an iPad.
 
-### What felt wrong (from screenshots and scripted input, not from hands)
+## Checked, and not checked
 
-- A person at true size is too small. It is drawn 2.3 m tall and never under about 34 points on screen, so it looks oversized when zoomed far out.
-- Among towers, a building beside the line of sight still fills a lot of the screen. Only what hides the person fades.
-- Fading by dots shows a visible dot pattern, coarser on 低.
-- Walking is 5 m a second, a run. Crossing 600 m still takes two minutes.
-- Walking straight stops at the first building. Tapping past a corner does not work.
-- Tags show through buildings: good for finding things, crowded in a dense area.
+Checked in Chromium: the four places through the real search box; tap, turn, pinch, tilt, wheel and W by real touch events; 613 random 200 m walks (invented town, Marina Bay, Shibuya at 1,000 m), none ending inside a building; unreadable listing, half-published release, dead network, and reopening the saved copy with no requests.
 
-### What part 1 should decide differently
+**Not checked:** Safari, an iPad, or any real graphics chip. The build machine draws in software (about 1 frame a second at iPad size), so smoothness is still the owner's to judge. Read 帧率 and 最慢一帧 in the 数据 panel.
 
-1. **Do not depend on live Overpass alone.** It is a shared free service that can refuse. Compare it with ready-made map tiles or extracts, and keep the fetched area in the save.
-2. **Count data quality per place before promising recognisable streets**, using the table above.
-3. **Path-finding belongs in part 1**, not later.
-4. **Fade and cutaway need a real design**, together with how floors fade indoors.
-5. **Decide about `building:part`, coastline, bridges and slopes** after looking at the owner's own place.
-6. **Merged geometry with a per-building number works**: one building can change without rebuilding the rest. Entering buildings can use the same trick.
+## What felt wrong
+
+- The camera cannot look up, so tall towers lose their tops. This matters for recognising a place.
+- Tags crowd badly in a city centre. Shibuya has over 170.
+- Among towers, buildings beside the person still fill the screen; only what hides the person fades.
+- The person can walk on water. Bridges and railways lie flat on the ground, and there are no hills.
+- Walking straight stops at the first building.
+- The person is drawn oversized so they can be seen.
+
+## What part 1 should decide differently
+
+1. **Use Overture, fetched once and kept in the save.** Do not count on fetching the same release again.
+2. **Heights need a better guess.** From 17% to 74% are guessed. Learn from neighbours with known heights, and let the owner correct their own block.
+3. **Let the camera look up**, or give a separate look-around view.
+4. **Path-finding and water edges belong in part 1.**
+5. **Tags need rules**: nearest few, or only on request.
+6. **Bridges, railways above ground and slopes** need a decision after the owner sees their own place.
+7. **Fetch shops last**, after the first picture, since they are the largest part.

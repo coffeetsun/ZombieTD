@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Raw, P, fetchPlace, loadLast, parse, saveLast, search } from './osm';
+import { Raw, P, build, loadLast, saveLast, search } from './place';
+import { fetchPlace } from './overture';
 import { Buildings, Walls, flatMesh, personTexture, tagMesh, treeMesh } from './world';
 import { fixture } from './fixture';
 import { S } from './strings';
@@ -8,10 +9,11 @@ const app = document.getElementById('app')!;
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, any> = {}, ...kids: (Node | string)[]) => {
   const e = document.createElement(tag); Object.assign(e, props); e.append(...kids); return e;
 };
-const credit = () => el('div', { className: 'credit' }, el('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener', textContent: '© OpenStreetMap contributors' }));
+const credit = () => el('div', { className: 'credit' }, el('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener', textContent: '© OpenStreetMap contributors' }), ', ', el('a', { href: 'https://overturemaps.org', target: '_blank', rel: 'noopener', textContent: 'Overture Maps Foundation' }));
 
 // ================= start screen =================
-let radius = 600, busy = false, stopWorld: (() => void) | undefined;
+const SPARSE = 30; // fewer buildings than this is a field, a sea or the middle of a region
+let radius = 600, busy = false, asked = 0, stopWorld: (() => void) | undefined;
 const status = el('p', { id: 'status' }), results = el('div', { id: 'results' });
 status.setAttribute('role', 'status');
 const say = (t: string, err = false) => { status.textContent = t; status.className = err ? 'err' : ''; };
@@ -22,7 +24,7 @@ const searchForm = el('form', {}, el('label', { htmlFor: 'q', textContent: S.sea
 const coordForm = el('form', {}, el('label', { textContent: S.coords }), el('div', { className: 'row' }, lat, lon, el('button', { type: 'submit', textContent: S.go })));
 const radii = el('div', { className: 'row' }, ...[400, 600, 1000].map(r => el('button', { type: 'button', textContent: r + ' 米', className: r === radius ? 'on' : '', onclick: (e: Event) => { radius = r; for (const b of radii.children) b.className = ''; (e.target as HTMLElement).className = 'on'; } })));
 const resume = el('button', { type: 'button', className: 'main', textContent: S.resume, hidden: true });
-const demo = el('button', { type: 'button', textContent: S.demo, onclick: () => guard(async () => enter(fixture('small'))) });
+const demo = el('button', { type: 'button', textContent: S.demo, onclick: () => guard(async () => { await enter(fixture('small')); }) });
 const start = el('div', { id: 'start' }, el('div', {}, el('h1', { textContent: S.title }), el('p', { textContent: S.intro }), resume, searchForm, results, coordForm,
   el('div', {}, el('label', { textContent: S.radius }), radii), status, el('p', { textContent: S.private }), el('div', { className: 'row' }, demo), credit()));
 app.append(start);
@@ -41,7 +43,7 @@ searchForm.onsubmit = e => {
     await new Promise(r => setTimeout(r, Math.max(0, lastSearch + 1100 - Date.now()))); lastSearch = Date.now(); // one request a second at most
     const found = await search(text).catch(() => { throw new Error(S.searchFail); });
     if (!found.length) return say(S.noResults, true);
-    say(''); results.replaceChildren(...found.map(f => el('button', { type: 'button', textContent: f.name, onclick: () => go(f.lat, f.lon, f.name) })));
+    say(''); results.replaceChildren(...found.map(f => el('button', { type: 'button', textContent: f.name + (f.wide ? S.wide : ''), onclick: () => go(f.lat, f.lon, f.name) })));
   });
 };
 coordForm.onsubmit = e => {
@@ -51,27 +53,33 @@ coordForm.onsubmit = e => {
 };
 const go = (a: number, b: number, name: string) => guard(async () => {
   const last = await loadLast().catch(() => undefined);
-  if (last && last.lat === a && last.lon === b && last.radius === radius) return enter({ ...last, from: 'cache' });
+  asked = performance.now();
+  if (last && last.lat === a && last.lon === b && last.radius === radius) { await enter({ ...last, from: 'cache' }); return; }
   const raw = await fetchPlace(a, b, radius, name, say);
-  await enter(raw);
+  if (!await enter(raw)) return;
   await saveLast(raw).catch(() => {}); refreshResume();
 });
 async function refreshResume() { const l = await loadLast().catch(() => undefined); resume.hidden = !l; }
-resume.onclick = () => guard(async () => { const l = await loadLast(); if (l) await enter({ ...l, from: 'cache' }); });
+resume.onclick = () => guard(async () => { asked = performance.now(); const l = await loadLast(); if (l) await enter({ ...l, from: 'cache' }); });
 refreshResume();
 
-async function enter(raw: Raw) {
+async function enter(raw: Raw, force = false): Promise<boolean> {
   say(S.building); await new Promise(r => setTimeout(r, 30));
-  const place = parse(raw);
-  if (!place.buildings.length) throw new Error(S.empty);
-  stopWorld?.(); stopWorld = world(raw, place); say(''); start.hidden = true;
+  const place = build(raw), n = place.buildings.length;
+  if (n < SPARSE && !force) {
+    say(S.sparse(raw.radius, n), true);
+    if (n) results.replaceChildren(el('button', { type: 'button', textContent: S.anyway, onclick: () => guard(async () => { await enter(raw, true); }) }));
+    return false;
+  }
+  stopWorld?.(); stopWorld = world(raw, place); say(''); results.replaceChildren(); start.hidden = true;
+  return true;
 }
 
 // ================= the world =================
 type Q = 'high' | 'medium' | 'low';
 const QUALITY = { high: { pr: 2, shadow: 2048, box: 170, far: 900 }, medium: { pr: 1.5, shadow: 1024, box: 110, far: 550 }, low: { pr: 1, shadow: 0, box: 0, far: 320 } };
 
-function world(raw: Raw, place: ReturnType<typeof parse>) {
+function world(raw: Raw, place: ReturnType<typeof build>) {
   const ac = new AbortController(), on = { signal: ac.signal };
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
@@ -83,7 +91,7 @@ function world(raw: Raw, place: ReturnType<typeof parse>) {
   const sun = new THREE.DirectionalLight('#ffb377', 2.6), SUN = new THREE.Vector3(-0.62, 0.62, 0.5).normalize();
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.35; scene.add(sun, sun.target);
 
-  const flat = flatMesh(place), blds = new Buildings(place.buildings, scene), trees = treeMesh(place.trees), tags = tagMesh(place), walls = new Walls(place);
+  const flat = flatMesh(place), blds = new Buildings(place.bodies, place.buildings.length, scene), trees = treeMesh(place.trees), tags = tagMesh(place), walls = new Walls(place);
   scene.add(flat, tags); if (trees) scene.add(trees);
 
   // person
@@ -111,7 +119,8 @@ function world(raw: Raw, place: ReturnType<typeof parse>) {
   app.append(canvas, hud); show(matchMedia('(pointer:coarse)').matches ? S.hint : S.hintPc, 7000);
   const vals: Record<string, HTMLElement> = {};
   const row = (k: string) => { const d = el('dd'); vals[k] = d; dl.append(el('dt', { textContent: k }), d); return d; };
-  for (const k of [S.fps, S.worst, S.cpu, S.calls, S.tris, S.buildings, S.hReal, S.hLevels, S.hGuess, S.fetch]) row(k);
+  for (const k of [S.fps, S.worst, S.cpu, S.calls, S.tris, S.buildings, S.hReal, S.hLevels, S.hGuess, S.fetch, S.reqs, S.first]) row(k);
+  if (raw.from === 'net') vals[S.reqs].textContent = `${raw.reqs} · ${raw.release}`; else vals[S.reqs].textContent = '—';
   const count = (s: string) => { const n = place.buildings.filter(b => b.src === s).length; return `${n}（${Math.round(n / place.buildings.length * 100)}%）`; };
   vals[S.buildings].textContent = String(place.buildings.length);
   vals[S.hReal].textContent = count('real'); vals[S.hLevels].textContent = count('levels'); vals[S.hGuess].textContent = count('guess');
@@ -211,6 +220,7 @@ function world(raw: Raw, place: ReturnType<typeof parse>) {
     if (ql.shadow && Math.hypot(lit.x - at[0], lit.z - at[1]) > 12) { lit.set(at[0], 0, at[1]); sun.target.position.copy(lit); sun.position.copy(lit).addScaledVector(SUN, 900); renderer.shadowMap.needsUpdate = true; }
     (tags.material as THREE.ShaderMaterial).uniforms.me.value.copy(me.position);
     renderer.info.reset(); renderer.render(scene, cam);
+    if (!dbg.first) { dbg.first = performance.now() - asked; vals[S.first].textContent = asked ? (dbg.first / 1000).toFixed(1) + ' 秒' : '—'; }
 
     n++; worst = Math.max(worst, gap); cpu += performance.now() - c0; calls = Math.max(calls, renderer.info.render.calls); tris = Math.max(tris, renderer.info.render.triangles);
     if (now - t0 > 500) {
@@ -219,7 +229,7 @@ function world(raw: Raw, place: ReturnType<typeof parse>) {
       n = 0; t0 = now; worst = cpu = calls = tris = 0;
     }
   }
-  const dbg: any = { stats: {}, place, walls, get at() { return at; }, get goal() { return goal; }, get yaw() { return yaw; }, get tilt() { return tilt; }, get dist() { return dist; }, get quality() { return quality; }, inside: () => walls.inside(at), faded: () => place.buildings.filter((_, i) => blds.isFaded(i)).length,
+  const dbg: any = { stats: {}, place, walls, get at() { return at; }, get goal() { return goal; }, get yaw() { return yaw; }, get tilt() { return tilt; }, get dist() { return dist; }, get quality() { return quality; }, inside: () => walls.inside(at), faded: () => place.buildings.filter((_, i) => blds.isFaded(i)).length, raw, first: 0,
     view: (y: number, t: number, d: number) => { yaw = y; tilt = t; dist = d; }, put: (x: number, z: number) => { at = [x, z]; goal = undefined; } };
   (window as any).__spike = dbg;
   requestAnimationFrame(frame);
@@ -232,4 +242,4 @@ function world(raw: Raw, place: ReturnType<typeof parse>) {
 }
 
 const fx = new URLSearchParams(location.search).get('fixture');
-if (fx) guard(async () => enter(fixture(fx === 'dense' ? 'dense' : 'small')));
+if (fx) guard(async () => { await enter(fixture(fx === 'dense' ? 'dense' : 'small')); });
