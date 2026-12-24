@@ -15,14 +15,15 @@ Code does the rest, so do not ask the model for it:
 - **Skin colour, hair colour and eye colour** are changed by code. That is why the master has mid-tone skin, hair is always made light grey, and eyes are always made bright blue: they are colours the code can find and repaint.
 - **Cutting out** and transparent backgrounds are done by code. Never ask the model for a transparent background; ask for flat magenta.
 
-## Women first, three to one (owner, 24 Dec 2026)
+## Women get more looks, about three to one (owner, 24 Dec 2026)
 
-The owner wants far more female portraits than male: about three women for every man.
+There are not more women than men in the game. Women get more **looks**: about three times as many choices of each part as men.
 
-- **In the game**: of the characters who get a drawn portrait, about three in four are women. The game's rules pick this from the seed.
-- **In the art**: the woman master gets the full lists first (about 30 of each part), and more hair and clothes than that if any part gets extra. The man master gets about 10 of each part.
-- **Order of work**: after the pilot holds together, the next picture is the woman master (`master-f.png`), then her full lists, then the man's shorter lists.
+- **In the art**: the woman base gets about 30 of each part, and more hair and clothes than that if any part gets extra. The man base gets about 10 of each.
+- **Order of work**: after the pilot holds together, the next picture is the woman base (`master-f.png`), then her full lists, then the man's shorter lists.
 - The women are drawn attractive, in the same grim modern-day style, and every one is clearly an adult. Portraits are head and shoulders in ordinary survivor clothes.
+
+"Master" in this guide means the blank base picture the parts are drawn onto. It is not the player's character.
 
 ## What you need
 

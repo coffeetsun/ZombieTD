@@ -32,7 +32,7 @@ If a part still fails after four tries, skip it and note it.
 
 ## Stage 3, after stage 2: the woman master, then stop
 
-The owner wants about three female portraits for every male one, so the woman master matters most.
+Women in the game get about three times as many looks as men, so the woman base picture matters most.
 
 1. Give the image model `style.png` and the guide's step 2 prompt with `woman` chosen, changing "aged about 30" to "aged about 25 to 30" and adding one sentence at the end of the second paragraph: "An attractive face with soft, well-balanced features." Everything else in the prompt stays word for word: bald, plain features, blue eyes, beige skin, grey vest, magenta background.
 2. Check it as in stage 1: head straight and centred at the same size and place as `master.png`, truly bald, flat magenta to the edges, clearly an adult woman. Up to five tries.

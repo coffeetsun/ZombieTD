@@ -15,7 +15,7 @@ Nothing is built yet (a throwaway test lives on the branch `claude/spike-place` 
 - **The player controls one person, always.** Defences, gadgets and recruits are placed, bought or given orders.
 - **Every building can be entered.** No painted doors.
 - **True scale.** The person is 1.75 m beside real buildings; doors, furniture and cars are real size.
-- **Everyone looks different.** The player makes their own person; survivors and zombies each get their own look. Drawn anime-style portraits are wanted and not designed yet (whole-game design, section 6a).
+- **Everyone looks different.** The player makes their own person; survivors and zombies each get their own look. Nobody else gets the player's look. Women get about three times as many portrait looks as men; the split of people stays even. Drawn anime-style portraits are wanted and not designed yet (whole-game design, section 6a).
 - **Rules apart from drawing.** What decides what happens runs with no screen and no browser APIs, from a seed, with no `Math.random()`.
 - **Content is data, words are in string tables.** The game is in 简体 Chinese; code and docs are in English.
 - **iPad first** (the owner's has an M5 chip). Touch works for everything.
