@@ -9,7 +9,7 @@ export default defineConfig({
   forbidOnly: true,
   reporter: 'list',
   snapshotPathTemplate: '{testDir}/kept/{arg}{ext}',
-  expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.01 }, timeout: 15_000 },
+  expect: { toHaveScreenshot: { maxDiffPixels: 100 }, timeout: 15_000 },
   use: {
     baseURL: `http://localhost:${PORT}`,
     viewport: { width: 1194, height: 834 },

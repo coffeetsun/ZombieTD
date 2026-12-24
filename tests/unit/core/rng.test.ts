@@ -78,3 +78,7 @@ test('pick takes from the list', () => {
 test('pick on an empty list throws', () => {
   expect(() => createRng(1).pick([])).toThrow();
 });
+
+test('minus zero is zero, as it is after a save is exported and read back', () => {
+  expect(hash32(-0)).toBe(hash32(0));
+});

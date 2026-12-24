@@ -14,10 +14,11 @@ export interface ListedSave {
 export interface SaveStore {
   /** False when storage is missing or refuses to open. */
   readonly usable: boolean;
-  list(): Promise<ListedSave[]>;
-  load(id: string): Promise<Result<Save, SaveProblem | 'missing'>>;
+  /** Empty when storage is not usable. An error means there may be saves that could not be read just now. */
+  list(): Promise<Result<ListedSave[], 'storage-failed'>>;
+  load(id: string): Promise<Result<Save, SaveProblem | 'missing' | 'storage-failed'>>;
   write(save: Save, now: number): Promise<Result<void, 'storage-failed'>>;
   remove(id: string): Promise<void>;
-  exportText(id: string): Promise<Result<string, 'missing'>>;
+  exportText(id: string): Promise<Result<string, 'missing' | 'storage-failed'>>;
   importText(text: string, newId: string, now: number): Promise<Result<Save, SaveProblem | 'storage-failed'>>;
 }

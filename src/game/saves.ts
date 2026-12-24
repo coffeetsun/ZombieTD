@@ -7,6 +7,8 @@ export type { ListedSave, SaveStore } from '../sim/save/store.ts';
 
 const DATABASE = 'moshi';
 const STORE = 'saves';
+/** A browser that has not opened storage by now is treated as having none, so the title still shows. */
+const OPEN_WAIT_MS = 4000;
 /** Marks an exported file as ours. */
 const GAME = 'moshi';
 
@@ -19,10 +21,22 @@ interface SaveRecord {
 
 function openDatabase(factory: IDBFactory): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
+    let late = false;
+    const waiting = setTimeout(() => {
+      late = true;
+      reject(new Error('storage did not answer'));
+    }, OPEN_WAIT_MS);
     const request = factory.open(DATABASE, 1);
     request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: 'id' });
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      clearTimeout(waiting);
+      if (late) request.result.close();
+      else resolve(request.result);
+    };
+    request.onerror = () => {
+      clearTimeout(waiting);
+      reject(request.error);
+    };
   });
 }
 
@@ -66,6 +80,11 @@ export async function openSaves(factory?: IDBFactory): Promise<SaveStore> {
     opened.onclose = () => {
       if (db === opened) db = null;
     };
+    // Another tab with a newer game may need to change the database.
+    opened.onversionchange = () => {
+      opened.close();
+      if (db === opened) db = null;
+    };
     db = opened;
     return opened;
   };
@@ -100,15 +119,18 @@ export async function openSaves(factory?: IDBFactory): Promise<SaveStore> {
     }
   };
 
-  const get = async (id: string): Promise<SaveRecord | undefined> => {
+  let usable = true;
+
+  const get = async (id: string): Promise<Result<SaveRecord, 'missing' | 'storage-failed'>> => {
+    if (!usable) return err('missing');
     try {
-      return await run<SaveRecord | undefined>('readonly', (store) => store.get(id));
+      const record = await run<SaveRecord | undefined>('readonly', (store) => store.get(id));
+      return record === undefined ? err('missing') : ok(record);
     } catch {
-      return undefined;
+      return err('storage-failed');
     }
   };
 
-  let usable = true;
   try {
     await connect();
   } catch {
@@ -118,22 +140,25 @@ export async function openSaves(factory?: IDBFactory): Promise<SaveStore> {
   return {
     usable,
     async list() {
+      if (!usable) return ok([]);
       try {
-        return (await run<SaveRecord[]>('readonly', (store) => store.getAll())).map(listed);
+        return ok((await run<SaveRecord[]>('readonly', (store) => store.getAll())).map(listed));
       } catch {
-        return [];
+        return err('storage-failed');
       }
     },
     async load(id) {
-      const record = await get(id);
-      if (record === undefined) return err('missing');
+      const found = await get(id);
+      if (!found.ok) return found;
+      const record = found.value;
       const save = parseSave(record.save);
       // If keeping the new shape fails, the old one is still there to be migrated next time.
       if (save.ok && prop(record.save, 'version') !== SAVE_VERSION) await put({ ...record, save: save.value });
       return save;
     },
-    write: (save, now) => put({ id: save.id, savedAt: now, save }),
+    write: async (save, now) => (usable ? put({ id: save.id, savedAt: now, save }) : err('storage-failed')),
     async remove(id) {
+      if (!usable) return;
       try {
         await run('readwrite', (store) => store.delete(id));
       } catch {
@@ -141,14 +166,16 @@ export async function openSaves(factory?: IDBFactory): Promise<SaveStore> {
       }
     },
     async exportText(id) {
-      const record = await get(id);
-      if (record === undefined) return err('missing');
+      const found = await get(id);
+      if (!found.ok) return found;
+      const record = found.value;
       return ok(JSON.stringify({ game: GAME, version: prop(record.save, 'version'), save: record.save }));
     },
     async importText(text, newId, now) {
       const read = readExport(text);
       if (!read.ok) return read;
       const save: Save = { ...read.value, id: newId };
+      if (!usable) return err('storage-failed');
       const written = await put({ id: newId, savedAt: now, save });
       return written.ok ? ok(save) : written;
     },

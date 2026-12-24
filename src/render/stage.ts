@@ -19,7 +19,7 @@ export interface Stage {
 }
 
 /** With this lens a 1.75 m person fills about a sixth of the screen's height at the default orbit. */
-const LENS = 34;
+export const LENS = 34;
 const FAR = 3000;
 
 export function createStage(canvas: HTMLCanvasElement, quality: Quality): Result<Stage, 'no-webgl2'> {

@@ -32,7 +32,8 @@ export function hash32(...parts: (number | string)[]): number {
       h = mix(mix(h, 1), part.length);
       for (let i = 0; i < part.length; i++) h = mix(h, part.charCodeAt(i));
     } else {
-      number.setFloat64(0, part);
+      // Adding 0 turns -0 into 0: a save read back from a file has lost the difference.
+      number.setFloat64(0, part + 0);
       h = mix(mix(mix(h, 2), number.getInt32(0)), number.getInt32(4));
     }
   }

@@ -17,3 +17,12 @@
 
 - The lens is 34 degrees, set so the upright marker fills a sixth of the screen's height at the default view. The throwaway test used 40 degrees with a person drawn facing the camera. Step 3 sets it again with the real person (`LENS` in `src/render/stage.ts`).
 - A new version of the app waits until the game is fully closed and opened again.
+
+## Known and left for later
+
+- 复制 puts a save on the clipboard, but 导入存档 takes only a file. A paste box would close the loop.
+- After importing an old backup, 继续 points at the backup, and the two rows can share a name.
+- If the last write fails when leaving the game, the player still returns to the title, with a notice. That costs only played time today; it must be stricter once position and changes are saved.
+- Check on the iPad: a pinch on the title may zoom the page, and a touch the system takes over may leave a finger "down" in `src/render/orbit.ts`.
+- The app does not ask Safari to keep its storage (`navigator.storage.persist()`).
+- The purity guard does not catch `import 'three'` without a name, `localStorage`, `crypto` or `self`.

@@ -79,11 +79,12 @@ export async function showTitle(root: HTMLElement, store: SaveStore, on: { start
     once(async () => {
       const save = await store.load(id);
       if (save.ok) on.start(save.value);
-      else notify(PROBLEMS[save.error]);
+      else notify(save.error === 'storage-failed' ? S.readFailed : PROBLEMS[save.error]);
     });
 
   const startNew = once(async () => {
-    const save = newSave(randomId(), newSaveName(await store.list()), randomNumber());
+    const listed = await store.list();
+    const save = newSave(randomId(), newSaveName(listed.ok ? listed.value : []), randomNumber());
     const written = await store.write(save, Date.now());
     if (!written.ok) notify(store.usable ? S.notSaved : S.storageOff);
     on.start(save);
@@ -107,7 +108,7 @@ export async function showTitle(root: HTMLElement, store: SaveStore, on: { start
     const showExport = once(async () => {
       // The text is fetched first: Safari only copies straight from a tap.
       const text = await store.exportText(id);
-      if (!text.ok) return notify(PROBLEMS[text.error]);
+      if (!text.ok) return notify(text.error === 'storage-failed' ? S.readFailed : PROBLEMS[text.error]);
       const copy = (): void => {
         const done = navigator.clipboard?.writeText(text.value) ?? Promise.reject(new Error('no clipboard'));
         done.then(
@@ -146,7 +147,8 @@ export async function showTitle(root: HTMLElement, store: SaveStore, on: { start
   };
 
   const render = async (): Promise<void> => {
-    const model = titleModel(await store.list(), store.usable);
+    const listed = await store.list();
+    const model = titleModel(listed.ok ? listed.value : [], store.usable);
     const { newest, rows } = model;
     const list = h('ul', 'saves', ...rows.map(saveRow));
     list.hidden = !listOpen;
@@ -163,9 +165,11 @@ export async function showTitle(root: HTMLElement, store: SaveStore, on: { start
         'title',
         h('h1', '', S.title),
         model.notice === null ? null : h('p', 'warning', model.notice),
+        listed.ok ? null : h('p', 'warning', S.readFailed),
         h(
           'nav',
           '',
+          listed.ok ? null : button(S.retry, once(render)),
           newest === null ? null : button(S.continue, load(newest), 'primary'),
           button(S.newGame, startNew, newest === null ? 'primary' : ''),
           rows.length === 0 ? null : savesButton,

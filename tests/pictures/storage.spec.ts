@@ -21,3 +21,20 @@ test('a device that cannot draw gets a message, not a blank page', async ({ page
   await page.goto('/');
   await expect(page.getByText(S.noWebgl)).toBeVisible();
 });
+
+test('saves that cannot be read are said so, and trying again brings them back', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: S.newGame }).tap();
+  await page.evaluate(() => {
+    const real = IDBObjectStore.prototype.getAll;
+    IDBObjectStore.prototype.getAll = function () {
+      IDBObjectStore.prototype.getAll = real;
+      throw new Error('connection lost');
+    };
+  });
+  await page.getByRole('button', { name: S.backToTitle }).tap();
+  await expect(page.getByText(S.readFailed)).toBeVisible();
+  await page.getByRole('button', { name: S.retry }).tap();
+  await expect(page.getByRole('button', { name: S.continue })).toBeVisible();
+  await expect(page.getByText(S.readFailed)).toHaveCount(0);
+});
