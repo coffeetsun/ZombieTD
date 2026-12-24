@@ -1,4 +1,4 @@
-import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
+import { IDBDatabase as FakeDatabase, IDBFactory, IDBObjectStore } from 'fake-indexeddb';
 import { afterEach, expect, test, vi } from 'vitest';
 import { err, ok } from '../../../src/core/result.ts';
 import { type ListedSave, openSaves, type SaveStore } from '../../../src/game/saves.ts';
@@ -212,4 +212,49 @@ test('storage that never answers is not usable, rather than waited for', async (
   } finally {
     vi.useRealTimers();
   }
+});
+
+/** A transaction that takes the request and then does only what it is told. */
+function deafTransaction(after: (tx: IDBTransaction) => void = () => {}): () => IDBTransaction {
+  return () => {
+    const request = () => ({ result: undefined });
+    const tx = {
+      error: null,
+      objectStore: () => ({ put: request, get: request, getAll: request, delete: request }),
+      abort() {},
+    } as unknown as IDBTransaction;
+    queueMicrotask(() => after(tx));
+    return tx;
+  };
+}
+
+test('a transaction that neither completes nor aborts is a failure, not a wait, and the next try works', async () => {
+  const store = await openSaves(new IDBFactory());
+  await store.write(saveA, 1);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    const transaction = vi.spyOn(FakeDatabase.prototype, 'transaction').mockImplementation(deafTransaction() as never);
+    const answers = Promise.all([store.write(saveA, 2), store.list(), store.load('a'), store.exportText('a'), store.remove('a')]);
+    await vi.advanceTimersByTimeAsync(5_000);
+    const failed = err('storage-failed');
+    expect(await Promise.race([answers, new Promise((resolve) => setImmediate(() => resolve('waiting')))])).toEqual([
+      failed,
+      failed,
+      failed,
+      failed,
+      undefined,
+    ]);
+    transaction.mockRestore();
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(await store.load('a')).toEqual(ok(saveA));
+});
+
+test('a transaction that only reports an error is a failure at once', async () => {
+  const store = await openSaves(new IDBFactory());
+  vi.spyOn(FakeDatabase.prototype, 'transaction').mockImplementation(
+    deafTransaction((tx) => tx.onerror?.(new Event('error'))) as never,
+  );
+  expect(await store.write(saveA, 1)).toEqual(err('storage-failed'));
 });

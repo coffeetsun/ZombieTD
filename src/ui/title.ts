@@ -5,6 +5,7 @@ import { newSave, type Save } from '../sim/save/shape.ts';
 import type { ListedSave, SaveStore } from '../sim/save/store.ts';
 import { button, h } from './dom.ts';
 import { notify } from './notice.ts';
+import { oneAtATime } from './once.ts';
 
 export interface TitleModel {
   canContinue: boolean;
@@ -66,13 +67,15 @@ function download(name: string, text: string): void {
 /** Shows the title. It settles when the screen is up, and calls `start` when a save is chosen. */
 export async function showTitle(root: HTMLElement, store: SaveStore, on: { start(save: Save): void }): Promise<void> {
   let listOpen = false;
-  let busy = false;
-
-  /** One thing at a time, so a double tap does not make two saves. */
-  const once = (act: () => Promise<void>) => (): void => {
-    if (busy) return;
-    busy = true;
-    void act().finally(() => (busy = false));
+  const failed = (): void => notify(S.actionFailed);
+  const once = oneAtATime(failed);
+  /** For small actions that do not wait for anything. */
+  const safely = (act: () => void) => (): void => {
+    try {
+      act();
+    } catch {
+      failed();
+    }
   };
 
   const load = (id: string) =>
@@ -117,8 +120,8 @@ export async function showTitle(root: HTMLElement, store: SaveStore, on: { start
         );
       };
       actions.replaceChildren(
-        button(S.download, () => download(`moshi-${id.slice(0, 8)}.json`, text.value)),
-        button(S.copy, copy),
+        button(S.download, safely(() => download(`moshi-${id.slice(0, 8)}.json`, text.value))),
+        button(S.copy, safely(copy)),
         button(S.cancel, plain),
       );
     });
@@ -143,7 +146,7 @@ export async function showTitle(root: HTMLElement, store: SaveStore, on: { start
       input.value = '';
       if (file) importFile(file);
     });
-    return h('div', 'import', button(S.importSave, () => input.click()), input);
+    return h('div', 'import', button(S.importSave, safely(() => input.click())), input);
   };
 
   const render = async (): Promise<void> => {

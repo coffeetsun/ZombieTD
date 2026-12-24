@@ -38,3 +38,31 @@ test('saves that cannot be read are said so, and trying again brings them back',
   await expect(page.getByRole('button', { name: S.continue })).toBeVisible();
   await expect(page.getByText(S.readFailed)).toHaveCount(0);
 });
+
+test('storage that stops answering gives a message, and the title still works', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: S.newGame })).toBeVisible();
+  await page.evaluate(() => {
+    const request = () => ({ result: undefined });
+    IDBDatabase.prototype.transaction = () =>
+      ({ objectStore: () => ({ put: request, get: request, getAll: request }), abort() {} }) as unknown as IDBTransaction;
+  });
+  await page.getByRole('button', { name: S.newGame }).tap();
+  await expect(page.getByText(S.notSaved)).toBeVisible();
+  await expect(page.getByRole('button', { name: S.backToTitle })).toBeVisible();
+});
+
+test('an error inside a button is shown, and the next tap works', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    const real = crypto.getRandomValues;
+    crypto.getRandomValues = () => {
+      crypto.getRandomValues = real;
+      throw new Error('broken');
+    };
+  });
+  await page.getByRole('button', { name: S.newGame }).tap();
+  await expect(page.getByText(S.actionFailed)).toBeVisible();
+  await page.getByRole('button', { name: S.newGame }).tap();
+  await expect(page.getByRole('button', { name: S.backToTitle })).toBeVisible();
+});

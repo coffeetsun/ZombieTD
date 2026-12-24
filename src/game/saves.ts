@@ -9,6 +9,8 @@ const DATABASE = 'moshi';
 const STORE = 'saves';
 /** A browser that has not opened storage by now is treated as having none, so the title still shows. */
 const OPEN_WAIT_MS = 4000;
+/** Safari can leave a transaction that never ends. After this long it has failed. */
+const TRANSACTION_WAIT_MS = 4000;
 /** Marks an exported file as ours. */
 const GAME = 'moshi';
 
@@ -98,16 +100,33 @@ export async function openSaves(factory?: IDBFactory): Promise<SaveStore> {
       // Safari drops connections while the app is in the background: open again, once.
       tx = (await connect()).transaction(STORE, mode);
     }
-    return new Promise<T>((resolve, reject) => {
+    const used = db;
+    let waiting: ReturnType<typeof setTimeout> | undefined;
+    const done = new Promise<T>((resolve, reject) => {
+      const undo = (error: unknown): void => {
+        reject(error);
+        try {
+          tx.abort();
+        } catch {
+          // It had already ended.
+        }
+      };
+      waiting = setTimeout(() => {
+        // A connection that went deaf stays deaf: the next try opens a new one.
+        if (db === used) db = null;
+        used?.close();
+        undo(new Error('storage did not answer'));
+      }, TRANSACTION_WAIT_MS);
       tx.onabort = () => reject(tx.error ?? new Error('the transaction was undone'));
+      tx.onerror = () => reject(tx.error ?? new Error('the transaction failed'));
       try {
         const request = act(tx.objectStore(STORE));
         tx.oncomplete = () => resolve(request.result);
       } catch (error) {
-        tx.abort();
-        reject(error);
+        undo(error);
       }
     });
+    return done.finally(() => clearTimeout(waiting));
   };
 
   const put = async (record: SaveRecord): Promise<Result<void, 'storage-failed'>> => {

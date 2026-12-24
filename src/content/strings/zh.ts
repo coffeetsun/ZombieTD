@@ -25,6 +25,7 @@ export const S = {
   copied: '已复制。',
   copyFailed: '无法复制，请改用下载文件。',
   notSaved: '进度没有保存成功。',
+  actionFailed: '出错了，请再试一次。',
   readFailed: '暂时读不到存档，存档可能还在。请重试。',
   retry: '重试',
   missing: '找不到这个存档。',
