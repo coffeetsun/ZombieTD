@@ -265,7 +265,7 @@ class BuiltCity implements City {
       const off = Math.hypot(Math.max(box[0] - x, 0, x - box[2]), Math.max(box[1] - z, 0, z - box[3]));
       mesh.visible = off < draw + away;
       for (const strip of flat) strip.visible = off < near * 1.5 && away < near * 1.5;
-      if (trim) trim.visible = off < near && away < near * 1.5;
+      if (trim) trim.visible = off < near - away * 0.4 && away < near * 0.85;
     }
     this.field.update(x, z, away);
     this.signs.update(x, z, away);

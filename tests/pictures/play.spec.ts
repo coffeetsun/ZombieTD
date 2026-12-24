@@ -2,6 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { S } from '../../src/content/strings/zh.ts';
 import { fakeMap, newGame, tap } from './map.ts';
 
+// The cloud paints in software, a few frames a second at best. What is tested here is not how fast.
+test.setTimeout(90_000);
+
 type Finger = { x: number; y: number; id: number };
 const person = (page: Page) => page.evaluate(() => window.__debug?.person() ?? { x: 0, z: 0 });
 const yaw = (page: Page) => page.evaluate(() => window.__debug?.orbit().yaw ?? 0);
@@ -85,4 +88,23 @@ test('after a while in the background and a turn of the screen, all is as it was
   await page.setViewportSize({ width: 834, height: 1194 });
   await expect.poll(() => page.evaluate(() => document.querySelector('canvas')?.height)).toBe(1194);
   expect(await page.evaluate(() => window.__debug?.stats().triangles)).toBeGreaterThan(1000);
+});
+
+test('the look panel shows another hour and weather, and the clock of the game goes on by itself', async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 480 });
+  await play(page);
+  const rain = page.getByRole('button', { name: S.weather_rain, exact: true });
+  await expect(rain).toBeHidden();
+  await tap(page, S.look);
+  await page.locator('.look input').fill('23');
+  await expect(page.locator('.look output')).toHaveText('23:00');
+  await rain.tap();
+  await expect(rain).toHaveAttribute('aria-pressed', 'true');
+  await tap(page, S.look);
+  await expect(rain).toBeHidden();
+  // Only what is shown has changed: the save is still in the morning it was in.
+  await tap(page, S.backToTitle);
+  await tap(page, S.continue);
+  await tap(page, S.look);
+  await expect(page.locator('.look output')).toHaveText(/^08:/);
 });

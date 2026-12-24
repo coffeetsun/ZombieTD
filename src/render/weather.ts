@@ -29,11 +29,13 @@ export class Rain {
         vec3 at = uCamera + mod(from - uCamera, ${BOX.toFixed(1)}) - ${(BOX / 2).toFixed(1)};
         vec3 way = normalize(fall);
         vec3 side = normalize(cross(way, at - uEye));
+        // Asked of the whole drop, or half of it would be sent away and the other half stay.
+        bool gone = at.y < 0.3 || spot.z > uHard || distance(at, uEye) < 2.5;
         float far = distance(at, uEye);
         at += way * position.y * 0.55 + side * position.x * (0.008 + far * 0.0009);
         vEnd = position.y + 0.5;
         gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
-        if (at.y < 0.0 || spot.z > uHard || far < 2.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        if (gone) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }`,
       `
       varying float vEnd;

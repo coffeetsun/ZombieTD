@@ -58,7 +58,7 @@ export interface WeatherFacts {
 
 export const WEATHER_TABLE: Record<Weather, WeatherFacts> = {
   clear: { glow: 1, sun: 1, ambient: 1, grey: 0, dim: 1, fogStart: 1500, fogEnd: 4000, windows: 0, wet: 0, cloud: 0.15, rain: 0 },
-  overcast: { glow: 1.15, sun: 0.16, ambient: 1.2, grey: 0.7, dim: 0.88, fogStart: 260, fogEnd: 1100, windows: 0.08, wet: 0, cloud: 1, rain: 0 },
-  rain: { glow: 1.25, sun: 0.05, ambient: 1.04, grey: 0.72, dim: 0.8, fogStart: 90, fogEnd: 620, windows: 0.18, wet: 1, cloud: 1, rain: 1 },
+  overcast: { glow: 1.15, sun: 0.2, ambient: 1.28, grey: 0.7, dim: 0.88, fogStart: 260, fogEnd: 1100, windows: 0.08, wet: 0, cloud: 1, rain: 0 },
+  rain: { glow: 1.25, sun: 0.08, ambient: 1.3, grey: 0.7, dim: 0.9, fogStart: 90, fogEnd: 620, windows: 0.18, wet: 1, cloud: 1, rain: 1 },
   fog: { glow: 2.1, sun: 0.12, ambient: 1.16, grey: 0.8, dim: 0.98, fogStart: 15, fogEnd: 120, windows: 0.14, wet: 0.3, cloud: 1, rain: 0 },
 };

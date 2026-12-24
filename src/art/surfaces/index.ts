@@ -4,7 +4,6 @@ import { drawGround } from './ground.ts';
 import { TILE, Tile } from './tile.ts';
 import { drawFront, drawWall } from './walls.ts';
 
-export { FILLER } from './parts.ts';
 export { TILE } from './tile.ts';
 
 export interface DrawnTile {

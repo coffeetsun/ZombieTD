@@ -13,7 +13,6 @@ interface Recipe {
   ground: Paint;
   door: Paint;
   top: Ink;
-  blank?: Paint;
 }
 
 const WHITE: Ink = ['paint', 1];
@@ -820,7 +819,6 @@ export function drawWall(t: Tile, style: StyleId, part: WallPart): void {
   const r = RECIPES[style];
   r.wall(t);
   if (part === 'blank') {
-    r.blank?.(t);
     t.stain(20, 26, 6, 40);
     t.stain(70, 26, 4, 30);
     return;

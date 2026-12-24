@@ -9,6 +9,8 @@ export interface Debug {
   person(): { x: number; z: number } | null;
   /** Sends the person straight there. */
   walkTo(x: number, z: number): void;
+  /** Draws so many frames of play at once. The mean milliseconds of script in one, without the painting. */
+  measure(frames: number): number;
 }
 
 declare global {

@@ -15,6 +15,8 @@ const SIZE = 128;
 const REACH = 45;
 /** Open country's own say, against one house's. */
 const COUNTRY = 0.12;
+/** Where buildings cover more of the ground than this, and few are houses, a gap between them is no meadow. */
+const TOWN = 0.13;
 
 /** Lawn around houses and in the open; paving around shops, flats and offices. */
 export function landUse(place: PlaceFile, reach: number): LandUse {
@@ -38,6 +40,9 @@ export function landUse(place: PlaceFile, reach: number): LandUse {
       }
     }
   }
-  const green = Uint8Array.from(all, (sum, i) => Math.round((255 * ((lawn[i] as number) + COUNTRY)) / (sum + COUNTRY)));
+  const covered = place.buildings.reduce((sum, b) => sum + Math.abs(area(b.rings[0] ?? [])), 0) / (Math.PI * place.radius * place.radius);
+  const houses = place.buildings.filter((b) => b.kind === 'house').length / Math.max(1, place.buildings.length);
+  const open = covered > TOWN && houses < 0.3 ? 0 : COUNTRY;
+  const green = Uint8Array.from(all, (sum, i) => Math.round((255 * ((lawn[i] as number) + open)) / (sum + COUNTRY)));
   return { size: SIZE, cell, origin, green };
 }

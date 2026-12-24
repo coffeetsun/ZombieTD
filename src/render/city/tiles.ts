@@ -30,6 +30,3 @@ export function tileStack(): THREE.DataArrayTexture {
   made = texture;
   return texture;
 }
-
-/** Bytes of graphics memory the tiles take, with their smaller copies. */
-export const tileBytes = (): number => Math.round(TILE * TILE * 4 * SURFACES.length * (4 / 3));

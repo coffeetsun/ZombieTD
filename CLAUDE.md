@@ -4,7 +4,7 @@ A lone-survivor sandbox in the browser: the end of the world comes to a real pla
 
 ## Where things stand
 
-Part 1, steps 1 to 3 are built: an installable offline app with versioned saves; a new game that searches for any place, downloads 800 m around a pin once, and keeps it as a **place file** in the save; and that place in 3D in plain colours, with a layered pixel person to steer through it, a follow camera, walls that are cut down when they hide the person, and three quality levels. The look (step 4) is next. `docs/NEXT.md` says what comes next. The whole-game design and the part 1 design are approved; part 1's steps are being planned one at a time. The game's code lives on `main`; step branches start from it and are merged back by the main session. The live build is at zombietd.vercel.app (the main session deploys it by hand). A throwaway test from before lives on the branch `claude/spike-place`. Start here:
+Part 1, steps 1 to 4 are built: an installable offline app with versioned saves; a new game that searches for any place, downloads 800 m around a pin once, and keeps it as a **place file** in the save; and that place in 3D with pixel surfaces, street furniture, day and night and weather, with a layered pixel person to steer through it, a follow camera, walls that are cut down when they hide the person, and three quality levels. **The look (step 4) waits for the owner's verdict**: `docs/look/gallery.html`. Nothing is built on it before they approve it. `docs/NEXT.md` says what comes next. The whole-game design and the part 1 design are approved; part 1's steps are being planned one at a time. The game's code lives on `main`; step branches start from it and are merged back by the main session. The live build is at zombietd.vercel.app (the main session deploys it by hand). A throwaway test from before lives on the branch `claude/spike-place`. Start here:
 
 - `docs/superpowers/specs/2026-12-24-game-design.md`: the whole game. Read it before any work.
 - `docs/superpowers/specs/2026-12-24-part1-place-design.md`: part 1, the place. Its section 12 is the order of steps.
@@ -24,9 +24,11 @@ Node 22. `npm install` first.
 | `npm run pictures` | builds, then compares the kept pictures and runs the offline and storage tests in Chromium |
 | `npm run pictures:update` | makes the kept pictures again. Look at each one before committing it |
 | `npm run record -- <name> <lat> <lon> [radius]` | records a public landmark's raw map features into `tests/places/`. Never a home |
+| `node scripts/surface-sheet.ts [folder] [scale]` | every surface tile on contact sheets, into `out/` |
+| `node scripts/gallery.ts` | makes `docs/look/gallery.html` again, with `npm run preview` running |
 | `npm run icons` | draws the app icons into `public/icons/` |
 
-Addresses for looking: `?shot=1&yaw=&pitch=&distance=&quality=high|medium|low&ui=0|1` draws one still frame (angles in degrees, distance in metres) and sets `data-ready="1"` on the body. With `&place=<landmark>&x=&z=` it is drawn in a recorded landmark with the person standing there, in metres from its middle (`marina-bay-sands`, `shibuya-crossing`, `sapporo-station`, `levittown`); the dev and preview servers answer for those, and the build does not hold them. `?debug=1` adds `window.__debug` with `stats()`, `orbit()`, `setOrbit()`, `person()` and `walkTo(x, z)`.
+Addresses for looking: `?shot=1&yaw=&pitch=&distance=&quality=high|medium|low&ui=0|1` draws one still frame (angles in degrees, distance in metres) and sets `data-ready="1"` on the body. With `&place=<landmark>&x=&z=` it is drawn in a recorded landmark with the person standing there, in metres from its middle (`marina-bay-sands`, `shibuya-crossing`, `sapporo-station`, `levittown`, and `full-size`, 6,000 buildings for measuring); `&hour=<0-24>&weather=clear|overcast|rain|fog` set the light (noon and clear when left out); the dev and preview servers answer for those, and the build does not hold them. `?debug=1` adds `window.__debug` with `stats()`, `orbit()`, `setOrbit()`, `person()`, `walkTo(x, z)` and `measure(frames)`, the script time of a frame.
 
 ## Layers
 
@@ -35,6 +37,14 @@ Addresses for looking: `?shot=1&yaw=&pitch=&distance=&quality=high|medium|low&ui
 **Everything reads the place file, never the map's tiles.** The way in is one direction: `src/game/fetch/` reads tiles into `RawFeatures` (`src/sim/place/raw.ts`), `makePlace` (`src/sim/place/make.ts`, pure, seeded) turns those into a `PlaceFile` (`src/sim/place/shape.ts`), and the save keeps it. A place already in a save is never made again. What the map's words mean to the game is in `src/content/overtureKinds.ts`. Picture tests never reach the network: `tests/pictures/map.ts` answers from the recorded landmarks.
 
 **The city is pure mesh data first.** `src/sim/city/` turns a place file into plain arrays (`buildings.ts`, `ground.ts`, `bridges.ts`) and into the map of where a person can stand (`walk.ts`): no three.js, same place in, same arrays out. Long work there is a generator of steps (`src/core/steps.ts`), so that `render` can spread it over frames. `src/render/city/` only uploads, lights and cuts. The flat ground layers are painted in order without depth, and the water is a hole in the land made with the stencil.
+
+**Surfaces are tiles.** A tile is 96 by 96 texels, 3 by 3 m (32 a metre, the one density), drawn by code from one palette of 64 colours (`src/content/palette.ts`). `src/content/surfaces.ts` lists them all; a tile's place in that list is its layer in the one stack of tiles. `src/art/surfaces/` draws walls and ground, `src/art/props/` the pictures and models of street things. A tile's `glow` says what shines at night: up to 128 while its window is lit, above that all night. On wall tiles, rows 8 to 23 hold nothing but wall, because a storey higher than 3 m takes them more than once: nothing is ever stretched.
+
+**A wall is one piece of mesh.** Which bay, storey and tile a spot of it shows is worked out in the shader (`src/render/city/material.ts`) by the same rule as `spotOn` in `src/sim/city/facades.ts`, which is the tested one. Change both or neither. Roads choose their lines the same way. What stands out from walls and roofs (parapets, balconies, awnings, eaves) is a second mesh, `trim`, drawn only near the person. `more.w` of a corner says what a cut does to it (`CUT` in `mesh.ts`).
+
+**Street things** are placed by `src/sim/city/props.ts` from the seed, and are on the walk map from the start. `render` draws the nearest of each kind, one instanced mesh a model, within the limits in `src/render/city/props.ts`.
+
+**The hour and the weather are rules** (`src/sim/world/`): the sky is a table in `src/content/sky.ts`, blended. `src/game/worldTime.ts` moves the save's clock by time played, and holds what the 外观 panel shows instead without touching the save.
 
 **How a person looks is one description**, `Look` in `src/sim/person/look.ts`: places in the lists of `src/content/looks.ts`. Add choices at the end of a list and never take one out. `src/art/person/sheet.ts` draws the pixel person from it.
 

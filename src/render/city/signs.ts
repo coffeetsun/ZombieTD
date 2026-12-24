@@ -162,6 +162,3 @@ export class Signs {
     this.texture?.dispose();
   }
 }
-
-/** Bytes of graphics memory the names take, with their smaller copies. */
-export const SIGN_BYTES = Math.round(WIDTH * HEIGHT * 4 * (4 / 3));

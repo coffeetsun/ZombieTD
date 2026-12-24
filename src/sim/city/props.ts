@@ -472,19 +472,24 @@ const PASSES = 30;
 /** Puts the things on the map, and takes away those that shut off a piece of ground that was open before. */
 function* keepOpen(map: WalkMap, all: readonly Prop[], total: number): Steps<Prop[]> {
   const bare = { clear: map.clear.slice(), blocked: map.blocked.slice() };
-  const before = regionsOf(map);
+  // The queue is as large as the map, so there is one for every time it is needed.
+  const queue = new Int32Array(map.clear.length);
+  const open = ((): Uint8Array => {
+    const { region, largest } = regionsOf(map, queue);
+    return Uint8Array.from(region, (id) => (id === largest ? 1 : 0));
+  })();
   yield { done: total, total };
   let props = [...all];
   for (let round = 0; round < 4; round++) {
     for (const p of props) if (p.blocks > 0 && p.y === 0) block(map, blockOf(p));
     yield { done: total, total };
-    const after = regionsOf(map);
+    const after = regionsOf(map, queue);
     yield { done: total, total };
     const cells = SHUT_OFF / (map.cell * map.cell);
     const shut = new Set<number>();
     after.size.forEach((size, region) => {
       const start = after.first[region] as number;
-      if (region !== after.largest && size > cells && before.region[start] === before.largest) shut.add(region);
+      if (region !== after.largest && size > cells && open[start] === 1) shut.add(region);
     });
     if (shut.size === 0) return props;
     const guilty = (p: Prop): boolean => {
@@ -504,9 +509,8 @@ function* keepOpen(map: WalkMap, all: readonly Prop[], total: number): Steps<Pro
 }
 
 /** Which piece of open ground each square belongs to, -1 for none. */
-function regionsOf({ clear, width }: WalkMap): { region: Int32Array; size: number[]; first: number[]; largest: number } {
+function regionsOf({ clear, width }: WalkMap, queue: Int32Array): { region: Int32Array; size: number[]; first: number[]; largest: number } {
   const region = new Int32Array(clear.length).fill(-1);
-  const queue = new Int32Array(clear.length);
   const [size, first]: [number[], number[]] = [[], []];
   let largest = 0;
   for (let start = 0; start < clear.length; start++) {

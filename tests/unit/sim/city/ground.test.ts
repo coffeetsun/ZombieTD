@@ -251,3 +251,9 @@ test('land is lawn among houses and paved among shops', () => {
   // Open country.
   expect(at(0, -600)).toBeGreaterThan(150);
 });
+
+test('around a dense town the open land is paved too', () => {
+  const blocks = Array.from({ length: 64 }, (_, i) => solid(`b${i}`, [square(-200 + (i % 8) * 50, -200 + Math.floor(i / 8) * 50, 30)], 20));
+  const { land } = buildGround(town({ radius: 250, buildings: blocks }));
+  expect(Math.max(...land.green)).toBeLessThan(110);
+});

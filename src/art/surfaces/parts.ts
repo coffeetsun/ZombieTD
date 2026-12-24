@@ -1,12 +1,11 @@
 import type { RampName } from '../../content/palette.ts';
-import { DIM, type Ink, LIT, SIGN, TILE, type Tile } from './tile.ts';
+import { DIM, type Ink, LIT, TILE, type Tile } from './tile.ts';
 
 /**
  * The pieces walls are made of. A tile is one storey of 3 m, top row first. The rows from 8 to 23 are nothing but
  * wall, and every material repeats after 16 rows, so that a taller storey can take that stretch more than once.
  */
 export type Paint = (t: Tile) => void;
-export const FILLER = { from: 8, rows: 16 } as const;
 
 const each = (step: number, act: (at: number) => void): void => {
   for (let at = 0; at < TILE; at += step) act(at);
@@ -293,13 +292,4 @@ export function pipe(t: Tile, x: number, ink: Ink = ['metal', 2]): void {
   t.rect(x + 3, 0, 1, TILE, [ink[0], ink[1] - 1]);
   t.rect(x + 4, 0, 1, TILE, ['ink', 0]);
   t.rect(x - 1, 60, 6, 2, [ink[0], ink[1] - 1]);
-}
-
-/** A lit board with nothing readable on it: stripes and a block, as a sign looks from afar. */
-export function boardSign(t: Tile, x: number, y: number, w: number, h: number, ink: Ink, mark: Ink): void {
-  t.rect(x, y, w, h, ink, SIGN);
-  t.frame(x, y, w, h, [ink[0], ink[1] - 1]);
-  const mid = y + Math.floor(h / 2);
-  t.rect(x + 4, mid - 3, 6, 6, mark, SIGN);
-  for (let i = x + 14; i < x + w - 6; i += 7) t.rect(i, mid - 2, 4, 4, mark, SIGN);
 }

@@ -8,7 +8,7 @@ import type { Quality } from '../quality.ts';
 import type { Light } from './material.ts';
 import { poolMaterial, propMaterial } from './material.ts';
 
-/** How far each kind is drawn, in metres past the person, and how many of it at most. */
+/** How far each kind is drawn, in metres past the person, and how many of each of its models at most. */
 interface Reach {
   far: number;
   most: number;
@@ -18,11 +18,11 @@ interface Reach {
 }
 const small = (far: number, most: number): Reach => ({ far, most, above: false, shadow: false });
 const REACH: Record<PropKind, Reach> = {
-  tree: { far: 420, most: 1100, above: true, shadow: true },
-  car: { far: 320, most: 500, above: true, shadow: true },
+  tree: { far: 420, most: 480, above: true, shadow: true },
+  car: { far: 320, most: 90, above: true, shadow: true },
   bush: { far: 110, most: 320, above: false, shadow: true },
   lamp: { far: 260, most: 220, above: false, shadow: true },
-  tank: { far: 380, most: 200, above: true, shadow: true },
+  tank: { far: 380, most: 110, above: true, shadow: true },
   busStop: { far: 160, most: 20, above: false, shadow: true },
   acUnit: small(150, 320),
   vent: small(110, 200),
@@ -40,6 +40,10 @@ const SHARE: Record<Quality, number> = { high: 1, medium: 0.55, low: 0.3 };
 const MOVED = 12;
 /** Above this, in metres from camera to person, only what shows from above is drawn. */
 const ABOVE = 170;
+/** From further than this trees and cars are a few pixels, and fewer of them are drawn. */
+const DOTS = 330;
+/** And from further than this their shadows are not missed. */
+const SHADOWS = 110;
 
 const GREENS: readonly Colour[] = [[255, 255, 255], [236, 244, 214], [220, 232, 226], [255, 238, 206], [206, 222, 200]];
 const MACHINES: readonly Colour[] = [[206, 84, 76], [236, 236, 232], [92, 122, 178]];
@@ -155,7 +159,7 @@ export class PropField {
   update(x: number, z: number, away: number): void {
     if (Math.hypot(x - this.at.x, z - this.at.z) < MOVED && Math.abs(away - this.at.away) < 6 + this.at.away * 0.15) return;
     this.at = { x, z, away };
-    const share = SHARE[this.quality];
+    const share = SHARE[this.quality] * (away > DOTS ? 0.45 : 1);
     const matrix = new THREE.Matrix4();
     const place = (p: Prop, scale: number, y = p.y): THREE.Matrix4 => {
       const [c, s] = [Math.cos(p.turn) * scale, Math.sin(p.turn) * scale];
@@ -166,6 +170,7 @@ export class PropField {
       const shown = above || away < ABOVE ? near(props, x, z, far * share + away * (above ? 1 : 0.4), Math.min(mesh.instanceMatrix.count, Math.ceil(most * share))) : [];
       mesh.visible = shown.length > 0;
       mesh.count = shown.length;
+      mesh.castShadow = REACH[kind].shadow && away < SHADOWS;
       shown.forEach((p, i) => {
         mesh.setMatrixAt(i, place(p, scaleOf(p)));
         paint.setXYZ(i, ...paintOf(p));

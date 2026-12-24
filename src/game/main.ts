@@ -49,6 +49,14 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
     setOrbit,
     person: () => world?.walk.at() ?? null,
     walkTo: (x, z) => world?.walk.goTo(x, z),
+    measure(frames) {
+      const began = performance.now();
+      for (let i = 0; i < frames; i++) {
+        world?.frame(1 / 60, { dx: 1.4, dz: 0 });
+        stage.frame(1 / 60);
+      }
+      return (performance.now() - began) / frames;
+    },
   });
 
   if (shot) {

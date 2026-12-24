@@ -8,26 +8,33 @@
 
 - **Part 1, step 3: the city as shapes.** Branch `claude/part1-step3-city-shapes`. After 开始 the player stands in their own place in 3D, in plain colours. A thumb in the lower left walks and, pushed far, runs; anywhere else one finger turns, a pinch zooms, two fingers tilt. On a PC: WASD or arrows, Shift, drag, right drag, wheel. 画质 changes the quality. Saves are version 3 (the person's look).
 
+- **Part 1, step 4: the look outside.** Branch `claude/part1-step4-the-look`. Pixel surfaces on every wall, roof, road and lawn; pitched roofs on houses; kerbs, road lines and crossings; street lamps, trees, parked cars, bus stops, vending machines, signs with the buildings' own names; day and night on the game's clock with lit windows; clear, overcast, rain and fog. 外观 in play shows any hour and weather.
+
 ## Next
 
-- **Part 1, step 4: the look outside** (part 1 design, sections 7 and 12): pixel surfaces, roofs, street detail, light, day and night, weather. It is the owner's checkpoint: they approve the look before more is built on it. Its plan is `docs/superpowers/plans/2026-12-24-part1-step4-the-look.md`.
+- **The owner's verdict on the look.** Open `docs/look/gallery.html`, or play and use 外观. Nothing more is built on the look before they approve it.
+- Only then **part 1, step 5: walking** (part 1 design, sections 8 and 12). It has no plan yet.
 
-## Numbers from step 3
+## Numbers from step 4
 
-Measured in the cloud's Chromium at 1194 by 834. The budget at High is 400,000 triangles, 150 draw calls and 4 ms of script a frame, and half of the first two at Medium. Shadows are counted. The recorded Shibuya is only 300 m around, so there is also a made-up place of 6,000 buildings, as full as a real one gets.
+Measured in the cloud's Chromium at 1194 by 834, at noon in clear weather, with shadows counted. The budget at High is 400,000 triangles, 150 draw calls and 4 ms of script a frame, and half of the first two at Medium. `far out` is 800 m, `above` 280 m. The place of 6,000 buildings is made up, as full as a real one gets.
 
 | Place | View | High: triangles / calls / script | Medium: triangles / calls / script |
 |---|---|---|---|
-| Shibuya, 458 buildings | default | 23,141 / 15 / 1.4 ms | 16,427 / 9 / 0.6 ms |
-| | far out | 28,710 / 30 / 1.4 ms | 19,387 / 17 / 0.6 ms |
-| 6,000 buildings | default | 112,824 / 18 / 1.5 ms | 75,529 / 9 / 0.9 ms |
-| | far out | 241,451 / 86 / 1.6 ms | 144,775 / 44 / 1.8 ms |
+| Shibuya, 458 buildings | default | 170,108 / 63 / 0.9 ms | 67,694 / 39 / 0.5 ms |
+| | above | 77,303 / 39 / 0.7 ms | 64,848 / 26 / 0.9 ms |
+| | far out | 77,570 / 42 / 0.7 ms | 60,647 / 29 / 0.9 ms |
+| 6,000 buildings | default | 300,865 / 68 / 1.9 ms | 160,629 / 36 / 0.9 ms |
+| | 60 m | 356,676 / 81 / 1.4 ms | 184,137 / 45 / 1.0 ms |
+| | above | 287,538 / 66 / 1.5 ms | 170,324 / 34 / 0.5 ms |
+| | far out | 336,636 / 94 / 0.9 ms | 198,773 / 50 / 0.6 ms |
 
-The 6,000 buildings opened in 2.5 s. Frames a second say nothing there: the cloud has no graphics chip.
+Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB of shadows; about 32 MB of the 64 allowed. A place of 6,000 buildings opens in about 6 s here, up from 2.5 s; placing things and checking that none shuts anybody in is a good part of it.
 
 ## For the owner, whenever they like
 
 - On the iPad, in Safari: 新游戏, search for your own neighbourhood, and see whether the kinds and heights look right. Then try it from the home screen and in flight mode. None of that can be checked from the cloud.
+- **Step 4, on the iPad: is it smooth at 画质 高, and does it stay cool?** Frame rate cannot be judged from the cloud. Every spot of ground is painted several times over, which is the first thing to look at if it is not.
 - Step 3, on the iPad: whether walking with the thumb feels right, whether it is smooth at 画质 高, and whether 高 was chosen by itself the first time (Safari may not say how strong the device is).
 
 ## To know
@@ -41,14 +48,18 @@ The 6,000 buildings opened in 2.5 s. Frames a second say nothing there: the clou
 
 ## Known and left for later
 
-- A building between a far-away camera and the person is cut down too, so from high above there can be a gap in the city beside the person.
 - A new game that starts in a closed courtyard is moved to the nearest open ground, because there are no doors yet.
 - Railway land is walkable; only the tracks block. A street drawn over water can be walked on even if the map did not call it a bridge.
-- Trees from the map are not drawn yet (step 4).
 - No bridge ramp is steeper than 1 in 8, so a bridge shorter than 80 m stays below 5 m. Step 5, which puts people on decks, must read its height (`deckLines` in `src/sim/city/bridges.ts`).
-- Zoomed out 60 m or more with a flat camera, now and then a building near the camera is sliced open: it is nearer than the near plane, and only those within 2 m are cut down.
 - If making the person failed after the city was built, the city would stay behind the title (`openWorld` in `src/game/play.ts`). Never seen.
-- The storey bands take every floor above the first to be equally high, which is so in all data today.
+- Storeys are drawn as if every floor above the first were equally high, which is so in all data today. A hall of one room higher than 6 m shows rows of windows as if it had floors.
+
+- **What looks weakest in step 4, in order.** A cut-down building is a bare floor with a rim, and with a flat camera it can fill the bottom of the picture: insides (step 6) will fill it. Large flat roofs and squares are plain when seen from above. The green or brown board between a shop's front and the floor above is empty where the map has no name for the building. Trees have three shapes. Cars are always parked and none is ever lit.
+- Doors are drawn where the wall's rule puts them, one in eight bays of a street front. Step 6 decides where doors are, and the walls must then draw them there (`door` in `buildings.ts`).
+- The map's rails at ground level are drawn even where they really run in a cutting or under a street, as at Shibuya.
+- Open land in a dense town is drawn as bare concrete, and among houses as lawn; the line between them is a guess from the buildings around.
+- Cars are parked wherever a street has room, also where parking is forbidden.
+- Signs use the device's own font, so they differ a little between devices. So do the kept pictures with a name in them (`city-long-wall`, `city-night`).
 
 - A few very large buildings are cut by a tile's edge. Their pieces are kept as `parts` that meet at the cut, not joined into one outline. Step 6 needs one outline.
 - By the design's rule, a station, hall, factory or supermarket with a real height and no floor count is one room of its full height, however tall. A station under a tower could become one very tall room. Worth a limit before step 6.

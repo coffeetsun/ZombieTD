@@ -13,7 +13,7 @@ for (const [name, address] of [
   ['dusk', 'place=levittown&x=94&z=-140&distance=34&pitch=30&hour=18.5'],
   ['night', `${STREET}&hour=23`],
   ['night-fog', 'place=shibuya-crossing&distance=30&pitch=25&hour=23&weather=fog'],
-  ['rain', 'place=marina-bay-sands&x=-20&z=20&distance=40&pitch=30&yaw=200&weather=rain'],
+  ['rain', 'place=marina-bay-sands&x=-120&z=-60&distance=26&pitch=26&yaw=20&weather=rain'],
   ['cut-down', 'place=shibuya-crossing&x=-134.3&z=-60.8'],
   ['whole-place', 'place=marina-bay-sands&distance=1200&pitch=40'],
 ] as const) {
