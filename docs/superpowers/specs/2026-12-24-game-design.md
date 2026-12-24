@@ -25,6 +25,8 @@ Project Zomboid and the 末日 web novels say what kind of game this is. Nothing
 
 ## 2. Goals, non-goals, anti-goals
 
+**Who it is for (owner: "Only for me").** The owner alone. There is no public release to plan for: no age gate, no range of other people's devices, no load on the map service beyond one player. The repository is public today; nothing private goes in it.
+
 **Goals**
 
 - Opens from a link in Safari on an iPad, can be added to the home screen, plays well by touch. Also plays with keyboard and mouse on a PC.
