@@ -12,8 +12,8 @@
 
 ## Next
 
-- **The owner's verdict on the look.** Open `docs/look/gallery.html`, or play and use 外观. Nothing more is built on the look before they approve it.
-- Only then **part 1, step 5: walking** (part 1 design, sections 8 and 12). It has no plan yet.
+- **The owner approved the look of step 4 on 24 Dec 2026** ("Looks really nice... can proceed for now"). Build on it; do not restyle.
+- **Part 1, step 5: walking, doors and your own person.** Its plan is `docs/superpowers/plans/2026-12-24-part1-step5-walking.md`.
 
 ## Numbers from step 4
 
