@@ -129,3 +129,23 @@ export const STYLES_OF: Record<Kind, readonly StyleId[]> = {
   parking: ['parking'],
   misc: ['misc', 'industrial-block', 'industrial-sheet'],
 };
+
+/**
+ * What is inside buildings has a stack of tiles of its own, because the city's is nearly full. A later step may add to
+ * the end of this list. Walls are one storey high like those outside, and their rows 8 to 23 are plain wall as well.
+ */
+export const INSIDE_WALLS = ['wall-plaster', 'wall-paper', 'wall-paint', 'wall-block'] as const;
+export const INSIDE_FLOORS = ['floor-concrete', 'floor-boards', 'floor-tile', 'floor-carpet', 'floor-lino'] as const;
+export const INSIDE_THINGS = ['tread', 'stair-side', 'lift-door', 'lift-wall', 'lift-floor', 'door-leaf', 'frame', 'pane', 'rail'] as const;
+export type InsideWall = (typeof INSIDE_WALLS)[number];
+export type InsideFloor = (typeof INSIDE_FLOORS)[number];
+export type InsideId = InsideWall | InsideFloor | (typeof INSIDE_THINGS)[number];
+export const INSIDES: readonly InsideId[] = [...INSIDE_WALLS, ...INSIDE_FLOORS, ...INSIDE_THINGS];
+
+const INSIDE_LAYERS = new Map(INSIDES.map((id, i) => [id, i]));
+/** Which layer of the inside's stack this tile is. */
+export const insideIndex = (id: InsideId): number => INSIDE_LAYERS.get(id) as number;
+
+/** The door in the picture of a wall with one: across from `from` to `to`, below row `top`. Its leaves swing in play. */
+export const leavesOf = (tile: SurfaceId, width: number): { from: number; to: number; top: number } =>
+  tile === 'door-bay' ? { from: 5, to: 91, top: 7 } : width > 1 ? { from: 19, to: 77, top: 29 } : { from: 34, to: 63, top: 29 };

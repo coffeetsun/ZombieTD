@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { drawTile, TILE } from '../../../../src/art/surfaces/index.ts';
 import { PALETTE } from '../../../../src/content/palette.ts';
-import { GROUNDS, SURFACES, THINGS, tileIndex } from '../../../../src/content/surfaces.ts';
+import { GROUNDS, INSIDE_FLOORS, INSIDE_WALLS, INSIDES, SURFACES, THINGS, tileIndex } from '../../../../src/content/surfaces.ts';
 
 const known = new Set(PALETTE.map((c) => c.join()));
 const drawn = SURFACES.map((id) => ({ id, ...drawTile(id) }));
@@ -20,6 +20,29 @@ const seamless = (rgba: Uint8ClampedArray, across: boolean): boolean => {
   const inside = Math.max(...Array.from({ length: TILE - 1 }, (_, i) => apart(rgba, i, i + 1, across)));
   return apart(rgba, TILE - 1, 0, across) <= inside + 25.5;
 };
+
+const inside = INSIDES.map((id) => ({ id, ...drawTile(id) }));
+
+describe.each(inside)('inside: $id', ({ id, rgba, glow }) => {
+  test('is a full tile in the colours of the palette', () => {
+    expect(rgba).toHaveLength(96 * 96 * 4);
+    const strange = new Set<string>();
+    for (let i = 0; i < rgba.length; i += 4) if (!known.has(`${rgba[i]},${rgba[i + 1]},${rgba[i + 2]}`) || rgba[i + 3] !== 255) strange.add(`${i}`);
+    expect([...strange]).toEqual([]);
+  });
+  if ((INSIDE_WALLS as readonly string[]).includes(id)) {
+    test('is a wall that repeats to the side, with plain wall where a high storey takes it more than once', () => {
+      expect(seamless(rgba, true)).toBe(true);
+      expect(glow.some((v) => v > 0)).toBe(false);
+    });
+  }
+  if ((INSIDE_FLOORS as readonly string[]).includes(id) || id === 'tread') {
+    test('repeats without a seam', () => {
+      expect(seamless(rgba, true)).toBe(true);
+      expect(seamless(rgba, false)).toBe(true);
+    });
+  }
+});
 
 describe.each(drawn)('$id', ({ id, size, rgba, glow }) => {
   test('is a full tile in the colours of the palette', () => {
@@ -70,6 +93,10 @@ test('no two tiles are the same, and each is drawn the same every time', () => {
   const text = drawn.map(({ rgba, glow }) => `${Buffer.from(rgba.buffer).toString('base64')} ${Buffer.from(glow.buffer).toString('base64')}`);
   expect(new Set(text).size).toBe(SURFACES.length);
   for (const id of [SURFACES[0], SURFACES[60], 'asphalt-b'] as const) if (id) expect(drawTile(id).rgba).toEqual(drawn[tileIndex(id)]?.rgba);
+});
+
+test('no two tiles inside are the same', () => {
+  expect(new Set(inside.map(({ rgba }) => Buffer.from(rgba.buffer).toString('base64'))).size).toBe(INSIDES.length);
 });
 
 test('there is room for every layer in one byte', () => {

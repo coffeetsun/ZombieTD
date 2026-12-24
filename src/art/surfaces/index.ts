@@ -1,6 +1,7 @@
-import { type DoorId, DOORS, FRONTS, type GroundId, STYLES, type SurfaceId, type ThingId, THINGS, WALL_PARTS } from '../../content/surfaces.ts';
+import { type DoorId, DOORS, FRONTS, type GroundId, type InsideId, INSIDES, STYLES, type SurfaceId, type ThingId, THINGS, WALL_PARTS } from '../../content/surfaces.ts';
 import { drawThing } from '../props/pictures.ts';
 import { drawGround } from './ground.ts';
+import { drawInside } from './inside.ts';
 import { TILE, Tile } from './tile.ts';
 import { drawDoor } from './doors.ts';
 import { drawFront, drawWall } from './walls.ts';
@@ -18,8 +19,12 @@ export interface DrawnTile {
 }
 
 /** Draws one tile of 3 by 3 m. The same name always gives the same picture. */
-export function drawTile(id: SurfaceId): DrawnTile {
+export function drawTile(id: SurfaceId | InsideId): DrawnTile {
   const t = new Tile(id);
+  if (isInside(id)) {
+    drawInside(t, id);
+    return { size: TILE, rgba: t.rgba(), glow: t.glow };
+  }
   const cut = id.lastIndexOf('-');
   const [head, tail] = [id.slice(0, cut), id.slice(cut + 1)];
   const style = STYLES.find((s) => s === head);
@@ -32,3 +37,5 @@ export function drawTile(id: SurfaceId): DrawnTile {
   else drawGround(t, id as GroundId);
   return { size: TILE, rgba: t.rgba(), glow: t.glow };
 }
+
+const isInside = (id: SurfaceId | InsideId): id is InsideId => (INSIDES as readonly string[]).includes(id);

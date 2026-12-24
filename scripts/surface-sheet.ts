@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import { drawSheet } from '../src/art/person/sheet.ts';
 import { drawTile, TILE } from '../src/art/surfaces/index.ts';
-import { FRONTS, GROUNDS, STYLES, type SurfaceId, THINGS, WALL_PARTS } from '../src/content/surfaces.ts';
+import { FRONTS, GROUNDS, INSIDES, STYLES, type SurfaceId, THINGS, WALL_PARTS } from '../src/content/surfaces.ts';
 import { defaultLook } from '../src/sim/person/look.ts';
 
 /**
@@ -50,6 +50,15 @@ flat.forEach((id, n) => {
   for (const [dx, dy] of [[0, 0], [TILE, 0], [0, TILE], [TILE, TILE]] as const) ground.put(rgba, TILE, TILE, x + dx, y + dy);
 });
 ground.save('ground');
+
+const inside = new Sheet(6 * (TILE * 2 + GAP), Math.ceil(INSIDES.length / 6) * (TILE * 2 + GAP));
+INSIDES.forEach((id, n) => {
+  const { rgba } = drawTile(id);
+  const [x, y] = [(n % 6) * (TILE * 2 + GAP), Math.floor(n / 6) * (TILE * 2 + GAP)];
+  // Walls stand on their foot, so they repeat only to the side.
+  for (const [dx, dy] of id.startsWith('wall') ? [[0, 0], [TILE, 0]] as const : [[0, 0], [TILE, 0], [0, TILE], [TILE, TILE]] as const) inside.put(rgba, TILE, TILE, x + dx, y + dy);
+});
+inside.save('inside');
 
 const things = new Sheet(THINGS.length * STEP, TILE);
 THINGS.forEach((id, n) => {

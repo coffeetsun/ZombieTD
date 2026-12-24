@@ -7,7 +7,7 @@ import type { Building, PlaceFile } from '../place/shape.ts';
 import { type Around, lookAround } from './around.ts';
 import type { Door } from '../building/doors.ts';
 import { BAY, baysAround, doorTileOf, type Edge, frontOf, runsOf, type Storeys, storeysOf, styleOf, tintOf } from './facades.ts';
-import { CUT, fillRings, FLOOR, MeshBuilder, type MeshData, plain, SURFACE, soundRings } from './mesh.ts';
+import { type Brush, CUT, fillRings, FLOOR, MeshBuilder, type MeshData, plain, SURFACE, soundRings } from './mesh.ts';
 import { type Gable, gablesOf, inset } from './roofs.ts';
 import { solidsOf } from './solids.ts';
 import { awning, balconies, blades, gable, doorStep, gableTrim, PARAPET, parapet, stairHead } from './trim.ts';
@@ -361,6 +361,43 @@ function dress(b: Building, index: number, solids: readonly { rings: number[][];
       });
     });
   }
+}
+
+/** A piece of a building's outside wall: from a to b, which faces the left of that way, with what it wears. */
+export interface FacadePiece {
+  ax: number;
+  az: number;
+  bx: number;
+  bz: number;
+  low: number;
+  high: number;
+  /** Metres from the first bay at a and at b. */
+  along: readonly [number, number];
+  brush: Brush;
+}
+
+/** Notes the walls that are put into it, and draws nothing. */
+class Notes extends MeshBuilder {
+  readonly pieces: FacadePiece[] = [];
+  override wall(ax: number, az: number, bx: number, bz: number, low: number | readonly [number, number], high: number | readonly [number, number], along?: readonly [number, number]): void {
+    if (this.brush.more[2] === SURFACE.wall && along && typeof low === 'number' && typeof high === 'number') this.pieces.push({ ax, az, bx, bz, low, high, along, brush: this.brush });
+  }
+}
+
+const arounds = new WeakMap<PlaceFile, Around>();
+
+/** The outside walls of one building, exactly as the city draws them. */
+export function facadeOf(place: PlaceFile, building: number, seed: number, doors: readonly Door[]): FacadePiece[] {
+  const b = place.buildings[building] as Building;
+  const around = arounds.get(place) ?? lookAround(place);
+  arounds.set(place, around);
+  const solids = solidsOf(b).flatMap(({ rings, base, height }) => {
+    const sound = height > base ? soundRings(rings) : null;
+    return sound ? [{ rings: sound, base, height }] : [];
+  });
+  const notes = new Notes();
+  if (solids.length > 0) dress(b, building, solids, doors.filter((d) => d.building === building), { mesh: notes, trim: new MeshBuilder(), signs: [], spill: { positions: [], dark: [], indexes: [] } }, around, seed);
+  return notes.pieces;
 }
 
 /** Which of the doors stand on each run of edges, and how far along it, in order. */

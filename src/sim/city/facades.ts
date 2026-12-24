@@ -215,3 +215,32 @@ export function tintOf(b: Building, style: StyleId, seed: number): Colour {
   const channel = (v: number): number => Math.max(0, Math.min(255, Math.round(v * 255)));
   return [channel(r * light * (1 + warm)), channel(g * light), channel(bl * light * (1 - warm))];
 }
+
+/** The same luck as `luck` in the shader of the walls: a number in [0, 1) from three whole numbers. */
+export function shaderLuck(x: number, y: number, z: number): number {
+  let h = (Math.imul(x, 374761393) + Math.imul(y + 911, 668265263) + Math.imul(z + 577, 2246822519)) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+  h = (h ^ (h >>> 16)) >>> 0;
+  return (h & 0xffff) / 65536;
+}
+
+/** What a piece of wall wears, as `buildings.ts` writes it for the shader. */
+export interface Worn {
+  door: number;
+  tiles: readonly [ground: number, upper: number, top: number, blank: number];
+  more: readonly [door: number, odd: number, surface: number, cut: number];
+  facts: readonly [low: number, first: number, each: number, count: number];
+  walls: readonly [bays: number, own: number, shut: number, base: number];
+}
+
+/** Which tile is seen in one bay of one storey, by the shader's own rule. A change there is a change here. */
+export function tileIn({ door, tiles, more, facts: [low, first, each, count], walls: [bays, own, against] }: Worn, bay: number, storey: number): number {
+  const above = first > 0 ? 1 : 0;
+  const onGround = storey === 0 && above === 1;
+  const tall = onGround ? first : each;
+  const foot = low + (onGround ? 0 : first + (storey - above) * each);
+  if (onGround && door !== 255 && bay === door) return more[0];
+  if (foot + tall * 0.5 < against || bay < 0 || bay >= bays || storey >= count) return tiles[3];
+  if (onGround && tiles[0] !== tiles[1]) return tiles[0];
+  return shaderLuck(own, bay, storey) < (more[1] === tiles[3] ? 0.5 : 0.03 + 0.12 * shaderLuck(own, 0, 99)) ? more[1] : tiles[1];
+}
