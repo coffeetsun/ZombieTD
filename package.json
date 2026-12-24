@@ -15,6 +15,7 @@
     "check:types": "tsc",
     "check:content": "node scripts/check-content.ts",
     "check:guards": "vitest run tests/guards",
+    "record": "node scripts/record-place.ts",
     "icons": "node scripts/icons.ts",
     "pictures": "npm run build && playwright test --trace off",
     "pictures:update": "npm run build && playwright test --trace off --update-snapshots"
