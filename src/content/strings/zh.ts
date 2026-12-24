@@ -85,6 +85,9 @@ export const S = {
   chooseAgain: '重新选择',
   notKept: '这个地方无法保存到本机',
 
+  areaMap: '地图',
+  close: '关闭',
+
   kind_flats: '住宅楼',
   kind_house: '独栋住宅',
   kind_supermarket: '超市',

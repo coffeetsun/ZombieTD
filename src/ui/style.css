@@ -142,6 +142,8 @@ button.danger {
   position: absolute;
   top: max(16px, env(safe-area-inset-top));
   left: max(16px, env(safe-area-inset-left));
+  display: flex;
+  gap: 12px;
 }
 
 .notices {
@@ -428,4 +430,15 @@ progress::-webkit-progress-value {
   .legend {
     grid-template-columns: 1fr 1fr;
   }
+}
+
+.areamap {
+  position: fixed;
+  inset: 0;
+  background: var(--night);
+}
+.areamap > button {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
 }

@@ -145,6 +145,7 @@ function pathsOf(place: Drawable): Paths {
 
 export interface DrawOptions {
   colourBy: 'kind' | 'height';
+  /** The most important first. */
   tags?: readonly Tag[];
   player?: { x: number; z: number };
   /** Where to draw the circle and the pin. The middle of the place when left out. */
@@ -194,7 +195,7 @@ export function drawPlace(ctx: CanvasRenderingContext2D, place: Drawable, view: 
   page();
   const pin = opts.pin === undefined ? { x: 0, z: 0 } : opts.pin;
   if (pin !== null) drawCircle(ctx, size, at(pin), place.radius * scale);
-  for (const tag of opts.tags ?? []) drawTag(ctx, tag, at(tag));
+  drawTags(ctx, opts.tags ?? [], at);
   if (pin !== null && opts.player === undefined) drawPin(ctx, at(pin));
   if (opts.player !== undefined) drawPlayer(ctx, at(opts.player));
 }
@@ -240,16 +241,49 @@ function drawPlayer(ctx: CanvasRenderingContext2D, [x, y]: [number, number]): vo
   }
 }
 
-function drawTag(ctx: CanvasRenderingContext2D, tag: Tag, [x, y]: [number, number]): void {
+export interface Box {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** Which of these boxes to draw so that none covers another. Earlier ones win. */
+export function clearOf(boxes: readonly Box[]): boolean[] {
+  const kept: Box[] = [];
+  return boxes.map((b) => {
+    const covers = kept.some(
+      (k) => b.left < k.left + k.width && k.left < b.left + b.width && b.top < k.top + k.height && k.top < b.top + b.height,
+    );
+    if (!covers) kept.push(b);
+    return !covers;
+  });
+}
+
+const TAG_HEIGHT = 24;
+
+/** Coming closer makes room for the tags that were left out. */
+function drawTags(ctx: CanvasRenderingContext2D, tags: readonly Tag[], at: (p: Tag) => [number, number]): void {
   ctx.font = "600 13px 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif";
   ctx.textBaseline = 'middle';
-  const width = ctx.measureText(tag.label).width + 28;
-  const [left, top] = [x - width / 2, y - 34];
+  const boxes = tags.map((tag): Box => {
+    const [x, y] = at(tag);
+    const width = ctx.measureText(tag.label).width + 28;
+    return { left: x - width / 2, top: y - 34, width, height: TAG_HEIGHT };
+  });
+  const clear = clearOf(boxes);
+  tags.forEach((tag, i) => {
+    const box = boxes[i];
+    if (box && clear[i]) drawTag(ctx, tag, at(tag), box);
+  });
+}
+
+function drawTag(ctx: CanvasRenderingContext2D, tag: Tag, [x, y]: [number, number], { left, top, width }: Box): void {
   ctx.beginPath();
-  ctx.moveTo(x - 5, top + 24);
+  ctx.moveTo(x - 5, top + TAG_HEIGHT);
   ctx.lineTo(x, y);
-  ctx.lineTo(x + 5, top + 24);
-  ctx.roundRect(left, top, width, 24, 5);
+  ctx.lineTo(x + 5, top + TAG_HEIGHT);
+  ctx.roundRect(left, top, width, TAG_HEIGHT, 5);
   ctx.fillStyle = 'rgb(20 22 26 / 0.92)';
   ctx.fill();
   ctx.beginPath();

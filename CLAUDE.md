@@ -4,7 +4,7 @@ A lone-survivor sandbox in the browser: the end of the world comes to a real pla
 
 ## Where things stand
 
-Part 1, step 1 (foundations) is built: an empty installable offline app with a title screen, versioned saves, a grey test scene, tests and kept pictures. There is no game in it yet. `docs/NEXT.md` says what comes next. The whole-game design and the part 1 design are approved; part 1's steps are being planned one at a time. The game's code lives on `main`; step branches start from it and are merged back by the main session. The live build is at zombietd.vercel.app (the main session deploys it by hand). A throwaway test from before lives on the branch `claude/spike-place`. Start here:
+Part 1, steps 1 and 2 are built: an installable offline app with versioned saves; and a new game that searches for any place, downloads 800 m around a pin once, and keeps it as a **place file** in the save. The place is shown as a flat map. Behind it is still the grey test scene; the 3D city is step 3. `docs/NEXT.md` says what comes next. The whole-game design and the part 1 design are approved; part 1's steps are being planned one at a time. The game's code lives on `main`; step branches start from it and are merged back by the main session. The live build is at zombietd.vercel.app (the main session deploys it by hand). A throwaway test from before lives on the branch `claude/spike-place`. Start here:
 
 - `docs/superpowers/specs/2026-12-24-game-design.md`: the whole game. Read it before any work.
 - `docs/superpowers/specs/2026-12-24-part1-place-design.md`: part 1, the place. Its section 12 is the order of steps.
@@ -23,6 +23,7 @@ Node 22. `npm install` first.
 | `npm test` | every Vitest test, guards included |
 | `npm run pictures` | builds, then compares the kept pictures and runs the offline and storage tests in Chromium |
 | `npm run pictures:update` | makes the kept pictures again. Look at each one before committing it |
+| `npm run record -- <name> <lat> <lon> [radius]` | records a public landmark's raw map features into `tests/places/`. Never a home |
 | `npm run icons` | draws the app icons into `public/icons/` |
 
 Addresses for looking: `?shot=1&yaw=&pitch=&distance=&quality=high|medium|low&ui=0|1` draws one still frame (angles in degrees, distance in metres) and sets `data-ready="1"` on the body. `?debug=1` adds `window.__debug` with `stats()`, `orbit()` and `setOrbit()`.
@@ -30,6 +31,8 @@ Addresses for looking: `?shot=1&yaw=&pitch=&distance=&quality=high|medium|low&ui
 ## Layers
 
 `src/` has seven layers that import only leftward: `core` (maths, seed), `content` (tables and strings), `sim` (rules and the save's shape), `art`, `render` (three.js), `ui`, `game` (the entry, storage). Imports name the `.ts` file. `core` and `sim` use no browser APIs, clock or `Math.random`. Tests in `tests/guards/` hold all of this.
+
+**Everything reads the place file, never the map's tiles.** The way in is one direction: `src/game/fetch/` reads tiles into `RawFeatures` (`src/sim/place/raw.ts`), `makePlace` (`src/sim/place/make.ts`, pure, seeded) turns those into a `PlaceFile` (`src/sim/place/shape.ts`), and the save keeps it. A place already in a save is never made again. What the map's words mean to the game is in `src/content/overtureKinds.ts`. Picture tests never reach the network: `tests/pictures/map.ts` answers from the recorded landmarks.
 
 A change to the save's shape means: raise `SAVE_VERSION` in `src/sim/save/shape.ts`, add a migration in `migrate.ts`, and keep a fixture of the old shape.
 

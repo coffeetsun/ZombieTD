@@ -3,6 +3,7 @@ import { buildGreyScene } from '../render/greyScene.ts';
 import { attachOrbit, clampOrbit, DEFAULT_ORBIT, type Orbit } from '../render/orbit.ts';
 import { aimCamera, createStage, type Stage } from '../render/stage.ts';
 import type { Save } from '../sim/save/shape.ts';
+import { showAreaMap } from '../ui/areaMap.ts';
 import { button, h } from '../ui/dom.ts';
 import { showNewGame } from '../ui/newGame.ts';
 import { fatal, notify } from '../ui/notice.ts';
@@ -21,7 +22,7 @@ function byId<T extends HTMLElement>(id: string): T {
 }
 
 /** The game itself. For now that is the grey scene and a way back. */
-function play(ui: HTMLElement, store: SaveStore, save: Save, leave: () => void): void {
+function play(stage: Stage, ui: HTMLElement, store: SaveStore, save: Save, leave: () => void): void {
   const clock = createPlayClock(save.playedSeconds, performance.now());
   const keep = async (): Promise<void> => {
     const kept = await store.write({ ...save, playedSeconds: clock.seconds(performance.now()) }, Date.now());
@@ -40,7 +41,15 @@ function play(ui: HTMLElement, store: SaveStore, save: Save, leave: () => void):
     document.removeEventListener('visibilitychange', onVisibility);
     void keep().then(leave);
   });
-  ui.replaceChildren(h('div', 'hud', back));
+  const { place, player } = save;
+  // The map covers the whole screen, so the 3D picture behind it rests.
+  const map =
+    place &&
+    button(S.areaMap, () => {
+      stage.stop();
+      showAreaMap(ui, place, player, { close: () => stage.start() });
+    });
+  ui.replaceChildren(h('div', 'hud', back, map));
 }
 
 async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Promise<void> {
@@ -67,7 +76,7 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
     const wake = (): void => (shot ? undefined : stage.start());
     const start = (save: Save): void => {
       wake();
-      play(ui, store, save, toTitle);
+      play(stage, ui, store, save, toTitle);
     };
     const cancel = (): void => {
       wake();

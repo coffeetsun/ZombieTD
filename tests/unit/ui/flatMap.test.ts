@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { fitView, panView, toGround, zoomView } from '../../../src/ui/flatMap.ts';
+import { clearOf, fitView, panView, toGround, zoomView } from '../../../src/ui/flatMap.ts';
 
 const size = { width: 1000, height: 800 };
 const view = { cx: 10, cz: -20, metresPerPixel: 2 };
@@ -27,4 +27,10 @@ test('the whole circle fits', () => {
   expect(v).toMatchObject({ cx: 0, cz: 0 });
   expect(1600 / v.metresPerPixel).toBeLessThanOrEqual(800);
   expect(1600 / v.metresPerPixel).toBeGreaterThan(650);
+});
+
+test('of tags that would cover each other, the first is kept', () => {
+  const box = (left: number, top: number) => ({ left, top, width: 50, height: 24 });
+  expect(clearOf([box(0, 0), box(40, 10), box(80, 0), box(0, 30)])).toEqual([true, false, true, true]);
+  expect(clearOf([])).toEqual([]);
 });
