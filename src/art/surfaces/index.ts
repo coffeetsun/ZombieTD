@@ -1,0 +1,28 @@
+import { FRONTS, type GroundId, STYLES, type SurfaceId, WALL_PARTS } from '../../content/surfaces.ts';
+import { drawGround } from './ground.ts';
+import { TILE, Tile } from './tile.ts';
+import { drawFront, drawWall } from './walls.ts';
+
+export { FILLER } from './parts.ts';
+export { TILE } from './tile.ts';
+
+export interface DrawnTile {
+  size: 96;
+  rgba: Uint8ClampedArray;
+  /** How much each texel lights up at night: up to 128 while its window is lit, more than that all night. */
+  glow: Uint8ClampedArray;
+}
+
+/** Draws one tile of 3 by 3 m. The same name always gives the same picture. */
+export function drawTile(id: SurfaceId): DrawnTile {
+  const t = new Tile(id);
+  const cut = id.lastIndexOf('-');
+  const [head, tail] = [id.slice(0, cut), id.slice(cut + 1)];
+  const style = STYLES.find((s) => s === head);
+  const part = WALL_PARTS.find((p) => p === tail);
+  const front = FRONTS.find((f) => f === head);
+  if (style && part) drawWall(t, style, part);
+  else if (front) drawFront(t, front, tail === 'open');
+  else drawGround(t, id as GroundId);
+  return { size: TILE, rgba: t.rgba(), glow: t.glow };
+}
