@@ -101,9 +101,9 @@ export async function openWorld(
   { place, look, start, quality, seed, clock }: { place: PlaceFile; look: Look; start: Spot; quality: Quality; seed: number; clock: Clock },
   onProgress: (share: number) => void,
 ): Promise<World> {
-  const { props, map } = await spread(propSteps(place, seed), (done, total) => onProgress((0.5 * done) / Math.max(1, total)));
+  const { props, map, doors } = await spread(propSteps(place, seed), (done, total) => onProgress((0.5 * done) / Math.max(1, total)));
   const walk = createWalk(map, start);
-  const city = await buildCity(stage.scene, place, quality, (done, total) => onProgress(0.5 + (0.5 * done) / total), { seed, props });
+  const city = await buildCity(stage.scene, place, quality, (done, total) => onProgress(0.5 + (0.5 * done) / total), { seed, props, doors });
   const person: PersonView = createPerson(stage.scene, look);
   view.setOrbit({ ...view.orbit(), target: walk.at() });
   const time = createWorldTime(clock, seed);

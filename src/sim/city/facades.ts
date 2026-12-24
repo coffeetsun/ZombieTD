@@ -1,4 +1,4 @@
-import { FRONTS, type FrontId, type StyleId, STYLES_OF, type WallPart } from '../../content/surfaces.ts';
+import { DOOR_BOX, type DoorId, FRONTS, type FrontId, type SurfaceId, type StyleId, STYLES_OF, type WallPart } from '../../content/surfaces.ts';
 import type { Colour } from '../../core/colour.ts';
 import { createRng } from '../../core/rng.ts';
 import type { Building } from '../place/shape.ts';
@@ -21,6 +21,20 @@ export const baysOf = (long: number): { bays: number; blank: number } => {
   const bays = long < 2 ? 0 : Math.floor(long / BAY + 1e-6);
   return { bays, blank: Math.max(0, long - bays * BAY) / 2 };
 };
+
+/**
+ * The bays of a wall with doors at these metres along it: each door has the middle of a bay, so all are a whole number
+ * of bays apart. `blank` is where the first bay begins. `cut` when a door is so near a corner that its bay goes past it.
+ */
+export function baysAround(long: number, doors: readonly number[]): { bays: number; blank: number; cut: boolean } {
+  const first = doors[0];
+  if (first === undefined) return { ...baysOf(long), cut: false };
+  const from = Math.min(...doors) - BAY / 2;
+  const to = Math.max(...doors) + BAY / 2;
+  const blank = from < -1e-6 ? from : from - BAY * Math.floor(from / BAY + 1e-6);
+  const bays = Math.max(Math.floor((long - blank) / BAY + 1e-6), Math.round((to - blank) / BAY));
+  return { bays, blank, cut: from < -1e-6 || to > long + 1e-6 };
+}
 
 /** An edge of a ring, with where it lies along the whole wall that it is part of, in metres. */
 export interface Edge {
@@ -96,9 +110,10 @@ export function storeysOf(floors: readonly number[], base: number, top: number):
 
 /**
  * What is drawn at one spot of a wall: `u` metres from its first bay and `y` above the ground. The shader of the walls
- * does the same (`src/render/city/material.ts`), so a change here is a change there. `row` counts down the tile.
+ * does the same (`src/render/city/material.ts`), so a change here is a change there. `row` counts down the tile. `door` is the bay
+ * with a door; `doorRow` says what is seen there.
  */
-export function spotOn({ low, first, each, count }: Storeys, bays: number, u: number, y: number): { part: Extract<WallPart, 'ground' | 'upper' | 'top' | 'blank'>; bay: number; storey: number; row: number } {
+export function spotOn({ low, first, each, count }: Storeys, bays: number, u: number, y: number, door = -1): { part: Extract<WallPart, 'door' | 'ground' | 'upper' | 'top' | 'blank'>; bay: number; storey: number; row: number } {
   const h = y - low;
   const above = first > 0 ? 1 : 0;
   const storey = h < first ? 0 : Math.floor((h - first) / each) + above;
@@ -112,8 +127,37 @@ export function spotOn({ low, first, each, count }: Storeys, bays: number, u: nu
     else row = FILL_FROM + ((((row - FILL_FROM) % FILL_ROWS) + FILL_ROWS) % FILL_ROWS);
   }
   const bay = Math.floor(u / BAY);
-  const part = storey === count - 1 && row < FILL_FROM ? 'top' : bay < 0 || bay >= bays || storey >= count ? 'blank' : storey === 0 && above === 1 ? 'ground' : 'upper';
+  const part = storey === 0 && above === 1 && bay === door ? 'door' : storey === count - 1 && row < FILL_FROM ? 'top' : bay < 0 || bay >= bays || storey >= count ? 'blank' : storey === 0 && above === 1 ? 'ground' : 'upper';
   return { part, bay, storey, row };
+}
+
+/**
+ * Doors cut out of their own tile show the plain wall around them. The one for lorries is 3 m high whatever the storey is,
+ * so no row of it is ever taken twice. Null where the plain wall is seen. The shader does the same.
+ */
+export function doorRow(tile: DoorId, x: number, h: number, row: number): number | null {
+  const box = DOOR_BOX[tile];
+  if (!box) return row;
+  const own = ROWS - h * DENSE;
+  return x >= box.from && x < box.to && own >= box.top ? own : null;
+}
+
+/** Styles whose own door has two leaves, and those of them that have a narrow one as well. */
+const DOUBLE = /^(flats-slab|flats-tiled|flats-shophouse|office-|mall-|hospital|school|police|hotel-|station|public-)/;
+const SINGLES: ReadonlySet<StyleId> = new Set<StyleId>(['flats-slab', 'flats-tiled', 'flats-shophouse', 'police']);
+
+/** The picture of a door, as wide as the door is. `front` is the shop front around it, if any. */
+export function doorTileOf(style: StyleId, front: FrontId | null, { kind, width }: { kind: 'main' | 'shop' | 'back' | 'bay'; width: number }): SurfaceId {
+  if (kind === 'bay') return 'door-bay';
+  if (kind === 'back') return 'door-back';
+  const wide = width > 1;
+  if (front || kind === 'shop') {
+    if (wide) return 'front-glass-shut';
+    return front && front !== 'front-glass' ? `${front}-shut` : 'front-glass-single';
+  }
+  if (DOUBLE.test(style) === wide) return `${style}-door`;
+  if (!wide && SINGLES.has(style)) return `${style}-single` as DoorId;
+  return wide ? 'door-double' : 'door-single';
 }
 
 const TOWERS: readonly StyleId[] = ['office-banded', 'office-glass', 'hotel-panel', 'office-stone'];

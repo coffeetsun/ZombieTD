@@ -127,9 +127,9 @@ const RECIPES: Record<StyleId, Recipe> = {
       plinth(t, ['tile', 1], 18);
     },
     door: (t) => {
-      doorIn(t, 22, 2, ['green', 0], 'panel');
-      t.rect(20, 24, 62, 3, ['plaster', 3]);
-      t.rect(20, 27, 62, 1, ['ink', 0]);
+      doorIn(t, 19, 2, ['green', 0], 'panel');
+      t.rect(17, 24, 62, 3, ['plaster', 3]);
+      t.rect(17, 27, 62, 1, ['ink', 0]);
       plinth(t, ['tile', 1], 3);
     },
     top: ['plaster', 3],
@@ -197,8 +197,8 @@ const RECIPES: Record<StyleId, Recipe> = {
       plinth(t, ['concrete', 2], 5);
     },
     door: (t) => {
-      doorIn(t, 30, 1, ['wood', 2], 'solid');
-      lantern(t, 68, 40);
+      doorIn(t, 34, 1, ['wood', 2], 'solid');
+      lantern(t, 69, 40);
       t.rect(76, 46, 10, 8, ['metal', 3]);
       t.rect(77, 48, 8, 1, ['ink', 0]);
       plinth(t, ['concrete', 2], 3);
@@ -606,12 +606,11 @@ const RECIPES: Record<StyleId, Recipe> = {
       plinth(t, ['concrete', 1], 6);
     },
     door: (t) => {
-      t.rect(4, 26, 88, 70, ['ink', 0]);
-      t.rect(12, 30, 20, 2, ['warmLight', 3], SIGN);
-      t.rect(60, 30, 20, 2, ['warmLight', 3], SIGN);
-      for (let x = 4; x < 92; x++) t.rect(x, 26, 1, 4, [x % 12 < 6 ? 'yellow' : 'ink', x % 12 < 6 ? 1 : 0]);
-      t.rect(6, 62, 60, 2, ['paint', 2]);
-      for (let x = 6; x < 66; x += 12) t.rect(x, 62, 6, 2, ['red', 1]);
+      doorIn(t, 34, 1, ['metal', 2], 'solid');
+      t.rect(42, 24, 12, 3, ['warmLight', 3], SIGN);
+      // Stripes on the wall beside it, as at every way in for cars.
+      for (const from of [4, 72]) for (let x = 0; x < 20; x++) for (let j = 0; j < 8; j++) t.dot(from + x, 60 + j, [(x + j) % 8 < 4 ? 'yellow' : 'ink', (x + j) % 8 < 4 ? 1 : 0]);
+      plinth(t, ['concrete', 1], 3);
     },
     top: ['concrete', 3],
   },
@@ -721,7 +720,7 @@ function arched(t: Tile, behind: Behind): void {
 }
 
 /** The ground floor of something large: glass, and doors that slide. */
-function lobby(t: Tile, doors: boolean, frame: Ink = DARK): void {
+export function lobby(t: Tile, doors: boolean, frame: Ink = DARK): void {
   t.rect(0, 24, TILE, 72, frame);
   if (!doors) {
     for (const x of [0, 48]) {
@@ -766,7 +765,7 @@ function display(t: Tile, doors: boolean): void {
 }
 
 /** Bills stuck in a window. */
-function posters(t: Tile, x: number, y: number): void {
+export function posters(t: Tile, x: number, y: number): void {
   for (const [dx, w, h, ink] of [[0, 14, 18, 'red'], [18, 12, 16, 'warmLight'], [34, 15, 18, 'blue']] as const) {
     if (x + dx + w > 90) break;
     t.rect(x + dx, y, w, h, [ink, 1], DIM);
@@ -778,18 +777,20 @@ function posters(t: Tile, x: number, y: number): void {
 
 /** The way up to the shops above: steps in the dark, a lamp, letter boxes, and a board of names. */
 function stairway(t: Tile): void {
-  t.rect(26, 26, 40, 70, ['ink', 0]);
+  t.rect(34, 28, 29, 68, ['ink', 0]);
   for (let n = 0; n < 7; n++) {
-    t.rect(28, 90 - n * 7, 36, 5, ['asphalt', Math.max(0, 3 - Math.floor(n / 2))]);
-    t.rect(28, 90 - n * 7, 36, 1, ['asphalt', Math.max(1, 4 - Math.floor(n / 2))]);
+    t.rect(34, 90 - n * 7, 29, 5, ['asphalt', Math.max(0, 3 - Math.floor(n / 2))]);
+    t.rect(34, 90 - n * 7, 29, 1, ['asphalt', Math.max(1, 4 - Math.floor(n / 2))]);
   }
-  t.rect(38, 28, 16, 2, ['warmLight', 3], SIGN);
-  t.frame(24, 24, 44, 72, ['metal', 1]);
-  t.rect(24, 95, 44, 1, ['concrete', 3]);
-  t.rect(74, 32, 16, 40, ['metal', 0]);
-  for (const [n, ink] of [[0, 'red'], [1, 'paint'], [2, 'blue'], [3, 'warmLight'], [4, 'green']] as const) t.rect(75, 33 + n * 8, 14, 7, [ink, 1], SIGN);
-  t.rect(5, 48, 14, 20, ['metal', 3]);
-  for (let j = 50; j < 67; j += 5) t.rect(6, j, 12, 1, ['ink', 0]);
+  t.rect(41, 30, 15, 2, ['warmLight', 3], SIGN);
+  for (const x of [31, 63]) t.rect(x, 25, 3, 71, ['metal', 1]);
+  t.rect(31, 25, 35, 3, ['metal', 1]);
+  t.rect(31, 25, 35, 1, ['metal', 2]);
+  t.rect(31, 95, 35, 1, ['concrete', 3]);
+  t.rect(72, 32, 16, 40, ['metal', 0]);
+  for (const [n, ink] of [[0, 'red'], [1, 'paint'], [2, 'blue'], [3, 'warmLight'], [4, 'green']] as const) t.rect(73, 33 + n * 8, 14, 7, [ink, 1], SIGN);
+  t.rect(9, 48, 14, 20, ['metal', 3]);
+  for (let j = 50; j < 67; j += 5) t.rect(10, j, 12, 1, ['ink', 0]);
 }
 
 function deckOf(t: Tile, cars: boolean): void {
@@ -814,6 +815,9 @@ function deckOf(t: Tile, cars: boolean): void {
   t.stain(66, 66, 5, 18);
   t.rect(0, 88, TILE, 1, ['ink', 0]);
 }
+
+/** Only the plain wall of a style, for whoever draws something else on it. */
+export const plainWall = (t: Tile, style: StyleId): void => RECIPES[style].wall(t);
 
 export function drawWall(t: Tile, style: StyleId, part: WallPart): void {
   const r = RECIPES[style];
@@ -859,12 +863,14 @@ export function drawFront(t: Tile, front: FrontId, open: boolean): void {
       shelves(t, 6, 56, 84, 38, false);
       t.rect(4, 48, 88, 2, ['metal', 3]);
     } else {
-      // Somebody has been at it with a spray can.
-      t.crack(20, 66, 1, -1, 16, ['blue', 2]);
-      t.crack(32, 54, 1, 1, 18, ['blue', 2]);
-      t.crack(52, 70, 1, -1, 14, ['red', 1]);
-      t.rect(60, 80, 12, 8, ['paint', 2]);
-      t.rect(62, 83, 8, 1, ['ink', 0]);
+      // Somebody has been at it with a spray can, on both sides of the door.
+      t.crack(8, 66, 1, -1, 16, ['blue', 2]);
+      t.crack(16, 54, 1, 1, 14, ['blue', 2]);
+      t.crack(72, 72, 1, -1, 14, ['red', 1]);
+      t.rect(29, 24, 39, 72, ink);
+      t.rect(29, 24, 1, 72, [ink[0], ink[1] - 1]);
+      t.rect(67, 24, 1, 72, [ink[0], ink[1] - 1]);
+      doorIn(t, 34, 1, ['metal', 2], 'glazed');
     }
   }
   if (front === 'front-awning') {
@@ -898,16 +904,20 @@ export function drawFront(t: Tile, front: FrontId, open: boolean): void {
         for (let i = 0; i < 28; i += 4) for (let j = 0; j < 2; j++) t.rect(x + i, 70 + j * 3, 3, 3, [fruit, i % 8 === 0 ? 1 : fruit === 'leaf' ? 3 : 1]);
       }
     } else {
-      // A cloth across the door, cut in strips.
-      for (const x of [16, 32, 48, 64]) {
-        t.rect(x, 30, 15, 26, ['blue', 0], DIM);
-        t.rect(x, 30, 1, 26, ['blue', 1], DIM);
-        t.rect(x + 4, 38, 7, 7, ['paint', 1], DIM);
+      // A cloth across the door, cut in strips, and what is for sale on both sides of it.
+      for (const x of [4, 66]) {
+        shelves(t, x, 34, 26, 34, true);
+        t.rect(x, 70, 26, 26, ['wood', 2]);
+        for (const j of [70, 78, 87]) t.rect(x, j, 26, 1, ['wood', 0]);
       }
-      t.rect(16, 56, 63, 40, ['warmLight', 0], DIM);
-      t.rect(20, 60, 55, 3, ['wood', 1], DIM);
-      t.rect(24, 76, 47, 4, ['wood', 2], DIM);
-      for (const x of [28, 44, 60]) t.rect(x, 80, 2, 16, ['wood', 0]);
+      doorIn(t, 34, 1, ['wood', 2], 'glazed');
+      for (const x of [34, 49]) {
+        t.rect(x, 30, 14, 18, ['blue', 0], DIM);
+        t.rect(x, 30, 1, 18, ['blue', 1], DIM);
+        t.rect(x + 4, 36, 6, 6, ['paint', 1], DIM);
+      }
+      for (const x of [30, 63]) t.rect(x, 28, 4, 68, ink);
+      t.rect(30, 28, 37, 2, ink);
     }
     t.rect(0, 24, 4, 72, ink);
     t.rect(92, 24, 4, 72, ink);
@@ -915,7 +925,7 @@ export function drawFront(t: Tile, front: FrontId, open: boolean): void {
 }
 
 /** Goods in rows. */
-function shelves(t: Tile, x: number, y: number, w: number, h: number, bright: boolean): void {
+export function shelves(t: Tile, x: number, y: number, w: number, h: number, bright: boolean): void {
   t.rect(x, y, w, h, ['glass', 0], DIM);
   const inks: Ink[] = [['red', 1], ['paint', 1], ['blue', 1], ['warmLight', 1], ['green', 1], ['plaster', 2], ['blue', 2]];
   for (let j = y; j + 11 <= y + h; j += 12) {

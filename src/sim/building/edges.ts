@@ -30,7 +30,14 @@ export function groundWalls(b: Building): Wall[] {
   const low = solids.filter((s) => s.base === 0);
   const under = solids.filter((s) => s.base < HEADROOM);
   const used = low.length > 0 ? low : under.length > 0 ? under : solids.filter((s) => s.base === lowest);
-  return used.flatMap(({ rings }) => rings.flatMap((ring, r) => wallsOf(ring, r === 0)));
+  // The map often stacks a building from parts with the same outline. Their walls are one wall.
+  const seen = new Set<string>();
+  return used
+    .flatMap(({ rings }) => rings.flatMap((ring, r) => wallsOf(ring, r === 0)))
+    .filter((w) => {
+      const name = `${w.way} ${w.edges.map((e) => [e.ax, e.az, e.bx, e.bz].map((v) => v.toFixed(2)).join()).join()}`;
+      return !seen.has(name) && seen.add(name);
+    });
 }
 
 function wallsOf(ring: readonly number[], outer: boolean): Wall[] {

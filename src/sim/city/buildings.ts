@@ -5,11 +5,12 @@ import { createRng, hash32 } from '../../core/rng.ts';
 import { runAll, type Steps } from '../../core/steps.ts';
 import type { Building, PlaceFile } from '../place/shape.ts';
 import { type Around, lookAround } from './around.ts';
-import { BAY, baysOf, type Edge, frontOf, runsOf, type Storeys, storeysOf, styleOf, tintOf } from './facades.ts';
+import type { Door } from '../building/doors.ts';
+import { BAY, baysAround, doorTileOf, type Edge, frontOf, runsOf, type Storeys, storeysOf, styleOf, tintOf } from './facades.ts';
 import { CUT, fillRings, FLOOR, MeshBuilder, type MeshData, plain, SURFACE, soundRings } from './mesh.ts';
 import { type Gable, gablesOf, inset } from './roofs.ts';
 import { solidsOf } from './solids.ts';
-import { awning, balconies, blades, gable, gableTrim, PARAPET, parapet, stairHead } from './trim.ts';
+import { awning, balconies, blades, gable, doorLamp, doorStep, gableTrim, PARAPET, parapet, stairHead } from './trim.ts';
 
 export { solidsOf } from './solids.ts';
 
@@ -71,8 +72,6 @@ const FACES = 16;
 /** Houses taller than this are blocks of flats in all but name. */
 const HOUSE_HIGHEST = 13;
 const NO_DOOR = 255;
-/** One bay in so many has a door, where a wall is long. */
-const DOOR_EVERY = 8;
 
 /** What a wall looks at: a street, somebody else's wall up to some height, or neither. */
 interface Outlook {
@@ -97,12 +96,16 @@ function outlookOf(around: Around, building: number, ax: number, az: number, bx:
   return { front: (tx * nx + tz * nz) / far > 0.5, shut, narrow };
 }
 
-/** Every building as a true-size solid with its surfaces, in square chunks by where its middle is. */
-export function* buildingSteps(place: PlaceFile, chunkSize: number, seed = 1): Steps<{ chunks: Chunk[] }> {
+/**
+ * Every building as a true-size solid with its surfaces, in square chunks by where its middle is. Its walls have the
+ * doors they are given, and no others.
+ */
+export function* buildingSteps(place: PlaceFile, chunkSize: number, seed = 1, doors: readonly Door[] = []): Steps<{ chunks: Chunk[] }> {
   const open = new Map<string, { cx: number; cz: number; mesh: MeshBuilder; trim: MeshBuilder; trimOf: number[]; foot: Foot; spill: Foot; signs: SignSpot[]; ranges: BuildingRange[] }>();
   const total = place.buildings.length;
   yield { done: 0, total };
   const around = lookAround(place);
+  const doorsBy = Map.groupBy(doors, (d) => d.building);
   for (let index = 0; index < total; index++) {
     if (index % EACH_STEP === 0) yield { done: index, total };
     const b = place.buildings[index] as Building;
@@ -119,7 +122,7 @@ export function* buildingSteps(place: PlaceFile, chunkSize: number, seed = 1): S
     const { mesh, trim, trimOf } = chunk;
     const firstIndex = mesh.indexCount;
     const range: BuildingRange = { building: index, firstIndex, indexCount: 0, minY: Infinity, maxY: 0, box: [Infinity, Infinity, -Infinity, -Infinity] };
-    const over = dress(b, index, solids, { mesh, trim, signs: chunk.signs, spill: chunk.spill }, around, seed);
+    const over = dress(b, index, solids, doorsBy.get(index) ?? [], { mesh, trim, signs: chunk.signs, spill: chunk.spill }, around, seed);
     while (trimOf.length < trim.corners) trimOf.push(index);
     for (const { rings, base, height } of solids) {
       if (base === 0) for (const [r, ring] of rings.entries()) shadeFoot(chunk.foot, ring, r === 0 ? -SHADE : SHADE);
@@ -217,7 +220,7 @@ function boardOn(e: Edge, out: readonly [number, number], first: number, buildin
 
 const part = (style: StyleId, name: WallPart): number => tileIndex(`${style}-${name}`);
 
-function dress(b: Building, index: number, solids: readonly { rings: number[][]; base: number; height: number }[], to: { mesh: MeshBuilder; trim: MeshBuilder; signs: SignSpot[]; spill: Foot }, around: Around, seed: number): number {
+function dress(b: Building, index: number, solids: readonly { rings: number[][]; base: number; height: number }[], doors: readonly Door[], to: { mesh: MeshBuilder; trim: MeshBuilder; signs: SignSpot[]; spill: Foot }, around: Around, seed: number): number {
   const { mesh, trim } = to;
   const style = styleOf(b, seed);
   const front = frontOf(b, seed);
@@ -266,6 +269,12 @@ function dress(b: Building, index: number, solids: readonly { rings: number[][];
     stairHead(trim, tallest.rings, tallest.height, lieOf(tallest.rings[0] as number[]), style, tint, luck.fork('stairs'));
   }
 
+  doors.forEach((d, n) => {
+    if (d.kind === 'main' || d.kind === 'shop') doorLamp(trim, d);
+    if (d.kind !== 'bay' && createRng(seed).fork('step', b.id, n).next() < 0.5) doorStep(trim, d);
+    if (d.kind === 'main') spillDoor(to.spill, d);
+  });
+
   if (board) to.signs.push(board);
   return over;
 
@@ -299,37 +308,83 @@ function dress(b: Building, index: number, solids: readonly { rings: number[][];
           if (look && best >= 0 && e.run === edges[best]?.run) look.front = look.shut <= 2.5;
         });
       }
-      const doors = new Map<number, number>();
+      const shop = (i: number): FrontId | null => (front && looks[i]?.front && storeys.first > 0 ? front : null);
+      const onWall = doorsAlong(edges, looks, base === 0 ? doors : []);
       edges.forEach((e, i) => {
         const look = looks[i] as (typeof looks)[number];
-        const { bays, blank } = baysOf(e.long);
-        if (!doors.has(e.run)) doors.set(e.run, bays > 0 ? luck.int(0, Math.min(bays, DOOR_EVERY) - 1) : NO_DOOR);
+        const here = onWall.get(e.run) ?? [];
+        const grid = baysAround(e.long, here.map((d) => d.along));
         const blankTile = part(style, 'blank');
-        const shop = front && look.front && storeys.first > 0 ? front : null;
+        const shopFront = shop(i);
         // Low buildings and gaps have small windows at the back. Towers look out on every side.
         const side = part(style, look.narrow || b.height < 16 ? 'side' : 'upper');
-        mesh.brush = {
-          tint,
-          door: look.front ? (doors.get(e.run) as number) : NO_DOOR,
-          tiles: look.front ? [shop ? tileIndex(`${shop}-open`) : part(style, 'ground'), part(style, 'upper'), part(style, 'top'), blankTile] : look.shut >= top - PARAPET ? [blankTile, blankTile, blankTile, blankTile] : [side, side, part(style, 'top'), blankTile],
-          more: [shop ? tileIndex(`${shop}-shut`) : part(style, 'door'), look.front || side === part(style, 'upper') ? part(style, 'odd') : blankTile, SURFACE.wall, CUT.follow],
-          facts: [storeys.low, storeys.first, storeys.each, storeys.count],
-          walls: [bays, own, look.shut, base],
+        const wear = (from: number, to2: number, low: number, high: number, { bays, blank }: { bays: number; blank: number }, d?: (typeof here)[number]): void => {
+          const t = (at: number): [number, number] => {
+            const share = (at - e.from) / (e.to - e.from);
+            return at === e.to ? [e.bx, e.bz] : [e.ax + (e.bx - e.ax) * share, e.az + (e.bz - e.az) * share];
+          };
+          const bay = d ? Math.round((d.along - blank) / BAY - 0.5) : 0;
+          mesh.brush = {
+            tint,
+            door: d ? Math.min(NO_DOOR, forward ? bays - 1 - bay : bay) : NO_DOOR,
+            tiles: look.front ? [shopFront ? tileIndex(`${shopFront}-open`) : part(style, 'ground'), part(style, 'upper'), part(style, 'top'), blankTile] : look.shut >= top - PARAPET ? [blankTile, blankTile, blankTile, blankTile] : [side, side, part(style, 'top'), blankTile],
+            more: [d ? tileIndex(doorTileOf(style, shopFront, d.door)) : blankTile, look.front || side === part(style, 'upper') ? part(style, 'odd') : blankTile, SURFACE.wall, CUT.follow],
+            facts: [storeys.low, storeys.first, storeys.each, storeys.count],
+            walls: [bays, own, look.shut, base],
+          };
+          // Bays are counted from left to right as somebody outside sees them, or doors would be drawn as in a mirror.
+          const [p, q] = [t(from), t(to2)];
+          if (forward) mesh.wall(...p, ...q, low, high, [bays * BAY - (from - blank), bays * BAY - (to2 - blank)]);
+          else mesh.wall(...q, ...p, low, high, [to2 - blank, from - blank]);
         };
-        const [from, to2] = [e.from - blank, e.to - blank];
-        // Bays are counted from left to right as somebody outside sees them, or doors would be drawn as in a mirror.
-        if (forward) mesh.wall(e.ax, e.az, e.bx, e.bz, base, top, [bays * BAY - from, bays * BAY - to2]);
-        else mesh.wall(e.bx, e.bz, e.ax, e.az, base, top, [to2, from]);
+        // One piece for each door, because a corner can name only one. They meet halfway between.
+        const mine = here.filter((d) => d.along + BAY / 2 > e.from + 1e-6 && d.along - BAY / 2 < e.to - 1e-6);
+        const split = grid.cut ? Math.min(storeys.first, top) : top;
+        let from = e.from;
+        mine.forEach((d, n) => {
+          const next = mine[n + 1];
+          const end = next ? Math.max(from, Math.min(e.to, (Math.round((d.along + BAY / 2) * 1e6) / 1e6))) : e.to;
+          if (end > from) wear(from, end, base, split, grid, d);
+          from = end;
+        });
+        if (mine.length === 0) wear(e.from, e.to, base, split, grid);
+        // Over a door in a corner the windows stand as on any other wall.
+        if (split < top) wear(e.from, e.to, split, top, baysAround(e.long, []));
         if (!look.front || r > 0) return;
-        if (style === 'flats-slab' && base === 0) balconies(trim, e, look.out, storeys, tint, clear);
-        if (shop && b.name && e.to - e.from > Math.max(2.4, board?.wide ?? 0)) board = boardOn(e, look.out, storeys.first, index, b.name);
-        if (shop && BLADED.has(style) && e.long > 4 && luck.next() < 0.7) blades(trim, e, look.out, storeys, top - PARAPET, luck.fork('blades', i), clear);
-        if (shop && e.to - e.from > 2.5) spillLight(to.spill, e, look.out);
-        if (shop) awning(trim, e, look.out, storeys, shop as FrontId, luck.fork('awning', e.run), clear);
+        if (style === 'flats-slab' && base === 0) balconies(trim, e, look.out, storeys, tint, clear, grid.cut ? baysAround(e.long, []) : grid);
+        if (shopFront && b.name && e.to - e.from > Math.max(2.4, board?.wide ?? 0)) board = boardOn(e, look.out, storeys.first, index, b.name);
+        if (shopFront && BLADED.has(style) && e.long > 4 && luck.next() < 0.7) blades(trim, e, look.out, storeys, top - PARAPET, luck.fork('blades', i), clear);
+        if (shopFront && e.to - e.from > 2.5) spillLight(to.spill, e, look.out);
+        if (shopFront) awning(trim, e, look.out, storeys, shopFront, luck.fork('awning', e.run), clear, grid);
       });
     });
   }
 }
 
-export const buildBuildings = (place: PlaceFile, chunkSize: number, seed = 1): { chunks: Chunk[] } => runAll(buildingSteps(place, chunkSize, seed));
+/** Which of the doors stand on each run of edges, and how far along it, in order. */
+function doorsAlong(edges: readonly Edge[], looks: readonly { out: readonly [number, number] }[], doors: readonly Door[]): Map<number, { along: number; door: Door }[]> {
+  const found = new Map<number, { along: number; door: Door }[]>();
+  for (const door of doors) {
+    const i = edges.findIndex((e, n) => {
+      const long = e.to - e.from;
+      const out = looks[n]?.out ?? [0, 0];
+      if (long < 1e-6 || out[0] * door.nx + out[1] * door.nz < 0.999) return false;
+      const along = ((door.x - e.ax) * (e.bx - e.ax) + (door.z - e.az) * (e.bz - e.az)) / long;
+      return along > -0.01 && along < long + 0.01 && Math.abs((door.x - e.ax) * out[0] + (door.z - e.az) * out[1]) < 0.01;
+    });
+    const e = edges[i];
+    if (!e) continue;
+    const along = e.from + ((door.x - e.ax) * (e.bx - e.ax) + (door.z - e.az) * (e.bz - e.az)) / (e.to - e.from);
+    found.set(e.run, [...(found.get(e.run) ?? []), { along, door }].sort((a, b) => a.along - b.along));
+  }
+  return found;
+}
+
+/** The light of the lamp over a door, on the ground in front of it. */
+function spillDoor(foot: Foot, { x, z, nx, nz }: Door): void {
+  const half = 0.8;
+  spillLight(foot, { ax: x + nz * half, az: z - nx * half, bx: x - nz * half, bz: z + nx * half, from: 0, to: half * 2, long: half * 2, run: 0 }, [nx, nz]);
+}
+
+export const buildBuildings = (place: PlaceFile, chunkSize: number, seed = 1, doors: readonly Door[] = []): { chunks: Chunk[] } => runAll(buildingSteps(place, chunkSize, seed, doors));
 

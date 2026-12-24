@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
 import type { Colour } from '../../../../src/core/colour.ts';
+import { FRONTS, STYLES } from '../../../../src/content/surfaces.ts';
 import { KINDS } from '../../../../src/content/kinds.ts';
-import { baysOf, frontOf, runsOf, spotOn, storeysOf, styleOf, tintOf } from '../../../../src/sim/city/facades.ts';
+import { baysAround, baysOf, doorTileOf, frontOf, runsOf, spotOn, storeysOf, styleOf, tintOf } from '../../../../src/sim/city/facades.ts';
 import { solid, square } from '../../../helpers/places.ts';
 
 test('a wall is cut into bays of 3 m in its middle, with blank wall at both ends', () => {
@@ -104,4 +105,33 @@ test('tints stay close to white, and only paint has colours', () => {
   for (const t of tints('office-stone')) for (const v of t) expect(v).toBeGreaterThanOrEqual(255 * 0.84);
   expect(Math.max(...tints('office-stone').map(spread))).toBeLessThan(16);
   expect(Math.max(...tints('house-siding').map(spread))).toBeGreaterThan(24);
+});
+
+test('bays stand around the doors of a wall, and are cut off only where a door is near a corner', () => {
+  expect(baysAround(12, [])).toEqual({ bays: 4, blank: 0, cut: false });
+  // A door in the middle of 12 m has a bay to itself, and one on each side.
+  expect(baysAround(12, [6])).toEqual({ bays: 3, blank: 1.5, cut: false });
+  expect(baysAround(20, [10, 4])).toEqual({ bays: 5, blank: 2.5, cut: false });
+  expect(baysAround(2, [1])).toEqual({ bays: 1, blank: -0.5, cut: true });
+  expect(baysAround(10, [9])).toEqual({ bays: 3, blank: 1.5, cut: true });
+});
+
+test('a door is drawn on the ground floor of its bay only', () => {
+  const storeys = storeysOf([4.5, 3, 3], 0, 10.5);
+  expect(spotOn(storeys, 5, 7, 1, 2).part).toBe('door');
+  expect(spotOn(storeys, 5, 4, 1, 2).part).toBe('ground');
+  expect(spotOn(storeys, 5, 7, 5, 2).part).toBe('upper');
+});
+
+test('the picture of a door is as wide as the door', () => {
+  const wide = /(double|glass-shut|flats-slab-door|flats-tiled-door|flats-shophouse-door|police-door|office-glass-door|office-banded-door|mall-.*-door|hospital-door|school-door|hotel-.*-door|station-door|public-.*-door|office-stone-door)$/;
+  for (const style of STYLES) {
+    for (const front of [null, ...FRONTS] as const) {
+      expect(doorTileOf(style, front, { kind: 'main', width: 1.8 }), `${style} ${front}`).toMatch(wide);
+      expect(doorTileOf(style, front, { kind: 'main', width: 0.9 }), `${style} ${front}`).not.toMatch(wide);
+    }
+    expect(doorTileOf(style, null, { kind: 'shop', width: 0.9 })).toBe('front-glass-single');
+    expect(doorTileOf(style, 'front-awning', { kind: 'back', width: 0.9 })).toBe('door-back');
+    expect(doorTileOf(style, null, { kind: 'bay', width: 3 })).toBe('door-bay');
+  }
 });

@@ -1,7 +1,8 @@
-import { FRONTS, type GroundId, STYLES, type SurfaceId, type ThingId, THINGS, WALL_PARTS } from '../../content/surfaces.ts';
+import { type DoorId, DOORS, FRONTS, type GroundId, STYLES, type SurfaceId, type ThingId, THINGS, WALL_PARTS } from '../../content/surfaces.ts';
 import { drawThing } from '../props/pictures.ts';
 import { drawGround } from './ground.ts';
 import { TILE, Tile } from './tile.ts';
+import { drawDoor } from './doors.ts';
 import { drawFront, drawWall } from './walls.ts';
 
 export { TILE } from './tile.ts';
@@ -24,7 +25,8 @@ export function drawTile(id: SurfaceId): DrawnTile {
   const style = STYLES.find((s) => s === head);
   const part = WALL_PARTS.find((p) => p === tail);
   const front = FRONTS.find((f) => f === head);
-  if (style && part) drawWall(t, style, part);
+  if ((DOORS as readonly string[]).includes(id)) drawDoor(t, id as DoorId);
+  else if (style && part) drawWall(t, style, part);
   else if (front) drawFront(t, front, tail === 'open');
   else if ((THINGS as readonly string[]).includes(id)) drawThing(t, id as ThingId);
   else drawGround(t, id as GroundId);

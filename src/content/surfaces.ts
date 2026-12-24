@@ -35,7 +35,7 @@ export const STYLES = [
 ] as const;
 export type StyleId = (typeof STYLES)[number];
 
-/** What a shop shows to the street. Each has an open tile and one for a bay that is a door, or shut. */
+/** What a shop shows to the street. Each has an open tile, and one for a bay with a door. */
 export const FRONTS = ['front-glass', 'front-shutter', 'front-awning', 'front-stall'] as const;
 export type FrontId = (typeof FRONTS)[number];
 
@@ -72,6 +72,7 @@ export const GROUNDS = [
   'floor',
   'canvas',
   'render',
+  'lamp',
 ] as const;
 export type GroundId = (typeof GROUNDS)[number];
 
@@ -79,12 +80,25 @@ export type GroundId = (typeof GROUNDS)[number];
 export const THINGS = ['car', 'leaf', 'needle', 'bark', 'things', 'cards', 'blades'] as const;
 export type ThingId = (typeof THINGS)[number];
 
-export type SurfaceId = `${StyleId}-${WallPart}` | `${FrontId}-open` | `${FrontId}-shut` | GroundId | ThingId;
+/** Doors that a style or a front does not have a picture of its own for. `front-glass-single` counts as a front. */
+export const DOORS = ['front-glass-single', 'flats-slab-single', 'flats-tiled-single', 'flats-shophouse-single', 'police-single', 'door-single', 'door-double', 'door-back', 'door-bay'] as const;
+export type DoorId = (typeof DOORS)[number];
+
+/** Which texels of a door's tile are the door: across from `from` to `to`, below row `top`. Around it is the plain wall of its building. */
+export const DOOR_BOX: Partial<Record<DoorId, { from: number; to: number; top: number }>> = {
+  'door-single': { from: 31, to: 66, top: 27 },
+  'door-double': { from: 16, to: 80, top: 27 },
+  'door-back': { from: 31, to: 66, top: 27 },
+  'door-bay': { from: 0, to: 96, top: 0 },
+};
+
+export type SurfaceId = `${StyleId}-${WallPart}` | `${FrontId}-open` | `${FrontId}-shut` | DoorId | GroundId | ThingId;
 
 /** Every tile, in the order of its layers. */
 export const SURFACES: readonly SurfaceId[] = [
   ...STYLES.flatMap((style) => WALL_PARTS.map((part): SurfaceId => `${style}-${part}`)),
   ...FRONTS.flatMap((front): SurfaceId[] => [`${front}-open`, `${front}-shut`]),
+  ...DOORS,
   ...GROUNDS,
   ...THINGS,
 ];

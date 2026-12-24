@@ -81,6 +81,8 @@ class Doorman {
   private readonly around: Around;
   private readonly regions: Regions;
   private readonly doors: Door[] = [];
+  /** What of the building stands on the ground, with the box around it. */
+  private readonly own: Own;
   /** Doors on each wall, by how far along it they are. The first one on a wall says where its bays are. */
   private readonly on: { along: number; width: Width }[][];
 
@@ -93,6 +95,7 @@ class Doorman {
     this.around = aroundOf(place);
     this.regions = regionsOf(map);
     this.on = walls.map(() => []);
+    this.own = ownGround(b);
   }
 
   all(seed: number): Door[] {
@@ -175,6 +178,7 @@ class Doorman {
   /** The spot for a door nearest to `wish` on this wall, or null. Each try asks for less room, but never for less than there must be. */
   private best(wall: number, width: Width, wish: number, main: boolean): Found | null {
     const { long } = this.walls[wall] as Wall;
+    if (!this.open(wall)) return null;
     const anchor = this.on[wall]?.[0];
     const step = anchor ? BAY : TRY;
     const start = anchor ? anchor.along + Math.round((wish - anchor.along) / BAY) * BAY : wish;
@@ -193,6 +197,22 @@ class Doorman {
       }
     }
     return null;
+  }
+
+  private readonly opens = new Map<number, boolean>();
+
+  /** Whether there is anywhere along a wall to stand at all. Most walls between houses have nowhere. */
+  private open(wall: number): boolean {
+    const known = this.opens.get(wall);
+    if (known !== undefined) return known;
+    const w = this.walls[wall] as Wall;
+    let open = false;
+    for (let along = TRY; along < w.long && !open; along += TRY) {
+      const { x, z } = outsideOf(spotAlong(w, along));
+      open = isFree(this.map, x, z, PERSON - 0.1);
+    }
+    this.opens.set(wall, open);
+    return open;
   }
 
   private fits(wall: number, along: number, width: number, corner: number, straight: boolean): boolean {
@@ -237,8 +257,24 @@ class Doorman {
   }
 
   private inside(x: number, z: number): boolean {
-    return solidsOf(this.b).some((s) => s.base < HEADROOM && contains(s.rings, x, z));
+    return this.own(x, z);
   }
+}
+
+type Own = (x: number, z: number) => boolean;
+
+/** Whether a spot is inside what a building covers of the ground. */
+function ownGround(b: Building): Own {
+  const low = solidsOf(b).filter((s) => s.base < HEADROOM);
+  const box = [Infinity, Infinity, -Infinity, -Infinity] as [number, number, number, number];
+  for (const { rings } of low) {
+    const ring = rings[0] ?? [];
+    for (let i = 0; i < ring.length; i += 2) {
+      const [x, z] = [ring[i] as number, ring[i + 1] as number];
+      [box[0], box[1], box[2], box[3]] = [Math.min(box[0], x), Math.min(box[1], z), Math.max(box[2], x), Math.max(box[3], z)];
+    }
+  }
+  return (x, z) => x > box[0] && z > box[1] && x < box[2] && z < box[3] && low.some((s) => contains(s.rings, x, z));
 }
 
 const WATER = 2;
@@ -257,8 +293,8 @@ export function* doorSteps(place: PlaceFile, seed: number, walk: WalkMap): Steps
   const lines = doors.flatMap((d) => {
     const out = outsideOf(d);
     if (isFree(walk, out.x, out.z, PERSON) && regions.inLargest(out.x, out.z)) return [];
-    const own = solidsOf(place.buildings[d.building] as Building).filter((s) => s.base < HEADROOM);
-    const outside = (x: number, z: number): boolean => !own.some((s) => contains(s.rings, x, z));
+    const own = ownGround(place.buildings[d.building] as Building);
+    const outside = (x: number, z: number): boolean => !own(x, z);
     const ways = wayOut(walk);
     return [{ outside, line: ways.from(out).every((s) => outside(s.x, s.z)) ? ways.from(out, opened) : wayAround(walk, out, outside) }];
   });

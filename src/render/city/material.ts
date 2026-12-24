@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FRONTS, tileIndex } from '../../content/surfaces.ts';
+import { DOOR_BOX, type DoorId, FRONTS, tileIndex } from '../../content/surfaces.ts';
 import { CUT, FLOOR, SURFACE } from '../../sim/city/mesh.ts';
 import type { LandUse } from '../../sim/city/landUse.ts';
 import { tileStack } from './tiles.ts';
@@ -131,7 +131,13 @@ export const PLAIN = `
   }`;
 
 const FIRST_FRONT = tileIndex(`${FRONTS[0]}-open`);
-const LAST_FRONT = FIRST_FRONT + FRONTS.length * 2 - 1;
+// The single glass door comes right after the fronts, and is lit like them.
+const LAST_FRONT = tileIndex('front-glass-single');
+
+/** The same as `doorRow`: a door cut out of its own tile, with the wall of its building around it. */
+const CUT_OUT = (Object.entries(DOOR_BOX) as [DoorId, { from: number; to: number; top: number }][])
+  .map(([id, { from, to, top }]) => `if (layer == ${tileIndex(id)}) { if (x >= ${glsl(from)} && x < ${glsl(to)} && 96.0 - f * 32.0 >= ${glsl(top)}) row = clamp(96.0 - f * 32.0, 0.5, 95.5); else layer = vTiles.w; }`)
+  .join('\n      else ');
 
 /**
  * The same rule as \`spotOn\` in `src/sim/city/facades.ts`, then which window has a light behind it. Toward yards and
@@ -162,12 +168,14 @@ const WALL = `
     float foot = low + (onGround ? 0.0 : first + float(storey - above) * each);
     bool shut = foot + tall * 0.5 < vWalls.z;
     int layer = vTiles.y;
-    if (storey == count - 1 && row < 8.0 && !shut) layer = vTiles.z;
+    if (storey == 0 && above == 1 && vDoor != 255 && bay == vDoor) {
+      layer = vMore.x;
+      float x = vUvs.x * 32.0 - float(bay) * 96.0;
+      ${CUT_OUT}
+    } else if (storey == count - 1 && row < 8.0 && !shut) layer = vTiles.z;
     else if (shut || bay < 0 || bay >= bays || storey >= count) layer = vTiles.w;
-    else if (storey == 0 && above == 1 && vTiles.x != vTiles.y) {
-      layer = vTiles.x;
-      if (vDoor != 255 && bay >= vDoor && (bay - vDoor) % 8 == 0) layer = vMore.x;
-    } else if (luck(ivec3(own, bay, storey)) < (vMore.y == vTiles.w ? 0.5 : 0.03 + 0.12 * luck(ivec3(own, 0, 99)))) layer = vMore.y;
+    else if (storey == 0 && above == 1 && vTiles.x != vTiles.y) layer = vTiles.x;
+    else if (luck(ivec3(own, bay, storey)) < (vMore.y == vTiles.w ? 0.5 : 0.03 + 0.12 * luck(ivec3(own, 0, 99)))) layer = vMore.y;
     vec2 smoothly = vec2(vUvs.x, -vAt.y) * 32.0;
     surface = texelOf(vec2(vUvs.x * 32.0, row), dFdx(smoothly), dFdy(smoothly), float(layer));
     bool shop = layer >= ${FIRST_FRONT} && layer <= ${LAST_FRONT};

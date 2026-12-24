@@ -2,15 +2,16 @@ import { CAR_BODIES, CAR_COLOURS, type PropKind } from '../../content/props.ts';
 import { area, centroid, contains, distanceToRing } from '../../core/poly.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
 import { runAll, type Steps } from '../../core/steps.ts';
+import { type Door, doorSteps, outsideOf } from '../building/doors.ts';
 import type { PlaceFile, Street } from '../place/shape.ts';
 import { type Around, lookAround } from './around.ts';
 import { crossingsOf, KERB, PAVEMENT_WIDTH } from './ground.ts';
 import { isRoad, junctionsOf } from './junctions.ts';
 import { landUse } from './landUse.ts';
-import { labelRegions } from './regions.ts';
+import { labelRegions, PASSES } from './regions.ts';
 import { solidsOf } from './solids.ts';
 import { stairSpot } from './trim.ts';
-import { type Block, block, type WalkMap, walkSteps } from './walk.ts';
+import { type Block, block, isFree, type WalkMap, walkSteps } from './walk.ts';
 
 export type { PropKind } from '../../content/props.ts';
 
@@ -78,21 +79,25 @@ const blockOf = (p: Prop): Block => {
   return { x, z, turn, halfLong: 0, halfWide: 0, round: p.blocks };
 };
 
-/** Everything that stands about, and the map of where a person can walk with all of it there. */
-export function* propSteps(place: PlaceFile, seed: number): Steps<{ props: Prop[]; map: WalkMap }> {
+/** Nothing stands this near in front of a door, in metres. */
+const DOORWAY = 1.5;
+
+/** The doors, everything that stands about, and the map of where a person can walk with all of it there. */
+export function* propSteps(place: PlaceFile, seed: number): Steps<{ props: Prop[]; map: WalkMap; doors: Door[] }> {
   const map = yield* walkSteps(place);
+  const doors = yield* doorSteps(place, seed, map);
   const total = place.streets.length + place.buildings.length;
   yield { done: 0, total };
-  const maker = new Maker(place, seed);
+  const maker = new Maker(place, seed, doors);
   for (const make of [maker.stops, maker.lamps, maker.cars, maker.treesOnMap, maker.streetTrees, maker.greens, maker.lawns, maker.pavements, maker.banks, maker.roofs]) {
     make.call(maker);
     yield { done: total, total };
   }
-  const props = yield* keepOpen(map, maker.props, total);
-  return { props, map };
+  const props = yield* keepOpen(map, maker.props, doors, total);
+  return { props, map, doors };
 }
 
-export const propsAndMap = (place: PlaceFile, seed: number): { props: Prop[]; map: WalkMap } => runAll(propSteps(place, seed));
+export const propsAndMap = (place: PlaceFile, seed: number): { props: Prop[]; map: WalkMap; doors: Door[] } => runAll(propSteps(place, seed));
 
 export const placeProps = (place: PlaceFile, seed: number): Prop[] => propsAndMap(place, seed).props;
 
@@ -126,7 +131,14 @@ class Maker {
   /** Things already there, by squares of 4 m. */
   private readonly taken = new Map<string, Prop[]>();
 
-  constructor(place: PlaceFile, seed: number) {
+  /** Doors by squares of 4 m, each in all the squares its doorway may touch. */
+  private readonly doorways = new Map<string, Door[]>();
+
+  constructor(place: PlaceFile, seed: number, doors: readonly Door[]) {
+    for (const d of doors) {
+      const [cx, cz] = [Math.floor(d.x / 4), Math.floor(d.z / 4)];
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) this.doorways.set(`${cx + i},${cz + j}`, [...(this.doorways.get(`${cx + i},${cz + j}`) ?? []), d]);
+    }
     this.place = place;
     this.seed = seed;
     this.around = lookAround(place);
@@ -139,10 +151,19 @@ class Maker {
     return this.water.some(({ rings, box }) => x > box[0] && x < box[2] && z > box[1] && z < box[3] && contains(rings, x, z));
   }
 
+  private inDoorway(x: number, z: number): boolean {
+    return (this.doorways.get(`${Math.floor(x / 4)},${Math.floor(z / 4)}`) ?? []).some((d) => {
+      const [dx, dz] = [x - d.x, z - d.z];
+      const ahead = dx * d.nx + dz * d.nz;
+      return ahead > -0.1 && ahead < DOORWAY && Math.abs(dx * d.nz - dz * d.nx) < d.width / 2 + 0.25;
+    });
+  }
+
   /** Whether a thing may stand there. `own` is the road a car is parked on. */
   private fits(p: Prop, own?: Street): boolean {
     if (Math.hypot(p.x, p.z) > this.place.radius - 1) return false;
     for (const [x, z] of footprintOf(p)) {
+      if (this.inDoorway(x, z)) return false;
       if (this.around.roofAt(x, z, -1, 3) > 0) return false;
       if (p.kind !== 'railing' && this.water.length > 0 && this.wet(x, z)) return false;
       const road = this.around.streetNear(x, z, 1, own ? (s) => isRoad(s) && s !== own : isRoad);
@@ -468,13 +489,15 @@ function boxOf(ring: readonly number[]): [number, number, number, number] {
 }
 
 /** Puts the things on the map, and takes away those that shut off a piece of ground that was open before. */
-function* keepOpen(map: WalkMap, all: readonly Prop[], total: number): Steps<Prop[]> {
+function* keepOpen(map: WalkMap, all: readonly Prop[], doors: readonly Door[], total: number): Steps<Prop[]> {
   const bare = { clear: map.clear.slice(), blocked: map.blocked.slice() };
   // The queue is as large as the map, so there is one for every time it is needed.
   const queue = new Int32Array(map.clear.length);
   const open = ((): Uint8Array => {
     const { region, largest } = labelRegions(map, queue);
-    return Uint8Array.from(region, (id) => (id === largest ? 1 : 0));
+    const is = new Uint8Array(region.length);
+    for (let i = 0; i < region.length; i++) if (region[i] === largest) is[i] = 1;
+    return is;
   })();
   yield { done: total, total };
   let props = [...all];
@@ -489,10 +512,22 @@ function* keepOpen(map: WalkMap, all: readonly Prop[], total: number): Steps<Pro
       const start = after.first[region] as number;
       if (region !== after.largest && size > cells && open[start] === 1) shut.add(region);
     });
-    if (shut.size === 0) return props;
+    // Nor may one stand between a door and the rest of the place, however small the piece of ground.
+    const barred: { x: number; z: number }[] = [];
+    for (const d of doors) {
+      const out = outsideOf(d);
+      const i = Math.floor((out.z - map.originZ) / map.cell) * map.width + Math.floor((out.x - map.originX) / map.cell);
+      const near = [i, i - 1, i + 1, i - map.width, i + map.width];
+      if (!near.some((k) => open[k] === 1)) continue;
+      const free = near.map((k) => after.region[k] as number).find((region) => region >= 0);
+      if (!isFree(map, out.x, out.z, PASSES / 100) || free === undefined) barred.push(out);
+      else if (free !== after.largest) shut.add(free);
+    }
+    if (shut.size === 0 && barred.length === 0) return props;
     const guilty = (p: Prop): boolean => {
       if (p.blocks === 0 || p.y !== 0) return false;
       const reach = p.kind === 'car' ? 3.4 : 1.6 + p.blocks;
+      if (barred.some((d) => Math.hypot(d.x - p.x, d.z - p.z) < reach)) return true;
       const [c0, c1] = [p.x - reach, p.x + reach].map((x) => Math.floor((x - map.originX) / map.cell)) as [number, number];
       const [r0, r1] = [p.z - reach, p.z + reach].map((z) => Math.floor((z - map.originZ) / map.cell)) as [number, number];
       for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (shut.has(after.region[r * map.width + c] ?? -1)) return true;
@@ -501,6 +536,7 @@ function* keepOpen(map: WalkMap, all: readonly Prop[], total: number): Steps<Pro
     props = props.filter((p) => !guilty(p));
     map.clear.set(bare.clear);
     map.blocked.set(bare.blocked);
+    map.version++;
   }
   for (const p of props) if (p.blocks > 0 && p.y === 0) block(map, blockOf(p));
   return props;
