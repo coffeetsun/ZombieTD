@@ -356,7 +356,6 @@ export function browserFetcher(): Fetcher {
       ...(range && { headers: { Range: `bytes=${range.from}-${range.to}` } }),
       cache: 'no-store',
       credentials: 'omit',
-      referrerPolicy: 'no-referrer',
       signal: AbortSignal.timeout(REQUEST_WAIT_MS),
     });
     return { status: response.status, bytes: await response.arrayBuffer() };
