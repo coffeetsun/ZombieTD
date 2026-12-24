@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { createWalk } from '../../../src/game/play.ts';
+import { createWalk } from '../../../src/game/walker.ts';
 import { buildWalkMap, isFree } from '../../../src/sim/city/walk.ts';
 import { parseSave } from '../../../src/sim/save/migrate.ts';
 import v2Fixture from '../sim/save/fixtures/v2.json' with { type: 'json' };
@@ -34,18 +34,5 @@ test('they look where they last walked, and know how fast they really go', () =>
   expect(walk.speed()).toBeCloseTo(1.4);
   walk.step(0.1, still);
   expect(walk.heading()).toEqual({ x: 1, z: 0 });
-  expect(walk.speed()).toBe(0);
-});
-
-test('sent to a spot, they go straight there and stop, unless they are steered', () => {
-  const walk = createWalk(open, { x: 0, z: 0, level: 0 });
-  walk.goTo(6, -8);
-  for (let i = 0; i < 100; i++) walk.step(0.05, still);
-  expect(walk.at().x).toBeCloseTo(6, 1);
-  expect(walk.at().z).toBeCloseTo(-8, 1);
-  expect(walk.speed()).toBe(0);
-  walk.goTo(0, 0);
-  walk.step(0.05, { dx: 1.4, dz: 0 });
-  walk.step(0.05, still);
   expect(walk.speed()).toBe(0);
 });

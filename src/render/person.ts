@@ -33,8 +33,8 @@ export function cellFor(seconds: number, speed: number): number {
 }
 
 export interface PersonView {
-  /** Puts them on the ground there. `dt` is in seconds. */
-  place(at: Way, heading: Way, speed: number, dt: number, camera: { yaw: number; pitch: number }): void;
+  /** Puts them there, `y` metres above the ground. `dt` is in seconds. */
+  place(at: Way & { y?: number }, heading: Way, speed: number, dt: number, camera: { yaw: number; pitch: number }): void;
   /** The light they stand in, white in full day, and how far it is night, from 0 to 1. */
   setLight(light: Colour, night: number): void;
   setVisible(visible: boolean): void;
@@ -79,11 +79,13 @@ export function createPerson(scene: THREE.Scene, look: Look): PersonView {
   let moving = false;
   let shown = '';
   return {
-    place(at, heading, speed, dt, camera) {
+    place({ x, z, y = 0 }, heading, speed, dt, camera) {
       const walks = speed >= 0.05;
       seconds = walks === moving ? seconds + dt : 0;
       moving = walks;
-      group.position.set(at.x, 0, at.z);
+      group.position.set(x, y, z);
+      // On a ramp the shade would sink into it.
+      shadow.position.y = y > 0.02 ? 0.08 : 0.03;
       quad.rotation.set(-camera.pitch, camera.yaw, 0);
       const { row, flip } = rowFor(heading, camera.yaw);
       const col = cellFor(seconds, speed);

@@ -3,7 +3,8 @@ import { S } from '../content/strings/zh.ts';
 import { centroid } from '../core/poly.ts';
 import type { PlaceFile } from '../sim/place/shape.ts';
 import { button, h } from './dom.ts';
-import { attachPanZoom, drawPlace, fitView, liveCanvas, type View } from './flatMap.ts';
+import { attachPanZoom, drawPlace, fitView, liveCanvas, toGround, type View } from './flatMap.ts';
+import { attachTaps } from './tap.ts';
 
 /** The kinds a survivor looks for. */
 const TAGGED: ReadonlySet<Kind> = new Set(['supermarket', 'shop', 'food', 'hospital', 'police_fire']);
@@ -33,13 +34,14 @@ export function tagsFor(place: PlaceFile, around: { x: number; z: number }, limi
   return tags;
 }
 
-/** The whole place, flat, over the game. It opens on the player. */
-export function showAreaMap(root: HTMLElement, place: PlaceFile, player: { x: number; z: number }, on: { close(): void }): void {
+/** The whole place, flat, over the game. It opens on the player. A tap on it closes it and walks there. */
+export function showAreaMap(root: HTMLElement, place: PlaceFile, player: { x: number; z: number }, on: { close(): void; walk(x: number, z: number): void }): void {
   const canvas = h('canvas', 'flat');
-  const close = button(S.close, () => {
+  const shut = (): void => {
     screen.remove();
     on.close();
-  });
+  };
+  const close = button(S.close, shut);
   const screen = h('section', 'areamap', canvas, close);
   screen.setAttribute('aria-label', S.areaMap);
   const tags = tagsFor(place, player, MOST_TAGS).map((t) => ({ ...t, colour: KIND_TABLE[t.kind].colour }));
@@ -56,6 +58,16 @@ export function showAreaMap(root: HTMLElement, place: PlaceFile, player: { x: nu
       view = next;
       draw();
     },
+  );
+  attachTaps(
+    canvas,
+    (x, y) => {
+      if (!view) return;
+      const spot = toGround(view, { width: canvas.clientWidth, height: canvas.clientHeight }, x, y);
+      shut();
+      on.walk(spot.x, spot.z);
+    },
+    false,
   );
   root.append(screen);
 }

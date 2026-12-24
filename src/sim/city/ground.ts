@@ -4,7 +4,7 @@ import { area } from '../../core/poly.ts';
 import { hash32 } from '../../core/rng.ts';
 import { runAll, type Steps } from '../../core/steps.ts';
 import type { Ground, PlaceFile, Street } from '../place/shape.ts';
-import { deckLines, type DeckLine } from './bridges.ts';
+import { deckLines, type DeckLine, pierHalf, piersOf } from './bridges.ts';
 import { type Junction, junctionsOf } from './junctions.ts';
 import { type LandUse, landUse } from './landUse.ts';
 import { type Brush, fillArea, MeshBuilder, type MeshData, plain, type Point, soundRings, SURFACE, TILE_METRES } from './mesh.ts';
@@ -39,9 +39,6 @@ export const KERB = 0.15;
 const DECK_THICK = 0.6;
 const RAILING = 1.1;
 const RAILING_THICK = 0.2;
-const PIER_EVERY = 20;
-/** A deck lower than this needs no piers. */
-const PIER_FROM = 2;
 const SIDES = 96;
 /** The darker water along a bank is this wide. */
 const SHALLOWS = 1;
@@ -443,7 +440,6 @@ function deck(mesh: MeshBuilder, pts: DeckLine, street: Street, all: readonly { 
   strip(mesh, pts, width, road(SURFACES_OF[cls], width, marks, TINTS[cls]));
   const concrete = plain(t('deck'), [236, 234, 232]);
   const rail = plain(t('render'), [205, 206, 208]);
-  let walked = PIER_EVERY / 2;
   pts.slice(1).forEach((b, i) => {
     const a = pts[i] as DeckLine[number];
     const long = Math.hypot(b[0] - a[0], b[2] - a[2]);
@@ -480,13 +476,9 @@ function deck(mesh: MeshBuilder, pts: DeckLine, street: Street, all: readonly { 
         n = last;
       }
     }
-    mesh.brush = concrete;
-    for (; walked < long; walked += PIER_EVERY) {
-      const y = a[1] + ((b[1] - a[1]) * walked) / long;
-      if (y > PIER_FROM) pier(mesh, a[0] + dx * walked, a[2] + dz * walked, dx, dz, Math.max(0.5, width / 4), under(y));
-    }
-    walked -= long;
   });
+  mesh.brush = concrete;
+  for (const { x, z, dx, dz, y } of piersOf(pts)) pier(mesh, x, z, dx, dz, pierHalf(width), under(y));
 }
 
 function railing(mesh: MeshBuilder, a: Point, b: Point, edge: (p: Point, off: number) => [number, number], out: readonly [number, number]): void {
@@ -501,8 +493,7 @@ function railing(mesh: MeshBuilder, a: Point, b: Point, edge: (p: Point, off: nu
   mesh.face([spot(a, 0, RAILING), spot(b, 0, RAILING), spot(b, RAILING_THICK, RAILING), spot(a, RAILING_THICK, RAILING)], [0, 1, 0], (_, i) => [i === 1 || i === 2 ? long / TILE_METRES : 0, i < 2 ? 0 : 0.06]);
 }
 
-function pier(mesh: MeshBuilder, x: number, z: number, dx: number, dz: number, across: number, top: number): void {
-  const along = 0.5;
+function pier(mesh: MeshBuilder, x: number, z: number, dx: number, dz: number, [along, across]: readonly [number, number], top: number): void {
   const corner = (u: number, v: number): [number, number] => [x + dx * along * u - dz * across * v, z + dz * along * u + dx * across * v];
   const ring = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)];
   mesh.brush = { ...mesh.brush, tint: shade([236, 234, 232], 0.9) };

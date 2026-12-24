@@ -1,6 +1,6 @@
 import { runAll, type Steps } from '../../core/steps.ts';
 import type { PlaceFile, Street } from '../place/shape.ts';
-import { deckLines, type DeckLine } from './bridges.ts';
+import { deckLines, type DeckLine, pierHalf, piersOf } from './bridges.ts';
 import { solidsOf } from './buildings.ts';
 import { chartOf } from './chart.ts';
 import { crossingsOf } from './ground.ts';
@@ -169,7 +169,14 @@ export function* walkSteps(place: PlaceFile): Steps<WalkMap> {
       if (decks && (decks.high[i] as number) >= 0) decks.clear[i] = Math.max(-SEES, Math.min(decks.clear[i] as number, Math.floor(room)));
     }
   }
-  if (decks) aprons(map, decks, low);
+  if (decks) {
+    aprons(map, decks, low);
+    // What the map puts in the middle of a road under a bridge would close the road.
+    for (const { street: s, line } of bridges) {
+      const [halfLong, halfWide] = pierHalf(s.width);
+      for (const { x, z, dx, dz } of piersOf(line)) if (street[indexAt(map, x, z)] !== 1) block(map, { x, z, turn: Math.atan2(dz, dx), halfLong, halfWide, round: 0 });
+    }
+  }
   return map;
 }
 

@@ -23,7 +23,9 @@ export interface City {
   night(): number;
   setQuality(quality: Quality): void;
   /** Call once for each frame, when the camera is where it will be, `dt` seconds after the last. Endless time settles what moves. */
-  update(camera: THREE.PerspectiveCamera, focus: { x: number; z: number }, dt: number): void;
+  update(camera: THREE.PerspectiveCamera, focus: { x: number; z: number; y?: number }, dt: number): void;
+  /** How high a building is drawn now, in metres: more than any when it is whole. */
+  topOf(building: number): number;
   dispose(): void;
   /** The buildings of one chunk. */
   ranges(chunk: number): readonly BuildingRange[];
@@ -249,10 +251,10 @@ class BuiltCity implements City {
     this.shade();
   }
 
-  update(camera: THREE.PerspectiveCamera, { x, z }: { x: number; z: number }, dt: number): void {
-    this.person.set(x, 1, z);
+  update(camera: THREE.PerspectiveCamera, { x, z, y = 0 }: { x: number; z: number; y?: number }, dt: number): void {
+    this.person.set(x, y + 1, z);
     const { x: ex, y: ey, z: ez } = camera.position;
-    this.cutaway.update({ x: ex, y: ey, z: ez, near: camera.near }, { x, z }, dt);
+    this.cutaway.update({ x: ex, y: ey, z: ez, near: camera.near }, { x, z, y }, dt);
     const played = Number.isFinite(dt) ? dt : 0;
     this.light.uTime.value = (this.light.uTime.value + played) % 3600;
     this.dome.update(camera, played);
@@ -293,6 +295,8 @@ class BuiltCity implements City {
     this.sun.target.position.set(sx, 0, sz);
     this.sun.position.set(sx, 0, sz).addScaledVector(this.toSun, 1000);
   }
+
+  readonly topOf = (building: number): number => this.cutaway.levelOf(building);
 
   ranges(chunk: number): readonly BuildingRange[] {
     return this.chunks[chunk]?.ranges ?? [];

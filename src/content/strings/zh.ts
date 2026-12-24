@@ -89,6 +89,7 @@ export const S = {
   close: '关闭',
   building: '正在搭建城市… {percent}%',
   buildFailed: '城市没有搭建成功，请重新载入存档。',
+  cannotReach: '去不了那里，走到最近的地方',
   quality: '画质',
   quality_high: '高',
   quality_medium: '中',

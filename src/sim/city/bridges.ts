@@ -9,6 +9,38 @@ const JOIN = 0.5;
 /** Bridges cut off by the edge of the place do not come down there. */
 const RIM = 0.5;
 
+/** A deck stands on a pier every so many metres, wherever it is higher than this. */
+const PIER_EVERY = 20;
+const PIER_FROM = 2;
+export interface Pier {
+  x: number;
+  z: number;
+  /** One metre along the deck, and the deck's height there. */
+  dx: number;
+  dz: number;
+  y: number;
+}
+
+/** What a deck stands on. */
+export function piersOf(line: DeckLine): Pier[] {
+  const piers: Pier[] = [];
+  let walked = PIER_EVERY / 2;
+  line.slice(1).forEach((b, i) => {
+    const a = line[i] as DeckLine[number];
+    const long = Math.hypot(b[0] - a[0], b[2] - a[2]);
+    const [dx, dz] = [(b[0] - a[0]) / long, (b[2] - a[2]) / long];
+    for (; walked < long; walked += PIER_EVERY) {
+      const y = a[1] + ((b[1] - a[1]) * walked) / long;
+      if (y > PIER_FROM) piers.push({ x: a[0] + dx * walked, z: a[2] + dz * walked, dx, dz, y });
+    }
+    walked -= long;
+  });
+  return piers;
+}
+
+/** Half of a pier along the deck, and across it. */
+export const pierHalf = (width: number): [along: number, across: number] => [0.5, Math.max(0.5, width / 4)];
+
 /** The line of a deck: x, y and z of each point, with a point wherever the slope changes. */
 export type DeckLine = [x: number, y: number, z: number][];
 

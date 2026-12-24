@@ -109,10 +109,10 @@ test('between two spots of one bank nobody goes over the bridge', () => {
 
 test('a spot on the deck can be walked to, and one under it is another spot', () => {
   const map = buildWalkMap(town({ ...river, radius: 150, streets: river.streets }));
-  expect(go(map, at(-100, 40), at(0, 0, 1)).points.at(-1)).toEqual(at(0, 0, 1));
+  expect(go(map, at(-100, 40), at(5, 0, 1)).points.at(-1)).toEqual(at(5, 0, 1));
   const dry = buildWalkMap(town({ radius: 150, streets: river.streets }));
-  expect(go(dry, at(-10, 40), at(0, 0)).points.at(-1)).toEqual(at(0, 0));
-  expect(go(dry, at(-10, 40), at(0, 0)).length).toBeLessThan(43);
+  expect(go(dry, at(-10, 40), at(5, 0)).points.at(-1)).toEqual(at(5, 0));
+  expect(go(dry, at(-10, 40), at(5, 0)).length).toBeLessThan(45);
 });
 
 test('a building is walked to by its main door', () => {

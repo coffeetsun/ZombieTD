@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { deckLines, piersOf } from '../../../../src/sim/city/bridges.ts';
 import { heightAt, type Spot } from '../../../../src/sim/city/levels.ts';
 import { regionsOf } from '../../../../src/sim/city/regions.ts';
 import { buildWalkMap, isFree, move, type WalkMap } from '../../../../src/sim/city/walk.ts';
@@ -33,6 +34,14 @@ test('a person beside a bridge passes under it, but not through a ramp', () => {
   expect(end(under).z).toBeGreaterThan(19.9);
   expect(under.every((s) => s.level === 0 && heightAt(map, s) === 0)).toBe(true);
   expect(end(walk(map, { x: -70, z: -20, level: 0 }, 0, 40)).z).toBeLessThan(-3);
+});
+
+test('what a bridge stands on is in the way', () => {
+  const map = buildWalkMap(town({ radius: 120, streets: [bridge] }));
+  const pier = piersOf(deckLines(town({ radius: 120, streets: [bridge] }))[0]?.line ?? []).find((p) => Math.abs(p.x) < 25);
+  if (!pier) throw new Error('no pier');
+  expect(isFree(map, pier.x, pier.z, R)).toBe(false);
+  expect(isFree(map, pier.x, pier.z, R, 1)).toBe(true);
 });
 
 test('nobody walks off the side of a deck, and one deck leads to another', () => {

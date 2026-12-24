@@ -24,6 +24,28 @@ for (const [name, address] of [
   });
 }
 
+/** The person sent somewhere, some seconds later. The seconds are played at once, always in the same steps. */
+for (const [name, address, x, z, level, seconds] of [
+  ['walk-the-way', 'place=levittown&x=80&z=-140&distance=14.5&pitch=40&yaw=290', 96, -161, 0, 12],
+  ['walk-doorstep', 'place=levittown&x=80&z=-140&distance=10&pitch=24&yaw=290', 96, -161, 0, 40],
+  ['walk-on-a-bridge', 'place=marina-bay-sands&x=100&z=90&distance=18&pitch=30&yaw=20', 66.2, 90.5, 1, 60],
+] as const) {
+  test(`the city: ${name}`, async ({ page }) => {
+    await page.goto(`/?shot=1&ui=0&debug=1&${address}`);
+    await page.locator('body[data-ready="1"]').waitFor();
+    const at = await page.evaluate(
+      ([px, pz, on, time]) => {
+        window.__debug?.walkTo(px, pz, on);
+        window.__debug?.play(time);
+        return window.__debug?.person();
+      },
+      [x, z, level, seconds] as const,
+    );
+    expect(at?.level).toBe(level);
+    await expect(page).toHaveScreenshot(`city-${name}.png`);
+  });
+}
+
 test('the ground is a hole where there is water, at every level of quality', async ({ page }) => {
   for (const quality of ['high', 'medium', 'low']) {
     await page.goto(`/?shot=1&ui=0&place=marina-bay-sands&distance=1200&pitch=85&quality=${quality}`);

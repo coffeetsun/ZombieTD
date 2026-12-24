@@ -108,3 +108,38 @@ test('the look panel shows another hour and weather, and the clock of the game g
   await tap(page, S.look);
   await expect(page.locator('.look output')).toHaveText(/^08:/);
 });
+
+test('a tap walks there, a drag only turns the camera, and steering takes over', async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 480 });
+  await play(page);
+  const touch = await fingers(page);
+  const path = () => page.evaluate(() => window.__debug?.path() ?? null);
+  const looked = await yaw(page);
+  const from = await person(page);
+  await page.touchscreen.tap(450, 150);
+  await expect.poll(async () => (await path())?.points.length ?? 0).toBeGreaterThan(1);
+  expect(await yaw(page)).toBe(looked);
+  await expect.poll(async () => Math.hypot((await person(page)).x - from.x, (await person(page)).z - from.z)).toBeGreaterThan(0.5);
+  // The thumb takes over at once.
+  const thumb = { x: 100, y: 400, id: 1 };
+  await touch.down(thumb);
+  await touch.move({ ...thumb, y: 350 });
+  await expect.poll(path).toBeNull();
+  await touch.up();
+  // A finger that goes far is no tap.
+  await touch.down({ x: 400, y: 200, id: 2 });
+  await touch.move({ x: 300, y: 200, id: 2 });
+  await touch.up();
+  await expect.poll(() => yaw(page)).toBeGreaterThan(looked + 0.3);
+  expect(await path()).toBeNull();
+});
+
+test('a tap on the area map closes it and walks there', async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 480 });
+  await play(page);
+  await tap(page, S.areaMap);
+  await expect(page.locator('.areamap canvas')).toBeVisible();
+  await page.touchscreen.tap(420, 330);
+  await expect(page.locator('.areamap')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.__debug?.path()?.points.length ?? 0)).toBeGreaterThan(1);
+});

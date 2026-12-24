@@ -1,3 +1,4 @@
+import { Vector3 } from 'three';
 import { S } from '../content/strings/zh.ts';
 import { fill } from '../core/fill.ts';
 import { buildCity, type City } from '../render/city/build.ts';
@@ -7,7 +8,10 @@ import { createPerson, personLight, type PersonView } from '../render/person.ts'
 import type { Quality } from '../render/quality.ts';
 import { spread } from '../render/spread.ts';
 import type { Stage } from '../render/stage.ts';
-import { move, nearestFree, type Spot, type WalkMap } from '../sim/city/walk.ts';
+import { createPathMark } from '../render/pathMark.ts';
+import { heightAt, type Spot } from '../sim/city/levels.ts';
+import { doorFinder, type Path } from '../sim/city/path.ts';
+import { doorFor, pick } from '../sim/city/pick.ts';
 import { propSteps } from '../sim/city/props.ts';
 import type { Look } from '../sim/person/look.ts';
 import type { PlaceFile } from '../sim/place/shape.ts';
@@ -19,65 +23,11 @@ import { notify } from '../ui/notice.ts';
 import { lookPanel } from '../ui/lookPanel.ts';
 import { qualityButton } from '../ui/quality.ts';
 import { attachStick, steer, type Stick } from '../ui/stick.ts';
+import { attachTaps } from '../ui/tap.ts';
 import { createPlayClock } from './playClock.ts';
 import type { SaveStore } from './saves.ts';
+import { createWalk, LONGEST, type Walk } from './walker.ts';
 import { createWorldTime, type WorldTime } from './worldTime.ts';
-
-/** Metres from the person's middle to their side. */
-const PERSON = 0.3;
-/** A frame longer than this, in seconds, was a stop and not a step. */
-const LONGEST = 0.1;
-/** Metres a second, for a person who is sent somewhere. */
-const SENT = 3.6;
-
-export interface Walk {
-  /** One frame of steering, in metres a second. */
-  step(dt: number, way: { dx: number; dz: number }): void;
-  /** Goes straight to a spot, sliding along what is in the way, until steered. */
-  goTo(x: number, z: number): void;
-  at(): Spot;
-  /** The way they face, one metre long. */
-  heading(): { x: number; z: number };
-  /** Metres a second they really went in the last frame. */
-  speed(): number;
-}
-
-/** The person on their feet, with no screen. They start at the free ground nearest to `start`. */
-export function createWalk(map: WalkMap, start: Spot): Walk {
-  let at = nearestFree(map, start.x, start.z, PERSON, start.level);
-  let heading: { x: number; z: number } = { x: 0, z: 1 };
-  let speed = 0;
-  let goal: { x: number; z: number } | null = null;
-  return {
-    step(dt, way) {
-      const time = Math.min(LONGEST, Math.max(0, dt));
-      let [dx, dz] = [way.dx * time, way.dz * time];
-      if (dx !== 0 || dz !== 0) goal = null;
-      if (goal) {
-        const [gx, gz] = [goal.x - at.x, goal.z - at.z];
-        const far = Math.hypot(gx, gz);
-        const share = far === 0 ? 0 : Math.min(1, (SENT * time) / far);
-        [dx, dz] = [gx * share, gz * share];
-        if (far < 0.02) goal = null;
-      }
-      const wanted = Math.hypot(dx, dz);
-      if (wanted === 0 || time === 0) {
-        speed = 0;
-        return;
-      }
-      const next = move(map, at, dx, dz, PERSON);
-      speed = Math.hypot(next.x - at.x, next.z - at.z) / time;
-      heading = { x: dx / wanted, z: dz / wanted };
-      at = next;
-    },
-    goTo(x, z) {
-      goal = { x, z };
-    },
-    at: () => at,
-    heading: () => heading,
-    speed: () => speed,
-  };
-}
 
 /** The camera as the rest of the game holds it. */
 export interface View {
@@ -90,6 +40,10 @@ export interface World {
   city: City;
   walk: Walk;
   time: WorldTime;
+  /** Sends the person to a spot, or to the main door of the building there. */
+  sendTo(x: number, z: number, level?: 0 | 1): void;
+  /** Sends them to what is seen at a place on the screen: from -1 to 1 across it, and from the bottom up. */
+  sendToSeen(right: number, up: number, run: boolean): void;
   /** One frame: the clock goes on, the person walks, the camera follows, the city keeps up. */
   frame(dt: number, way: { dx: number; dz: number }): void;
   dispose(): void;
@@ -98,14 +52,18 @@ export interface World {
 export async function openWorld(
   stage: Stage,
   view: View,
-  { place, look, start, quality, seed, clock }: { place: PlaceFile; look: Look; start: Spot; quality: Quality; seed: number; clock: Clock },
+  { place, look, start, quality, seed, clock, onShort = () => undefined }: { place: PlaceFile; look: Look; start: Spot; quality: Quality; seed: number; clock: Clock; onShort?: () => void },
   onProgress: (share: number) => void,
 ): Promise<World> {
   const { props, map, doors } = await spread(propSteps(place, seed), (done, total) => onProgress((0.5 * done) / Math.max(1, total)));
   const walk = createWalk(map, start);
   const city = await buildCity(stage.scene, place, quality, (done, total) => onProgress(0.5 + (0.5 * done) / total), { seed, props, doors });
   const person: PersonView = createPerson(stage.scene, look);
-  view.setOrbit({ ...view.orbit(), target: walk.at() });
+  const mark = createPathMark(stage.scene);
+  const doorAt = doorFinder(place, doors);
+  const height = (s: Spot): number => heightAt(map, s);
+  const standing = (): { x: number; z: number; y: number } => ({ x: walk.at().x, z: walk.at().z, y: height(walk.at()) });
+  view.setOrbit({ ...view.orbit(), target: standing() });
   const time = createWorldTime(clock, seed);
   const frame = (dt: number, way: { dx: number; dz: number }, settle = false): void => {
     time.step(dt);
@@ -113,17 +71,33 @@ export async function openWorld(
     city.setSky(sky, minute);
     person.setLight(personLight(sky), city.night());
     walk.step(dt, way);
-    view.setOrbit(followStep(view.orbit(), walk.at(), Math.min(dt, LONGEST)));
-    person.place(walk.at(), walk.heading(), walk.speed(), dt, view.orbit());
-    city.update(stage.camera, walk.at(), settle ? Infinity : dt);
+    const at = standing();
+    view.setOrbit(followStep(view.orbit(), at, Math.min(dt, LONGEST)));
+    person.place(at, walk.heading(), walk.speed(), dt, view.orbit());
+    const path = walk.path();
+    mark.show(path?.points ?? null, path?.reached ?? true, height);
+    mark.update(dt, view.orbit().distance);
+    city.update(stage.camera, at, settle ? Infinity : dt);
+  };
+  const found = ({ reached }: Path): void => {
+    if (!reached) onShort();
   };
   frame(0, { dx: 0, dz: 0 }, true);
   return {
     city,
     walk,
     time,
+    sendTo: (x, z, level = 0) => walk.send({ x, z, level }, { doorAt, found }),
+    sendToSeen(right, up, run) {
+      const { position } = stage.camera;
+      const to = new Vector3(right, up, 0.5).unproject(stage.camera);
+      const hit = pick(place, map, { from: position, to }, city.topOf);
+      const door = hit.building === null ? null : doorFor(doors, hit.building, hit, walk.at());
+      walk.send(hit, { run, door, found });
+    },
     frame: (dt, way) => frame(dt, way),
     dispose() {
+      mark.dispose();
       person.dispose();
       city.dispose();
     },
@@ -161,7 +135,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     stage.stop();
     ui.replaceChildren(h('div', 'building', line));
     try {
-      world = await openWorld(stage, view, { place, look: save.person, start: { ...save.player, level: save.player.building === null && save.player.floor === 1 ? 1 : 0 }, quality: deps.quality, seed: save.seed, clock: save.clock }, tell);
+      world = await openWorld(stage, view, { place, look: save.person, start: { ...save.player, level: save.player.building === null && save.player.floor === 1 ? 1 : 0 }, quality: deps.quality, seed: save.seed, clock: save.clock, onShort: () => notify(S.cannotReach) }, tell);
     } catch {
       notify(S.buildFailed);
       deps.leave();
@@ -190,6 +164,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     document.removeEventListener('visibilitychange', onVisibility);
     stage.onFrame(null);
     stick?.remove();
+    noTaps?.();
     deps.setStick(null);
     void keep().then(() => {
       deps.setWorld(null);
@@ -202,7 +177,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     place &&
     button(S.areaMap, () => {
       stage.stop();
-      showAreaMap(ui, place, world?.walk.at() ?? save.player, { close: () => stage.start() });
+      showAreaMap(ui, place, world?.walk.at() ?? save.player, { close: () => stage.start(), walk: (x, z) => world?.sendTo(x, z) });
     });
   const level =
     world &&
@@ -216,6 +191,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   if (look) ui.append(look.panel);
 
   const stick = world && attachStick(canvas, ui);
+  const noTaps = world && attachTaps(canvas, (x, y, double) => world?.sendToSeen((x / canvas.clientWidth) * 2 - 1, 1 - (y / canvas.clientHeight) * 2, double));
   deps.setStick(stick);
   deps.setWorld(world);
   if (world && stick) {

@@ -339,8 +339,8 @@ export function bridgeMaterial(radius: number, light: Light, person: THREE.Vecto
       `#include <clipping_planes_fragment>
         vec3 sight = uPerson - cameraPosition;
         float along = dot(vAt - cameraPosition, sight) / dot(sight, sight);
-        // A low deck hides no more than feet, and stays whole under them.
-        if (vAt.y > 1.2 && along > 0.0 && along < 0.98 && distance(vAt, cameraPosition + sight * along) < 2.2) discard;`,
+        // A deck lower than their chest hides no more than feet, and the one they stand on stays whole under them.
+        if (vAt.y > uPerson.y + 0.2 && along > 0.0 && along < 0.98 && distance(vAt, cameraPosition + sight * along) < 2.2) discard;`,
     );
   });
 }

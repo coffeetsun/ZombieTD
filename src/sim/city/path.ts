@@ -32,6 +32,8 @@ const TENTHS = 10;
 const AROUND = 30;
 /** A straight line may cost this much more than the way it takes the place of. */
 const STRAIGHTER = 1.1;
+/** Metres that a spot on another level than the one that was meant counts as further off. */
+const OTHER_LEVEL = 4;
 const ROOT = Math.SQRT2;
 
 /** Finds the main door of whatever building is at a spot. */
@@ -120,7 +122,8 @@ export function nearestReachable(map: WalkMap, from: Spot, x: number, z: number,
       for (const on of [0, 1] as const) {
         if (chart.regionAt(i, on) !== home) continue;
         const spot = middle(map, i, on);
-        const off = Math.hypot(spot.x - x, spot.z - z);
+        // The deck overhead is further than the ground beside.
+        const off = Math.hypot(spot.x - x, spot.z - z) + (on === level ? 0 : OTHER_LEVEL);
         if (best === null || off < best.off) best = { spot, off };
       }
     });

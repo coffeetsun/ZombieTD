@@ -4,7 +4,8 @@ export interface Orbit {
   /** How far the camera looks down: 0 is level with the ground. */
   pitch: number;
   distance: number;
-  target: { x: number; z: number };
+  /** `y` is the height of the feet it follows: 0 when left out. */
+  target: { x: number; z: number; y?: number };
 }
 
 export const rad = (degrees: number): number => (degrees * Math.PI) / 180;
@@ -36,16 +37,20 @@ export function orbitStep(o: Orbit, input: { turn: number; tilt: number; zoom: n
   });
 }
 
-/** Where the camera stands, and the height it looks at above the target. */
+/** Where the camera stands, and the height it looks at. */
 export function placeCamera(o: Orbit): { x: number; y: number; z: number; lookY: number } {
   const flat = Math.cos(o.pitch) * o.distance;
   return {
     x: o.target.x + Math.sin(o.yaw) * flat,
-    y: LOOK_HEIGHT + Math.sin(o.pitch) * o.distance,
+    y: (o.target.y ?? 0) + LOOK_HEIGHT + Math.sin(o.pitch) * o.distance,
     z: o.target.z + Math.cos(o.yaw) * flat,
-    lookY: LOOK_HEIGHT,
+    lookY: (o.target.y ?? 0) + LOOK_HEIGHT,
   };
 }
+
+/** A finger that is up again within this many milliseconds, and moved by fewer points than this, was a tap: it turns nothing. */
+export const TAP_MS = 250;
+export const TAP_PX = 10;
 
 /** Radians for each screen point dragged. */
 const DRAG = 0.006;
@@ -61,6 +66,8 @@ const LINE = 16;
  */
 export function attachOrbit(el: HTMLElement, get: () => Orbit, set: (o: Orbit) => void, skip: (e: PointerEvent) => boolean = () => false): void {
   const down = new Map<number, { x: number; y: number }>();
+  /** A finger that may still be a tap, and where it went down. */
+  let still: { id: number; x: number; y: number; time: number } | null = null;
   const step = (turn: number, tilt: number, zoom: number): void => set(orbitStep(get(), { turn, tilt, zoom }));
 
   el.style.touchAction = 'none';
@@ -68,6 +75,7 @@ export function attachOrbit(el: HTMLElement, get: () => Orbit, set: (o: Orbit) =
   el.addEventListener('pointerdown', (e) => {
     if (skip(e)) return;
     down.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    still = down.size === 1 ? { id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp } : null;
     el.setPointerCapture(e.pointerId);
   });
 
@@ -76,8 +84,15 @@ export function attachOrbit(el: HTMLElement, get: () => Orbit, set: (o: Orbit) =
     if (was === undefined) return;
     const now = { x: e.clientX, y: e.clientY };
     down.set(e.pointerId, now);
-    const dx = now.x - was.x;
-    const dy = now.y - was.y;
+    let dx = now.x - was.x;
+    let dy = now.y - was.y;
+    if (still?.id === e.pointerId) {
+      const far = Math.hypot(now.x - still.x, now.y - still.y);
+      if (far < TAP_PX && e.timeStamp - still.time <= TAP_MS) return;
+      // Only what goes past the room a tap has turns the camera, so nothing jumps.
+      if (far >= TAP_PX) [dx, dy] = [((now.x - still.x) * (far - TAP_PX)) / far, ((now.y - still.y) * (far - TAP_PX)) / far];
+      still = null;
+    }
     if (down.size === 1) {
       const rightButton = e.pointerType === 'mouse' && (e.buttons & 2) !== 0;
       if (rightButton) step(0, dy * DRAG, 0);
@@ -92,7 +107,10 @@ export function attachOrbit(el: HTMLElement, get: () => Orbit, set: (o: Orbit) =
     }
   });
 
-  const lift = (e: PointerEvent): void => void down.delete(e.pointerId);
+  const lift = (e: PointerEvent): void => {
+    down.delete(e.pointerId);
+    still = null;
+  };
   el.addEventListener('pointerup', lift);
   el.addEventListener('pointercancel', lift);
 

@@ -1,4 +1,5 @@
 import type { Orbit } from '../render/orbit.ts';
+import type { Path } from '../sim/city/path.ts';
 import type { Stage } from '../render/stage.ts';
 
 export interface Debug {
@@ -6,9 +7,13 @@ export interface Debug {
   orbit(): Orbit;
   setOrbit(orbit: Orbit): void;
   /** Where the person is. Null outside a game with a place. */
-  person(): { x: number; z: number } | null;
-  /** Sends the person straight there. */
-  walkTo(x: number, z: number): void;
+  person(): { x: number; z: number; level: 0 | 1 } | null;
+  /** Sends the person there, as a tap on the area map does; with 1, onto the deck of a bridge. */
+  walkTo(x: number, z: number, level?: 0 | 1): void;
+  /** What is left of their way, or null. */
+  path(): Path | null;
+  /** Plays so many seconds at once with nobody steering, and draws the last of them. */
+  play(seconds: number): void;
   /** Draws so many frames of play at once. The mean milliseconds of script in one, without the painting. */
   measure(frames: number): number;
 }

@@ -27,15 +27,16 @@ const ALSO: readonly (readonly [side: number, up: number])[] = [[0, 1.65], [0, 0
  * The buildings that stand between the camera and the person, and those right beside the camera, by their boxes.
  * `closer`, when given, has the last word on whether a building really is on a line.
  */
-export function toCut(ranges: readonly BuildingRange[], camera: Eye, person: { x: number; z: number }, closer?: (building: number, from: At, to: At) => boolean): number[] {
-  if (Math.hypot(person.x - camera.x, camera.y, person.z - camera.z) > FURTHEST) return [];
+export function toCut(ranges: readonly BuildingRange[], camera: Eye, person: { x: number; z: number; y?: number }, closer?: (building: number, from: At, to: At) => boolean): number[] {
+  if (Math.hypot(person.x - camera.x, camera.y - (person.y ?? 0), person.z - camera.z) > FURTHEST) return [];
   const beside = BESIDE + (camera.near ?? 0);
-  const chest = { x: person.x, y: CHEST, z: person.z };
+  const feet = person.y ?? 0;
+  const chest = { x: person.x, y: feet + CHEST, z: person.z };
   const targets = [chest];
   if (closer) {
     const [dx, dz] = [person.x - camera.x, person.z - camera.z];
     const flat = Math.hypot(dx, dz) || 1;
-    for (const [side, up] of ALSO) targets.push({ x: person.x - (dz / flat) * side, y: up, z: person.z + (dx / flat) * side });
+    for (const [side, up] of ALSO) targets.push({ x: person.x - (dz / flat) * side, y: feet + up, z: person.z + (dx / flat) * side });
   }
   // Every line lies in this box, so most buildings are out after four comparisons.
   const [x0, x1] = [Math.min(camera.x, person.x) - beside, Math.max(camera.x, person.x) + beside];
@@ -149,7 +150,7 @@ export class Cutaway {
     return this.going.size;
   }
 
-  update(camera: Eye, person: { x: number; z: number }, dt: number): void {
+  update(camera: Eye, person: { x: number; z: number; y?: number }, dt: number): void {
     const wanted = new Set(toCut(this.ranges, camera, person, (building, from, to) => hitsSolid(this.solids[building] ?? [], from, to)));
     for (const building of wanted) if (!this.going.has(building)) this.going.set(building, 0);
     const step = dt / EASE;

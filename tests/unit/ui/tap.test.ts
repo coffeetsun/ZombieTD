@@ -1,0 +1,77 @@
+import { expect, test } from 'vitest';
+import { createTaps } from '../../../src/ui/tap.ts';
+
+const SCREEN = { width: 1200, height: 800 };
+function make(): { taps: ReturnType<typeof createTaps>; got: [number, number, boolean][] } {
+  const got: [number, number, boolean][] = [];
+  return { taps: createTaps(() => SCREEN, (x, y, double) => got.push([x, y, double])), got };
+}
+const finger = (id: number, x: number, y: number, time: number, mouse = false) => ({ id, x, y, time, mouse });
+
+test('short and still is a tap; long or far is not', () => {
+  for (const [ms, px, is] of [[249, 9, true], [260, 0, false], [100, 12, false]] as const) {
+    const { taps, got } = make();
+    taps.down(finger(1, 800, 300, 0));
+    taps.move(finger(1, 800 + px, 300, ms / 2));
+    taps.up(finger(1, 800 + px, 300, ms));
+    expect(got.length, `${ms} ms, ${px} px`).toBe(is ? 1 : 0);
+  }
+});
+
+test('one that went far and came back is not a tap', () => {
+  const { taps, got } = make();
+  taps.down(finger(1, 800, 300, 0));
+  taps.move(finger(1, 830, 300, 50));
+  taps.up(finger(1, 801, 300, 100));
+  expect(got).toEqual([]);
+});
+
+test('a second finger cancels, and so do the fingers of a pinch as they lift', () => {
+  const { taps, got } = make();
+  taps.down(finger(1, 800, 300, 0));
+  taps.down(finger(2, 900, 300, 60));
+  taps.up(finger(2, 900, 300, 100));
+  taps.up(finger(1, 800, 300, 120));
+  expect(got).toEqual([]);
+  // Down while another is still on the glass.
+  taps.down(finger(1, 800, 300, 1000));
+  taps.down(finger(2, 900, 300, 2000));
+  taps.up(finger(2, 900, 300, 2100));
+  taps.up(finger(1, 800, 300, 2200));
+  expect(got).toEqual([]);
+  taps.down(finger(3, 700, 300, 3000));
+  taps.up(finger(3, 700, 300, 3100));
+  expect(got).toEqual([[700, 300, false]]);
+});
+
+test('a touch in the corner of the stick is never a tap, and does not spoil one elsewhere', () => {
+  const { taps, got } = make();
+  taps.down(finger(1, 100, 700, 0));
+  taps.up(finger(1, 100, 700, 100));
+  expect(got).toEqual([]);
+  taps.down(finger(1, 100, 700, 200));
+  taps.down(finger(2, 900, 200, 1000));
+  taps.up(finger(2, 900, 200, 1100));
+  expect(got).toEqual([[900, 200, false]]);
+  // There is no stick for a mouse.
+  taps.down(finger(5, 100, 700, 5000, true));
+  taps.up(finger(5, 100, 700, 5050, true));
+  expect(got).toHaveLength(2);
+});
+
+test('two taps on one spot soon after each other are a double tap', () => {
+  const { taps, got } = make();
+  for (const [t, x] of [[0, 800], [250, 805], [2000, 805], [2200, 400]] as const) {
+    taps.down(finger(1, x, 300, t));
+    taps.up(finger(1, x, 300, t + 60));
+  }
+  expect(got.map(([, , double]) => double)).toEqual([false, true, false, false]);
+});
+
+test('a touch that the system takes away is not a tap', () => {
+  const { taps, got } = make();
+  taps.down(finger(1, 800, 300, 0));
+  taps.cancel(1);
+  taps.up(finger(1, 800, 300, 50));
+  expect(got).toEqual([]);
+});
