@@ -166,3 +166,8 @@ test('a full-size place is ready quickly', () => {
   console.log(`walk map: ${map.width} x ${map.height}, ${Math.round(took)} ms`);
   expect(took).toBeLessThan(1500);
 });
+
+test('what is too small or broken to draw does not block either', () => {
+  const map = mapOf({ buildings: [solid('sliver', [square(-6, 0, 12, 0.08)]), solid('flat', [square(-5, 10, 10)], 9, { parts: [{ rings: [square(-5, 10, 10)], base: 1, height: 1 }] })] });
+  expect(walk(map, 0, -5, 0, 30, 1500).z).toBeGreaterThan(24.9);
+});

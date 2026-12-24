@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { expect, test } from 'vitest';
 import { buildCity, type City } from '../../../../src/render/city/build.ts';
+import { rad } from '../../../../src/render/orbit.ts';
+import { QUALITY } from '../../../../src/render/quality.ts';
 import type { PlaceFile } from '../../../../src/sim/place/shape.ts';
 import { solid, square, street, town } from '../../../helpers/places.ts';
 
@@ -117,4 +119,16 @@ test('a building in front of the person is cut, and each corner knows its buildi
   expect(city.stats().cut).toBe(1);
   const numbers = meshes(scene).flatMap((m) => [...(m.geometry.getAttribute('building')?.array ?? [])]);
   expect(new Set(numbers)).toEqual(new Set([0, 1]));
+});
+
+test('at every level the haze has closed before buildings are left out', async () => {
+  const scene = new THREE.Scene();
+  const city = await buildCity(scene, thirty(), 'high', quiet);
+  for (const quality of ['high', 'medium', 'low'] as const) {
+    city.setQuality(quality);
+    city.update(camera(14.5), { x: 0, z: 0 }, 0.016);
+    // Toward the side of a wide screen, the haze sees a building as nearer than it is.
+    expect((scene.fog as THREE.Fog).far, quality).toBeLessThanOrEqual((QUALITY[quality].draw + 14.5) * Math.cos(Math.atan(Math.tan(rad(20)) * 1.43)));
+    expect((scene.fog as THREE.Fog).far).toBeGreaterThan((scene.fog as THREE.Fog).near);
+  }
 });

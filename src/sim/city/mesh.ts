@@ -63,6 +63,25 @@ export function fillRings(rings: readonly number[][]): number[] | null {
   return triangles.length > 0 && deviation(flat, holes, 2, triangles) <= WORST_MISS ? triangles : null;
 }
 
+/**
+ * Land or water as triangles. It is never given up, because what is not drawn still blocks. Shapes cut in the circle
+ * of a place may have holes that share its rim, which cannot be filled: there the outline moves out by a hair.
+ */
+export function fillArea(rings: readonly number[][], radius: number): { rings: number[][]; triangles: number[] } | null {
+  const outer = rings[0] as number[];
+  const holes = rings.slice(1);
+  const moved = outer.map((v, i) => {
+    const k = i - (i % 2);
+    return Math.hypot(outer[k] as number, outer[k + 1] as number) > radius * 0.999 ? v * 1.0005 : v;
+  });
+  for (const tried of [[outer, ...holes], [moved, ...holes], [outer]]) {
+    const triangles = fillRings(tried);
+    if (triangles) return { rings: tried, triangles };
+  }
+  const triangles = earcut(outer);
+  return triangles.length > 0 ? { rings: [outer], triangles } : null;
+}
+
 /** Puts a mesh together, corner by corner. */
 export class MeshBuilder {
   private positions = new Float32Array(3 * 1024);

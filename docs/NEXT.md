@@ -18,12 +18,12 @@ Measured in the cloud's Chromium at 1194 by 834. The budget at High is 400,000 t
 
 | Place | View | High: triangles / calls / script | Medium: triangles / calls / script |
 |---|---|---|---|
-| Shibuya, 458 buildings | default | 22,935 / 15 / 1.1 ms | 16,324 / 9 / 0.6 ms |
-| | far out | 28,504 / 30 / 0.8 ms | 19,284 / 17 / 0.6 ms |
-| 6,000 buildings | default | 112,434 / 18 / 1.3 ms | 75,334 / 9 / 1.0 ms |
-| | far out | 241,061 / 86 / 1.6 ms | 144,580 / 44 / 1.3 ms |
+| Shibuya, 458 buildings | default | 23,141 / 15 / 1.4 ms | 16,427 / 9 / 0.6 ms |
+| | far out | 28,710 / 30 / 1.4 ms | 19,387 / 17 / 0.6 ms |
+| 6,000 buildings | default | 112,824 / 18 / 1.5 ms | 75,529 / 9 / 0.9 ms |
+| | far out | 241,451 / 86 / 1.6 ms | 144,775 / 44 / 1.8 ms |
 
-The 6,000 buildings opened in 2.4 s. Frames a second say nothing there: the cloud has no graphics chip.
+The 6,000 buildings opened in 2.5 s. Frames a second say nothing there: the cloud has no graphics chip.
 
 ## For the owner, whenever they like
 
@@ -45,6 +45,9 @@ The 6,000 buildings opened in 2.4 s. Frames a second say nothing there: the clou
 - A new game that starts in a closed courtyard is moved to the nearest open ground, because there are no doors yet.
 - Railway land is walkable; only the tracks block. A street drawn over water can be walked on even if the map did not call it a bridge.
 - Trees from the map are not drawn yet (step 4).
+- No bridge ramp is steeper than 1 in 8, so a bridge shorter than 80 m stays below 5 m. Step 5, which puts people on decks, must read its height (`deckLines` in `src/sim/city/bridges.ts`).
+- Zoomed out 60 m or more with a flat camera, now and then a building near the camera is sliced open: it is nearer than the near plane, and only those within 2 m are cut down.
+- If making the person failed after the city was built, the city would stay behind the title (`openWorld` in `src/game/play.ts`). Never seen.
 - The storey bands take every floor above the first to be equally high, which is so in all data today.
 
 - A few very large buildings are cut by a tile's edge. Their pieces are kept as `parts` that meet at the cut, not joined into one outline. Step 6 needs one outline.

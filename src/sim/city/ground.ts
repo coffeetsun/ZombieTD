@@ -1,7 +1,7 @@
 import { runAll, type Steps } from '../../core/steps.ts';
 import type { Ground, PlaceFile, Street } from '../place/shape.ts';
 import { deckLines, type DeckLine } from './bridges.ts';
-import { type Colour, colourOf, fillRings, MeshBuilder, type MeshData, soundRings } from './mesh.ts';
+import { type Colour, colourOf, fillArea, MeshBuilder, type MeshData, soundRings } from './mesh.ts';
 
 /**
  * Everything flat. The layers lie a few centimetres apart and cross each other at every junction, so they are meant
@@ -89,15 +89,15 @@ function land(mesh: MeshBuilder, r: number): void {
 
 function layArea(to: Record<'ground' | 'streets' | 'water' | 'waterMask', MeshBuilder>, { rings, cls }: Ground, radius: number): void {
   const sound = soundRings(rings);
-  const triangles = sound && fillRings(sound);
-  if (!sound || !triangles) return;
+  const filled = sound && fillArea(sound, radius);
+  if (!sound || !filled) return;
   // Shapes were cut in a circle around the place. From that cut, water and green go on, out into the haze.
   const onRim = (ax: number, az: number, bx: number, bz: number): boolean => Math.min(Math.hypot(ax, az), Math.hypot(bx, bz)) > radius * 0.999;
   const lay = (mesh: MeshBuilder, y: number, colour: Colour, goesOn = true): void => {
-    mesh.flat(sound, triangles, y, colour);
+    mesh.flat(filled.rings, filled.triangles, y, colour);
     if (!goesOn) return;
     const out = (radius + SKIRT) / radius;
-    const outer = sound[0] as number[];
+    const outer = filled.rings[0] as number[];
     for (let i = 0; i < outer.length; i += 2) {
       const k = (i + 2) % outer.length;
       const [ax, az, bx, bz] = [outer[i] as number, outer[i + 1] as number, outer[k] as number, outer[k + 1] as number];

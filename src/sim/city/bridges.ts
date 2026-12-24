@@ -2,8 +2,10 @@ import type { PlaceFile, Street } from '../place/shape.ts';
 
 /** How high a deck stands above the ground, in metres. */
 export const DECK = 5;
-/** A ramp is this long, or half the bridge when that is shorter. */
+/** A ramp to the full height is this long. A bridge too short for two of them stays lower: no ramp is steeper than 1 in 8. */
 const RAMP = 40;
+/** A bridge that ends this near another one joins it. */
+const JOIN = 0.5;
 /** Bridges cut off by the edge of the place do not come down there. */
 const RIM = 0.5;
 
@@ -33,11 +35,13 @@ export function deckLines(place: PlaceFile): { street: Street; line: DeckLine }[
     nodes.set(key, node);
     return node;
   };
-  const stretches = roads.map((street) => {
-    const pts = points(street);
-    return pts.slice(1).map(([x, z], i): Stretch => {
+  const stretches = joinEnds(roads.map(points)).map((pts) => {
+    return pts.slice(1).flatMap(([x, z], i): Stretch[] => {
       const [px, pz] = pts[i] as [number, number];
-      return { a: nodeOf(px, pz), b: nodeOf(x, z), long: Math.hypot(x - px, z - pz) };
+      const [a, b] = [nodeOf(px, pz), nodeOf(x, z)];
+      const [ax, az] = at[a] as [number, number];
+      const [bx, bz] = at[b] as [number, number];
+      return a === b ? [] : [{ a, b, long: Math.hypot(bx - ax, bz - az) }];
     });
   });
   const all = stretches.flat();
@@ -55,25 +59,14 @@ export function deckLines(place: PlaceFile): { street: Street; line: DeckLine }[
     far[s.b] = Math.min(b, a + s.long);
     return far[s.a] !== a || far[s.b] !== b;
   });
-  /** How far from the ground the furthest spot of the whole bridge is. */
-  const reach = at.map(() => 0);
-  settle(all, (s) => {
-    const [a, b] = [reach[s.a] as number, reach[s.b] as number];
-    const most = Math.max(a, b, ((far[s.a] as number) + (far[s.b] as number) + s.long) / 2);
-    reach[s.a] = most;
-    reach[s.b] = most;
-    return a !== most || b !== most;
-  });
-
   const lines = roads.map((street, i): { street: Street; line: DeckLine } => {
     const line: DeckLine = [];
     for (const { a, b, long } of stretches[i] ?? []) {
       const [ax, az] = at[a] as [number, number];
       const [bx, bz] = at[b] as [number, number];
       const [fa, fb] = [far[a] as number, far[b] as number];
-      const ramp = Math.min(RAMP, reach[a] as number);
-      const height = (s: number): number => DECK * Math.min(1, Math.min(fa + s, fb + long - s) / ramp);
-      const bends = [(fb - fa + long) / 2, ramp - fa, long - (ramp - fb)]
+      const height = (s: number): number => DECK * Math.min(1, Math.min(fa + s, fb + long - s) / RAMP);
+      const bends = [(fb - fa + long) / 2, RAMP - fa, long - (RAMP - fb)]
         .filter((s) => s > 0.01 && s < long - 0.01)
         .sort((p, q) => p - q)
         .filter((s, k, sorted) => k === 0 || s - (sorted[k - 1] as number) > 0.01);
@@ -84,6 +77,38 @@ export function deckLines(place: PlaceFile): { street: Street; line: DeckLine }[
     return { street, line };
   });
   return [...lines, ...rails].filter(({ line }) => line.length > 1);
+}
+
+/**
+ * The map often ends one bridge on the side of another without marking the spot on that one. Here every such end gets
+ * a point on the other line, and moves onto it.
+ */
+function joinEnds(lines: [number, number][][]): [number, number][][] {
+  lines.forEach((line, n) => {
+    for (const at of line.length > 1 ? [0, line.length - 1] : []) {
+      const [x, z] = line[at] as [number, number];
+      let best: { other: number; after: number; spot: [number, number]; off: number } | null = null;
+      for (let other = 0; other < lines.length; other++) {
+        const pts = lines[other] as [number, number][];
+        if (other === n) continue;
+        for (let i = 0; i + 1 < pts.length; i++) {
+          const [ax, az] = pts[i] as [number, number];
+          const [bx, bz] = pts[i + 1] as [number, number];
+          const long = Math.hypot(bx - ax, bz - az);
+          const along = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / long;
+          // Near a point that is already there, that point is the joint.
+          const s = along < JOIN ? 0 : along > long - JOIN ? long : along;
+          const spot: [number, number] = s === 0 ? [ax, az] : s === long ? [bx, bz] : [ax + ((bx - ax) * s) / long, az + ((bz - az) * s) / long];
+          const off = Math.hypot(spot[0] - x, spot[1] - z);
+          if (off <= JOIN && (best === null || off < best.off)) best = { other, after: s === 0 || s === long ? -1 : i, spot, off };
+        }
+      }
+      if (best === null) continue;
+      line[at] = best.spot;
+      if (best.after >= 0) lines[best.other]?.splice(best.after + 1, 0, [...best.spot]);
+    }
+  });
+  return lines;
 }
 
 /** Goes over the stretches until none has anything left to change. */

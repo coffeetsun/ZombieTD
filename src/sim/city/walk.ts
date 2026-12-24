@@ -1,6 +1,7 @@
 import { runAll, type Steps } from '../../core/steps.ts';
 import type { PlaceFile, Street } from '../place/shape.ts';
 import { solidsOf } from './buildings.ts';
+import { soundRings } from './mesh.ts';
 
 /** Where a person can stand, in squares of half a metre. */
 export interface WalkMap {
@@ -45,8 +46,14 @@ export function* walkSteps(place: PlaceFile): Steps<WalkMap> {
   const ways = place.streets.filter((s) => s.level !== 'tunnel' && s.cls !== 'rail');
   const rails = place.streets.filter((s) => s.level === 'ground' && s.cls === 'rail');
   const wayWidth = (s: Street): number => Math.max(NARROWEST_WAY, s.width);
-  const water = place.ground.filter((g) => g.cls === 'water');
-  const paved = place.ground.filter((g) => g.cls === 'paved');
+  // Only what is drawn can block: broken and tiny shapes are left out in the same way.
+  const areas = (cls: 'water' | 'paved'): { rings: number[][] }[] =>
+    place.ground.flatMap((g) => {
+      const rings = g.cls === cls ? soundRings(g.rings) : null;
+      return rings ? [{ rings }] : [];
+    });
+  const water = areas('water');
+  const paved = areas('paved');
 
   const wet = new Uint8Array(water.length > 0 ? width * width : 0);
   for (const { rings } of water) fill(map, rings, (i) => (wet[i] = 1));
@@ -95,8 +102,9 @@ export function* walkSteps(place: PlaceFile): Steps<WalkMap> {
 
   for (let n = 0; n < place.buildings.length; n++) {
     if (n % 25 === 0) yield { done: place.streets.length + n, total };
-    for (const { rings, base } of solidsOf(place.buildings[n] as PlaceFile['buildings'][number])) {
-      if (base >= HEADROOM) continue;
+    for (const solid of solidsOf(place.buildings[n] as PlaceFile['buildings'][number])) {
+      const rings = solid.base < HEADROOM && solid.height > solid.base ? soundRings(solid.rings) : null;
+      if (!rings) continue;
       fill(map, rings, (i) => (map.blocked[i] = BUILDING));
       for (const ring of rings) edges(ring, true, (a, b, c, d) => stamp(map, a, b, c, d));
     }

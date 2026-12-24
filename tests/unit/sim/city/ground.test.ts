@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { distanceToRing } from '../../../../src/core/poly.ts';
+import { clipToCircle, distanceToRing } from '../../../../src/core/poly.ts';
 import { buildGround } from '../../../../src/sim/city/ground.ts';
 import { facing, flaws, triangles, vertices } from '../../../helpers/mesh.ts';
 import { square, street, town } from '../../../helpers/places.ts';
@@ -95,6 +95,19 @@ test('water that is cut by the edge of the place goes on into the haze', () => {
   expect(covers(waterMask, -100, 0, 0)).toBe(false);
 });
 
+test('a sea with an island on its rim is still drawn, wherever the island is', () => {
+  const round = (x: number, z: number, r: number, n: number) => Array.from({ length: n }, (_, i) => [x + r * Math.cos((i * 2 * Math.PI) / n), z + r * Math.sin((i * 2 * Math.PI) / n)]).flat();
+  const cents = (ring: number[] | undefined) => (ring ?? []).map((v) => Math.round(v * 100) / 100);
+  for (let i = 0; i < 60; i++) {
+    const a = i / 9.7;
+    const sea = cents(clipToCircle(square(-900, -900, 1800), 800)[0]);
+    const island = cents(clipToCircle(round(795 * Math.cos(a), 795 * Math.sin(a), 60, 40), 800)[0]);
+    const { water, waterMask } = buildGround(town({ ground: [{ rings: [sea, island], cls: 'water' }] }));
+    expect(covers(water, 0, 0, -0.3), `island ${i}`).toBe(true);
+    expect(covers(waterMask, 0, 0, 0), `island ${i}`).toBe(true);
+  }
+});
+
 test('a bridge rises to 5 m and comes down at both ends', () => {
   const { bridges, streets } = buildGround(town({ streets: [street([-100, 0, 100, 0], { level: 'bridge' })] }));
   expect(flaws(bridges)).toEqual([]);
@@ -109,9 +122,21 @@ test('a bridge rises to 5 m and comes down at both ends', () => {
   expect(heightAt(100)).toBeCloseTo(0, 5);
 });
 
-test('a short bridge still reaches its height in the middle', () => {
-  const { bridges } = buildGround(town({ streets: [street([0, 0, 30, 0], { level: 'bridge' })] }));
-  expect(Math.max(...vertices(bridges).filter((p) => Math.abs(p[0] - 15) < 0.01).map((p) => p[1]))).toBeCloseTo(5, 5);
+test('no ramp is steeper than one in eight, so a short bridge stays low', () => {
+  const { bridges } = buildGround(town({ streets: [street([0, 0, 30, 0], { level: 'bridge' }), street([0, 50, 6, 50], { level: 'bridge' })] }));
+  const top = (z: number) => Math.max(...vertices(bridges).filter((p) => Math.abs(p[2] - z) < 5).map((p) => p[1]));
+  expect(top(0)).toBeCloseTo(15 / 8, 4);
+  expect(top(50)).toBeCloseTo(3 / 8, 4);
+});
+
+test('a bridge that ends on the side of another joins it up there, though the other has no point at the spot', () => {
+  const { bridges } = buildGround(
+    town({ streets: [street([-100, 0, 100, 0], { level: 'bridge' }), street([0, 0.3, 0, 60], { level: 'bridge', cls: 'footpath', width: 2 })] }),
+  );
+  const joint = vertices(bridges).filter((p) => Math.abs(Math.abs(p[0]) - 1) < 0.01 && Math.abs(p[2]) < 0.5);
+  expect(joint.length).toBeGreaterThan(0);
+  expect(Math.max(...joint.map((p) => p[1]))).toBeCloseTo(5, 4);
+  expect(Math.max(...vertices(bridges).filter((p) => p[2] > 59.9).map((p) => p[1]))).toBeCloseTo(0, 4);
 });
 
 test('pieces of one bridge do not come down where they meet', () => {

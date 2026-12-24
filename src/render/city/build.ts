@@ -21,8 +21,8 @@ export interface City {
 }
 
 const CHUNK = 200;
-/** From where the haze begins to where nothing is left to see. */
-const HAZE = 650;
+/** The haze closes this share of the way from where it begins to where buildings are left out, so none is seen to go. */
+const CLOSED = 0.6;
 /** Toward the sun in the middle of the morning. */
 const SUN = new THREE.Vector3(0.55, 0.72, 0.42).normalize();
 const SHADOW_MAP = 2048;
@@ -163,7 +163,7 @@ class BuiltCity implements City {
     const { draw, fog } = QUALITY[this.quality];
     const away = Math.hypot(camera.position.x - x, camera.position.y, camera.position.z - z);
     this.fog.near = fog + away;
-    this.fog.far = this.fog.near + HAZE + away * 0.5;
+    this.fog.far = this.fog.near + (draw - fog) * CLOSED + away * 0.5;
     for (const { mesh, box } of this.chunks) {
       const off = Math.hypot(Math.max(box[0] - x, 0, x - box[2]), Math.max(box[1] - z, 0, z - box[3]));
       mesh.visible = off < draw + away;

@@ -105,7 +105,8 @@ export function bridgeMaterial(radius: number, person: THREE.Vector3): THREE.Mes
         `#include <clipping_planes_fragment>
         vec3 sight = uPerson - cameraPosition;
         float along = dot(vAt - cameraPosition, sight) / dot(sight, sight);
-        if (along > 0.0 && along < 0.98 && distance(vAt, cameraPosition + sight * along) < 2.2) discard;`,
+        // A low deck hides no more than feet, and stays whole under them.
+        if (vAt.y > 1.2 && along > 0.0 && along < 0.98 && distance(vAt, cameraPosition + sight * along) < 2.2) discard;`,
       );
   });
 }
