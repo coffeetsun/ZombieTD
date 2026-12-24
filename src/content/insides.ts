@@ -23,7 +23,7 @@ export const INSIDE_LOOKS: Record<Kind, InsideLook> = {
   supermarket: { room: look('wall-plaster', 'floor-concrete'), shared: look('wall-plaster', 'floor-tile'), unit: SHOP },
   shop: { room: look('wall-plaster', 'floor-boards'), shared: look('wall-plaster', 'floor-lino'), unit: SHOP },
   food: { room: look('wall-paint', 'floor-boards'), shared: look('wall-paint', 'floor-tile'), unit: SHOP },
-  mall: { room: look('wall-plaster', 'floor-tile'), shared: look('wall-plaster', 'floor-tile'), unit: look('wall-plaster', 'floor-boards') },
+  mall: { room: look('wall-plaster', 'floor-lino'), shared: look('wall-plaster', 'floor-tile'), unit: look('wall-plaster', 'floor-boards') },
   hospital: { room: look('wall-paint', 'floor-lino'), shared: look('wall-paint', 'floor-lino'), unit: SHOP },
   school: { room: look('wall-paint', 'floor-boards'), shared: look('wall-paint', 'floor-lino'), unit: SHOP },
   office: { room: look('wall-plaster', 'floor-carpet'), shared: look('wall-plaster', 'floor-tile'), unit: SHOP },

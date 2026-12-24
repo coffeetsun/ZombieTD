@@ -1,16 +1,23 @@
 import { Vector3 } from 'three';
 import { S } from '../content/strings/zh.ts';
 import { fill } from '../core/fill.ts';
+import { contains } from '../core/poly.ts';
 import { createRng } from '../core/rng.ts';
+import { runAll } from '../core/steps.ts';
 import { buildCity, type City } from '../render/city/build.ts';
-import { followStep } from '../render/follow.ts';
+import { followStep, INDOORS, zoomStep } from '../render/follow.ts';
+import { InsideView } from '../render/inside/build.ts';
 import type { Orbit } from '../render/orbit.ts';
-import { createPerson, personLight, type PersonView } from '../render/person.ts';
+import { createPerson, indoorLight, personLight, type PersonView } from '../render/person.ts';
 import type { Quality } from '../render/quality.ts';
 import { spread } from '../render/spread.ts';
 import type { Stage } from '../render/stage.ts';
 import { createPathMark } from '../render/pathMark.ts';
-import { heightAt, type Spot } from '../sim/city/levels.ts';
+import { outsideOf } from '../sim/building/doors.ts';
+import { footOf, headOf, heightIn } from '../sim/building/house.ts';
+import { freeIn } from '../sim/building/floorWalk.ts';
+import { inLift, type Meant, pickInside } from '../sim/building/pickInside.ts';
+import type { Spot } from '../sim/city/levels.ts';
 import { doorFinder, type Path } from '../sim/city/path.ts';
 import { doorFor, pick } from '../sim/city/pick.ts';
 import { propSteps } from '../sim/city/props.ts';
@@ -26,6 +33,7 @@ import { lookPanel } from '../ui/lookPanel.ts';
 import { qualityButton } from '../ui/quality.ts';
 import { attachStick, steer, type Stick } from '../ui/stick.ts';
 import { attachTaps } from '../ui/tap.ts';
+import { createInsides, type Insides } from './insides.ts';
 import { createPlayClock } from './playClock.ts';
 import type { SaveStore } from './saves.ts';
 import { createWalk, LONGEST, type Walk } from './walker.ts';
@@ -37,11 +45,23 @@ export interface View {
   setOrbit(orbit: Orbit): void;
 }
 
+/** Somebody this near to a door goes in when its building is tapped. */
+const AT_DOOR = 2.5;
+
 /** A place standing in 3D with the person in it. */
 export interface World {
   city: City;
   walk: Walk;
   time: WorldTime;
+  insides: Insides;
+  /** Puts the person into a building at once, near a spot of a floor or in the middle of it. False when there is no such floor. */
+  enter(building: number, floor: number, near?: { x: number; z: number }): boolean;
+  /** Sends the person into a building, to a spot of one of its floors, by the way they would take. */
+  sendInto(building: number, floor: number, x: number, z: number): void;
+  /** The floor that is looked at, or null outside. */
+  floor(): number | null;
+  /** Floors that are on the screen or kept ready for it. */
+  drawnFloors(): number;
   /** Sends the person to a spot, or to the main door of the building there. */
   sendTo(x: number, z: number, level?: 0 | 1): void;
   /** Sends them to what is seen at a place on the screen: from -1 to 1 across it, and from the bottom up. */
@@ -49,7 +69,8 @@ export interface World {
   /** The person looks like this from now on. */
   setLook(look: Look): void;
   /** One frame: the clock goes on, the person walks, the camera follows, the city keeps up. */
-  frame(dt: number, way: { dx: number; dz: number }): void;
+  /** With `sure` all insides that are needed are made at once, for pictures that must not depend on the machine. */
+  frame(dt: number, way: { dx: number; dz: number }, sure?: boolean): void;
   dispose(): void;
 }
 
@@ -60,53 +81,117 @@ export async function openWorld(
   onProgress: (share: number) => void,
 ): Promise<World> {
   const { props, map, doors } = await spread(propSteps(place, seed), (done, total) => onProgress((0.5 * done) / Math.max(1, total)));
-  const walk = createWalk(map, start);
+  const insides = createInsides(place, map, doors, seed);
+  if (start.inside) insides.settle(start);
+  const walk = createWalk(map, start.inside && !insides.house(start.inside.building) ? { x: start.x, z: start.z, level: 0 } : start, undefined, insides);
   const city = await buildCity(stage.scene, place, quality, (done, total) => onProgress(0.5 + (0.5 * done) / total), { seed, props, doors });
   let person: PersonView = createPerson(stage.scene, look);
   const mark = createPathMark(stage.scene);
+  const rooms = new InsideView(stage.scene, city);
   const doorAt = doorFinder(place, doors);
-  const height = (s: Spot): number => heightAt(map, s);
+  const height = (s: Spot): number => heightIn(insides, s);
   const standing = (): { x: number; z: number; y: number } => ({ x: walk.at().x, z: walk.at().z, y: height(walk.at()) });
+  /** The floor that is looked at from a spot, or null outside. */
+  const floorOf = (s: Spot): number | null => (s.inside ? (insides.house(s.inside.building)?.looksAt(s) ?? s.inside.floor) : null);
   view.setOrbit({ ...view.orbit(), target: standing() });
   const time = createWorldTime(clock, seed);
-  const frame = (dt: number, way: { dx: number; dz: number }, settle = false): void => {
+  /** How far the camera was before they went in, and where it is on its way to. */
+  let [outdoors, goal, wasIn] = [null as number | null, null as number | null, walk.at().inside != null];
+  const zoom = (dt: number): void => {
+    const isIn = walk.at().inside != null;
+    const { distance } = view.orbit();
+    if (isIn !== wasIn && dt > 0) {
+      if (isIn) [outdoors, goal] = distance > INDOORS ? [distance, INDOORS] : [null, null];
+      // Back to where it was, unless the player chose another distance meanwhile.
+      else [outdoors, goal] = [null, outdoors !== null && Math.abs(distance - INDOORS) < 0.5 ? outdoors : null];
+    }
+    wasIn = isIn;
+    if (goal === null) return;
+    const next = zoomStep(distance, goal, dt);
+    goal = next.goal;
+    view.setOrbit({ ...view.orbit(), distance: next.distance });
+  };
+  const frame = (dt: number, way: { dx: number; dz: number }, settle = false, sure = settle): void => {
     time.step(dt);
     const { minute, sky } = time.shown();
     city.setSky(sky, minute);
-    person.setLight(personLight(sky), city.night());
+    person.setLight(walk.at().inside ? indoorLight(personLight(sky), city.night()) : personLight(sky), walk.at().inside ? 0 : city.night());
     walk.step(dt, way);
-    const at = standing();
+    if (sure) insides.settle(walk.at());
+    else insides.update(walk.at());
+    zoom(Math.min(dt, LONGEST));
+    const [spot, at, floor] = [walk.at(), standing(), floorOf(walk.at())];
     view.setOrbit(followStep(view.orbit(), at, Math.min(dt, LONGEST)));
     person.place(at, walk.heading(), walk.speed(), dt, view.orbit());
     const path = walk.path();
-    mark.show(path?.points ?? null, path?.reached ?? true, height);
+    // Only as far as it can be seen: the rest is on other floors.
+    const hidden = path?.points.findIndex((p) => floorOf(p) !== floor && !(floor === 0 && !p.inside)) ?? -1;
+    mark.show(path ? (hidden < 0 ? path.points : path.points.slice(0, hidden)) : null, path?.reached ?? true, height);
     mark.update(dt, view.orbit().distance);
+    rooms.update(insides.floors(), stage.camera.position, { ...at, inside: spot.inside && floor !== null ? { building: spot.inside.building, floor } : null }, settle ? Infinity : dt);
     city.update(stage.camera, at, settle ? Infinity : dt);
   };
   const found = ({ reached }: Path): void => {
     if (!reached) onShort();
+  };
+  /** The way to what somebody inside pointed at. */
+  const goTo = (meant: Meant, building: number, floor: number, run: boolean): void => {
+    const on = (f: number, [x, z]: readonly [number, number]): Spot => ({ x, z, level: 0, inside: { building, floor: f, stair: null } });
+    if (meant.kind === 'door') return walk.send({ ...outsideOf(meant.door), level: 0 }, { run, found });
+    const target = meant.kind === 'floor' ? on(floor, [meant.x, meant.z]) : meant.kind === 'lift' ? on(floor, inLift(meant.core)) : meant.up ? on(floor + 1, headOf(meant.core)) : on(floor - 1, footOf(meant.core));
+    walk.send(target, { run, found });
   };
   frame(0, { dx: 0, dz: 0 }, true);
   return {
     city,
     walk,
     time,
+    insides,
+    floor: () => floorOf(walk.at()),
+    drawnFloors: () => rooms.stats().floors,
+    enter(building, floor, near) {
+      if (!place.buildings[building]) return false;
+      const house = runAll(insides.houseSteps(building));
+      const plan = house?.floor(floor);
+      const walkable = house?.mapOf({ building, floor, stair: null });
+      if (!house || !plan || !walkable) return false;
+      const spot = freeIn(plan, walkable, near);
+      walk.put({ ...spot, level: 0, inside: { building, floor, stair: null } });
+      view.setOrbit({ ...view.orbit(), target: standing() });
+      frame(0, { dx: 0, dz: 0 }, true);
+      return true;
+    },
+    sendInto: (building, floor, x, z) => walk.send({ x, z, level: 0, inside: { building, floor, stair: null } }, { found }),
     sendTo: (x, z, level = 0) => walk.send({ x, z, level }, { doorAt, found }),
     sendToSeen(right, up, run) {
       const { position } = stage.camera;
       const to = new Vector3(right, up, 0.5).unproject(stage.camera);
+      const here = walk.at();
+      const [house, floor] = [here.inside && insides.house(here.inside.building), floorOf(here)];
+      const meant = house && floor !== null ? pickInside(house, floor, { from: position, to }) : null;
+      if (house && floor !== null && meant) return goTo(meant, house.frame.building, floor, run);
       const hit = pick(place, map, { from: position, to }, city.topOf);
-      const door = hit.building === null ? null : doorFor(doors, hit.building, hit, walk.at());
-      walk.send(hit, { run, door, found });
+      const door = hit.building === null ? null : doorFor(doors, hit.building, hit, here);
+      if (!door) return walk.send(hit, { run, found });
+      const own = house?.frame.building === door.building;
+      // Below the floor they are on there is the rest of the same building: nothing to walk to.
+      if (own) return;
+      const from = outsideOf(door);
+      const going = walk.path()?.door;
+      const enter = !here.inside && (Math.hypot(here.x - from.x, here.z - from.z) < AT_DOOR || (going?.building === door.building && !run));
+      const plan = enter ? insides.house(door.building)?.known(0) : undefined;
+      const room = city.topOf(door.building) < 3 && plan?.rooms.some((r) => contains([r.ring, ...r.holes], hit.x, hit.z));
+      walk.send(room ? { x: hit.x, z: hit.z, level: 0, inside: { building: door.building, floor: 0, stair: null } } : hit, { run, door, enter, found });
     },
     setLook(next) {
       person.dispose();
       person = createPerson(stage.scene, next);
       frame(0, { dx: 0, dz: 0 });
     },
-    frame: (dt, way) => frame(dt, way),
+    frame: (dt, way, sure) => frame(dt, way, false, sure),
     dispose() {
       mark.dispose();
+      rooms.dispose();
       person.dispose();
       city.dispose();
     },

@@ -1,0 +1,166 @@
+import type { Steps } from '../core/steps.ts';
+import type { Door } from '../sim/building/doors.ts';
+import { type Frame, frameSteps } from '../sim/building/frame.ts';
+import { House, type Seen, type Ways } from '../sim/building/house.ts';
+import type { Core } from '../sim/building/cores.ts';
+import { type InsideMesh, insideSteps, type Part } from '../sim/building/insideMesh.ts';
+import { stairsMesh } from '../sim/building/stairsMesh.ts';
+import { facadeOf, type FacadePiece } from '../sim/city/buildings.ts';
+import type { Spot } from '../sim/city/levels.ts';
+import type { WalkMap } from '../sim/city/walk.ts';
+import type { PlaceFile } from '../sim/place/shape.ts';
+
+/** Metres from a door: this near the building's frame is worked out, this near its ground floor is there, and further than this all of it is dropped. */
+const [FRAME, GROUND, GONE] = [30, 9, 40];
+/** Milliseconds of a frame that making insides may take. */
+const BUDGET = 4;
+/** The most ground floors that are there while somebody walks along a street. */
+const MOST_GROUNDS = 3;
+
+/** A floor that can be drawn. */
+export interface LiveFloor {
+  building: number;
+  floor: number;
+  /** Feet of the floor and of the one above, in metres. */
+  base: number;
+  top: number;
+  mesh: InsideMesh;
+  /** The stairs from this floor up, and what stands around the holes in it. */
+  stairs: Part | null;
+  cores: readonly Core[];
+}
+
+/** The floors that are there when this one is looked at: it, the one above and the one below. */
+export const floorsAround = (frame: Frame, floor: number): number[] => [floor, floor + 1, floor - 1].filter((f) => frame.storeys.some((s) => s.floor === f));
+
+export interface Insides extends Ways {
+  /** One frame: makes what is needed soon, a little at a time, and lets go of what is far. */
+  update(at: Spot): void;
+  /** Makes everything that is needed here at once: for stills, and when a save is opened. */
+  settle(at: Spot): void;
+  /** Every floor that can be drawn just now. */
+  floors(): readonly LiveFloor[];
+}
+
+interface Held {
+  house: House;
+  pieces: FacadePiece[];
+  live: Map<number, LiveFloor>;
+}
+
+/** Keeps the insides that are near, and only those. */
+export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonly Door[], seed: number, seen?: Seen, now: () => number = () => performance.now()): Insides {
+  const held = new Map<number, Held | null>();
+  const CELL = 40;
+  const cells = Map.groupBy(doors, (d) => `${Math.floor(d.x / CELL)},${Math.floor(d.z / CELL)}`);
+  const near = (x: number, z: number, within: number): { door: Door; off: number }[] => {
+    const out: { door: Door; off: number }[] = [];
+    for (let cx = Math.floor((x - within) / CELL); cx <= Math.floor((x + within) / CELL); cx++) {
+      for (let cz = Math.floor((z - within) / CELL); cz <= Math.floor((z + within) / CELL); cz++) {
+        for (const door of cells.get(`${cx},${cz}`) ?? []) {
+          const off = Math.hypot(door.x - x, door.z - z);
+          if (off <= within) out.push({ door, off });
+        }
+      }
+    }
+    return out.sort((a, b) => a.off - b.off);
+  };
+
+  function* houseSteps(building: number): Steps<House | null> {
+    const known = held.get(building);
+    if (known !== undefined) return known?.house ?? null;
+    const frame = yield* frameSteps(place, building, seed, doors);
+    // Somebody else may have made it meanwhile.
+    const by = held.get(building);
+    if (by !== undefined) return by?.house ?? null;
+    held.set(building, frame && { house: new House(frame, seed, seen), pieces: facadeOf(place, building, seed, doors), live: new Map() });
+    return held.get(building)?.house ?? null;
+  }
+
+  function* floorSteps(building: number, floor: number): Steps<void> {
+    yield* houseSteps(building);
+    const h = held.get(building);
+    if (!h || h.live.has(floor)) return;
+    const plan = yield* h.house.floorSteps(floor);
+    const storey = h.house.storey(floor);
+    if (!plan || !storey) return;
+    const kind = place.buildings[building]?.kind ?? 'misc';
+    const mesh = yield* insideSteps(plan, h.house.frame, storey, kind, h.pieces);
+    h.live.set(floor, { building, floor, base: storey.base, top: storey.base + storey.height, mesh, stairs: stairsMesh(h.house.frame, storey), cores: h.house.frame.cores });
+    list = null;
+  }
+
+  let work: { name: string; steps: Steps<unknown> } | null = null;
+  let list: LiveFloor[] | null = null;
+
+  /** What is needed at a spot, the most urgent first: a whole building, or one floor of it. */
+  const wanted = (at: Spot): { building: number; floor: number | null }[] => {
+    if (at.inside) {
+      const { building } = at.inside;
+      const house = held.get(building)?.house;
+      if (!house) return [{ building, floor: at.inside.floor }];
+      return floorsAround(house.frame, house.looksAt(at)).map((floor) => ({ building, floor }));
+    }
+    const close = near(at.x, at.z, FRAME);
+    const grounds = [...new Set(close.filter((c) => c.off < GROUND).map((c) => c.door.building))].slice(0, MOST_GROUNDS);
+    return [...grounds.map((building) => ({ building, floor: 0 })), ...[...new Set(close.map((c) => c.door.building))].map((building) => ({ building, floor: null }))];
+  };
+
+  const drop = (at: Spot, needs: readonly { building: number; floor: number | null }[]): void => {
+    for (const [building, h] of held) {
+      if (at.inside?.building === building) {
+        const keep = needs.map((n) => n.floor as number);
+        for (const f of h?.live.keys() ?? []) if (!keep.includes(f)) [list] = [null, h?.live.delete(f)];
+        // The ground floor's map stays: its doors lead out.
+        h?.house.keep([...keep, 0, at.inside.floor, at.inside.floor + 1]);
+        continue;
+      }
+      const ground = needs.some((n) => n.building === building && n.floor === 0);
+      if (h && !ground && h.live.size > 0 && !near(at.x, at.z, GROUND + 3).some((d) => d.door.building === building)) {
+        h.live.clear();
+        list = null;
+      } else if (h) for (const f of h.live.keys()) if (f !== 0) [list] = [null, h.live.delete(f)];
+      if (at.inside || !near(at.x, at.z, GONE).some((d) => d.door.building === building)) {
+        held.delete(building);
+        list = null;
+      }
+    }
+  };
+
+  const run = (at: Spot, until: () => boolean): void => {
+    for (;;) {
+      if (!work) {
+        const next = wanted(at).find(({ building, floor }) => {
+          const h = held.get(building);
+          return h === undefined || (h !== null && floor !== null && !h.live.has(floor));
+        });
+        if (!next) return;
+        work = { name: `${next.building}/${next.floor}`, steps: next.floor === null ? houseSteps(next.building) : floorSteps(next.building, next.floor) };
+      }
+      if (work.steps.next().done) work = null;
+      if (until()) return;
+    }
+  };
+
+  const update = (at: Spot, until: () => boolean): void => {
+    drop(at, wanted(at));
+    run(at, until);
+  };
+
+  return {
+    outside,
+    doors,
+    house: (building) => held.get(building)?.house,
+    houseSteps,
+    doorsNear: (x, z, within) => near(x, z, within).map((d) => d.door),
+    update(at) {
+      const began = now();
+      update(at, () => now() - began > BUDGET);
+    },
+    settle: (at) => {
+      // Once for the house, and again for the floors that it turns out to have.
+      for (let i = 0; i < 3; i++) update(at, () => false);
+    },
+    floors: () => (list ??= [...held.values()].flatMap((h) => [...(h?.live.values() ?? [])])),
+  };
+}

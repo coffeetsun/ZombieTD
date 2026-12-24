@@ -1,0 +1,70 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const open = async (page: Page, address: string): Promise<void> => {
+  await page.goto(`/?shot=1&ui=0&debug=1&${address}`);
+  await page.locator('body[data-ready="1"]').waitFor();
+};
+const BLOCK = 'place=shibuya-crossing&building=95';
+const HOUSE = 'place=levittown&building=44';
+
+/** Recorded landmarks from within. Angles are in degrees and distances in metres. */
+for (const [name, address] of [
+  ['house-below', `${HOUSE}&floor=0&x=98&z=-162&distance=11&yaw=200`],
+  ['house-above', `${HOUSE}&floor=1&distance=11&yaw=200`],
+  // A flat camera in a small room: nobody hidden, and no wall across the picture.
+  ['house-flat', `${HOUSE}&floor=1&distance=8&pitch=12&yaw=40`],
+  ['shop', `${BLOCK}&floor=0&x=-188.1&z=-174.4&distance=9&pitch=32&yaw=140`],
+  ['shop-night', `${BLOCK}&floor=0&x=-188.1&z=-174.4&distance=9&pitch=32&yaw=140&hour=22`],
+  ['landing', `${BLOCK}&floor=1&x=-179.7&z=-175.4&distance=9&yaw=150`],
+  ['tower-floor-6', 'place=shibuya-crossing&building=115&floor=6&x=163.4&z=100.8&distance=13&yaw=30'],
+  ['hall', 'place=shibuya-crossing&building=289&floor=0&distance=24&pitch=30&yaw=80'],
+  ['yard', 'place=marina-bay-sands&building=144&floor=1&distance=120&pitch=50'],
+  ['basement', 'place=sapporo-station&building=3&floor=-1&distance=12'],
+] as const) {
+  test(`inside: ${name}`, async ({ page }) => {
+    await open(page, address);
+    expect(await page.evaluate(() => window.__debug?.floor())).toBe(Number(new URLSearchParams(address).get('floor')));
+    await expect(page).toHaveScreenshot(`inside-${name}.png`);
+  });
+}
+
+test('inside: half way up a stair', async ({ page }) => {
+  await open(page, `${HOUSE}&floor=0&x=98&z=-162&distance=9&yaw=200`);
+  const at = await page.evaluate(() => {
+    window.__debug?.walkInto(44, 1, 97, -162);
+    window.__debug?.play(6);
+    return [window.__debug?.person(), window.__debug?.floor()] as const;
+  });
+  // Past the middle the storey above is the one that is seen.
+  expect(at[0]?.inside).toMatchObject({ floor: 0, stair: { core: 0 } });
+  expect(at[1]).toBe(1);
+  await expect(page).toHaveScreenshot('inside-stair.png');
+});
+
+test('a tap on a house walks to its door, the next goes in, one on the stair climbs it, one on the street walks out', async ({ page }) => {
+  await page.setViewportSize({ width: 760, height: 530 });
+  await open(page, 'place=levittown&x=86&z=-164&distance=14.5&yaw=250');
+  const after = (x: number, y: number, z: number, seconds: number) =>
+    page.evaluate(
+      ([px, py, pz, time]) => {
+        const d = window.__debug;
+        if (!d) return null;
+        d.tap(...d.seenAt(px, py, pz));
+        d.play(time);
+        return { ...d.person(), away: d.orbit().distance };
+      },
+      [x, y, z, seconds] as const,
+    );
+  const door = await after(94, 4, -161, 8);
+  expect(door?.inside ?? null).toBeNull();
+  await expect(page).toHaveScreenshot('inside-front-door.png');
+  const hall = await after(94, 2, -159, 5);
+  expect(hall?.inside).toMatchObject({ building: 44, floor: 0 });
+  // The camera came closer.
+  expect(hall?.away).toBeLessThan(10);
+  const above = await after(99.9, 1.2, -158.8, 20);
+  expect(above?.inside).toMatchObject({ floor: 1, stair: null });
+  const out = await after(85, 0, -165, 45);
+  expect(out?.inside ?? null).toBeNull();
+  expect(out?.away).toBeGreaterThan(13);
+});

@@ -1,0 +1,99 @@
+import { describe, expect, test } from 'vitest';
+import { wallsToCut, WallLevels, WHOLE } from '../../../../src/render/inside/cut.ts';
+import { openness } from '../../../../src/render/inside/doors.ts';
+import { INDOORS, zoomStep } from '../../../../src/render/follow.ts';
+import { Cutaway } from '../../../../src/render/city/cutaway.ts';
+import type { Standing } from '../../../../src/sim/building/insideMesh.ts';
+import { solid, square, town } from '../../../helpers/places.ts';
+
+const wall = (ax: number, az: number, bx: number, bz: number, rooms: [number, number], base = 9): Standing => ({ ax, az, bx, bz, base, top: base + 3, rooms });
+/** Room 0 is 6 by 6 m around the middle, on floor 3. Beyond its south wall is room 1, and beyond that room 2. */
+const walls = [
+  wall(-3, 3, 3, 3, [0, 1]),
+  wall(3, 3, 3, -3, [0, -1]),
+  wall(3, -3, -3, -3, [0, -1]),
+  wall(-3, -3, -3, 3, [0, -1]),
+  wall(-3, 7, 3, 7, [1, 2]),
+  wall(-3, 30, 3, 30, [2, -1]),
+  wall(20, 3, 26, 3, [3, 4]),
+];
+const person = { x: 0, y: 9.05, z: 0 };
+/** The camera to the south, so high over so far. */
+const eye = (far: number, high: number) => ({ x: 0, y: 9.05 + high, z: far });
+
+describe('the walls that are cut', () => {
+  test('from above, the wall of the room on the camera side comes down and the others stand', () => {
+    expect(wallsToCut(walls, eye(6, 7), person, 0)).toEqual([0]);
+  });
+  test('with a flat camera every wall between the two comes down', () => {
+    expect(wallsToCut(walls, eye(9, 2), person, 0)).toEqual([0, 4]);
+  });
+  test('from the corner both near walls come down', () => {
+    expect(wallsToCut(walls, { x: 5, y: 15, z: 5 }, person, 0)).toEqual([0, 1]);
+  });
+  test('nothing between is ever left standing, from any side and any tilt', () => {
+    for (let k = 0; k < 24; k++) {
+      for (const pitch of [0.21, 0.5, 0.9, 1.3]) {
+        const [turn, away] = [(k * Math.PI) / 12, 9.5];
+        const from = { x: Math.sin(turn) * Math.cos(pitch) * away, y: person.y + 0.9 + Math.sin(pitch) * away, z: Math.cos(turn) * Math.cos(pitch) * away };
+        const cut = new Set(wallsToCut(walls, from, person, 0));
+        walls.forEach((w, i) => {
+          for (const high of [0.3, 1, 1.7]) {
+            // Where the line of sight passes the wall's line.
+            const [dx, dz] = [-from.x, -from.z];
+            const across = dx * (w.bz - w.az) - dz * (w.bx - w.ax);
+            if (Math.abs(across) < 1e-9) continue;
+            const t = ((w.ax - from.x) * (w.bz - w.az) - (w.az - from.z) * (w.bx - w.ax)) / across;
+            const u = ((w.ax - from.x) * dz - (w.az - from.z) * dx) / across;
+            const y = from.y + (person.y + high - from.y) * t;
+            if (t > 0.05 && t < 0.98 && u > 0 && u < 1 && y > w.base + 1 && y < w.top) expect(cut.has(i), `${k} ${pitch} ${i}`).toBe(true);
+          }
+        });
+      }
+    }
+  });
+});
+
+test('walls go down to a metre in a moment, and come up again', () => {
+  const levels = new WallLevels(walls, 128);
+  expect(levels.update([0], 0.075)).toBe(true);
+  expect(levels.levels[1]).toBeCloseTo(11);
+  levels.update([0], 1);
+  expect(levels.levels[1]).toBeCloseTo(10);
+  expect(levels.update([0], 1)).toBe(false);
+  expect(levels.levels[0]).toBe(WHOLE);
+  levels.update([], 1);
+  expect(levels.levels[1]).toBe(WHOLE);
+});
+
+test('somebody on floor 3 of 10 sees nothing of the building from that floor up, and what is under it as it was', () => {
+  const place = town({ buildings: [solid('a', [square(0, 0, 20)], 30), solid('b', [square(0, 25, 20)], 30)] });
+  const cutaway = new Cutaway(place, []);
+  cutaway.enter(0, 9);
+  expect(cutaway.levelOf(0)).toBe(9);
+  expect(cutaway.levelOf(1)).toBeGreaterThan(1000);
+  // Up a storey, and into another building.
+  cutaway.enter(0, 12);
+  expect(cutaway.levelOf(0)).toBe(12);
+  cutaway.enter(1, 0);
+  expect(cutaway.levelOf(0)).toBeGreaterThan(1000);
+  expect(cutaway.levelOf(1)).toBe(0);
+  cutaway.enter(1, null);
+  expect(cutaway.levelOf(1)).toBeGreaterThan(1000);
+});
+
+test('a door opens for whoever stands before it, on its own floor, and closes behind them', () => {
+  const door = { x: 0, z: 0, y: 0, nx: 0, nz: 1, width: 0.9 };
+  expect(openness(0, door, { x: 0, y: 0, z: 1 }, 1)).toBe(1);
+  expect(openness(0, door, { x: 0.2, y: 0.05, z: -1 }, 0.14)).toBeCloseTo(0.5);
+  expect(openness(1, door, { x: 0, y: 0, z: 3 }, 0.14)).toBeCloseTo(0.5);
+  expect(openness(0, door, { x: 2, y: 0, z: 0.5 }, 1)).toBe(0);
+  expect(openness(0, door, { x: 0, y: 3, z: 1 }, 1)).toBe(0);
+});
+
+test('the camera comes closer and then leaves the distance to the player', () => {
+  let [distance, goal] = [14.5, INDOORS as number | null];
+  for (let i = 0; i < 200 && goal !== null; i++) ({ distance, goal } = zoomStep(distance, goal, 1 / 60));
+  expect(distance).toBe(INDOORS);
+  expect(goal).toBeNull();
+});

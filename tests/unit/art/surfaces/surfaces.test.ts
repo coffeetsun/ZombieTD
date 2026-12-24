@@ -95,7 +95,8 @@ test('no two tiles are the same, and each is drawn the same every time', () => {
   for (const id of [SURFACES[0], SURFACES[60], 'asphalt-b'] as const) if (id) expect(drawTile(id).rgba).toEqual(drawn[tileIndex(id)]?.rgba);
 });
 
-test('no two tiles inside are the same', () => {
+test('no two tiles inside are the same, and none has the name of one outside', () => {
+  expect(INSIDES.filter((id) => (SURFACES as readonly string[]).includes(id))).toEqual([]);
   expect(new Set(inside.map(({ rgba }) => Buffer.from(rgba.buffer).toString('base64'))).size).toBe(INSIDES.length);
 });
 

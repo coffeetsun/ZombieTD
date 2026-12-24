@@ -164,3 +164,7 @@ export function personLight({ sky, sun, ambient, sunStrength }: Pick<Sky, 'sky' 
   const lift = most < DIMMEST ? DIMMEST / most : 1;
   return lit.map((v) => Math.round(255 * Math.min(1, v * lift))) as [number, number, number];
 }
+
+/** In a room by night they stand in the light of its lamps. `night` is how far it is night. */
+export const indoorLight = (outdoors: Colour, night: number): Colour => outdoors.map((v, i) => Math.round(v + ((LAMP[i] as number) - v) * night)) as [number, number, number];
+const LAMP = [226, 198, 164];

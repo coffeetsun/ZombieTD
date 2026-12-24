@@ -1,5 +1,5 @@
 import type { InsideId } from '../../content/surfaces.ts';
-import { glass, panels, render, stone } from './parts.ts';
+import { glass, panels, stone } from './parts.ts';
 import { type Ink, LIT, SIGN, TILE, type Tile } from './tile.ts';
 
 type Paint = (t: Tile) => void;
@@ -14,23 +14,31 @@ const skirting = (t: Tile, ink: Ink, h = 4): void => {
 /** Marks of hands, bags and chairs, low on a wall. */
 const scuffs = (t: Tile, count: number): void => t.wear(count, -1, [0, 52, TILE, 38], 5);
 
-/** Boards of a floor, with their ends in steps. */
+/** Boards of a floor, each of its own tone, with their ends in steps. */
 const planks: Paint = (t) => {
   for (let y = 0, row = 0; y < TILE; y += 6, row++) {
-    const luck = t.rng.next();
-    const tone = luck < 0.28 ? 1 : 2;
-    t.rect(0, y, TILE, 6, ['wood', tone]);
-    t.rect(0, y + 5, TILE, 1, ['wood', tone - 1]);
-    for (const x of [(row * 29) % TILE, (row * 29 + 51) % TILE]) t.rect(x, y, 1, 5, ['wood', tone - 1]);
+    const ends = [(row * 29) % TILE, (row * 29 + 51) % TILE] as const;
+    ends.forEach((x, i) => {
+      const long = ((ends[(i + 1) % 2] as number) - x + TILE) % TILE;
+      const tone = t.rng.next() < 0.18 ? 1 : 2;
+      t.rect(x, y, long, 6, ['wood', tone]);
+      t.rect(x, y + 5, long, 1, ['wood', tone - 1]);
+      t.rect(x, y, 1, 5, ['wood', tone - 1]);
+    });
   }
-  t.wear(70, -1, undefined, 7);
-  t.wear(26, 1, undefined, 6);
+  t.wear(30, -1, undefined, 7);
+};
+
+/** Plaster with a coat of paint, quieter than what stands in the rain. */
+const painted = (ramp: 'paint', base: number): Paint => (t) => {
+  t.fill([ramp, base]);
+  t.wear(9, -1, [0, 24, TILE, 68], 3);
 };
 
 const PAINTS: Record<InsideId, Paint> = {
   'wall-plaster': (t) => {
-    render('paint', 1)(t);
-    scuffs(t, 22);
+    painted('paint', 1)(t);
+    scuffs(t, 12);
     skirting(t, ['concrete', 1]);
   },
   'wall-paper': (t) => {
@@ -42,12 +50,11 @@ const PAINTS: Record<InsideId, Paint> = {
   },
   // Gloss paint up to the shoulder, as in halls that many people pass through.
   'wall-paint': (t) => {
-    render('paint', 1)(t);
+    painted('paint', 1)(t);
     t.rect(0, 54, TILE, 42, ['tile', 2]);
     t.rect(0, 54, TILE, 1, ['tile', 3]);
     t.rect(0, 53, TILE, 1, ['tile', 0]);
-    t.wear(14, 1, [0, 56, TILE, 36], 5);
-    scuffs(t, 18);
+    scuffs(t, 14);
     skirting(t, ['tile', 0]);
   },
   'wall-block': (t) => {
@@ -70,24 +77,25 @@ const PAINTS: Record<InsideId, Paint> = {
         const luck = t.rng.next();
         t.rect(x, y, 16, 16, ['paint', luck < 0.12 ? 0 : 1]);
         t.rect(x, y, 15, 1, ['paint', 2]);
-        t.rect(x + 15, y, 1, 16, ['concrete', 2]);
+        t.rect(x + 15, y, 1, 16, ['concrete', 3]);
       }
-      t.rect(0, y + 15, TILE, 1, ['concrete', 2]);
+      t.rect(0, y + 15, TILE, 1, ['concrete', 3]);
     }
-    t.wear(26, -1, undefined, 4);
+    t.wear(20, -1, undefined, 3);
   },
   'floor-carpet': (t) => {
-    t.fill(['blue', 1]);
-    for (let y = 0; y < TILE; y++) for (let x = (y * 3) % 4; x < TILE; x += 4) t.dot(x, y, ['blue', (x + y) % 8 === 0 ? 2 : 0]);
-    for (let at = 0; at < TILE; at += 48) {
-      t.rect(at, 0, 1, TILE, ['blue', 0]);
-      t.rect(0, at, TILE, 1, ['blue', 0]);
+    // Tiles of gray-blue carpet, laid crosswise by turns.
+    for (let y = 0; y < TILE; y++) {
+      for (let x = 0; x < TILE; x++) {
+        const along = (Math.floor(x / 16) + Math.floor(y / 16)) % 2 === 0 ? x : y;
+        t.dot(x, y, along % 4 === 0 ? ['glass', 1] : ['glass', 2]);
+      }
     }
+    t.wear(40, -1, undefined, 3);
   },
   'floor-lino': (t) => {
     for (let y = 0; y < TILE; y += 24) for (let x = 0; x < TILE; x += 24) t.rect(x, y, 24, 24, ['tile', (x + y) % 48 === 0 ? 2 : 3]);
-    t.wear(90, -1, undefined, 4);
-    t.wear(40, 1, undefined, 4);
+    t.wear(40, -1, undefined, 3);
   },
   // One step from front to back is 9 texels: the light edge is its nose.
   tread: (t) => {
@@ -150,7 +158,7 @@ const PAINTS: Record<InsideId, Paint> = {
       }
     }
   },
-  rail: (t) => {
+  handrail: (t) => {
     t.fill(['metal', 1]);
     t.rect(0, 0, TILE, 24, ['metal', 2]);
   },

@@ -1,10 +1,21 @@
 import type { WalkMap } from './walk.ts';
 
-/** Where somebody stands: on the ground (0) or on the deck of a bridge (1). */
+/** Where in a building somebody is: on a floor, or on the stair that leads up from it. */
+export interface Inside {
+  /** Index into the place's buildings. */
+  building: number;
+  floor: number;
+  /** Which core's stair, and which time around on it. `landing` is the one between two turns, before turn `turn`. */
+  stair: { core: number; turn: number; landing: boolean } | null;
+}
+
+/** Where somebody stands: on the ground (0) or on the deck of a bridge (1), or inside a building. */
 export interface Spot {
   x: number;
   z: number;
   level: 0 | 1;
+  /** Left out or null outside. */
+  inside?: Inside | null;
 }
 
 /**

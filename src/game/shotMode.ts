@@ -14,6 +14,11 @@ export interface Shot {
   /** Where in it to stand, in metres from its middle. */
   x: number;
   z: number;
+  /** Whether the address says where. In a building without it they stand in the middle of a room. */
+  at: boolean;
+  /** The building they are in, by its place in the list or by its id, and on which floor. */
+  building: number | string | null;
+  floor: number;
   /** The hour of the day, from 0 to 24, and the weather. */
   hour: number;
   weather: Weather;
@@ -21,7 +26,7 @@ export interface Shot {
 
 const NOON = 12;
 
-/** Reads `?shot=1&yaw=&pitch=&distance=&quality=&ui=&place=&x=&z=&hour=&weather=`. Angles in the address are in degrees. */
+/** Reads `?shot=1&yaw=&pitch=&distance=&quality=&ui=&place=&x=&z=&hour=&weather=&building=&floor=`. Angles in the address are in degrees. */
 export function parseShot(search: string): Shot | null {
   const query = new URLSearchParams(search);
   if (query.get('shot') !== '1') return null;
@@ -42,5 +47,8 @@ export function parseShot(search: string): Shot | null {
   const quality = QUALITIES.find((q) => q === query.get('quality')) ?? 'high';
   const named = query.get('place') ?? '';
   const place = /^[a-z-]+$/.test(named) ? named : null;
-  return { yaw, pitch, distance, quality, ui: query.get('ui') !== '0', place, x: number('x', 1, 0), z: number('z', 1, 0), hour, weather };
+  const inside = query.get('building') ?? '';
+  const building = inside === '' ? null : /^\d+$/.test(inside) ? Number(inside) : inside;
+  const at = query.has('x') || query.has('z');
+  return { yaw, pitch, distance, quality, ui: query.get('ui') !== '0', place, x: number('x', 1, 0), z: number('z', 1, 0), at, building, floor: Math.round(number('floor', 1, 0)), hour, weather };
 }

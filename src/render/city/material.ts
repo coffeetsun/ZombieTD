@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { DOOR_BOX, type DoorId, FRONTS, tileIndex } from '../../content/surfaces.ts';
+import { DOOR_BOX, type DoorId, FRONTS, hasWideDoor, insideIndex, STYLES, tileIndex } from '../../content/surfaces.ts';
 import { CUT, FLOOR, SURFACE } from '../../sim/city/mesh.ts';
 import type { LandUse } from '../../sim/city/landUse.ts';
-import { tileStack } from './tiles.ts';
+import { type Stack, tileStack } from './tiles.ts';
 
 type Shader = Parameters<THREE.Material['onBeforeCompile']>[0];
 
@@ -18,9 +18,14 @@ export interface Light {
   uWet: { value: number };
   /** Seconds, for water. */
   uTime: { value: number };
+  /** The light in rooms: daylight that comes in, and lamps by night. */
+  uIndoor: { value: THREE.Color };
 }
 
-export const createLight = (): Light => ({ uLit: { value: 0 }, uNight: { value: 0 }, uWet: { value: 0 }, uTime: { value: 0 } });
+export const createLight = (): Light => ({ uLit: { value: 0 }, uNight: { value: 0 }, uWet: { value: 0 }, uTime: { value: 0 }, uIndoor: { value: new THREE.Color(1, 1, 1) } });
+
+/** The doors of so many buildings at once can open. Their leaves are drawn apart then. */
+export const OPEN = 8;
 
 const glsl = (v: number): string => (Number.isInteger(v) ? `${v}.0` : `${v}`);
 
@@ -47,10 +52,10 @@ export const TEXEL = `
  * `pick` is GLSL that sets `vec4 surface` (colour in linear light, and in alpha how much it shines) and may add to
  * `vec3 shine`. It finds the varyings written below.
  */
-export function cityMaterial(radius: number, light: Light, name: string, pick: string, change?: (shader: Shader) => void): THREE.MeshLambertMaterial {
+export function cityMaterial(radius: number, light: Light, name: string, pick: string, change?: (shader: Shader) => void, stack: Stack = 'city'): THREE.MeshLambertMaterial {
   const material = new THREE.MeshLambertMaterial({ color: 0xffffff });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, light, { uEdge: { value: radius }, uTiles: { value: tileStack() } });
+    Object.assign(shader.uniforms, light, { uEdge: { value: radius }, uTiles: { value: tileStack(stack) } });
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -139,6 +144,21 @@ const CUT_OUT = (Object.entries(DOOR_BOX) as [DoorId, { from: number; to: number
   .map(([id, { from, to, top }]) => `if (layer == ${tileIndex(id)}) { if (x >= ${glsl(from)} && x < ${glsl(to)} && 96.0 - f * 32.0 >= ${glsl(top)}) row = clamp(96.0 - f * 32.0, 0.5, 95.5); else layer = vTiles.w; }`)
   .join('\n      else ');
 
+/** Whether a window has a light behind it, and what it looks like then. It asks for `layer`, `own`, `bay` and `storey`. */
+const LAMP_BEHIND = `bool shop = layer >= ${FIRST_FRONT} && layer <= ${LAST_FRONT};
+  float share = shop ? min(1.0, uLit * 1.7) : uLit;
+  float draw = luck(ivec3(own + 7, bay, storey));
+  if (draw < share) {
+    float kind = luck(ivec3(own + 13, bay, storey));
+    vec3 lamp = shop ? vec3(1.0, 0.8, 0.52) : kind < 0.55 ? vec3(1.0, 0.62, 0.28) : kind < 0.85 ? vec3(1.0, 0.82, 0.5) : vec3(0.62, 0.78, 1.0);
+    float bright = dot(surface.rgb, vec3(0.3, 0.59, 0.11));
+    float open = min(surface.a * 2.0, 1.0) * step(surface.a, 0.6);
+    shine += lamp * (surface.rgb * 1.3 + bright * 0.9 + 0.2) * open * mix(0.12, 0.95, uNight);
+  }`;
+
+/** Styles whose own door has two leaves. */
+const WIDE_DOORS = STYLES.filter(hasWideDoor).map((style) => `layer == ${tileIndex(`${style}-door`)}`).join(' || ');
+
 /**
  * The same rule as \`spotOn\` in `src/sim/city/facades.ts`, then which window has a light behind it. Toward yards and
  * gaps every other bay is plain wall.
@@ -171,6 +191,12 @@ const WALL = `
     if (storey == 0 && above == 1 && vDoor != 255 && bay == vDoor) {
       layer = vMore.x;
       float x = vUvs.x * 32.0 - float(bay) * 96.0;
+      if (vOpen > 0.5) {
+        float up = 96.0 - f * 32.0;
+        bool wide = layer == ${tileIndex('front-glass-shut')} || layer == ${tileIndex('door-double')} || (${WIDE_DOORS});
+        if (layer == ${tileIndex('door-bay')}) { if (x >= 5.0 && x < 91.0 && up >= 7.0) discard; }
+        else if (up >= 29.0 && x >= (wide ? 19.0 : 34.0) && x < (wide ? 77.0 : 63.0)) discard;
+      }
       ${CUT_OUT}
     } else if (storey == count - 1 && row < 8.0 && !shut) layer = vTiles.z;
     else if (shut || bay < 0 || bay >= bays || storey >= count) layer = vTiles.w;
@@ -178,16 +204,7 @@ const WALL = `
     else if (luck(ivec3(own, bay, storey)) < (vMore.y == vTiles.w ? 0.5 : 0.03 + 0.12 * luck(ivec3(own, 0, 99)))) layer = vMore.y;
     vec2 smoothly = vec2(vUvs.x, -vAt.y) * 32.0;
     surface = texelOf(vec2(vUvs.x * 32.0, row), dFdx(smoothly), dFdy(smoothly), float(layer));
-    bool shop = layer >= ${FIRST_FRONT} && layer <= ${LAST_FRONT};
-    float share = shop ? min(1.0, uLit * 1.7) : uLit;
-    float draw = luck(ivec3(own + 7, bay, storey));
-    if (draw < share) {
-      float kind = luck(ivec3(own + 13, bay, storey));
-      vec3 lamp = shop ? vec3(1.0, 0.8, 0.52) : kind < 0.55 ? vec3(1.0, 0.62, 0.28) : kind < 0.85 ? vec3(1.0, 0.82, 0.5) : vec3(0.62, 0.78, 1.0);
-      float bright = dot(surface.rgb, vec3(0.3, 0.59, 0.11));
-      float open = min(surface.a * 2.0, 1.0) * step(surface.a, 0.6);
-      shine += lamp * (surface.rgb * 1.3 + bright * 0.9 + 0.2) * open * mix(0.12, 0.95, uNight);
-    }
+    ${LAMP_BEHIND}
     shine += surface.rgb * max(surface.a * 2.0 - 1.0, 0.0) * uNight * 1.6;
     // Dirt from the street, and the shade where a wall meets the ground.
     surface.rgb *= mix(0.72, 1.0, smoothstep(0.0, 0.9, floor(vAt.y * 16.0) / 16.0));
@@ -199,9 +216,10 @@ const WALL = `
  * Walls, roofs and trims, which can be cut down. \`building\` has a place in \`levels\` that says how high the building
  * is drawn, and \`more.w\` says what a cut does to each corner.
  */
-export function buildingMaterial(radius: number, light: Light, levels: THREE.DataTexture): THREE.MeshLambertMaterial {
+export function buildingMaterial(radius: number, light: Light, levels: THREE.DataTexture, open: { value: Int32Array } = { value: new Int32Array(OPEN).fill(-1) }): THREE.MeshLambertMaterial {
   const material = cityMaterial(radius, light, 'building', WALL, (shader) => {
     shader.uniforms.uLevels = { value: levels };
+    shader.uniforms.uOpen = open;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -209,9 +227,11 @@ export function buildingMaterial(radius: number, light: Light, levels: THREE.Dat
         attribute vec4 walls;
         attribute float building;
         uniform highp sampler2D uLevels;
+        uniform int uOpen[${OPEN}];
         flat varying vec4 vWalls;
         flat varying float vLevel;
-        flat varying float vInside;`,
+        flat varying float vInside;
+        flat varying float vOpen;`,
       )
       .replace(
         '//cut',
@@ -221,7 +241,18 @@ export function buildingMaterial(radius: number, light: Light, levels: THREE.Dat
         int across = textureSize(uLevels, 0).x;
         float level = texelFetch(uLevels, ivec2(which % across, which / across), 0).r;
         vLevel = level;
-        if (level < 1e4) {
+        vOpen = 0.0;
+        for (int i = 0; i < ${OPEN}; i++) if (uOpen[i] == which) vOpen = 1.0;
+        if (level < -0.5) {
+          // Somebody is inside: everything from this height up is gone, and what is lower stands as it is.
+          float up = -level - 1.0;
+          vLevel = 1e5;
+          int how = int(more.w + 0.5);
+          if (how == ${CUT.floor} || how == ${CUT.gone} || how == ${CUT.cap}) {
+            if (transformed.y > up + 0.7 || (up < 0.5)) transformed = vec3(0.0, -50.0, 0.0);
+          } else transformed.y = min(transformed.y, up);
+          if (up < 0.5 || (walls.w > 0.0 && walls.w >= up - 0.01)) transformed = vec3(0.0, -50.0, 0.0);
+        } else if (level < 1e4) {
           int how = int(more.w + 0.5);
           if (how == ${CUT.gone}) transformed = vec3(0.0, -50.0, 0.0);
           else if (how == ${CUT.floor}) {
@@ -234,7 +265,7 @@ export function buildingMaterial(radius: number, light: Light, levels: THREE.Dat
           if (walls.w > 0.0 && walls.w >= level) transformed = vec3(0.0, -50.0, 0.0);
         }`,
       );
-    shader.fragmentShader = shader.fragmentShader.replace('//more', 'flat varying vec4 vWalls;\nflat varying float vLevel;\nflat varying float vInside;');
+    shader.fragmentShader = shader.fragmentShader.replace('//more', 'flat varying vec4 vWalls;\nflat varying float vLevel;\nflat varying float vInside;\nflat varying float vOpen;');
   });
   material.side = THREE.DoubleSide;
   return material;
@@ -477,5 +508,78 @@ export function spillMaterial(light: Light): THREE.ShaderMaterial {
       float level = floor(vDark * 7.0 + 0.5) / 7.0;
       gl_FragColor = vec4(vec3(1.0, 0.7, 0.4) * level * level * 0.2 * uNight * min(1.0, uLit * 1.8) * (1.0 - smoothstep(100.0, 260.0, vAway)), 1.0);
     }`;
+  return material;
+}
+
+/**
+ * Rooms, stairs and doors inside. Walls are measured from the foot of their storey, like those outside, and are cut one
+ * by one: `building` is the number of the wall. No sun comes in: rooms have a light of their own, a little different on
+ * each side so that corners show.
+ */
+const ROOM = `
+  {
+    vec2 at = vUvs * 96.0;
+    vec2 dx = dFdx(at);
+    vec2 dy = dFdy(at);
+    if (vMore.z == ${SURFACE.wall} || vMore.z == ${SURFACE.cutout}) {
+      float f = vAt.y - vFacts.x;
+      float row = 96.0 - f * 32.0;
+      if (row < 24.0) {
+        float down = (vFacts.y - f) * 32.0;
+        if (vFacts.y * 32.0 >= 80.0) row = down < 8.0 ? clamp(down, 0.5, 7.5) : clamp(8.0 + mod(row - 8.0, 16.0), 8.5, 23.5);
+      }
+      vec2 smoothly = vec2(vUvs.x, -vAt.y) * 32.0;
+      dx = dFdx(smoothly);
+      dy = dFdy(smoothly);
+      at = vec2(vUvs.x * 32.0, clamp(row, 0.5, 95.5));
+    }
+    surface = texelOf(at, dx, dy, float(vTiles.x));
+    if (vMore.z == ${SURFACE.cutout} && surface.a < 0.25) discard;
+    if (vInside > 0.5) surface = vec4(0.02, 0.018, 0.024, 0.0);
+    //stairs
+    vec3 way = abs(normalize(cross(dFdx(vAt), dFdy(vAt))));
+    float side = way.y > 0.6 ? 1.0 : mix(0.8, 0.9, way.x * way.x);
+    shine += surface.rgb * uIndoor * side + surface.rgb * max(surface.a * 2.0 - 1.0, 0.0) * 0.6;
+    if (vMore.z == ${SURFACE.wall} && vAt.y > vLevel - 0.09) shine = vec3(0.012, 0.01, 0.014);
+    surface = vec4(0.0);
+  }`;
+
+/**
+ * `leaves` are those of doors to the street, which wear the city's tiles and stand in its light. `stairs` are not
+ * pressed down to where they are cut, as walls are: what is above is left out.
+ */
+export function roomMaterial(radius: number, light: Light, levels: THREE.DataTexture, what: 'rooms' | 'stairs' | 'leaves' = 'rooms'): THREE.MeshLambertMaterial {
+  const outside = what === 'leaves';
+  const lit = `int layer = vTiles.x;
+    int own = int(vFacts.z + 0.5);
+    int bay = int(vFacts.w + 0.5);
+    int storey = 0;
+    ${LAMP_BEHIND}
+    shine += surface.rgb * max(surface.a * 2.0 - 1.0, 0.0) * uNight * 1.6;
+    surface.rgb *= mix(0.72, 1.0, smoothstep(0.0, 0.9, floor(vAt.y * 16.0) / 16.0));`;
+  const pick = what === 'stairs' ? ROOM.replace('//stairs', 'if (vAt.y > vLevel) discard;') : outside ? ROOM.replace(/shine \+= surface\.rgb \* uIndoor.*;/, lit).replace('surface = vec4(0.0);', '') : ROOM;
+  const material = cityMaterial(radius, light, what, pick, (shader) => {
+    shader.uniforms.uLevels = { value: levels };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float building;\nuniform highp sampler2D uLevels;\nflat varying float vLevel;\nflat varying float vInside;')
+      .replace(
+        '//cut',
+        `int which = int(building + 0.5);
+        int across = textureSize(uLevels, 0).x;
+        float level = texelFetch(uLevels, ivec2(which % across, which / across), 0).r;
+        vLevel = level;
+        int how = int(more.w + 0.5);
+        vInside = how == ${CUT.cap} || how == ${CUT.gone} ? ${outside ? '0.0' : `(tiles.x == ${glsl(insideIndex('stair-side'))} ? 1.0 : 0.0)`} : 0.0;
+        if (level < 1e4) {
+          if (how == ${CUT.gone}) transformed = vec3(0.0, -50.0, 0.0);
+          ${what === 'stairs' ? '' : 'else transformed.y = min(transformed.y, level);'}
+        }`,
+      );
+    shader.fragmentShader = shader.fragmentShader.replace('//more', 'flat varying float vLevel;\nflat varying float vInside;\nuniform vec3 uIndoor;');
+  }, outside ? 'city' : 'inside');
+  // Where a floor or a wall inside ends on the line of the outside, the outside is what one sees.
+  material.polygonOffset = !outside;
+  material.polygonOffsetFactor = material.polygonOffsetUnits = 1;
+  material.side = THREE.DoubleSide;
   return material;
 }

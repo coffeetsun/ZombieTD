@@ -2,6 +2,8 @@ import type { Steps } from '../core/steps.ts';
 import { type Door, outsideOf } from '../sim/building/doors.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import { type DoorAt, findPath, type Path } from '../sim/city/path.ts';
+import { behindDoor, moveAbout, type Ways } from '../sim/building/house.ts';
+import { findRoute } from '../sim/building/route.ts';
 import { move, nearestFree, type WalkMap } from '../sim/city/walk.ts';
 
 /** Metres from the person's middle to their side. */
@@ -26,6 +28,8 @@ export interface SendOptions {
   door?: Door | null;
   /** Finds the door when the target is a building. */
   doorAt?: DoorAt;
+  /** They go in by that door instead: to the target when it is inside, else a few steps behind the door. */
+  enter?: boolean;
   /** Told once when the way is known. */
   found?(path: Path): void;
 }
@@ -38,6 +42,8 @@ export interface Walk {
   /** Finishes looking for a way at once, however long that takes: for stills, which must not depend on the machine. */
   find(): void;
   at(): Spot;
+  /** Puts them somewhere at once. */
+  put(spot: Spot): void;
   /** The way they face, one metre long. */
   heading(): Way;
   /** Metres a second they really went in the last frame. */
@@ -57,12 +63,30 @@ function turned(from: Way, to: Way, most: number): Way {
   return { x: from.x * c - from.z * s, z: from.x * s + from.z * c };
 }
 
-/** The person on their feet, with no screen. They start at the free ground nearest to `start`. */
-export function createWalk(map: WalkMap, start: Spot, now: () => number = () => performance.now()): Walk {
-  let at = nearestFree(map, start.x, start.z, PERSON, start.level);
+/** How far behind its door somebody stops who only goes in. */
+const INDOORS = 1.5;
+
+/** A way to a spot, wherever the two ends are. `door` is the one to stop at, or to go in by. */
+function* search(map: WalkMap, ways: Ways | undefined, from: Spot, target: Spot, { door, doorAt, enter }: SendOptions): Steps<Path> {
+  if (ways && door && enter && !target.inside) {
+    const inside = { building: door.building, floor: 0, stair: null };
+    const route = yield* findRoute(ways, from, { ...behindDoor(door, INDOORS), level: 0, inside });
+    if (route?.reached) return route;
+    // A shop may be hardly deeper than its door.
+    const near = yield* findRoute(ways, from, { ...behindDoor(door, INDOORS / 2), level: 0, inside });
+    if (near) return near;
+  }
+  const to: Spot = door && !enter ? { ...outsideOf(door), level: 0 } : target;
+  const route = ways ? yield* findRoute(ways, from, to) : null;
+  return route ?? (yield* findPath(map, from, to, doorAt ? { doorAt } : {}));
+}
+
+/** The person on their feet, with no screen. They start at the free ground nearest to `start`, or right there in a building. */
+export function createWalk(map: WalkMap, start: Spot, now: () => number = () => performance.now(), ways?: Ways): Walk {
+  let at = start.inside ? start : nearestFree(map, start.x, start.z, PERSON, start.level);
   let heading: Way = { x: 0, z: 1 };
   let speed = 0;
-  let search: { steps: Steps<Path>; opts: SendOptions } | null = null;
+  let looking: { steps: Steps<Path>; opts: SendOptions } | null = null;
   let path: Path | null = null;
   /** The next of the path's points, and how fast they go to it. */
   let next = 0;
@@ -71,17 +95,17 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
   let face: Way | null = null;
 
   const drop = (): void => {
-    [search, path, face] = [null, null, null];
+    [looking, path, face] = [null, null, null];
   };
 
   const look = (budget: number): void => {
     const began = now();
-    while (search) {
-      const step = search.steps.next();
+    while (looking) {
+      const step = looking.steps.next();
       if (step.done) {
-        const { opts } = search;
-        search = null;
-        path = opts.door && step.value.reached ? { ...step.value, door: opts.door } : step.value;
+        const { opts } = looking;
+        looking = null;
+        path = opts.door && !opts.enter && step.value.reached ? { ...step.value, door: opts.door } : step.value;
         next = 1;
         pace = opts.run || path.length > FAR ? RUN : WALK;
         face = path.door ? { x: -path.door.nx, z: -path.door.nz } : null;
@@ -99,7 +123,7 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
       const far = Math.hypot(dx, dz);
       if (far > 1e-9) heading = turned(heading, { x: dx / far, z: dz / far }, (TURN * time * Math.min(left, far)) / (pace * time));
       if (far > left) {
-        at = { x: at.x + (dx / far) * left, z: at.z + (dz / far) * left, level: to.level };
+        at = { x: at.x + (dx / far) * left, z: at.z + (dz / far) * left, level: to.level, ...(to.inside ? { inside: to.inside } : {}) };
         left = 0;
       } else {
         at = to;
@@ -119,7 +143,7 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
       speed = 0;
       if (wanted > 0) {
         drop();
-        const to = move(map, at, dx, dz, PERSON);
+        const to = ways ? moveAbout(ways, at, dx, dz, PERSON) : move(map, at, dx, dz, PERSON);
         speed = Math.hypot(to.x - at.x, to.z - at.z) / time;
         heading = { x: dx / wanted, z: dz / wanted };
         at = to;
@@ -132,14 +156,17 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
     },
     send(target, opts = {}) {
       drop();
-      const to: Spot = opts.door ? { ...outsideOf(opts.door), level: 0 } : target;
-      search = { steps: findPath(map, at, to, opts.doorAt ? { doorAt: opts.doorAt } : {}), opts };
+      looking = { steps: search(map, ways, at, target, opts), opts };
+    },
+    put(spot) {
+      drop();
+      at = spot;
     },
     find: () => look(Infinity),
     at: () => at,
     heading: () => heading,
     speed: () => speed,
     path: () => path && { ...path, points: [at, ...path.points.slice(next)] },
-    busy: () => path !== null || search !== null,
+    busy: () => path !== null || looking !== null,
   };
 }

@@ -142,9 +142,22 @@ export class Cutaway {
     this.texture.needsUpdate = true;
   }
 
+  /** More than any height for one that is whole, and for the one that somebody is in up to where it is there. */
   levelOf(building: number): number {
-    return this.levels[building] ?? WHOLE;
+    const level = this.levels[building] ?? WHOLE;
+    return level < -0.5 ? -level - 1 : level;
   }
+
+  /** Whoever is in a building sees nothing of it from this height up. The shader knows it by a number less than 0. Null when they left. */
+  enter(building: number, from: number | null): void {
+    if (this.entered !== null && (this.entered !== building || from === null)) this.levels[this.entered] = WHOLE;
+    this.entered = from === null ? null : building;
+    this.going.delete(building);
+    if (from !== null) this.levels[building] = -from - 1;
+    this.texture.needsUpdate = true;
+  }
+
+  private entered: number | null = null;
 
   get cut(): number {
     return this.going.size;
@@ -152,6 +165,7 @@ export class Cutaway {
 
   update(camera: Eye, person: { x: number; z: number; y?: number }, dt: number): void {
     const wanted = new Set(toCut(this.ranges, camera, person, (building, from, to) => hitsSolid(this.solids[building] ?? [], from, to)));
+    if (this.entered !== null) wanted.delete(this.entered);
     for (const building of wanted) if (!this.going.has(building)) this.going.set(building, 0);
     const step = dt / EASE;
     for (const [building, was] of this.going) {

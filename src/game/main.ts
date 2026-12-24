@@ -1,3 +1,4 @@
+import { Vector3 } from 'three';
 import { S } from '../content/strings/zh.ts';
 import { buildGreyScene } from '../render/greyScene.ts';
 import { attachOrbit, clampOrbit, DEFAULT_ORBIT, type Orbit } from '../render/orbit.ts';
@@ -43,16 +44,37 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
   setOrbit(orbit);
   let world: World | null = null;
   let stick: Stick | null = null;
+  let place: PlaceFile | null = null;
+  const indexOf = (building: number | string): number | null => {
+    const found = typeof building === 'number' ? building : (place?.buildings.findIndex((b) => b.id === building) ?? -1);
+    return found >= 0 ? found : null;
+  };
   installDebug(location.search, {
     stats: stage.stats,
     orbit: () => orbit,
     setOrbit,
     person: () => world?.walk.at() ?? null,
     walkTo: (x, z, level) => world?.sendTo(x, z, level),
+    enter: (building, floor, near) => {
+      const index = indexOf(building);
+      return index !== null && (world?.enter(index, floor, near) ?? false);
+    },
+    walkInto: (building, floor, x, z) => world?.sendInto(indexOf(building) ?? -1, floor, x, z),
+    tap: (right, up, double = false) => world?.sendToSeen(right, up, double),
+    seenAt(x, y, z) {
+      stage.camera.updateMatrixWorld();
+      const at = new Vector3(x, y, z).project(stage.camera);
+      return [at.x, at.y];
+    },
+    floor: () => world?.floor() ?? null,
+    inside() {
+      const at = world?.walk.at().inside;
+      return at && world ? { building: at.building, floors: world.insides.floors().map((f) => f.floor), drawn: world.drawnFloors() } : null;
+    },
     path: () => world?.walk.path() ?? null,
     play(seconds) {
       world?.walk.find();
-      for (let i = 0; i < seconds * 30; i++) world?.frame(1 / 30, { dx: 0, dz: 0 });
+      for (let i = 0; i < seconds * 30; i++) world?.frame(1 / 30, { dx: 0, dz: 0 }, true);
       stage.frame(0);
     },
     measure(frames) {
@@ -69,10 +91,11 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
     stage.setQuality(shot.quality);
     if (shot.place !== null) {
       grey.visible = false;
-      const place = await recorded(shot.place);
+      place = await recorded(shot.place);
       world = await openWorld(stage, view, { place, look: defaultLook(), start: { x: shot.x, z: shot.z, level: 0 }, quality: shot.quality, seed: 1, clock: { day: 1, minute: 720 } }, () => undefined);
       world.time.show({ hour: shot.hour, weather: shot.weather }, true);
       world.frame(0, { dx: 0, dz: 0 });
+      if (shot.building !== null) world.enter(indexOf(shot.building) ?? -1, shot.floor, shot.at ? { x: shot.x, z: shot.z } : undefined);
     }
   } else {
     attachOrbit(canvas, () => orbit, setOrbit, (e) => stick?.takes(e) ?? false);
@@ -86,6 +109,7 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
     /** Choosing a place covers the whole screen, so the 3D picture behind it rests. */
     const wake = (): void => (shot ? undefined : stage.start());
     const start = (save: Save): void => {
+      place = save.place;
       grey.visible = save.place === null;
       setOrbit(DEFAULT_ORBIT);
       stage.setQuality(quality);

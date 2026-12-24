@@ -119,7 +119,7 @@ describe('a floor as mesh', () => {
 test('steps rise evenly from one floor to the next', () => {
   const { frame } = single([L], 13.2, { floors: [4.5, 3.7, 5] });
   for (const s of frame.storeys.slice(0, -1)) {
-    const mesh = stairsMesh(frame, s);
+    const mesh = stairsMesh(frame, s)?.mesh;
     if (!mesh) throw new Error('no stairs');
     expect(flaws(mesh)).toEqual([]);
     const [c] = frame.cores.filter((k) => k.from <= s.floor && k.to > s.floor);

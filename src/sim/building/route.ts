@@ -1,0 +1,225 @@
+import type { Steps } from '../../core/steps.ts';
+import type { Spot } from '../city/levels.ts';
+import { findPath, type Path } from '../city/path.ts';
+import { chartOf } from '../city/chart.ts';
+import { indexAt, type WalkMap } from '../city/walk.ts';
+import { at, type Core } from './cores.ts';
+import { turnHeight } from './floorWalk.ts';
+import { footOf, headOf, type House, type Ways } from './house.ts';
+import type { Storey } from './storeys.ts';
+
+/** Ways are longer than a straight line by about this much inside. */
+const WINDING = 1.3;
+/** Metres that a floor of stairs counts for. */
+const CLIMB = 14;
+/** Metres in front of a door to the street where its two sides are one. */
+const OUT = 0.6;
+
+/** A place where one map goes over into another: a door to the street, or a stair on one floor. The ends of the way are such places too. */
+interface Gate {
+  /** The street, or a floor of a house. */
+  sides: Side[];
+  core: Core | null;
+  floor: number;
+}
+interface Side {
+  house: House | null;
+  floor: number;
+  x: number;
+  z: number;
+  level: 0 | 1;
+}
+
+const regionAt = (map: WalkMap, x: number, z: number, level: 0 | 1): number => {
+  const chart = chartOf(map);
+  for (let k = 0; k <= 3; k++) {
+    for (let r = -k; r <= k; r++) {
+      for (let c = -k; c <= k; c++) {
+        if (Math.max(Math.abs(r), Math.abs(c)) !== k) continue;
+        const i = indexAt(map, x + c * map.cell, z + r * map.cell);
+        const region = i < 0 ? -1 : chart.regionAt(i, level);
+        if (region >= 0) return region;
+      }
+    }
+  }
+  return -1;
+};
+
+/**
+ * The way from anywhere to anywhere: through doors, over floors, up stairs and down them. First which doors and stairs,
+ * then each stretch between them on its own map. Null when neither end is in a building: `findPath` does those.
+ */
+export function* findRoute(ways: Ways, from: Spot, to: Spot): Steps<Path | null> {
+  if (!from.inside && !to.inside) return null;
+  const houses: House[] = [];
+  for (const s of [from, to]) {
+    if (!s.inside) continue;
+    const house = yield* ways.houseSteps(s.inside.building);
+    if (!house) return NOWHERE(from);
+    if (!houses.includes(house)) houses.push(house);
+    // On a stair both of its ends will do to begin with.
+    for (const f of s.inside.stair ? [s.inside.floor, s.inside.floor + 1] : [s.inside.floor]) yield* house.floorSteps(f);
+    yield* house.floorSteps(0);
+  }
+  const houseOf = (s: Spot): House | null => (s.inside ? (houses.find((h) => h.frame.building === s.inside?.building) ?? null) : null);
+  // Somebody on a stair first goes to one end of it.
+  const begin = leave(from, houseOf(from));
+  const end: Side = { house: houseOf(to), floor: to.inside?.floor ?? 0, x: to.x, z: to.z, level: to.level };
+  const gates: Gate[] = [
+    { sides: begin.map((b) => b.side), core: null, floor: 0 },
+    { sides: [end], core: null, floor: 0 },
+  ];
+  for (const house of houses) {
+    for (const d of house.frame.doors) {
+      const [x, z] = [d.x + d.nx * OUT, d.z + d.nz * OUT];
+      gates.push({ sides: [{ house: null, floor: 0, x, z, level: 0 }, { house, floor: 0, x, z, level: 0 }], core: null, floor: 0 });
+    }
+    for (const core of house.frame.cores) {
+      for (let floor = core.from; floor <= core.to; floor++) {
+        const [x, z] = at(core, core.land * 0.42, 0);
+        gates.push({ sides: [{ house, floor, x, z, level: 0 }], core, floor });
+      }
+    }
+  }
+  const regions = new Map<Side, number>();
+  const region = (s: Side): number => {
+    const known = regions.get(s);
+    if (known !== undefined) return known;
+    const map = s.house ? s.house.mapOf({ building: s.house.frame.building, floor: s.floor, stair: null }) : ways.outside;
+    // A floor nobody has planned yet hangs together as far as one can know.
+    const found = map ? regionAt(map, s.x, s.z, s.level) : -2;
+    regions.set(s, found);
+    return found;
+  };
+  const link = (a: Gate, b: Gate): { cost: number; a: Side | null; b: Side | null } | null => {
+    if (a.core && a.core === b.core && a.sides[0]?.house === b.sides[0]?.house) return Math.abs(a.floor - b.floor) === 1 ? { cost: CLIMB, a: null, b: null } : null;
+    let best: { cost: number; a: Side; b: Side } | null = null;
+    for (const p of a.sides) {
+      for (const q of b.sides) {
+        if (p.house !== q.house || (p.house && p.floor !== q.floor)) continue;
+        if (b !== gates[1] && region(p) !== region(q)) continue;
+        const cost = Math.hypot(p.x - q.x, p.z - q.z) * (p.house ? WINDING : 1) + (a === gates[0] ? (begin.find((o) => o.side === p)?.cost ?? 0) : 0);
+        // The end may be a spot that nobody can stand on: from another region it is only come near to.
+        const off = b === gates[1] && region(p) !== region(q) ? 1000 : 0;
+        if (best === null || cost + off < best.cost) best = { cost: cost + off, a: p, b: q };
+      }
+    }
+    return best;
+  };
+  const spent = gates.map((_, i) => (i === 0 ? 0 : Infinity));
+  const before = gates.map(() => -1);
+  const done = gates.map(() => false);
+  for (;;) {
+    let now = -1;
+    for (let i = 0; i < gates.length; i++) if (!done[i] && (spent[i] as number) < Infinity && (now < 0 || (spent[i] as number) < (spent[now] as number))) now = i;
+    if (now < 0 || now === 1) break;
+    done[now] = true;
+    if (now % 8 === 7) yield STOP;
+    for (let i = 1; i < gates.length; i++) {
+      if (done[i]) continue;
+      const way = link(gates[now] as Gate, gates[i] as Gate);
+      if (!way || (spent[now] as number) + way.cost >= (spent[i] as number)) continue;
+      spent[i] = (spent[now] as number) + way.cost;
+      before[i] = now;
+    }
+  }
+  if (spent[1] === Infinity) return NOWHERE(from);
+  const order: number[] = [];
+  for (let i = 1; i !== -1; i = before[i] as number) order.push(i);
+  order.reverse();
+
+  const points: Spot[] = [];
+  let reached = true;
+  const push = (list: readonly Spot[]): void => {
+    for (const s of list) {
+      const last = points.at(-1);
+      if (last && Math.hypot(last.x - s.x, last.z - s.z) < 1e-6 && last.level === s.level && sameInside(last, s)) continue;
+      points.push(s);
+    }
+  };
+  for (let k = 1; k < order.length; k++) {
+    const [a, b] = [gates[order[k - 1] as number] as Gate, gates[order[k] as number] as Gate];
+    const way = link(a, b);
+    if (!way) return NOWHERE(from);
+    if (!way.a || !way.b) {
+      push(climb(a.sides[0]?.house as House, a.core as Core, a.floor, b.floor));
+      continue;
+    }
+    if (k === 1) push(begin.find((o) => o.side === way.a)?.points ?? [from]);
+    // On a stair's landing one walks to whichever lane goes on, and comes from the one that was climbed.
+    const spotOf = (g: Gate, s: Side, next: Gate | undefined, arriving: boolean): Spot => {
+      const inside = s.house ? { building: s.house.frame.building, floor: s.floor, stair: null } : null;
+      const core = g.core;
+      if (!core || !next?.core || next.core !== core) return { x: s.x, z: s.z, level: s.level, ...(inside ? { inside } : {}) };
+      // Up begins at the first lane and ends at the second. Down is the other way round.
+      const [x, z] = arriving === next.floor > g.floor ? footOf(core) : headOf(core);
+      return { x, z, level: 0, ...(inside ? { inside } : {}) };
+    };
+    const p = k === 1 ? { x: way.a.x, z: way.a.z, level: way.a.level, ...(way.a.house ? { inside: { building: way.a.house.frame.building, floor: way.a.floor, stair: null } } : {}) } : spotOf(a, way.a, gates[order[k - 2] as number], false);
+    const q = spotOf(b, way.b, order[k + 1] === undefined ? undefined : gates[order[k + 1] as number], true);
+    if (way.a.house) yield* way.a.house.floorSteps(way.a.floor);
+    const map = way.a.house ? way.a.house.mapOf({ building: way.a.house.frame.building, floor: way.a.floor, stair: null }) : ways.outside;
+    if (!map) return NOWHERE(from);
+    const stretch = yield* findPath(map, { x: p.x, z: p.z, level: p.level }, { x: q.x, z: q.z, level: q.level });
+    push(stretch.points.map((s): Spot => (way.a?.house ? { x: s.x, z: s.z, level: 0, inside: { building: way.a.house.frame.building, floor: way.a.floor, stair: null } } : s)));
+    if (!stretch.reached) {
+      reached = false;
+      break;
+    }
+  }
+  const length = points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - (points[i] as Spot).x, p.z - (points[i] as Spot).z), 0);
+  return { points: points.length > 1 ? points : [from, from], reached, length, door: null };
+}
+
+const STOP = { done: 0, total: 1 };
+const NOWHERE = (from: Spot): Path => ({ points: [from, from], reached: false, length: 0, door: null });
+const sameInside = (a: Spot, b: Spot): boolean => (a.inside?.floor === b.inside?.floor && a.inside?.building === b.inside?.building && a.inside?.stair?.turn === b.inside?.stair?.turn && a.inside?.stair?.landing === b.inside?.stair?.landing && (a.inside?.stair === null) === (b.inside?.stair === null));
+
+/** Where a way may begin: here, or for somebody on a stair at both of its ends. */
+function leave(from: Spot, house: House | null): { side: Side; points: Spot[]; cost: number }[] {
+  if (!from.inside || !from.inside.stair || !house) return [{ side: { house, floor: from.inside?.floor ?? 0, x: from.x, z: from.z, level: from.level }, points: [from], cost: 0 }];
+  const { floor, building, stair } = from.inside;
+  const core = house.frame.cores[stair.core] as Core;
+  const { turns } = turnHeight(core, (house.storey(floor) as Storey).height);
+  const whole = climb(house, core, floor, floor + 1);
+  // The stretch of the stair's own line that is nearest to here, and from there both ways.
+  let best = { i: 1, off: Infinity };
+  for (let i = 1; i < whole.length; i++) {
+    const [a, b] = [whole[i - 1] as Spot, whole[i] as Spot];
+    const [sa, sb] = [a.inside?.stair, b.inside?.stair];
+    if (![sa, sb].some((s) => s && s.turn === stair.turn && s.landing === stair.landing)) continue;
+    const [dx, dz] = [b.x - a.x, b.z - a.z];
+    const t = Math.max(0, Math.min(1, ((from.x - a.x) * dx + (from.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+    const off = Math.hypot(a.x + dx * t - from.x, a.z + dz * t - from.z);
+    if (off < best.off - 1e-6) best = { i, off };
+  }
+  const [up, down] = [[from, ...whole.slice(best.i)], [from, ...whole.slice(0, best.i).reverse()]];
+  const [head, foot] = [headOf(core), footOf(core)];
+  const share = (best.i / whole.length + stair.turn) / turns;
+  return [
+    { side: { house, floor: floor + 1, x: head[0], z: head[1], level: 0 as const }, points: up, cost: CLIMB * (1 - Math.min(1, share)) },
+    { side: { house, floor, x: foot[0], z: foot[1], level: 0 as const }, points: down, cost: CLIMB * Math.min(1, share) },
+  ].map((o) => ({ ...o, points: o.points.map((p) => (p === from ? { ...p, inside: { building, floor, stair } } : p)) }));
+}
+
+/** Along a stair from one floor to the next, up or down. */
+export function climb(house: House, core: Core, from: number, to: number): Spot[] {
+  const low = Math.min(from, to);
+  const { building } = house.frame;
+  const { turns } = turnHeight(core, (house.storey(low) as Storey).height);
+  const [near, back] = [core.land * 0.42, core.land + core.run + core.land * 0.5];
+  const half = core.lane / 2;
+  const out: Spot[] = [];
+  const put = (u: number, v: number, inside: Spot['inside']): void => {
+    const [x, z] = at(core, u, v);
+    out.push({ x, z, level: 0, inside: inside ?? null });
+  };
+  put(near, -half, { building, floor: low, stair: null });
+  for (let turn = 0; turn < turns; turn++) {
+    const stair = { core: core.id, turn, landing: false };
+    if (turn > 0) for (const v of [half, -half]) put(near, v, { building, floor: low, stair: { core: core.id, turn, landing: true } });
+    for (const [u, v] of [[near, -half], [back, -half], [back, half], [near, half]] as const) put(u, v, { building, floor: low, stair });
+  }
+  put(near, half, { building, floor: low + 1, stair: null });
+  return to > from ? out : out.reverse();
+}

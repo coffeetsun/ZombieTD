@@ -14,7 +14,7 @@ import { Cutaway } from './cutaway.ts';
 import type { Prop } from '../../sim/city/props.ts';
 import { PropField } from './props.ts';
 import { Signs } from './signs.ts';
-import { bridgeMaterial, buildingMaterial, createLight, footMaterial, groundMaterial, landTexture, spillMaterial } from './material.ts';
+import { bridgeMaterial, buildingMaterial, createLight, footMaterial, groundMaterial, landTexture, type Light, OPEN, spillMaterial } from './material.ts';
 
 export interface City {
   /** How the city is lit from now on. `minute` is the minute of the day, for where the sun is. */
@@ -24,6 +24,15 @@ export interface City {
   setQuality(quality: Quality): void;
   /** Call once for each frame, when the camera is where it will be, `dt` seconds after the last. Endless time settles what moves. */
   update(camera: THREE.PerspectiveCamera, focus: { x: number; z: number; y?: number }, dt: number): void;
+  /** Somebody went into a building: from this height up it is not drawn, because the inside is. Null when nobody is in one. */
+  enter(at: { building: number; from: number } | null): void;
+  /** These buildings have their doors drawn apart, so that they can open. */
+  setOpen(buildings: readonly number[]): void;
+  /** Below the street there is nothing of the city. */
+  setBuried(buried: boolean): void;
+  /** What insides are lit and drawn with, as the city is. */
+  readonly light: Light;
+  readonly radius: number;
   /** How high a building is drawn now, in metres: more than any when it is whole. */
   topOf(building: number): number;
   dispose(): void;
@@ -41,6 +50,10 @@ const FULL = Math.PI;
 /** The sun is never drawn lower than this, or shadows would be endless. */
 const LOWEST_SUN = (8 * Math.PI) / 180;
 const SHADOW_MAP = 2048;
+/** What is around a basement. */
+const EARTH = '#171310';
+/** The light of lamps in rooms by night. */
+const LAMP = new THREE.Color(0.5, 0.42, 0.33);
 
 export async function buildCity(
   scene: THREE.Scene,
@@ -70,7 +83,7 @@ function* counted<T>(steps: Steps<T>, before: number, total: number): Steps<T> {
   }
 }
 
-function geometryOf({ positions, normals, uvs, tiles, more, tints, facts, walls, indexes }: MeshData, isBuilding = false): THREE.BufferGeometry {
+export function geometryOf({ positions, normals, uvs, tiles, more, tints, facts, walls, indexes }: MeshData, isBuilding = false): THREE.BufferGeometry {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
@@ -96,7 +109,11 @@ class BuiltCity implements City {
   private readonly sun = new THREE.DirectionalLight(0xffffff, 1);
   private readonly around = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
   private readonly fog = new THREE.Fog(0xffffff, 1, 2);
-  private readonly light = createLight();
+  readonly light = createLight();
+  readonly radius: number;
+  private readonly open = { value: new Int32Array(OPEN).fill(-1) };
+  private entered: number | null = null;
+  private buried = false;
   private readonly toSun = new THREE.Vector3(0, 1, 0);
   private sky = skyAt(720, 'clear');
   private readonly before: Pick<THREE.Scene, 'fog' | 'background'>;
@@ -112,10 +129,11 @@ class BuiltCity implements City {
   constructor(scene: THREE.Scene, place: PlaceFile, quality: Quality, ground: GroundMeshes, chunks: Chunk[], props: readonly Prop[]) {
     this.scene = scene;
     this.quality = quality;
+    this.radius = place.radius;
     this.addGround(place.radius, ground);
 
     this.cutaway = new Cutaway(place, chunks.flatMap((c) => c.ranges));
-    const walls = buildingMaterial(place.radius, this.light, this.cutaway.texture);
+    const walls = buildingMaterial(place.radius, this.light, this.cutaway.texture, this.open);
     const feet = footMaterial();
     const shine = spillMaterial(this.light);
     this.chunks = chunks.map(({ mesh, trim, trimOf, shade, spill, ranges }) => {
@@ -218,15 +236,37 @@ class BuiltCity implements City {
     this.sun.shadow.autoUpdate = strong > 0;
   }
 
+  enter(at: { building: number; from: number } | null): void {
+    if (at) this.cutaway.enter(at.building, at.from);
+    else if (this.entered !== null) this.cutaway.enter(this.entered, null);
+    this.entered = at?.building ?? null;
+    // No rain falls through the floors above, which are only not drawn.
+    this.rain.group.visible = at === null;
+  }
+
+  setOpen(buildings: readonly number[]): void {
+    this.open.value.fill(-1);
+    this.open.value.set(buildings.slice(0, OPEN));
+  }
+
+  setBuried(buried: boolean): void {
+    this.buried = buried;
+    this.group.visible = !buried;
+    if (buried) (this.scene.background as THREE.Color).set(EARTH);
+    else this.setSky(this.sky, this.minute);
+  }
+
   night(): number {
     return this.light.uNight.value;
   }
 
   private sunHigh = 1;
+  private minute = 720;
   private landMap!: THREE.DataTexture;
 
   setSky(sky: Sky, minute: number): void {
     this.sky = sky;
+    this.minute = minute;
     const colour = (to: THREE.Color, [r, g, b]: Sky['sun']): THREE.Color => to.setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
     colour(this.sun.color, sky.sun);
     this.sun.intensity = sky.sunStrength * FULL;
@@ -234,7 +274,7 @@ class BuiltCity implements City {
     colour(this.around.groundColor, sky.ground);
     this.around.intensity = sky.ambient * FULL;
     colour(this.fog.color, sky.fog);
-    colour(this.scene.background as THREE.Color, sky.fog);
+    if (!this.buried) colour(this.scene.background as THREE.Color, sky.fog);
     // The sun goes in small steps, or the edges of all shadows would creep all the time.
     const { azimuth, elevation } = sunAt(Math.round(minute * 2) / 2);
     // While the sun is down its place is taken by the moon, across the sky from it.
@@ -245,10 +285,22 @@ class BuiltCity implements City {
     this.light.uLit.value = sky.windowsLit;
     this.light.uNight.value = Math.max(0, Math.min(1, (0.2 - elevation) / 0.24));
     this.light.uWet.value = sky.wet;
+    this.lightRooms(sky);
     this.field.setNight(this.light.uNight.value);
     this.dome.setSky(sky, this.toSun, this.light.uNight.value);
     this.rain.setRain(sky.rain, sky.fog);
+    if (this.entered !== null) this.rain.group.visible = false;
     this.shade();
+  }
+
+  /** Rooms are as bright as the sky by day, a little less, and dim and warm by lamps at night, never black. */
+  private lightRooms(sky: Sky): void {
+    const day = Math.min(1, sky.ambient + sky.sunStrength * 0.35);
+    const [r, g, b] = sky.sky;
+    const night = this.light.uNight.value;
+    this.light.uIndoor.value.setRGB(((r / 255) * 0.35 + 0.6) * day, ((g / 255) * 0.35 + 0.58) * day, ((b / 255) * 0.35 + 0.54) * day);
+    const lamp = LAMP;
+    this.light.uIndoor.value.lerp(lamp, night);
   }
 
   update(camera: THREE.PerspectiveCamera, { x, z, y = 0 }: { x: number; z: number; y?: number }, dt: number): void {

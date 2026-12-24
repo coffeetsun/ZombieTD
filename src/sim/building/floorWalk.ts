@@ -1,6 +1,7 @@
+import { spotIn } from '../../core/planar.ts';
 import { runAll, type Steps } from '../../core/steps.ts';
 import { type Chart, chartOf, chartSteps } from '../city/chart.ts';
-import { fill, indexAt, type WalkMap } from '../city/walk.ts';
+import { fill, indexAt, isFree, type WalkMap } from '../city/walk.ts';
 import { at, type Box, type Core, longOf, offBox, OUTER, INNER, stairBox, turnsOf, within } from './cores.ts';
 import { moreDoors } from './cut.ts';
 import type { Frame } from './frame.ts';
@@ -179,6 +180,18 @@ export function stairWalk(c: Core): WalkMap {
   return map;
 }
 
+/** The landing between two turns of a stair. */
+export function landingWalk(c: Core): WalkMap {
+  const map = stairWalk(c);
+  for (let i = 0; i < map.clear.length; i++) {
+    const [x, z] = [map.originX + ((i % map.width) + 0.5) * STAIR_CELL, map.originZ + (Math.floor(i / map.width) + 0.5) * STAIR_CELL];
+    const [u, v] = within(c, x, z);
+    map.clear[i] = Math.max(-SEES, Math.min(SEES, Math.floor((Math.min(u, c.land - u, v + c.lane, c.lane - v) + SHOULDER) * 100)));
+    map.blocked[i] = (map.clear[i] as number) >= 0 ? 0 : 1;
+  }
+  return map;
+}
+
 /** How high a spot of one turn is over where the turn begins, in metres. `tall` is what the whole turn climbs. */
 export function heightOnStair(c: Core, tall: number, x: number, z: number): number {
   const [u, v] = within(c, x, z);
@@ -295,6 +308,23 @@ function separate(plan: FloorPlan, _frame: Frame, region: number, joined: Readon
     }
   }
   return own >= 0 && !taken.has(own);
+}
+
+/** The spot to stand on that is nearest to another, or without one to the middle of the largest room. */
+export function freeIn(plan: FloorPlan, map: WalkMap, near?: { x: number; z: number }): { x: number; z: number } {
+  if (near && isFree(map, near.x, near.z, 0.3)) return near;
+  const rooms = near ? plan.rooms : plan.rooms.filter((r) => r.core === null).sort((a, b) => b.area - a.area).slice(0, 1);
+  let best = { x: 0, z: 0, off: Infinity };
+  for (const room of rooms) {
+    const goal = near ?? spotIn([room.ring, ...room.holes]) ?? { x: 0, z: 0 };
+    fill(map, [room.ring, ...room.holes], (i) => {
+      if ((map.clear[i] as number) < 40) return;
+      const [x, z] = [map.originX + ((i % map.width) + 0.5) * map.cell, map.originZ + (Math.floor(i / map.width) + 0.5) * map.cell];
+      const off = Math.hypot(goal.x - x, goal.z - z);
+      if (off < best.off) best = { x, z, off };
+    });
+  }
+  return { x: best.x, z: best.z };
 }
 
 export const offLanes = (c: Core, x: number, z: number): number => offBox(c, [c.land, -c.lane, longOf(c), c.lane] as Box, x, z);

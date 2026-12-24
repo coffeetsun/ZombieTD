@@ -136,7 +136,7 @@ export const STYLES_OF: Record<Kind, readonly StyleId[]> = {
  */
 export const INSIDE_WALLS = ['wall-plaster', 'wall-paper', 'wall-paint', 'wall-block'] as const;
 export const INSIDE_FLOORS = ['floor-concrete', 'floor-boards', 'floor-tile', 'floor-carpet', 'floor-lino'] as const;
-export const INSIDE_THINGS = ['tread', 'stair-side', 'lift-door', 'lift-wall', 'lift-floor', 'door-leaf', 'frame', 'pane', 'rail'] as const;
+export const INSIDE_THINGS = ['tread', 'stair-side', 'lift-door', 'lift-wall', 'lift-floor', 'door-leaf', 'frame', 'pane', 'handrail'] as const;
 export type InsideWall = (typeof INSIDE_WALLS)[number];
 export type InsideFloor = (typeof INSIDE_FLOORS)[number];
 export type InsideId = InsideWall | InsideFloor | (typeof INSIDE_THINGS)[number];

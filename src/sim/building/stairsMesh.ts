@@ -16,14 +16,20 @@ const wears = (tile: InsideId): Brush => plain(insideIndex(tile), [255, 255, 255
 /** How many steps one flight of this height has. */
 export const stepsIn = (rise: number): number => Math.max(2, Math.round(rise / STEP));
 
-/** Every stair from one storey up to the next, as it is seen from both. */
-export function stairsMesh(frame: Frame, storey: Storey): MeshData | null {
+/** Every stair from one storey up to the next, as it is seen from both. For each corner one more than the core's id, or 0 for the rails around holes. */
+export function stairsMesh(frame: Frame, storey: Storey): { mesh: MeshData; wallOf: Float32Array } | null {
   const mesh = new MeshBuilder();
+  const coreOf: number[] = [];
+  const note = (n: number): void => {
+    while (coreOf.length < mesh.corners) coreOf.push(n);
+  };
   for (const c of frame.cores) {
     if (c.from <= storey.floor && c.to > storey.floor) stair(mesh, c, storey);
+    note(c.id + 1);
     if (c.from < storey.floor && c.to >= storey.floor) guard(mesh, c, storey);
+    note(0);
   }
-  return mesh.corners > 0 ? mesh.done() : null;
+  return mesh.corners > 0 ? { mesh: mesh.done(), wallOf: Float32Array.from(coreOf) } : null;
 }
 
 type Uv = (p: Point, i: number) => readonly [number, number];
@@ -81,7 +87,7 @@ function stair(mesh: MeshBuilder, c: Core, storey: Storey): void {
 
 /** A rail along a line: `spot` gives a point so far along it and so high above its foot. */
 function rail(mesh: MeshBuilder, spot: (t: number, y: number) => Point, long: number): void {
-  mesh.brush = wears('rail');
+  mesh.brush = wears('handrail');
   const way = ([a, b]: readonly [Point, Point]): Point => [b[2] - a[2], 0, a[0] - b[0]];
   const toward = way([spot(0, 0), spot(1, 0)]);
   mesh.face([spot(0, RAIL - 0.07), spot(1, RAIL - 0.07), spot(1, RAIL), spot(0, RAIL)], toward, (_, i) => [i === 1 || i === 2 ? long / 3 : 0, i < 2 ? 0.2 : 0]);

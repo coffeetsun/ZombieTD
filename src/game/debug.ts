@@ -1,4 +1,5 @@
 import type { Orbit } from '../render/orbit.ts';
+import type { Spot } from '../sim/city/levels.ts';
 import type { Path } from '../sim/city/path.ts';
 import type { Stage } from '../render/stage.ts';
 
@@ -7,9 +8,21 @@ export interface Debug {
   orbit(): Orbit;
   setOrbit(orbit: Orbit): void;
   /** Where the person is. Null outside a game with a place. */
-  person(): { x: number; z: number; level: 0 | 1 } | null;
+  person(): Spot | null;
   /** Sends the person there, as a tap on the area map does; with 1, onto the deck of a bridge. */
   walkTo(x: number, z: number, level?: 0 | 1): void;
+  /** Puts the person into a building at once: its place in the list, or its id. False when there is no such floor. */
+  enter(building: number | string, floor: number, near?: { x: number; z: number }): boolean;
+  /** Sends them there by the way they would take: through a door, up the stairs. */
+  walkInto(building: number | string, floor: number, x: number, z: number): void;
+  /** A tap on the screen: from -1 to 1 across it, and from the bottom up. */
+  tap(right: number, up: number, double?: boolean): void;
+  /** Where on the screen a spot is, as `tap` takes it. */
+  seenAt(x: number, y: number, z: number): [right: number, up: number];
+  /** Which floor is looked at, or null outside. */
+  floor(): number | null;
+  /** The building they are in, which floors of it are there, and its doors, lifts and rooms: null outside. */
+  inside(): { building: number; floors: number[]; drawn: number } | null;
   /** What is left of their way, or null. */
   path(): Path | null;
   /** Plays so many seconds at once with nobody steering, and draws the last of them. */
