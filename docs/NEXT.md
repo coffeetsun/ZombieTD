@@ -27,7 +27,7 @@ In the cloud, which is slower than the iPad. Every number is for the recorded la
 |---|---|---|---|---|
 | Buildings with an inside | 275 of 275 | 457 of 458 | 139 of 139 | 144 of 144 |
 | Pieces shut because no stair fits or no door is on them | 4 buildings | 1 | 0 | 0 |
-| Floors planned, and fell back to one open room | 835, 1 | 1,779, 0 | 506, 1 | 207, 0 |
+| Floors planned, and fell back to one open room | 1,083, 1 | 1,964, 0 | 598, 1 | 207, 0 |
 | A floor's plan and walk map: mean, worst | 18 ms, 0.6 s | 6 ms, 0.12 s | 15 ms, 0.34 s | 7 ms, 0.09 s |
 
 The worst are single floors of 8,000 to 28,000 m². A frame takes 23 to 42 ms on average, 1.2 s at worst (a tower of 26 parts), and 15 ms in the made-up place of 6,000 buildings. All of it is spread over play, 4 ms a frame; nearly every step of it is under 16 ms here. The longest one, 88 ms, is in the plan of one floor of 28,000 m².
