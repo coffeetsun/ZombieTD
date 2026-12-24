@@ -1,10 +1,12 @@
 import { expect, test } from 'vitest';
 import { err, ok } from '../../../../src/core/result.ts';
 import { parseSave } from '../../../../src/sim/save/migrate.ts';
+import { defaultLook } from '../../../../src/sim/person/look.ts';
 import { newSave } from '../../../../src/sim/save/shape.ts';
 import { twoBuildings } from '../place/twoBuildings.ts';
 import v0Fixture from './fixtures/v0.json' with { type: 'json' };
 import v1Fixture from './fixtures/v1.json' with { type: 'json' };
+import v2Fixture from './fixtures/v2.json' with { type: 'json' };
 
 test('a new save starts outside on the first morning', () => {
   const s = newSave('a', 'x', 5);
@@ -20,17 +22,21 @@ test('a new save parses as itself', () => {
 test('version 0 is brought up to date', () => {
   const before = structuredClone(v0Fixture);
   const r = parseSave(v0Fixture);
-  expect(r).toEqual(ok({ ...before, version: 2, floors: {}, playedSeconds: 0 }));
+  expect(r).toEqual(ok({ ...before, version: 3, person: defaultLook(), floors: {}, playedSeconds: 0 }));
   expect(v0Fixture).toEqual(before);
 });
 
 test('version 1, which had no place, is brought up to date', () => {
-  expect(parseSave(v1Fixture)).toEqual(ok({ ...v1Fixture, version: 2, place: null }));
+  expect(parseSave(v1Fixture)).toEqual(ok({ ...v1Fixture, version: 3, place: null, person: defaultLook() }));
+});
+
+test('version 2, which had nobody in it, gets the first look and keeps its place', () => {
+  expect(parseSave(v2Fixture)).toEqual(ok({ ...v2Fixture, version: 3, person: defaultLook() }));
 });
 
 test('a save keeps its place', () => {
   const s = { ...newSave('a', 'x', 5), place: twoBuildings() };
-  expect(s.version).toBe(2);
+  expect(s.version).toBe(3);
   expect(parseSave(JSON.parse(JSON.stringify(s)))).toEqual(ok(s));
 });
 

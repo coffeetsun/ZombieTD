@@ -1,0 +1,93 @@
+import { z } from 'zod';
+import { BOTTOMS, BUILDS, CARRIED, CLOTH_COLOURS, EYE_COLOURS, FACES, GENDERS, HAIR_COLOURS, HAIRS, SHOES, SKINS, TOPS } from '../../content/looks.ts';
+import type { Rng } from '../../core/rng.ts';
+
+/** A place in one of the lists of `content/looks.ts`. Past the end of the list, the first is drawn. */
+const Choice = z.number().int().min(0);
+
+/** How a person looks. The pixel person and, later, the drawn portrait are both made from this one description. */
+export const LookSchema = z.object({
+  gender: z.enum(GENDERS),
+  build: Choice,
+  skin: Choice,
+  faceShape: Choice,
+  eyes: Choice,
+  eyeColour: Choice,
+  brows: Choice,
+  nose: Choice,
+  mouth: Choice,
+  hair: Choice,
+  hairColour: Choice,
+  marks: z.array(Choice),
+  top: Choice,
+  topColour: Choice,
+  bottom: Choice,
+  bottomColour: Choice,
+  shoes: Choice,
+  carried: z.array(Choice),
+});
+
+export type Look = z.infer<typeof LookSchema>;
+
+/** Who the player is until they can make their own person: a grown man in a jacket. */
+export function defaultLook(): Look {
+  return {
+    gender: 'male',
+    build: 0,
+    skin: 0,
+    faceShape: 0,
+    eyes: 0,
+    eyeColour: 0,
+    brows: 0,
+    nose: 0,
+    mouth: 0,
+    hair: 0,
+    hairColour: 0,
+    marks: [],
+    top: 0,
+    topColour: 0,
+    bottom: 0,
+    bottomColour: 1,
+    shoes: 0,
+    carried: [],
+  };
+}
+
+const HEAD = ['gender', 'skin', 'faceShape', 'eyes', 'eyeColour', 'brows', 'nose', 'mouth', 'hair', 'hairColour'] as const;
+/** What can be told apart on a pixel person. */
+const SEEN = ['gender', 'skin', 'hair', 'hairColour'] as const;
+
+const same = (a: Look, b: Look, keys: readonly (keyof Look)[]): boolean => keys.every((key) => a[key] === b[key]);
+
+/** Whether they are the same person, whatever they wear. */
+export const sameFaceAndHair = (a: Look, b: Look): boolean => same(a, b, HEAD);
+
+/** Someone new. Never with the head of `avoid`, not even at the size of a pixel person, where a face hardly shows. */
+export function randomLook(rng: Rng, avoid?: Look): Look {
+  const one = (list: { length: number }): number => rng.int(0, list.length - 1);
+  for (;;) {
+    const gender = rng.pick(GENDERS);
+    const face = FACES[gender];
+    const look: Look = {
+      gender,
+      build: one(BUILDS[gender]),
+      skin: one(SKINS),
+      faceShape: rng.int(0, face.faceShape - 1),
+      eyes: rng.int(0, face.eyes - 1),
+      eyeColour: one(EYE_COLOURS),
+      brows: rng.int(0, face.brows - 1),
+      nose: rng.int(0, face.nose - 1),
+      mouth: rng.int(0, face.mouth - 1),
+      hair: one(HAIRS[gender]),
+      hairColour: one(HAIR_COLOURS),
+      marks: [],
+      top: one(TOPS),
+      topColour: one(CLOTH_COLOURS),
+      bottom: one(BOTTOMS),
+      bottomColour: one(CLOTH_COLOURS),
+      shoes: one(SHOES),
+      carried: rng.next() < 0.35 ? [one(CARRIED)] : [],
+    };
+    if (avoid === undefined || !same(look, avoid, SEEN)) return look;
+  }
+}

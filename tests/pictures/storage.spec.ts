@@ -6,7 +6,7 @@ import { fakeMap, newGame, tap, toConfirm } from './map.ts';
 const SAVE_FILE = {
   name: 'save.json',
   mimeType: 'application/json',
-  buffer: Buffer.from(JSON.stringify({ game: 'moshi', version: 2, save: newSave('x', 'from a file', 5) })),
+  buffer: Buffer.from(JSON.stringify({ game: 'moshi', version: 3, save: newSave('x', 'from a file', 5) })),
 };
 
 test('without storage the title says so, and a place that cannot be kept is not started', async ({ page }) => {

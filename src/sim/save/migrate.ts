@@ -1,4 +1,5 @@
 import { err, ok, type Result } from '../../core/result.ts';
+import { defaultLook } from '../person/look.ts';
 import { SAVE_VERSION, SaveSchema, type Save } from './shape.ts';
 
 export type SaveProblem = 'not-a-save' | 'damaged' | 'from-newer-version';
@@ -13,6 +14,8 @@ const MIGRATIONS: readonly Migration[] = [
   { from: 0, run: (old) => ({ ...old, version: 1, floors: {}, playedSeconds: 0 }) },
   // `place` was always null before it had a shape.
   { from: 1, run: (old) => ({ ...old, version: 2 }) },
+  // `person` was always null before people had a look.
+  { from: 2, run: (old) => ({ ...old, version: 3, person: defaultLook() }) },
 ];
 
 /** Reads a save of this version or older. Never changes what it is given. */
