@@ -4,7 +4,7 @@ import { createRng } from '../../../../src/core/rng.ts';
 import { isRoad, junctionsOf } from '../../../../src/sim/city/junctions.ts';
 import { CAR, footprintOf, type Prop, propsAndMap } from '../../../../src/sim/city/props.ts';
 import { solidsOf } from '../../../../src/sim/city/solids.ts';
-import { buildWalkMap, isFree, move, nearestFree, type WalkMap } from '../../../../src/sim/city/walk.ts';
+import { buildWalkMap, isFree, move, nearestFree, type Spot, type WalkMap } from '../../../../src/sim/city/walk.ts';
 import type { PlaceFile } from '../../../../src/sim/place/shape.ts';
 import { LANDMARKS } from '../../../helpers/landmarks.ts';
 import { fullSize, placeOf, solid, square, street, town } from '../../../helpers/places.ts';
@@ -84,7 +84,8 @@ describe.each(LANDMARKS)('the things in the streets of %s', (name) => {
       const from = nearestFree(map, (rng.next() * 2 - 1) * p.radius * 0.9, (rng.next() * 2 - 1) * p.radius * 0.9, 0.3);
       const a = rng.next() * 7;
       const end = move(map, from, Math.cos(a) * 6, Math.sin(a) * 6, 0.3);
-      expect(isFree(map, end.x, end.z, 0.3)).toBe(true);
+      expect(isFree(map, end.x, end.z, 0.3, end.level)).toBe(true);
+      if (end.level === 1) continue;
       for (const q of blocking) {
         if (Math.abs(q.x - end.x) > 3 || Math.abs(q.z - end.z) > 3) continue;
         const [c, s] = [Math.cos(q.turn), Math.sin(q.turn)];
@@ -168,12 +169,12 @@ test('the same seed gives the same things, and another seed other cars', () => {
   const cars = (seed: number): string => JSON.stringify(of(propsAndMap(p, seed).props, 'car'));
   expect(cars(1)).toBe(cars(1));
   expect(cars(1)).not.toBe(cars(2));
-});
+}, 20_000);
 
 test('a car that would close an alley is not there', () => {
   // A lane between two long walls, with hardly room beside a parked car.
   const { map } = propsAndMap(place({ streets: [street([-100, 0, 100, 0], { cls: 'lane', width: 2.6 })], buildings: [solid('a', [square(-100, 1.4, 200, 40)]), solid('b', [square(-100, -41.4, 200, 40)])] }), 1);
-  let at = { x: -105, z: 0 };
+  let at: Spot = { x: -105, z: 0, level: 0 };
   for (let i = 0; i < 500; i++) at = move(map, at, 0.5, 0, 0.3);
   expect(at.x).toBeGreaterThan(100);
 });

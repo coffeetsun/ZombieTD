@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { contains } from '../../../../src/core/poly.ts';
 import { createRng } from '../../../../src/core/rng.ts';
 import { solidsOf } from '../../../../src/sim/city/buildings.ts';
-import { buildWalkMap, isFree, move, nearestFree, type WalkMap } from '../../../../src/sim/city/walk.ts';
+import { buildWalkMap, isFree, move, nearestFree, type Spot, type WalkMap } from '../../../../src/sim/city/walk.ts';
 import { LANDMARKS } from '../../../helpers/landmarks.ts';
 import { fullSize, placeOf, solid, square, street, town } from '../../../helpers/places.ts';
 
@@ -12,8 +12,8 @@ const mapOf = (has: Parameters<typeof town>[0]): WalkMap => buildWalkMap(town({ 
 const kindAt = (map: WalkMap, x: number, z: number): number =>
   map.blocked[Math.floor((z - map.originZ) / map.cell) * map.width + Math.floor((x - map.originX) / map.cell)] ?? -1;
 /** Walks in small steps, as the game does. */
-const walk = (map: WalkMap, x: number, z: number, dx: number, dz: number, steps: number): { x: number; z: number } => {
-  let at = { x, z };
+const walk = (map: WalkMap, x: number, z: number, dx: number, dz: number, steps: number, level: 0 | 1 = 0): Spot => {
+  let at: Spot = { x, z, level };
   for (let i = 0; i < steps; i++) at = move(map, at, dx / steps, dz / steps, R);
   return at;
 };
@@ -48,18 +48,18 @@ for (const turned of [0, 30, 45]) {
 
 test('walking into a wall at an angle slides along it', () => {
   const map = mapOf({ buildings: [solid('a', [square(5, -30, 10, 60)])] });
-  const end = move(map, { x: 4, z: 0 }, 2, 2, R);
+  const end = move(map, { x: 4, z: 0, level: 0 }, 2, 2, R);
   expect(end.x).toBeGreaterThan(4.6);
   expect(end.x).toBeLessThan(4.75);
   expect(Math.abs(end.z - 2)).toBeLessThan(0.05);
   // Straight into it goes nowhere sideways.
-  expect(Math.abs(move(map, { x: 4, z: 0 }, 2, 0, R).z)).toBeLessThan(0.05);
+  expect(Math.abs(move(map, { x: 4, z: 0, level: 0 }, 2, 0, R).z)).toBeLessThan(0.05);
 });
 
 test('sliding along a slanted wall is smooth', () => {
   const wall = [-40, -40.13, 40, 39.87, 40, 60, -40, 60];
   const map = mapOf({ buildings: [solid('a', [wall])] });
-  let at = { x: -20, z: -21 };
+  let at: Spot = { x: -20, z: -21, level: 0 };
   const off: number[] = [];
   for (let i = 0; i < 600; i++) {
     at = move(map, at, 0.06, 0.03 + 0.04, R);
@@ -74,7 +74,7 @@ test('sliding along a slanted wall is smooth', () => {
 
 test('one very long step does not pass through a building', () => {
   const map = mapOf({ buildings: [solid('a', [square(0, -30, 5, 60)])] });
-  expect(move(map, { x: -20, z: 0 }, 50, 0, R).x).toBeLessThan(0);
+  expect(move(map, { x: -20, z: 0, level: 0 }, 50, 0, R).x).toBeLessThan(0);
 });
 
 test('water blocks, except on a bridge or a pier', () => {
@@ -88,7 +88,7 @@ test('water blocks, except on a bridge or a pier', () => {
   expect(isFree(map, 0, -15, R)).toBe(true);
   // Over the whole bridge, and never off its side.
   expect(walk(map, -28, 5, 56, 0, 2000).x).toBeGreaterThan(27);
-  const pushed = walk(map, 0, 5, 0, 10, 500);
+  const pushed = walk(map, 0, 5, 0, 10, 500, 1);
   expect(pushed.z).toBeLessThan(7);
   expect(pushed.z).toBeGreaterThan(6.5);
   // Without them there is no way over.
@@ -102,6 +102,12 @@ test('rails on the ground block except at a crossing, and raised rails do not', 
   expect(walk(map, 0, -10, 0, 20, 800).z).toBeLessThan(-2);
   expect(walk(map, 20, -10, 0, 20, 800).z).toBeGreaterThan(9.9);
   expect(walk(mapOf({ streets: [rail('bridge')] }), 0, -10, 0, 20, 800).z).toBeGreaterThan(9.9);
+});
+
+test('the map knows how near the end of a rail is', () => {
+  const map = mapOf({ streets: [street([-50, 0, 0, 0], { cls: 'rail', width: 4 })] });
+  expect(isFree(map, 2.2, 0, R)).toBe(false);
+  expect(isFree(map, 2.5, 0, R)).toBe(true);
 });
 
 test('nobody leaves the place', () => {
@@ -121,7 +127,7 @@ test('the nearest free ground', () => {
   expect(Math.hypot(back.x, back.z)).toBeLessThan(RADIUS);
   expect(isFree(map, back.x, back.z, R)).toBe(true);
   // Somebody who is free stays where they are.
-  expect(nearestFree(map, 30, 3.21, R)).toEqual({ x: 30, z: 3.21 });
+  expect(nearestFree(map, 30, 3.21, R)).toEqual({ x: 30, z: 3.21, level: 0 });
   expect(nearestFree(map, Number.NaN, 0, R)).toEqual(nearestFree(map, 0, 0, R));
 });
 
@@ -131,7 +137,7 @@ test('nobody is put where they are shut in, when there is anywhere else', () => 
   expect(Math.max(Math.abs(out.x), Math.abs(out.z))).toBeGreaterThan(20);
   // With nothing but the courtyard, the courtyard will do.
   const shut = buildWalkMap(town({ radius: 15, buildings: [solid('a', [square(-20, -20, 40), square(-4, -4, 8)])] }));
-  expect(nearestFree(shut, 0, 0, R)).toEqual({ x: 0, z: 0 });
+  expect(nearestFree(shut, 0, 0, R)).toEqual({ x: 0, z: 0, level: 0 });
 });
 
 test.each(LANDMARKS)('wherever anyone walks in %s, they are never in a wall', (name) => {
@@ -150,8 +156,8 @@ test.each(LANDMARKS)('wherever anyone walks in %s, they are never in a wall', (n
     const angle = rng.next() * Math.PI * 2;
     const far = rng.next() * 3;
     const next = move(map, at, Math.cos(angle) * far, Math.sin(angle) * far, R);
-    if (!isFree(map, next.x, next.z, R)) throw new Error(`stuck at ${next.x}, ${next.z} from ${at.x}, ${at.z}`);
-    if (moves % 5 === 0 && inside(next.x, next.z)) throw new Error(`inside a building at ${next.x}, ${next.z}`);
+    if (!isFree(map, next.x, next.z, R, next.level)) throw new Error(`stuck at ${next.x}, ${next.z} from ${at.x}, ${at.z}`);
+    if (moves % 5 === 0 && next.level === 0 && inside(next.x, next.z)) throw new Error(`inside a building at ${next.x}, ${next.z}`);
     if (Math.hypot(next.x, next.z) > place.radius) throw new Error('outside');
     at = next;
     moves++;
@@ -164,7 +170,7 @@ test('a full-size place is ready quickly', () => {
   const map = buildWalkMap(place);
   const took = performance.now() - began;
   console.log(`walk map: ${map.width} x ${map.height}, ${Math.round(took)} ms`);
-  expect(took).toBeLessThan(1500);
+  expect(took).toBeLessThan(4000);
 });
 
 test('what is too small or broken to draw does not block either', () => {

@@ -8,7 +8,8 @@ import { type Around, lookAround } from './around.ts';
 import { crossingsOf, KERB, PAVEMENT_WIDTH } from './ground.ts';
 import { isRoad, junctionsOf } from './junctions.ts';
 import { landUse } from './landUse.ts';
-import { labelRegions, PASSES } from './regions.ts';
+import { type Chart, chartSteps, PASSES } from './chart.ts';
+import { netSteps } from './path.ts';
 import { solidsOf } from './solids.ts';
 import { stairSpot } from './trim.ts';
 import { type Block, block, isFree, type WalkMap, walkSteps } from './walk.ts';
@@ -94,6 +95,8 @@ export function* propSteps(place: PlaceFile, seed: number): Steps<{ props: Prop[
     yield { done: total, total };
   }
   const props = yield* keepOpen(map, maker.props, doors, total);
+  // Whoever looks for a way needs it, and it takes too long to be made in the middle of play.
+  yield* netSteps(map);
   return { props, map, doors };
 }
 
@@ -490,27 +493,20 @@ function boxOf(ring: readonly number[]): [number, number, number, number] {
 
 /** Puts the things on the map, and takes away those that shut off a piece of ground that was open before. */
 function* keepOpen(map: WalkMap, all: readonly Prop[], doors: readonly Door[], total: number): Steps<Prop[]> {
-  const bare = { clear: map.clear.slice(), blocked: map.blocked.slice() };
-  // The queue is as large as the map, so there is one for every time it is needed.
-  const queue = new Int32Array(map.clear.length);
-  const open = ((): Uint8Array => {
-    const { region, largest } = labelRegions(map, queue);
-    const is = new Uint8Array(region.length);
-    for (let i = 0; i < region.length; i++) if (region[i] === largest) is[i] = 1;
-    return is;
-  })();
-  yield { done: total, total };
+  const bare = { clear: map.clear.slice(), blocked: map.blocked.slice(), decks: map.decks?.clear.slice() };
+  const before = yield* chartSteps(map);
+  /** Whether most of the place could be reached from here before there was anything in the way. */
+  const open = (i: number, level: 0 | 1 = 0): boolean => before.regionAt(i, level) === before.largest;
   let props = [...all];
   for (let round = 0; round < 4; round++) {
     for (const p of props) if (p.blocks > 0 && p.y === 0) block(map, blockOf(p));
     yield { done: total, total };
-    const after = labelRegions(map, queue);
-    yield { done: total, total };
+    const after: Chart = yield* chartSteps(map);
     const cells = SHUT_OFF / (map.cell * map.cell);
     const shut = new Set<number>();
     after.size.forEach((size, region) => {
-      const start = after.first[region] as number;
-      if (region !== after.largest && size > cells && open[start] === 1) shut.add(region);
+      const first = after.first[region] as number;
+      if (region !== after.largest && size > cells && open(after.heart[first] as number, after.levelOf(first))) shut.add(region);
     });
     // Nor may one stand between a door and the rest of the place, however small the piece of ground.
     const barred: { x: number; z: number }[] = [];
@@ -518,8 +514,8 @@ function* keepOpen(map: WalkMap, all: readonly Prop[], doors: readonly Door[], t
       const out = outsideOf(d);
       const i = Math.floor((out.z - map.originZ) / map.cell) * map.width + Math.floor((out.x - map.originX) / map.cell);
       const near = [i, i - 1, i + 1, i - map.width, i + map.width];
-      if (!near.some((k) => open[k] === 1)) continue;
-      const free = near.map((k) => after.region[k] as number).find((region) => region >= 0);
+      if (!near.some((k) => open(k))) continue;
+      const free = near.map((k) => after.regionAt(k, 0)).find((region) => region >= 0);
       if (!isFree(map, out.x, out.z, PASSES / 100) || free === undefined) barred.push(out);
       else if (free !== after.largest) shut.add(free);
     }
@@ -530,12 +526,13 @@ function* keepOpen(map: WalkMap, all: readonly Prop[], doors: readonly Door[], t
       if (barred.some((d) => Math.hypot(d.x - p.x, d.z - p.z) < reach)) return true;
       const [c0, c1] = [p.x - reach, p.x + reach].map((x) => Math.floor((x - map.originX) / map.cell)) as [number, number];
       const [r0, r1] = [p.z - reach, p.z + reach].map((z) => Math.floor((z - map.originZ) / map.cell)) as [number, number];
-      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (shut.has(after.region[r * map.width + c] ?? -1)) return true;
+      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (shut.has(after.regionAt(r * map.width + c, 0))) return true;
       return false;
     };
     props = props.filter((p) => !guilty(p));
     map.clear.set(bare.clear);
     map.blocked.set(bare.blocked);
+    if (bare.decks) map.decks?.clear.set(bare.decks);
     map.version++;
   }
   for (const p of props) if (p.blocks > 0 && p.y === 0) block(map, blockOf(p));

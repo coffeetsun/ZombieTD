@@ -37,17 +37,17 @@ export interface Walk {
   goTo(x: number, z: number): void;
   at(): Spot;
   /** The way they face, one metre long. */
-  heading(): Spot;
+  heading(): { x: number; z: number };
   /** Metres a second they really went in the last frame. */
   speed(): number;
 }
 
 /** The person on their feet, with no screen. They start at the free ground nearest to `start`. */
 export function createWalk(map: WalkMap, start: Spot): Walk {
-  let at = nearestFree(map, start.x, start.z, PERSON);
-  let heading: Spot = { x: 0, z: 1 };
+  let at = nearestFree(map, start.x, start.z, PERSON, start.level);
+  let heading: { x: number; z: number } = { x: 0, z: 1 };
   let speed = 0;
-  let goal: Spot | null = null;
+  let goal: { x: number; z: number } | null = null;
   return {
     step(dt, way) {
       const time = Math.min(LONGEST, Math.max(0, dt));
@@ -161,7 +161,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     stage.stop();
     ui.replaceChildren(h('div', 'building', line));
     try {
-      world = await openWorld(stage, view, { place, look: save.person, start: save.player, quality: deps.quality, seed: save.seed, clock: save.clock }, tell);
+      world = await openWorld(stage, view, { place, look: save.person, start: { ...save.player, level: save.player.building === null && save.player.floor === 1 ? 1 : 0 }, quality: deps.quality, seed: save.seed, clock: save.clock }, tell);
     } catch {
       notify(S.buildFailed);
       deps.leave();
@@ -171,7 +171,9 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
 
   const clock = createPlayClock(save.playedSeconds, performance.now());
   const keep = async (): Promise<void> => {
-    const player = world ? { ...save.player, ...world.walk.at() } : save.player;
+    const at = world?.walk.at();
+    // Outside, floor 1 is the deck of a bridge.
+    const player = at ? { ...save.player, x: at.x, z: at.z, floor: at.level } : save.player;
     const kept = await store.write({ ...save, player, clock: world ? { ...world.time.clock() } : save.clock, playedSeconds: clock.seconds(performance.now()) }, Date.now());
     // Without storage the title already says that nothing is kept.
     if (!kept.ok && store.usable) notify(S.notSaved);

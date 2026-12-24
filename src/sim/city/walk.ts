@@ -1,9 +1,16 @@
 import { runAll, type Steps } from '../../core/steps.ts';
 import type { PlaceFile, Street } from '../place/shape.ts';
+import { deckLines, type DeckLine } from './bridges.ts';
 import { solidsOf } from './buildings.ts';
+import { chartOf } from './chart.ts';
+import { crossingsOf } from './ground.ts';
+import { junctionsOf } from './junctions.ts';
+import { type Decks, heightAt, JOIN, joins, type Spot, STEP } from './levels.ts';
 import { soundRings } from './mesh.ts';
 
-/** Where a person can stand, in squares of half a metre. */
+export type { Spot } from './levels.ts';
+
+/** Where a person can stand, in squares of half a metre: on the ground, and over it on `decks`. */
 export interface WalkMap {
   cell: 0.5;
   originX: number;
@@ -17,13 +24,12 @@ export interface WalkMap {
    * further than `SEES`. Read between the squares it follows walls at any angle, where squares alone would be steps.
    */
   clear: Int8Array;
+  /** What a metre costs somebody who looks for a way over the ground, in tenths: people keep to pavements and crossings. */
+  cost: Uint8Array;
+  /** The bridges that people walk on. Null when there are none. */
+  decks: Decks | null;
   /** Goes up with every change, so that whoever worked something out from the map knows to do it again. */
   version: number;
-}
-
-export interface Spot {
-  x: number;
-  z: number;
 }
 
 const CELL = 0.5;
@@ -34,6 +40,15 @@ const SEES = 100;
 const HEADROOM = 2.5;
 /** A way over water or rails is never narrower than this. */
 const NARROWEST_WAY = 1.2;
+/** Nobody passes under a deck lower than this, in centimetres, except where a street does. */
+const DUCK = 190;
+/** The ground around the foot of a ramp counts as deck this many squares far. */
+const APRON = 3;
+/** Tenths a metre. Everything else costs `EASY`. */
+const EASY = 10;
+const COSTS = { lane: 15, street: 25, main: 60, crossing: 12, rail: 40 } as const;
+/** How far a crossing reaches along the road, in metres. */
+const CROSSING = 3.4;
 /** Distances are written along pieces of wall no longer than this. */
 const PIECE = 4;
 
@@ -41,11 +56,12 @@ export function* walkSteps(place: PlaceFile): Steps<WalkMap> {
   const { radius } = place;
   const width = Math.ceil((radius * 2) / CELL) + 2;
   const origin = (-width * CELL) / 2;
-  const map: WalkMap = { cell: CELL, originX: origin, originZ: origin, width, height: width, blocked: new Uint8Array(width * width), clear: new Int8Array(width * width).fill(SEES), version: 0 };
+  const map: WalkMap = { cell: CELL, originX: origin, originZ: origin, width, height: width, blocked: new Uint8Array(width * width), clear: new Int8Array(width * width).fill(SEES), cost: new Uint8Array(width * width).fill(EASY), decks: null, version: 0 };
   const total = place.buildings.length + place.streets.length;
   yield { done: 0, total };
 
-  const ways = place.streets.filter((s) => s.level !== 'tunnel' && s.cls !== 'rail');
+  const ways = place.streets.filter((s) => s.level === 'ground' && s.cls !== 'rail');
+  const bridges = deckLines(place).filter(({ street }) => street.cls !== 'rail');
   const rails = place.streets.filter((s) => s.level === 'ground' && s.cls === 'rail');
   const wayWidth = (s: Street): number => Math.max(NARROWEST_WAY, s.width);
   // Only what is drawn can block: broken and tiny shapes are left out in the same way.
@@ -63,7 +79,7 @@ export function* walkSteps(place: PlaceFile): Steps<WalkMap> {
   for (const s of rails) fillStrip(map, s.pts, s.width, (i) => (railed[i] = 1));
   yield { done: 0, total };
   // Whatever lies over water or rails can be walked on.
-  const street = new Uint8Array(wet.length + railed.length > 0 ? width * width : 0);
+  const street = new Uint8Array(wet.length + railed.length + bridges.length > 0 ? width * width : 0);
   const pier = new Uint8Array(wet.length);
   if (street.length > 0) {
     for (let n = 0; n < ways.length; n++) {
@@ -97,15 +113,41 @@ export function* walkSteps(place: PlaceFile): Steps<WalkMap> {
     }
   }
   if (railed.length > 0) {
-    for (const s of rails) sides(s.pts, s.width, (a, b, c, d) => stamp(map, a, b, c, d, (x, z) => !near(street, x, z)));
+    for (const s of rails) {
+      sides(s.pts, s.width, (a, b, c, d) => stamp(map, a, b, c, d, (x, z) => !near(street, x, z)));
+      // Their ends and bends are round.
+      for (let i = 0; i + 1 < s.pts.length; i += 2) {
+        const round = CIRCLE.map((v, k) => (s.pts[i + (k % 2)] as number) + (v * s.width) / 2);
+        edges(round, true, (a, b, c, d) => stamp(map, a, b, c, d, (x, z) => !near(street, x, z)));
+      }
+    }
     const overRail = (x: number, z: number): boolean => near(railed, x, z) && !near(street, x, z);
     for (const s of ways) sides(s.pts, wayWidth(s), (a, b, c, d, nx, nz) => stamp(map, a, b, c, d, (x, z) => overRail(x + nx * 0.3, z + nz * 0.3)));
   }
 
+  yield { done: ways.length, total };
+  prices(map, place);
+  yield { done: ways.length, total };
+  const low = bridges.length > 0 ? layDecks(map, bridges, street) : [];
+  const { decks } = map;
+  yield { done: ways.length, total };
+
   for (let n = 0; n < place.buildings.length; n++) {
     if (n % 25 === 0) yield { done: place.streets.length + n, total };
     for (const solid of solidsOf(place.buildings[n] as PlaceFile['buildings'][number])) {
-      const rings = solid.base < HEADROOM && solid.height > solid.base ? soundRings(solid.rings) : null;
+      const sound = decks || solid.base < HEADROOM ? (solid.height > solid.base ? soundRings(solid.rings) : null) : null;
+      if (sound && decks) {
+        // A deck goes over what is lower than it, and under what begins high above it.
+        const inWay = (i: number): boolean => {
+          const high = decks.high[i] ?? -1;
+          return high >= 0 && solid.height * 100 > high + 20 && solid.base * 100 < high + 200;
+        };
+        fill(map, sound, (i) => {
+          if (inWay(i)) decks.clear[i] = -SEES;
+        });
+        for (const ring of sound) edges(ring, true, (a, b, c, d) => stamp(map, a, b, c, d, (x, z) => inWay(indexAt(map, x, z)), decks.clear));
+      }
+      const rings = solid.base < HEADROOM ? sound : null;
       if (!rings) continue;
       fill(map, rings, (i) => (map.blocked[i] = BUILDING));
       for (const ring of rings) edges(ring, true, (a, b, c, d) => stamp(map, a, b, c, d));
@@ -124,9 +166,108 @@ export function* walkSteps(place: PlaceFile): Steps<WalkMap> {
       const room = (radius - Math.hypot(x, z)) * 100;
       if (room < 0 && map.blocked[i] === 0) map.blocked[i] = EDGE;
       map.clear[i] = Math.max(-SEES, Math.min(map.clear[i] as number, Math.floor(room)));
+      if (decks && (decks.high[i] as number) >= 0) decks.clear[i] = Math.max(-SEES, Math.min(decks.clear[i] as number, Math.floor(room)));
     }
   }
+  if (decks) aprons(map, decks, low);
   return map;
+}
+
+/** What it costs to walk where cars drive. */
+function prices(map: WalkMap, place: PlaceFile): void {
+  const { cost } = map;
+  for (const s of place.streets) if (s.level === 'ground' && s.cls === 'rail') fillStrip(map, s.pts, s.width, (i) => (cost[i] = COSTS.rail));
+  // The busiest road wins where two meet.
+  for (const cls of ['lane', 'street', 'main'] as const) for (const s of place.streets) if (s.level === 'ground' && s.cls === cls) fillStrip(map, s.pts, s.width, (i) => (cost[i] = COSTS[cls]));
+  for (const { x, z, walk: [wx, wz], long } of crossingsOf(place, junctionsOf(place))) {
+    const [u, v] = [long / 2 + 1, CROSSING / 2];
+    const corner = (a: number, b: number): [number, number] => [x + wx * a * u - wz * b * v, z + wz * a * u + wx * b * v];
+    fill(map, [[...corner(-1, -1), ...corner(1, -1), ...corner(1, 1), ...corner(-1, 1)]], (i) => (cost[i] = Math.min(cost[i] as number, COSTS.crossing)));
+  }
+}
+
+/** Puts the decks of bridges over the ground, and closes the room under their ramps. Gives the squares where a deck and the ground are one. */
+function layDecks(map: WalkMap, bridges: readonly { street: Street; line: DeckLine }[], street: Uint8Array): number[] {
+  const n = map.clear.length;
+  const decks: Decks = { high: new Int16Array(n).fill(-1), clear: new Int8Array(n).fill(-SEES), cost: new Uint8Array(n) };
+  map.decks = decks;
+  const { high } = decks;
+  type Piece = { a: DeckLine[number]; b: DeckLine[number]; long: number; half: number };
+  const pieces = bridges.flatMap(({ street: s, line }) =>
+    line.slice(1).flatMap((b, k): Piece[] => {
+      const a = line[k] as DeckLine[number];
+      const long = Math.hypot(b[0] - a[0], b[2] - a[2]);
+      const half = Math.max(NARROWEST_WAY, s.width) / 2;
+      const price = s.cls === 'main' || s.cls === 'street' || s.cls === 'lane' ? COSTS[s.cls] : EASY;
+      fillStrip(map, [a[0], a[2], b[0], b[2]], half * 2, (i) => {
+        const [x, z] = [map.originX + ((i % map.width) + 0.5) * CELL, map.originZ + (Math.floor(i / map.width) + 0.5) * CELL];
+        const t = long < 1e-6 ? 0 : Math.max(0, Math.min(1, ((x - a[0]) * (b[0] - a[0]) + (z - a[2]) * (b[2] - a[2])) / long / long));
+        high[i] = Math.max(high[i] as number, Math.round((a[1] + (b[1] - a[1]) * t) * 100));
+        decks.clear[i] = SEES;
+        decks.cost[i] = Math.max(decks.cost[i] as number, price);
+      });
+      return long < 1e-6 ? [] : [{ a, b, long, half }];
+    }),
+  );
+  const under = (i: number): boolean => {
+    const h = high[i] ?? -1;
+    return h >= JOIN && h < DUCK && street[i] !== 1;
+  };
+  for (const { a, b, long, half } of pieces) {
+    const bits = Math.max(1, Math.ceil(long / CELL));
+    const [nx, nz] = [(b[2] - a[2]) / long, -(b[0] - a[0]) / long];
+    for (let k = 0; k < bits; k++) {
+      const at = (t: number, off: number): [number, number] => [a[0] + ((b[0] - a[0]) * t) / bits + nx * off, a[2] + ((b[2] - a[2]) * t) / bits + nz * off];
+      const cm = (a[1] + ((b[1] - a[1]) * (k + 0.5)) / bits) * 100;
+      for (const way of [1, -1]) {
+        const beyond = indexAt(map, ...at(k + 0.5, (half + 0.3) * way));
+        const next = high[beyond] ?? -1;
+        // Over the side of a deck there is nothing, unless another deck goes on there.
+        if (cm >= JOIN && (next < 0 || Math.abs(next - cm) > 60)) write(map, ...at(k, half * way), ...at(k + 1, half * way), decks.clear);
+        if (cm >= JOIN && cm < DUCK && !under(beyond) && street[indexAt(map, ...at(k + 0.5, half * way))] !== 1) write(map, ...at(k, half * way), ...at(k + 1, half * way));
+      }
+      const then = cm + ((b[1] - a[1]) * 100) / bits;
+      // Across the ramp, where it begins to be in the way and where it is high enough to go under.
+      for (const limit of [JOIN, DUCK]) {
+        if (cm < limit === then < limit || street[indexAt(map, ...at(k + 1, 0))] === 1) continue;
+        write(map, ...at(k + 1, -half), ...at(k + 1, half));
+      }
+    }
+  }
+  const low: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const h = high[i] as number;
+    if (h < 0) continue;
+    if (h < JOIN) low.push(i);
+    else if (under(i) && map.blocked[i] === 0) {
+      map.blocked[i] = THING;
+      // Where two ramps meet, or one goes round a bend, not every side of it was written above.
+      const [col, row] = [i % map.width, Math.floor(i / map.width)];
+      for (let k = 1; k <= 2; k++) ring(map, col, row, k, (j, c, r) => {
+        const cm = Math.floor((Math.hypot(c - col, r - row) * CELL - CELL / 2) * 100);
+        if (!under(j) && cm < (map.clear[j] as number)) map.clear[j] = cm;
+      });
+    }
+  }
+  return low;
+}
+
+function aprons(map: WalkMap, decks: Decks, low: readonly number[]): void {
+  const { high, clear, cost } = decks;
+  for (const i of low) {
+    const [col, row] = [i % map.width, Math.floor(i / map.width)];
+    for (let r = Math.max(0, row - APRON); r <= Math.min(map.height - 1, row + APRON); r++) {
+      for (let c = Math.max(0, col - APRON); c <= Math.min(map.width - 1, col + APRON); c++) {
+        const k = r * map.width + c;
+        if ((high[k] as number) >= 0) continue;
+        high[k] = 0;
+        clear[k] = map.clear[k] as number;
+        cost[k] = map.cost[k] as number;
+      }
+    }
+  }
+  // Along the sides of a wide bridge people walk as on a pavement.
+  for (let i = 0; i < high.length; i++) if ((high[i] as number) >= JOIN && (clear[i] as number) < SEES) cost[i] = EASY;
 }
 
 export const buildWalkMap = (place: PlaceFile): WalkMap => runAll(walkSteps(place));
@@ -159,15 +300,17 @@ export function block(map: WalkMap, { x, z, turn, halfLong, halfWide, round }: B
       const cm = Math.max(-SEES, Math.floor(off * 100));
       if (cm < (map.clear[i] as number)) map.clear[i] = cm;
       if (off < 0 && map.blocked[i] === 0) map.blocked[i] = THING;
+      const high = map.decks?.high[i] ?? -1;
+      if (map.decks && high >= 0 && high < 100 && cm < (map.decks.clear[i] as number)) map.decks.clear[i] = cm;
     }
   }
 }
 
 /** Opens a way along a line of spots, through whatever is there, but not where `keep` says no. Its middle can be walked on. */
-export function openWay(map: WalkMap, line: readonly Spot[], keep: (x: number, z: number) => boolean): void {
+export function openWay(map: WalkMap, line: readonly { x: number; z: number }[], keep: (x: number, z: number) => boolean): void {
   map.version++;
   for (let n = 0; n < line.length; n++) {
-    const [a, b] = [line[n] as Spot, line[n + 1] ?? (line[n] as Spot)];
+    const [a, b] = [line[n] as { x: number; z: number }, line[n + 1] ?? (line[n] as { x: number; z: number })];
     around(map, a.x, a.z, b.x, b.z, WAY, (i, off) => {
       const cm = Math.floor((WAY - off) * 100);
       if (off >= WAY || (map.blocked[i] === 0 && (map.clear[i] as number) >= cm)) return;
@@ -277,138 +420,125 @@ function around(map: WalkMap, ax: number, az: number, bx: number, bz: number, re
 }
 
 /** Writes how near this piece of wall is. With `keep`, only along the bits whose middle it says yes to. */
-function stamp(map: WalkMap, ax: number, az: number, bx: number, bz: number, keep?: (x: number, z: number) => boolean): void {
-  if (!keep) return write(map, ax, az, bx, bz);
+function stamp(map: WalkMap, ax: number, az: number, bx: number, bz: number, keep?: (x: number, z: number) => boolean, to: Int8Array = map.clear): void {
+  if (!keep) return write(map, ax, az, bx, bz, to);
   const bits = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / CELL));
   for (let k = 0; k < bits; k++) {
     const at = (t: number): [number, number] => [ax + ((bx - ax) * t) / bits, az + ((bz - az) * t) / bits];
-    if (keep(...at(k + 0.5))) write(map, ...at(k), ...at(k + 1));
+    if (keep(...at(k + 0.5))) write(map, ...at(k), ...at(k + 1), to);
   }
 }
 
-const write = (map: WalkMap, ax: number, az: number, bx: number, bz: number): void =>
+const write = (map: WalkMap, ax: number, az: number, bx: number, bz: number, to: Int8Array = map.clear): void =>
   around(map, ax, az, bx, bz, SEES / 100, (i, off) => {
     const cm = Math.floor(off * 100);
-    if (cm < (map.clear[i] as number)) map.clear[i] = cm;
+    if (cm < (to[i] as number)) to[i] = cm;
   });
 
 /** Metres to the nearest thing that blocks, read between the four squares around. */
-function room(map: WalkMap, x: number, z: number): number {
+function room(map: WalkMap, x: number, z: number, level: 0 | 1): number {
+  const clear = level === 1 ? map.decks?.clear : map.clear;
   const u = (x - map.originX) / CELL - 0.5;
   const v = (z - map.originZ) / CELL - 0.5;
   const [col, row] = [Math.floor(u), Math.floor(v)];
-  if (!(col >= 0 && row >= 0 && col + 1 < map.width && row + 1 < map.height)) return -1;
+  if (!clear || !(col >= 0 && row >= 0 && col + 1 < map.width && row + 1 < map.height)) return -1;
   const [s, t] = [u - col, v - row];
   const i = row * map.width + col;
-  const { clear, width } = map;
+  const { width } = map;
   const near = (clear[i] as number) * (1 - s) + (clear[i + 1] as number) * s;
   const far = (clear[i + width] as number) * (1 - s) + (clear[i + width + 1] as number) * s;
   return (near * (1 - t) + far * t) / 100;
 }
 
 /** Whether a person this wide, up to nearly a metre from middle to side, can stand here. */
-export const isFree = (map: WalkMap, x: number, z: number, radius: number): boolean => room(map, x, z) >= radius;
+export const isFree = (map: WalkMap, x: number, z: number, radius: number, level: 0 | 1 = 0): boolean => room(map, x, z, level) >= radius;
 
 /** Shorter than any wall is thick, seen by somebody who has a width. */
 const STRIDE = 0.1;
+/** Metres that a deck may rise in one stride. */
+const RISE = STEP / 100 / 2;
 
-/** Goes that way as far as it can, sliding along what blocks. Starting from a free spot it always ends on one. */
+/** One stride on one level, pushed back out of walls: straight away from them, which leaves the part that goes along. */
+function stride(map: WalkMap, from: Spot, dx: number, dz: number, radius: number, level: 0 | 1): Spot | null {
+  let [px, pz] = [from.x + dx, from.z + dz];
+  for (let tries = 0; tries < 4 && !isFree(map, px, pz, radius, level); tries++) {
+    const gx = room(map, px + 0.2, pz, level) - room(map, px - 0.2, pz, level);
+    const gz = room(map, px, pz + 0.2, level) - room(map, px, pz - 0.2, level);
+    const steep = Math.hypot(gx, gz);
+    if (steep < 1e-6) break;
+    const short = radius - room(map, px, pz, level) + 0.002;
+    px += (gx / steep) * short;
+    pz += (gz / steep) * short;
+  }
+  if (!isFree(map, px, pz, radius, level)) return null;
+  const to: Spot = { x: px, z: pz, level };
+  return level === 1 && Math.abs(heightAt(map, to) - heightAt(map, from)) > RISE ? null : to;
+}
+
+/** Goes that way as far as it can, sliding along what blocks, up ramps and down them. Starting from a free spot it always ends on one. */
 export function move(map: WalkMap, from: Spot, dx: number, dz: number, radius: number): Spot {
   const strides = Math.max(1, Math.ceil(Math.hypot(dx, dz) / STRIDE));
-  let { x, z } = from;
+  const [sx, sz] = [dx / strides, dz / strides];
+  let at: Spot = { x: from.x, z: from.z, level: from.level };
+  const gone = (to: Spot | null): number => (to ? (to.x - at.x) * sx + (to.z - at.z) * sz : -Infinity);
   for (let n = 0; n < strides; n++) {
-    let [px, pz] = [x + dx / strides, z + dz / strides];
-    // Pushed back out of the wall, straight away from it, which leaves the part of the step that goes along it.
-    for (let tries = 0; tries < 4 && !isFree(map, px, pz, radius); tries++) {
-      const gx = room(map, px + 0.2, pz) - room(map, px - 0.2, pz);
-      const gz = room(map, px, pz + 0.2) - room(map, px, pz - 0.2);
-      const steep = Math.hypot(gx, gz);
-      if (steep < 1e-6) break;
-      const short = radius - room(map, px, pz) + 0.002;
-      px += (gx / steep) * short;
-      pz += (gz / steep) * short;
+    let next = stride(map, at, sx, sz, radius, at.level);
+    // At the foot of a ramp, whichever goes further: the ramp or the ground beside it.
+    if (map.decks && joins(map, indexAt(map, at.x, at.z))) {
+      const other = stride(map, at, sx, sz, radius, at.level === 0 ? 1 : 0);
+      const [low, high] = at.level === 0 ? [next, other] : [other, next];
+      next = gone(low) >= gone(high) - 1e-6 ? low : high;
     }
-    if (!isFree(map, px, pz, radius)) break;
-    x = px;
-    z = pz;
+    if (!next) break;
+    at = next;
   }
-  return { x, z };
+  return at;
 }
 
 /** Somebody who can reach this many squares, or this share of a small place, is not shut in. */
 const ROOMY = 40_000;
 const ROOMY_SHARE = 0.2;
 
-const [UNKNOWN, SHUT, OPEN] = [0, 1, 2] as const;
-/** What has been found out about each square of a map, for one width of person. */
-const rooms = new WeakMap<WalkMap, { radius: number; version: number; known: Uint8Array }>();
-
-function knownRooms(map: WalkMap, radius: number): Uint8Array {
-  let found = rooms.get(map);
-  if (found?.radius !== radius || found.version !== map.version) {
-    found = { radius, version: map.version, known: new Uint8Array(map.blocked.length) };
-    rooms.set(map, found);
-  }
-  return found.known;
-}
-
-/** The nearest spot to stand on from which there is somewhere to go. A courtyard with no way out will do only when there is nothing else. */
-export function nearestFree(map: WalkMap, x: number, z: number, radius: number): Spot {
+/**
+ * The nearest spot to stand on from which there is somewhere to go. A courtyard with no way out will do only when there
+ * is nothing else. Somebody over water or rails is on the deck there; otherwise `level` says whether they are.
+ */
+export function nearestFree(map: WalkMap, x: number, z: number, radius: number, level: 0 | 1 = 0): Spot {
   const real = Number.isFinite(x) && Number.isFinite(z);
   const reach = (map.width * CELL) / 2 - 1.5;
   const out = real ? Math.max(1, Math.hypot(x, z) / reach) : 1;
   const [sx, sz] = real ? [x / out, z / out] : [0, 0];
 
   const enough = Math.min(ROOMY, (Math.PI * reach * reach * ROOMY_SHARE) / (CELL * CELL));
-  const need = radius * 100;
-  const passable = (i: number): boolean => (map.clear[i] ?? -1) >= need;
-  const known = knownRooms(map, radius);
-  /** Whether this square is part of a large enough free area. */
-  const roomy = (start: number): boolean => {
-    if (known[start] !== UNKNOWN) return known[start] === OPEN;
-    known[start] = SHUT;
-    const mine = [start];
-    let open = false;
-    for (let at = 0; at < mine.length && !open; at++) {
-      const i = mine[at] as number;
-      for (const next of [i + 1, i - 1, i + map.width, i - map.width]) {
-        if (known[next] === OPEN) open = true;
-        else if (known[next] === UNKNOWN && passable(next)) {
-          known[next] = SHUT;
-          mine.push(next);
-        }
-      }
-      open ||= mine.length >= enough;
-    }
-    if (open) for (const i of mine) known[i] = OPEN;
-    return open;
-  };
+  const chart = chartOf(map);
+  const roomy = (i: number, on: 0 | 1): boolean => chart.sizeAt(i, on) >= enough;
 
   const [col, row] = [Math.floor((sx - map.originX) / CELL), Math.floor((sz - map.originZ) / CELL)];
   let shut: Spot | null = null;
-  if (isFree(map, sx, sz, radius)) {
-    shut = { x: sx, z: sz };
-    for (const dr of [0, -1, 1]) for (const dc of [0, -1, 1]) {
-      const i = (row + dr) * map.width + col + dc;
-      if (passable(i) && roomy(i)) return shut;
-    }
+  for (const on of level === 1 ? ([1, 0] as const) : ([0, 1] as const)) {
+    if (!isFree(map, sx, sz, radius, on)) continue;
+    shut ??= { x: sx, z: sz, level: on };
+    for (const dr of [0, -1, 1]) for (const dc of [0, -1, 1]) if (roomy((row + dr) * map.width + col + dc, on)) return { x: sx, z: sz, level: on };
   }
   let best: { spot: Spot; off: number } | null = null;
   // Outward in square rings, until no further ring can hold a nearer spot.
-  for (let k = 0; k <= map.width && (best === null || (k - 1) * CELL < best.off); k++) {
-    for (let r = row - k; r <= row + k; r++) {
-      const step = r === row - k || r === row + k ? 1 : Math.max(1, 2 * k);
-      for (let c = col - k; c <= col + k; c += step) {
-        if (r < 0 || c < 0 || r >= map.height || c >= map.width) continue;
-        const i = r * map.width + c;
-        if (!passable(i)) continue;
-        const spot = { x: map.originX + (c + 0.5) * CELL, z: map.originZ + (r + 0.5) * CELL };
-        const off = Math.hypot(spot.x - sx, spot.z - sz);
-        if (!isFree(map, spot.x, spot.z, radius)) continue;
-        shut ??= spot;
-        if ((best === null || off < best.off) && roomy(i)) best = { spot, off };
-      }
-    }
+  for (let k = 0; k <= map.width && (best === null || (k - 1) * CELL < (best as { off: number }).off); k++) {
+    ring(map, col, row, k, (i, c, r) => {
+      if ((map.clear[i] as number) < radius * 100) return;
+      const spot: Spot = { x: map.originX + (c + 0.5) * CELL, z: map.originZ + (r + 0.5) * CELL, level: 0 };
+      const off = Math.hypot(spot.x - sx, spot.z - sz);
+      if (!isFree(map, spot.x, spot.z, radius)) return;
+      shut ??= spot;
+      if ((best === null || off < best.off) && roomy(i, 0)) best = { spot, off };
+    });
   }
-  return best?.spot ?? shut ?? { x: sx, z: sz };
+  return (best as { spot: Spot } | null)?.spot ?? shut ?? { x: sx, z: sz, level: 0 };
+}
+
+/** The squares `k` away from one, as a square ring around it. */
+export function ring(map: WalkMap, col: number, row: number, k: number, each: (index: number, col: number, row: number) => void): void {
+  for (let r = Math.max(0, row - k); r <= Math.min(map.height - 1, row + k); r++) {
+    const step = r === row - k || r === row + k ? 1 : Math.max(1, 2 * k);
+    for (let c = col - k; c <= col + k; c += step) if (c >= 0 && c < map.width) each(r * map.width + c, c, r);
+  }
 }
