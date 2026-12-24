@@ -1,0 +1,194 @@
+:root {
+  --ink: #ece8df;
+  --quiet: #a9a69f;
+  --night: #14161a;
+  --panel: #23262c;
+  --edge: #3a3e46;
+  --lit: #e8b04a;
+  --danger: #e07a5f;
+  color-scheme: dark;
+}
+
+body {
+  color: var(--ink);
+  font-family: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
+  font-size: 17px;
+  line-height: 1.5;
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* The page lies over the picture, and lets touches through where it has nothing. */
+#ui {
+  pointer-events: none;
+}
+#ui > * {
+  pointer-events: auto;
+}
+[hidden] {
+  display: none !important;
+}
+
+button {
+  min-width: 44px;
+  min-height: 48px;
+  padding: 8px 20px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+button:active {
+  background: var(--edge);
+}
+button:focus-visible {
+  outline: 2px solid var(--lit);
+  outline-offset: 2px;
+}
+button.primary {
+  border-color: var(--lit);
+  background: var(--lit);
+  color: var(--night);
+  font-weight: 600;
+}
+button.danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.warning {
+  color: var(--danger);
+}
+
+.title {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  height: 100%;
+  overflow-y: auto;
+  padding: max(56px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom))
+    max(56px, env(safe-area-inset-left));
+  background: linear-gradient(90deg, rgb(20 22 26 / 0.94), rgb(20 22 26 / 0.8) 45%, rgb(20 22 26 / 0.45));
+}
+.title h1 {
+  margin: 0;
+  font-size: 88px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.08em;
+}
+.title p {
+  margin: 0;
+  max-width: 30em;
+}
+.title nav {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+.title nav > button,
+.title .import > button {
+  width: 260px;
+  font-size: 19px;
+  text-align: left;
+}
+.title footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin-top: auto;
+  color: var(--quiet);
+  font-size: 13px;
+}
+
+.saves {
+  box-sizing: border-box;
+  width: min(640px, 100%);
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: rgb(20 22 26 / 0.9);
+  list-style: none;
+}
+.saves li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 12px 10px 16px;
+}
+.saves li + li {
+  border-top: 1px solid var(--edge);
+}
+.saves .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.saves button {
+  padding: 8px 14px;
+}
+
+.hud {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  left: max(16px, env(safe-area-inset-left));
+}
+
+.notices {
+  position: fixed;
+  right: 0;
+  bottom: calc(env(safe-area-inset-bottom) + 64px);
+  left: 0;
+  display: flex;
+  justify-content: center;
+  padding: 0 24px;
+  pointer-events: none;
+}
+.notice {
+  margin: 0;
+  padding: 10px 20px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--night);
+  transition: opacity 0.4s;
+}
+.notice.gone {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .notice {
+    transition: none;
+  }
+}
+
+.fatal {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+  background: var(--night);
+  font-size: 20px;
+  text-align: center;
+}
+
+@media (max-width: 600px), (max-height: 480px) {
+  .title {
+    padding-top: max(28px, env(safe-area-inset-top));
+    padding-left: max(24px, env(safe-area-inset-left));
+  }
+  .title h1 {
+    font-size: 60px;
+  }
+}
