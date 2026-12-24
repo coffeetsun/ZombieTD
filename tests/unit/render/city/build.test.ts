@@ -71,12 +71,12 @@ test('taking it away leaves nothing behind', async () => {
 
 test('a lower level drops far chunks, and looking from far away brings them back', async () => {
   const city = await buildCity(new THREE.Scene(), thirty(), 'high', quiet);
-  city.update(camera(14), { x: 0, z: 0 });
+  city.update(camera(14), { x: 0, z: 0 }, 0.016);
   expect(shown(city)).toBe(2);
   city.setQuality('low');
-  city.update(camera(14), { x: 0, z: 0 });
+  city.update(camera(14), { x: 0, z: 0 }, 0.016);
   expect(shown(city)).toBe(1);
-  city.update(camera(900), { x: 0, z: 0 });
+  city.update(camera(900), { x: 0, z: 0 }, 0.016);
   expect(shown(city)).toBe(2);
 });
 
@@ -90,15 +90,15 @@ test('only high has shadows, and fog begins further out the further away the cam
     return found;
   };
   const fog = (): THREE.Fog => scene.fog as THREE.Fog;
-  city.update(camera(14), { x: 0, z: 0 });
+  city.update(camera(14), { x: 0, z: 0 }, 0.016);
   expect(sun().castShadow).toBe(true);
   const near = fog().near;
   expect(near).toBeGreaterThanOrEqual(500);
   expect(near).toBeLessThan(530);
-  city.update(camera(1000), { x: 0, z: 0 });
+  city.update(camera(1000), { x: 0, z: 0 }, 0.016);
   expect(fog().near).toBeGreaterThan(1300);
   city.setQuality('medium');
-  city.update(camera(14), { x: 0, z: 0 });
+  city.update(camera(14), { x: 0, z: 0 }, 0.016);
   expect(sun().castShadow).toBe(false);
   expect(fog().near).toBeLessThan(400);
 });
@@ -107,5 +107,14 @@ test('walls and ground are not drawn by the same program', async () => {
   const scene = new THREE.Scene();
   await buildCity(scene, thirty(), 'high', quiet);
   const lit = new Set(meshes(scene).map((m) => m.material as THREE.Material).filter((m) => m instanceof THREE.MeshLambertMaterial));
-  expect(new Set([...lit].map((m) => m.customProgramCacheKey())).size).toBe(2);
+  expect(new Set([...lit].map((m) => m.customProgramCacheKey())).size).toBe(3);
+});
+
+test('a building in front of the person is cut, and each corner knows its building', async () => {
+  const scene = new THREE.Scene();
+  const city = await buildCity(scene, town({ buildings: [solid('far', [square(60, 60, 8)]), solid('near', [square(-3, 3, 6)])] }), 'high', quiet);
+  city.update(camera(14), { x: 0, z: 0 }, 1);
+  expect(city.stats().cut).toBe(1);
+  const numbers = meshes(scene).flatMap((m) => [...(m.geometry.getAttribute('building')?.array ?? [])]);
+  expect(new Set(numbers)).toEqual(new Set([0, 1]));
 });

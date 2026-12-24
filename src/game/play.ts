@@ -101,17 +101,17 @@ export async function openWorld(
   const city = await buildCity(stage.scene, place, quality, (done, total) => onProgress(0.5 + (0.5 * done) / total));
   const person: PersonView = createPerson(stage.scene, look);
   view.setOrbit({ ...view.orbit(), target: walk.at() });
-  const frame: World['frame'] = (dt, way) => {
+  const frame = (dt: number, way: { dx: number; dz: number }, settle = false): void => {
     walk.step(dt, way);
     view.setOrbit(followStep(view.orbit(), walk.at(), Math.min(dt, LONGEST)));
     person.place(walk.at(), walk.heading(), walk.speed(), dt, view.orbit());
-    city.update(stage.camera, walk.at());
+    city.update(stage.camera, walk.at(), settle ? Infinity : dt);
   };
-  frame(0, { dx: 0, dz: 0 });
+  frame(0, { dx: 0, dz: 0 }, true);
   return {
     city,
     walk,
-    frame,
+    frame: (dt, way) => frame(dt, way),
     dispose() {
       person.dispose();
       city.dispose();

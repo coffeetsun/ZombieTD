@@ -6,16 +6,18 @@ import type { MeshData } from '../../sim/city/mesh.ts';
 import type { PlaceFile } from '../../sim/place/shape.ts';
 import { QUALITY, type Quality } from '../quality.ts';
 import { FRAMES, type Pace, spread } from '../spread.ts';
-import { buildingMaterial, cityMaterial, SKY } from './material.ts';
+import { Cutaway } from './cutaway.ts';
+import { bridgeMaterial, buildingMaterial, cityMaterial, SKY } from './material.ts';
 
 export interface City {
   setQuality(quality: Quality): void;
-  /** Call once for each frame, when the camera is where it will be. */
-  update(camera: THREE.PerspectiveCamera, focus: { x: number; z: number }): void;
+  /** Call once for each frame, when the camera is where it will be, `dt` seconds after the last. Endless time settles what moves. */
+  update(camera: THREE.PerspectiveCamera, focus: { x: number; z: number }, dt: number): void;
   dispose(): void;
   /** The buildings of one chunk. */
   ranges(chunk: number): readonly BuildingRange[];
-  stats(): { chunks: number; chunksShown: number };
+  /** `cut` is how many buildings are cut down, wholly or partly. */
+  stats(): { chunks: number; chunksShown: number; cut: number };
 }
 
 const CHUNK = 200;
@@ -63,6 +65,15 @@ function geometryOf({ positions, normals, colours, indexes }: MeshData): THREE.B
   return geometry;
 }
 
+/** For each corner of a chunk, which building it belongs to. */
+function numbersOf({ positions, indexes }: MeshData, ranges: readonly BuildingRange[]): Float32Array {
+  const numbers = new Float32Array(positions.length / 3);
+  for (const { building, firstIndex, indexCount } of ranges) {
+    for (let i = firstIndex; i < firstIndex + indexCount; i++) numbers[indexes[i] as number] = building;
+  }
+  return numbers;
+}
+
 class BuiltCity implements City {
   private readonly group = new THREE.Group();
   private readonly chunks: { mesh: THREE.Mesh; ranges: BuildingRange[]; box: [number, number, number, number] }[];
@@ -70,6 +81,8 @@ class BuiltCity implements City {
   private readonly fog = new THREE.Fog(SKY, 1, 2);
   private readonly before: Pick<THREE.Scene, 'fog' | 'background'>;
   private readonly scene: THREE.Scene;
+  private readonly cutaway: Cutaway;
+  private readonly person = new THREE.Vector3();
   private quality: Quality;
 
   constructor(scene: THREE.Scene, place: PlaceFile, quality: Quality, ground: GroundMeshes, chunks: Chunk[]) {
@@ -77,10 +90,12 @@ class BuiltCity implements City {
     this.quality = quality;
     this.addGround(place.radius, ground);
 
-    const walls = buildingMaterial(place.radius);
+    this.cutaway = new Cutaway(place, chunks.flatMap((c) => c.ranges));
+    const walls = buildingMaterial(place.radius, this.cutaway.texture);
     this.chunks = chunks.map(({ mesh, facts, ranges }) => {
       const geometry = geometryOf(mesh);
       geometry.setAttribute('facts', new THREE.BufferAttribute(facts, 3));
+      geometry.setAttribute('building', new THREE.BufferAttribute(numbersOf(mesh, ranges), 1));
       const built = this.add(geometry, walls);
       built.castShadow = built.receiveShadow = true;
       const box = ranges.reduce<[number, number, number, number]>(
@@ -132,7 +147,7 @@ class BuiltCity implements City {
     flat(meshes.water, -3, 'draw');
     flat(meshes.streets, -2, 'any');
     if (meshes.bridges.indexes.length > 0) {
-      const decks = this.add(geometryOf(meshes.bridges), cityMaterial(radius));
+      const decks = this.add(geometryOf(meshes.bridges), bridgeMaterial(radius, this.person));
       decks.castShadow = decks.receiveShadow = true;
     }
   }
@@ -142,7 +157,9 @@ class BuiltCity implements City {
     this.sun.castShadow = QUALITY[quality].shadows;
   }
 
-  update(camera: THREE.PerspectiveCamera, { x, z }: { x: number; z: number }): void {
+  update(camera: THREE.PerspectiveCamera, { x, z }: { x: number; z: number }, dt: number): void {
+    this.person.set(x, 1, z);
+    this.cutaway.update(camera.position, { x, z }, dt);
     const { draw, fog } = QUALITY[this.quality];
     const away = Math.hypot(camera.position.x - x, camera.position.y, camera.position.z - z);
     this.fog.near = fog + away;
@@ -179,15 +196,15 @@ class BuiltCity implements City {
     return this.chunks[chunk]?.ranges ?? [];
   }
 
-  stats(): { chunks: number; chunksShown: number } {
-    return { chunks: this.chunks.length, chunksShown: this.chunks.filter((c) => c.mesh.visible).length };
+  stats(): { chunks: number; chunksShown: number; cut: number } {
+    return { cut: this.cutaway.cut, chunks: this.chunks.length, chunksShown: this.chunks.filter((c) => c.mesh.visible).length };
   }
 
   dispose(): void {
     this.scene.remove(this.group);
     this.scene.fog = this.before.fog;
     this.scene.background = this.before.background;
-    const things = new Set<{ dispose(): void }>([this.sun]);
+    const things = new Set<{ dispose(): void }>([this.sun, this.cutaway]);
     for (const child of this.group.children) {
       if (!(child instanceof THREE.Mesh)) continue;
       things.add(child.geometry as THREE.BufferGeometry);

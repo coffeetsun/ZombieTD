@@ -37,12 +37,41 @@ export function cityMaterial(radius: number, name = 'ground', change?: (shader: 
   return material;
 }
 
-/** Walls whose storeys can be counted by eye. Reads `facts`: the ground floor's height, the others', and the base. */
-export function buildingMaterial(radius: number): THREE.MeshLambertMaterial {
+/**
+ * Walls whose storeys can be counted by eye, and buildings that can be cut down.
+ *
+ * Reads `facts` (the ground floor's height, the others', and how high the solid begins) and `building`, whose place in
+ * `levels` says how high it is drawn. Corners above that come down to it, so roofs become the flat top of the cut.
+ */
+export function buildingMaterial(radius: number, levels: THREE.DataTexture): THREE.MeshLambertMaterial {
   return cityMaterial(radius, 'building', (shader) => {
+    shader.uniforms.uLevels = { value: levels };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 facts;\nvarying vec2 vFloors;\nvarying float vUp;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFloors = facts.xy;\nvUp = transformed.y;');
+      .replace(
+        '#include <common>',
+        `#include <common>
+        attribute vec3 facts;
+        attribute float building;
+        uniform highp sampler2D uLevels;
+        varying vec2 vFloors;
+        varying float vUp;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        int which = int(building + 0.5);
+        int across = textureSize(uLevels, 0).x;
+        float level = texelFetch(uLevels, ivec2(which % across, which / across), 0).r;
+        if (transformed.y > level) {
+          transformed.y = level;
+          // The top of a cut is darker than a roof.
+          if (normal.y > 0.5) vColor.rgb *= 0.6;
+        }
+        // A part that begins above the cut is gone: all its corners fall together.
+        if (facts.z > 0.0 && facts.z >= level) transformed = vec3(0.0);
+        vFloors = facts.xy;
+        vUp = transformed.y;`,
+      );
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vFloors;\nvarying float vUp;')
       .replace(
@@ -58,6 +87,25 @@ export function buildingMaterial(radius: number): THREE.MeshLambertMaterial {
           dark = mix(dark, 0.5, smoothstep(0.25, 0.6, wide));
           diffuseColor.rgb *= 1.0 - 0.2 * dark;
         }`,
+      );
+  });
+}
+
+/** Bridges, with a round opening wherever one lies between the camera and the person at `person`. */
+export function bridgeMaterial(radius: number, person: THREE.Vector3): THREE.MeshLambertMaterial {
+  return cityMaterial(radius, 'bridge', (shader) => {
+    shader.uniforms.uPerson = { value: person };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vAt;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = transformed;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vAt;\nuniform vec3 uPerson;')
+      .replace(
+        '#include <clipping_planes_fragment>',
+        `#include <clipping_planes_fragment>
+        vec3 sight = uPerson - cameraPosition;
+        float along = dot(vAt - cameraPosition, sight) / dot(sight, sight);
+        if (along > 0.0 && along < 0.98 && distance(vAt, cameraPosition + sight * along) < 2.2) discard;`,
       );
   });
 }

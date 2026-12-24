@@ -6,23 +6,46 @@
 
 - **Part 1, step 2: the place file.** Branch `claude/part1-step2-place-file`. 新游戏 searches for a place, moves a pin, downloads it once, and shows it flat with every building's kind, height and floors. The place is kept in the save (version 2). 地图 in the game opens the area map with tags.
 
+- **Part 1, step 3: the city as shapes.** Branch `claude/part1-step3-city-shapes`. After 开始 the player stands in their own place in 3D, in plain colours. A thumb in the lower left walks and, pushed far, runs; anywhere else one finger turns, a pinch zooms, two fingers tilt. On a PC: WASD or arrows, Shift, drag, right drag, wheel. 画质 changes the quality. Saves are version 3 (the person's look).
+
 ## Next
 
-- **Part 1, step 3: the city as shapes** (part 1 design, sections 7, 8 and 12). Its plan is `docs/superpowers/plans/2026-12-24-part1-step3-city-shapes.md`. It reads only the place file.
+- **Part 1, step 4: the look outside** (part 1 design, sections 7 and 12): pixel surfaces, roofs, street detail, light, day and night, weather. It is the owner's checkpoint: they approve the look before more is built on it. Its plan is not written yet.
+
+## Numbers from step 3
+
+Measured in the cloud's Chromium at 1194 by 834. The budget at High is 400,000 triangles, 150 draw calls and 4 ms of script a frame, and half of the first two at Medium. Shadows are counted. The recorded Shibuya is only 300 m around, so there is also a made-up place of 6,000 buildings, as full as a real one gets.
+
+| Place | View | High: triangles / calls / script | Medium: triangles / calls / script |
+|---|---|---|---|
+| Shibuya, 458 buildings | default | 22,935 / 15 / 1.1 ms | 16,324 / 9 / 0.6 ms |
+| | far out | 28,504 / 30 / 0.8 ms | 19,284 / 17 / 0.6 ms |
+| 6,000 buildings | default | 112,434 / 18 / 1.3 ms | 75,334 / 9 / 1.0 ms |
+| | far out | 241,061 / 86 / 1.6 ms | 144,580 / 44 / 1.3 ms |
+
+The 6,000 buildings opened in 2.4 s. Frames a second say nothing there: the cloud has no graphics chip.
 
 ## For the owner, whenever they like
 
 - On the iPad, in Safari: 新游戏, search for your own neighbourhood, and see whether the kinds and heights look right. Then try it from the home screen and in flight mode. None of that can be checked from the cloud.
+- Step 3, on the iPad: whether walking with the thumb feels right, whether it is smooth at 画质 高, and whether 高 was chosen by itself the first time (Safari may not say how strong the device is).
 
 ## To know
 
-- The lens is 34 degrees, set so the upright marker fills a sixth of the screen's height at the default view. The throwaway test used 40 degrees with a person drawn facing the camera. Step 3 sets it again with the real person (`LENS` in `src/render/stage.ts`).
+- The lens is 40 degrees (`LENS` in `src/render/stage.ts`), so that the person, who is drawn leaning back to face the camera, fills a sixth of the screen's height at the default view.
+- Buildings are solid, bridges are walked under, and walking is in straight lines: doors, decks and path-finding are step 5.
 - A new version of the app waits until the game is fully closed and opened again.
 
 - In a place file, a building's `parts`, when there are any, are the whole solid, and `rings` is only the main outline. Both heights of a part are above ground.
 - The map's marks for shops are on points, and each point says what need it `gives` (food, medicine, tools).
 
 ## Known and left for later
+
+- A building between a far-away camera and the person is cut down too, so from high above there can be a gap in the city beside the person.
+- A new game that starts in a closed courtyard is moved to the nearest open ground, because there are no doors yet.
+- Railway land is walkable; only the tracks block. A street drawn over water can be walked on even if the map did not call it a bridge.
+- Trees from the map are not drawn yet (step 4).
+- The storey bands take every floor above the first to be equally high, which is so in all data today.
 
 - A few very large buildings are cut by a tile's edge. Their pieces are kept as `parts` that meet at the cut, not joined into one outline. Step 6 needs one outline.
 - By the design's rule, a station, hall, factory or supermarket with a real height and no floor count is one room of its full height, however tall. A station under a tower could become one very tall room. Worth a limit before step 6.
