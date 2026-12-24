@@ -10,12 +10,12 @@ const asphalt = (t: Tile): void => {
 };
 
 /** Slabs of `w` by `h` texels, each row pushed over by `shift`. */
-const slabs = (ink: Ink, w: number, h: number, shift: number, joint: Ink): Paint => (t) => {
+const slabs = (ink: Ink, w: number, h: number, shift: number, joint: Ink, odd = 0.05): Paint => (t) => {
   for (let y = 0, row = 0; y < TILE; y += h, row++) {
     for (let x = 0; x < TILE; x += w) {
       const px = x + (row * shift) % w;
       const luck = t.rng.next();
-      t.rect(px, y, w, h, [ink[0], ink[1] + (luck < 0.06 ? -1 : luck > 0.95 ? 1 : 0)]);
+      t.rect(px, y, w, h, [ink[0], ink[1] + (luck < odd ? -1 : luck > 1 - odd ? 1 : 0)]);
       t.rect(px, y, w - 1, 1, [ink[0], ink[1] + 1]);
       t.rect(px + w - 1, y, 1, h, joint);
     }
@@ -122,7 +122,7 @@ const PAINTS: Record<GroundId, Paint> = {
     t.wear(60, -1, undefined, 3);
     for (const y of [0, 32, 64]) t.rect(0, y, TILE, 1, ['concrete', 1]);
   },
-  path: slabs(['plaster', 1], 24, 12, 12, ['plaster', 0]),
+  path: slabs(['plaster', 0], 16, 16, 0, ['concrete', 1], 0.025),
   steps: (t) => {
     for (let y = 0; y < TILE; y += 12) {
       t.rect(0, y, TILE, 9, ['concrete', 3]);
@@ -175,7 +175,7 @@ const PAINTS: Record<GroundId, Paint> = {
     }
     for (let n = 0; n < 50; n++) t.shift(12 + t.rng.int(0, 17), 62 + t.rng.int(0, 13), -1);
   },
-  'paved-a': slabs(['plaster', 1], 48, 48, 0, ['concrete', 1]),
+  'paved-a': slabs(['concrete', 3], 24, 24, 0, ['concrete', 2], 0.03),
   'paved-b': (t) => {
     // Bricks laid in a basket weave.
     for (let y = 0; y < TILE; y += 16) {
@@ -255,10 +255,10 @@ const PAINTS: Record<GroundId, Paint> = {
   'roof-tile-b': roofTiles('asphalt', 3, 16),
   // What is seen inside a building that is cut down.
   floor: (t) => {
-    t.fill(['asphalt', 1]);
+    t.fill(['asphalt', 3]);
     t.wear(60, -1, undefined, 3);
-    for (let y = 0; y < TILE; y += 24) t.rect(0, y, TILE, 1, ['asphalt', 0]);
-    for (let x = 0; x < TILE; x += 24) t.rect(x, 0, 1, TILE, ['asphalt', 0]);
+    for (let y = 0; y < TILE; y += 24) t.rect(0, y, TILE, 1, ['asphalt', 2]);
+    for (let x = 0; x < TILE; x += 24) t.rect(x, 0, 1, TILE, ['asphalt', 2]);
   },
   // Striped cloth. The building gives it its colour.
   canvas: (t) => {

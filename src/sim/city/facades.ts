@@ -112,9 +112,11 @@ export function spotOn({ low, first, each, count }: Storeys, bays: number, u: nu
     else row = FILL_FROM + ((((row - FILL_FROM) % FILL_ROWS) + FILL_ROWS) % FILL_ROWS);
   }
   const bay = Math.floor(u / BAY);
-  const part = bay < 0 || bay >= bays || storey >= count ? 'blank' : storey === count - 1 && row < FILL_FROM ? 'top' : storey === 0 && above === 1 ? 'ground' : 'upper';
+  const part = storey === count - 1 && row < FILL_FROM ? 'top' : bay < 0 || bay >= bays || storey >= count ? 'blank' : storey === 0 && above === 1 ? 'ground' : 'upper';
   return { part, bay, storey, row };
 }
+
+const TOWERS: readonly StyleId[] = ['office-banded', 'office-glass', 'hotel-panel', 'office-stone'];
 
 const luckOf = (b: Building, seed: number, what: string): ReturnType<typeof createRng> => createRng(seed).fork(what, b.id);
 
@@ -123,11 +125,16 @@ export function styleOf(b: Building, seed: number): StyleId {
     if (style === 'flats-shophouse') return b.floors.length <= 4;
     if (style === 'flats-slab') return b.floors.length > 2;
     if (style === 'office-glass') return b.height > 14;
+    if (style.startsWith('pencil-')) return b.height <= 45;
+    if (style === 'flats-tiled') return b.height <= 60;
     return true;
   });
   const luck = luckOf(b, seed, 'style');
   // Towers of offices are mostly glass.
-  if (b.kind === 'office' && b.height > 60 && luck.next() < 0.6) return 'office-glass';
+  if (b.height > 60 && (b.kind === 'office' || b.kind === 'mall') && luck.next() < 0.6) return 'office-glass';
+  // A shop in a tower does not make the tower a shop.
+  if (b.height > 45 && (b.kind === 'shop' || b.kind === 'food')) return luck.pick(TOWERS);
+  if (b.height > 45 && b.kind === 'station') return luck.pick(TOWERS);
   return luck.pick(fits.length > 0 ? fits : STYLES_OF[b.kind]);
 }
 

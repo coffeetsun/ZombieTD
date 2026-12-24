@@ -7,7 +7,7 @@ import type { Building, PlaceFile } from '../place/shape.ts';
 import { type Around, lookAround } from './around.ts';
 import { BAY, baysOf, frontOf, runsOf, type Storeys, storeysOf, styleOf, tintOf } from './facades.ts';
 import { CUT, fillRings, FLOOR, MeshBuilder, type MeshData, plain, SURFACE, soundRings } from './mesh.ts';
-import { type Gable, gablesOf } from './roofs.ts';
+import { type Gable, gablesOf, inset } from './roofs.ts';
 import { solidsOf } from './solids.ts';
 import { awning, balconies, gable, gableTrim, PARAPET, parapet, stairHead } from './trim.ts';
 
@@ -34,6 +34,8 @@ export interface Chunk {
   /** For each corner of the trim, the index of its building. */
   trimOf: Float32Array;
   ranges: BuildingRange[];
+  /** The darker ground along the foot of walls: strips from `dark` 1 at the wall to 0 further out. */
+  shade: { positions: Float32Array; dark: Float32Array; indexes: Uint32Array };
 }
 
 /** Buildings made between two stops. */
@@ -50,6 +52,8 @@ const DOOR_EVERY = 8;
 interface Outlook {
   front: boolean;
   shut: number;
+  /** Close enough to the wall across for only small windows. */
+  narrow: boolean;
 }
 
 function outlookOf(around: Around, building: number, ax: number, az: number, bx: number, bz: number, nx: number, nz: number): Outlook {
@@ -57,18 +61,19 @@ function outlookOf(around: Around, building: number, ax: number, az: number, bx:
   // The second lowest of three heights: one corner behind a neighbour is not a wall behind it.
   const tops = [0.15, 0.5, 0.85].map((t) => around.roofAt(ax + (bx - ax) * t + nx * 0.7, az + (bz - az) * t + nz * 0.7, building)).sort((p, q) => p - q);
   const shut = tops[1] as number;
-  if (shut > 2.5 || long < 1) return { front: false, shut };
   const [mx, mz] = [(ax + bx) / 2, (az + bz) / 2];
+  const narrow = [2.2, 4].some((off) => around.roofAt(mx + nx * off, mz + nz * off, building) > 2.5);
+  if (shut > 2.5 || long < 1) return { front: false, shut, narrow };
   const road = around.streetNear(mx, mz, FACES, (s) => s.cls !== 'rail');
-  if (!road) return { front: false, shut };
+  if (!road) return { front: false, shut, narrow };
   const [tx, tz] = [road.x - mx, road.z - mz];
   const far = Math.hypot(tx, tz) || 1;
-  return { front: (tx * nx + tz * nz) / far > 0.5, shut };
+  return { front: (tx * nx + tz * nz) / far > 0.5, shut, narrow };
 }
 
 /** Every building as a true-size solid with its surfaces, in square chunks by where its middle is. */
 export function* buildingSteps(place: PlaceFile, chunkSize: number, seed = 1): Steps<{ chunks: Chunk[] }> {
-  const open = new Map<string, { cx: number; cz: number; mesh: MeshBuilder; trim: MeshBuilder; trimOf: number[]; ranges: BuildingRange[] }>();
+  const open = new Map<string, { cx: number; cz: number; mesh: MeshBuilder; trim: MeshBuilder; trimOf: number[]; foot: Foot; ranges: BuildingRange[] }>();
   const total = place.buildings.length;
   yield { done: 0, total };
   const around = lookAround(place);
@@ -83,7 +88,7 @@ export function* buildingSteps(place: PlaceFile, chunkSize: number, seed = 1): S
 
     const middle = centroid(b.rings[0] ?? solids[0]?.rings[0] ?? []);
     const [cx, cz] = [Math.floor(middle.x / chunkSize), Math.floor(middle.z / chunkSize)];
-    const chunk = open.get(`${cx},${cz}`) ?? { cx, cz, mesh: new MeshBuilder(), trim: new MeshBuilder(), trimOf: [], ranges: [] };
+    const chunk = open.get(`${cx},${cz}`) ?? { cx, cz, mesh: new MeshBuilder(), trim: new MeshBuilder(), trimOf: [], foot: { positions: [], dark: [], indexes: [] }, ranges: [] };
     open.set(`${cx},${cz}`, chunk);
     const { mesh, trim, trimOf } = chunk;
     const firstIndex = mesh.indexCount;
@@ -91,6 +96,7 @@ export function* buildingSteps(place: PlaceFile, chunkSize: number, seed = 1): S
     dress(b, index, solids, { mesh, trim }, around, seed);
     while (trimOf.length < trim.corners) trimOf.push(index);
     for (const { rings, base, height } of solids) {
+      if (base === 0) for (const [r, ring] of rings.entries()) shadeFoot(chunk.foot, ring, r === 0 ? -SHADE : SHADE);
       range.minY = Math.min(range.minY, base);
       range.maxY = Math.max(range.maxY, height);
       const outer = rings[0] as number[];
@@ -102,7 +108,37 @@ export function* buildingSteps(place: PlaceFile, chunkSize: number, seed = 1): S
     range.indexCount = mesh.indexCount - firstIndex;
     chunk.ranges.push(range);
   }
-  return { chunks: [...open.values()].map(({ cx, cz, mesh, trim, trimOf, ranges }) => ({ cx, cz, mesh: mesh.done(), trim: trim.done(), trimOf: Float32Array.from(trimOf), ranges })) };
+  return { chunks: [...open.values()].map(({ cx, cz, mesh, trim, trimOf, foot, ranges }) => ({
+    cx,
+    cz,
+    mesh: mesh.done(),
+    trim: trim.done(),
+    trimOf: Float32Array.from(trimOf),
+    ranges,
+    shade: { positions: Float32Array.from(foot.positions), dark: Float32Array.from(foot.dark), indexes: Uint32Array.from(foot.indexes) },
+  })) };
+}
+
+interface Foot {
+  positions: number[];
+  dark: number[];
+  indexes: number[];
+}
+
+/** How wide the shade along a wall is, and how high over the ground it is drawn, in metres. */
+const SHADE = 1.1;
+const SHADE_HIGH = 0.03;
+
+function shadeFoot({ positions, dark, indexes }: Foot, ring: readonly number[], by: number): void {
+  const outer = inset(ring, by);
+  const first = positions.length / 3;
+  const n = ring.length / 2;
+  for (let i = 0; i < n; i++) {
+    positions.push(ring[i * 2] as number, SHADE_HIGH, ring[i * 2 + 1] as number, outer[i * 2] as number, SHADE_HIGH, outer[i * 2 + 1] as number);
+    dark.push(1, 0);
+    const [a, b] = [first + i * 2, first + ((i + 1) % n) * 2];
+    indexes.push(a, b, b + 1, a, b + 1, a + 1);
+  }
 }
 
 /** The way of a ring's longest edge, along which its roof is laid. */
@@ -200,12 +236,13 @@ function dress(b: Building, index: number, solids: readonly { rings: number[][];
         if (!doors.has(e.run)) doors.set(e.run, bays > 0 ? luck.int(0, Math.min(bays, DOOR_EVERY) - 1) : NO_DOOR);
         const blankTile = part(style, 'blank');
         const shop = front && look.front && storeys.first > 0 ? front : null;
-        const side = part(style, 'side');
+        // Low buildings and gaps have small windows at the back. Towers look out on every side.
+        const side = part(style, look.narrow || b.height < 16 ? 'side' : 'upper');
         mesh.brush = {
           tint,
           door: look.front ? (doors.get(e.run) as number) : NO_DOOR,
           tiles: look.front ? [shop ? tileIndex(`${shop}-open`) : part(style, 'ground'), part(style, 'upper'), part(style, 'top'), blankTile] : look.shut >= top - PARAPET ? [blankTile, blankTile, blankTile, blankTile] : [side, side, part(style, 'top'), blankTile],
-          more: [shop ? tileIndex(`${shop}-shut`) : part(style, 'door'), look.front ? part(style, 'odd') : blankTile, SURFACE.wall, CUT.follow],
+          more: [shop ? tileIndex(`${shop}-shut`) : part(style, 'door'), look.front || side === part(style, 'upper') ? part(style, 'odd') : blankTile, SURFACE.wall, CUT.follow],
           facts: [storeys.low, storeys.first, storeys.each, storeys.count],
           walls: [bays, own, look.shut, base],
         };

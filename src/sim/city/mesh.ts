@@ -24,7 +24,7 @@ export interface MeshData {
   indexes: Uint32Array;
 }
 
-export const SURFACE = { plain: 0, wall: 1 } as const;
+export const SURFACE = { plain: 0, wall: 1, road: 2, field: 3, water: 4, land: 5 } as const;
 /**
  * What becomes of a corner when its building is cut down: it comes down to the cut, a roof becomes the floor inside,
  * it is gone, it goes down to the ground, or it comes down and shows the dark inside of the wall.

@@ -17,7 +17,7 @@ test.each(places)('%s can be built whole, soundly and quickly', (name, make) => 
   let triangles = 0;
   let trims = 0;
   let furthest = 0;
-  for (const mesh of [...chunks.map((c) => c.mesh), ...chunks.map((c) => c.trim), ...Object.values(flat)]) {
+  for (const mesh of [...chunks.map((c) => c.mesh), ...chunks.map((c) => c.trim), flat.ground, flat.streets, flat.water, flat.waterMask, flat.bridges]) {
     expect(flaws(mesh)).toEqual([]);
     // Trims are drawn only on the blocks around the person.
     if (chunks.some((c) => c.trim === mesh)) trims += mesh.indexes.length / 3;

@@ -1,8 +1,14 @@
 import { type SurfaceId, tileIndex } from '../../content/surfaces.ts';
+import { type Colour, shade } from '../../core/colour.ts';
+import { area } from '../../core/poly.ts';
+import { hash32 } from '../../core/rng.ts';
 import { runAll, type Steps } from '../../core/steps.ts';
 import type { Ground, PlaceFile, Street } from '../place/shape.ts';
 import { deckLines, type DeckLine } from './bridges.ts';
-import { type Brush, fillArea, MeshBuilder, type MeshData, plain, soundRings } from './mesh.ts';
+import { type Junction, junctionsOf } from './junctions.ts';
+import { type LandUse, landUse } from './landUse.ts';
+import { type Brush, fillArea, MeshBuilder, type MeshData, plain, type Point, soundRings, SURFACE, TILE_METRES } from './mesh.ts';
+import { inset } from './roofs.ts';
 
 /**
  * Everything flat. The layers lie a few centimetres apart and cross each other at every junction, so they are meant
@@ -11,13 +17,15 @@ import { type Brush, fillArea, MeshBuilder, type MeshData, plain, soundRings } f
 export interface GroundMeshes {
   /** The land, with green on it. */
   ground: MeshData;
-  /** Paved squares, then pavements, then roads. */
+  /** Paved squares, then pavements and their kerbs, then roads, then crossings. */
   streets: MeshData;
   /** The water's surface and its banks. It lies below the land. */
   water: MeshData;
   /** The outline of the water at ground level: where the land is left open. */
   waterMask: MeshData;
   bridges: MeshData;
+  /** Where the land is lawn and where it is paved. */
+  land: LandUse;
 }
 
 /** How far the ground goes on past the place. */
@@ -25,64 +33,105 @@ export const SKIRT = 300;
 const LOW = -0.3;
 const GREEN = 0.02;
 const ROAD = 0.04;
-const PAVEMENT = 0.15;
-const PAVEMENT_WIDTH = 2;
+export const PAVEMENT = 0.15;
+export const PAVEMENT_WIDTH = 2;
+export const KERB = 0.15;
 const DECK_THICK = 0.6;
+const RAILING = 1.1;
+const RAILING_THICK = 0.2;
 const PIER_EVERY = 20;
 /** A deck lower than this needs no piers. */
 const PIER_FROM = 2;
 const SIDES = 96;
+/** The darker water along a bank is this wide. */
+const SHALLOWS = 1;
 
-const TILES = {
-  land: 'yard-a',
-  green: 'grass-a',
-  paved: 'paved-a',
-  railway: 'ballast',
-  pavement: 'pavement-a',
-  footpath: 'path',
-  steps: 'steps',
-  rail: 'rail',
-  lane: 'asphalt-a',
-  street: 'asphalt-a',
-  main: 'asphalt-a',
-  water: 'water-a',
-  bank: 'deck',
-  deck: 'deck',
-} as const satisfies Record<string, SurfaceId>;
+const CROSSING = 3;
+const CROSSING_BACK = 2;
+/** Two crossings nearer than this, in metres, are one. */
+const CROSSING_APART = 5;
+/** A path that meets a road at a smaller angle runs along it. */
+const CROSSING_ANGLE = Math.sin((35 * Math.PI) / 180);
 
-const wear = (what: keyof typeof TILES): Brush => plain(tileIndex(TILES[what]));
+const WHITE: Colour = [255, 255, 255];
+const t = tileIndex;
+/** Lines on the road, as the shader reads them. */
+const MARKS = { none: 0, street: 1, main: 2 } as const;
+
+/** Tiles that take turns: mostly the first, some of the second, few of the third. */
+const field = (a: SurfaceId, b: SurfaceId, c: SurfaceId, tint: Colour = WHITE, kind: number = SURFACE.field): Brush => ({ ...plain(t(a), tint), tiles: [t(a), t(b), t(c), 0], more: [0, 0, kind, 0] });
+const FIELDS: Record<string, Brush> = {
+  green: field('grass-a', 'grass-b', 'grass-c'),
+  slabs: field('paved-a', 'paved-a', 'paved-a'),
+  bricks: field('paved-b', 'paved-b', 'paved-b'),
+  railway: field('ballast', 'ballast', 'ballast'),
+};
+/** The land is lawn or yard: the shader asks the map of land use. */
+const LAND: Brush = { ...plain(t('grass-a')), tiles: [t('grass-a'), t('grass-b'), t('yard-a'), t('yard-b')], more: [t('grass-c'), t('earth'), SURFACE.land, 0] };
+const WATER: Brush = { ...plain(t('water-a')), tiles: [t('water-a'), t('water-b'), 0, 0], more: [0, 0, SURFACE.water, 0] };
+
+const SURFACES_OF: Record<Street['cls'], readonly [SurfaceId, SurfaceId, SurfaceId]> = {
+  main: ['asphalt-a', 'asphalt-b', 'asphalt-c'],
+  street: ['asphalt-a', 'asphalt-b', 'asphalt-c'],
+  lane: ['asphalt-a', 'asphalt-b', 'asphalt-c'],
+  footpath: ['path', 'path', 'path'],
+  steps: ['steps', 'steps', 'steps'],
+  rail: ['rail', 'rail', 'rail'],
+};
+const TINTS: Partial<Record<Street['cls'], Colour>> = { lane: [255, 253, 250], street: [246, 246, 248], main: [236, 237, 242] };
+
+/** A strip whose pattern runs along it. */
+function road([a, b, c]: readonly [SurfaceId, SurfaceId, SurfaceId], width: number, marks: number, tint: Colour = WHITE): Brush {
+  return { ...plain(t(a), tint), tiles: [t(a), t(b), t(c), t('asphalt-centre')], more: [t('asphalt-edge'), 0, SURFACE.road, 0], facts: [width, marks, 0, 0] };
+}
 
 /** Lower ones are painted first. */
 const ORDER: readonly Street['cls'][] = ['footpath', 'steps', 'rail', 'lane', 'street', 'main'];
 
 export function* groundSteps(place: PlaceFile): Steps<GroundMeshes> {
   const meshes = { ground: new MeshBuilder(), streets: new MeshBuilder(), water: new MeshBuilder(), waterMask: new MeshBuilder(), bridges: new MeshBuilder() };
+  const { streets } = meshes;
   const total = place.ground.length + place.streets.length;
   let done = 0;
   const { radius } = place;
   land(meshes.ground, radius + SKIRT);
-  for (const area of place.ground) {
+  for (const [n, piece] of place.ground.entries()) {
     if (done++ % 20 === 0) yield { done, total };
-    layArea(meshes, area, radius);
+    layArea(meshes, piece, radius, n);
   }
-  const level = ORDER.flatMap((cls) => place.streets.filter((s) => s.cls === cls && s.level === 'ground'));
-  for (const s of level) {
-    if (s.cls === 'main' || s.cls === 'street') ribbon(meshes.streets, line(s, PAVEMENT), s.width + PAVEMENT_WIDTH * 2, wear('pavement'));
-  }
-  for (const s of level) {
-    if (done++ % 50 === 0) yield { done, total };
-    ribbon(meshes.streets, line(s, ROAD), s.width, wear(s.cls));
-  }
+  const junctions = junctionsOf(place);
   yield { done, total };
-  for (const bridge of deckLines(place)) deck(meshes.bridges, bridge.line, bridge.street);
-  const { ground, streets, water, waterMask, bridges } = meshes;
-  return { ground: ground.done(), streets: streets.done(), water: water.done(), waterMask: waterMask.done(), bridges: bridges.done() };
+  const crossings = crossingsOf(place, junctions);
+  const bare = bareStretches(place, junctions, crossings);
+  const level = ORDER.map((cls) => place.streets.flatMap((s, i) => (s.cls === cls && s.level === 'ground' ? [{ s, i }] : [])));
+  const kerbed = level.flat().filter(({ s }) => s.cls === 'main' || s.cls === 'street');
+
+  const slabs = (s: Street): Brush => road(['pavement-a', 'pavement-b', 'pavement-b'], s.width + PAVEMENT_WIDTH * 2, MARKS.none);
+  for (const { s } of kerbed) joints(streets, line(s, PAVEMENT), s.width + PAVEMENT_WIDTH * 2, plain(t('pavement-a')));
+  for (const { s } of kerbed) strip(streets, line(s, PAVEMENT), s.width + PAVEMENT_WIDTH * 2, slabs(s));
+  const dead = deadEnds(junctions);
+  for (const { s, i } of kerbed) kerbs(streets, line(s, PAVEMENT), s.width / 2, dead.has(`${i} 0`), dead.has(`${i} 1`));
+  // Within a class first the round ends and bends, then the strips, so that no end is painted over a neighbour's lines.
+  for (const same of level) {
+    for (const { s } of same) joints(streets, line(s, ROAD), s.width, plain(t(SURFACES_OF[s.cls][0]), TINTS[s.cls]));
+    for (const { s, i } of same) {
+      if (done++ % 50 === 0) yield { done, total };
+      const marks = s.cls === 'main' ? MARKS.main : s.cls === 'street' && s.width >= 6 ? MARKS.street : MARKS.none;
+      strip(streets, line(s, ROAD), s.width, road(SURFACES_OF[s.cls], s.width, marks, TINTS[s.cls]), marks === MARKS.none ? [] : bare.get(i));
+    }
+  }
+  for (const c of crossings) zebra(streets, c);
+  yield { done, total };
+  const lines = deckLines(place);
+  for (const bridge of lines) deck(meshes.bridges, bridge.line, bridge.street, lines);
+  const { ground, water, waterMask, bridges } = meshes;
+  return { ground: ground.done(), streets: streets.done(), water: water.done(), waterMask: waterMask.done(), bridges: bridges.done(), land: landUse(place, radius + SKIRT) };
 }
 
 export const buildGround = (place: PlaceFile): GroundMeshes => runAll(groundSteps(place));
 
 function land(mesh: MeshBuilder, r: number): void {
-  mesh.brush = wear('land');
+  mesh.brush = LAND;
   const middle = mesh.corner(0, 0, 0, 0, 1, 0);
   for (let i = 0; i <= SIDES; i++) {
     const a = (i * 2 * Math.PI) / SIDES;
@@ -91,14 +140,14 @@ function land(mesh: MeshBuilder, r: number): void {
   }
 }
 
-function layArea(to: Record<'ground' | 'streets' | 'water' | 'waterMask', MeshBuilder>, { rings, cls }: Ground, radius: number): void {
+function layArea(to: Record<'ground' | 'streets' | 'water' | 'waterMask', MeshBuilder>, { rings, cls }: Ground, radius: number, number: number): void {
   const sound = soundRings(rings);
   const filled = sound && fillArea(sound, radius);
   if (!sound || !filled) return;
   // Shapes were cut in a circle around the place. From that cut, water and green go on, out into the haze.
   const onRim = (ax: number, az: number, bx: number, bz: number): boolean => Math.min(Math.hypot(ax, az), Math.hypot(bx, bz)) > radius * 0.999;
-  const lay = (mesh: MeshBuilder, y: number, colour: Brush, goesOn = true): void => {
-    mesh.brush = colour;
+  const lay = (mesh: MeshBuilder, y: number, brush: Brush, goesOn = true): void => {
+    mesh.brush = brush;
     mesh.flat(filled.rings, filled.triangles, y);
     if (!goesOn) return;
     const out = (radius + SKIRT) / radius;
@@ -113,13 +162,25 @@ function layArea(to: Record<'ground' | 'streets' | 'water' | 'waterMask', MeshBu
     }
   };
   if (cls === 'water') {
-    lay(to.water, LOW, wear('water'));
-    to.water.brush = wear('bank');
+    lay(to.water, LOW, WATER);
+    // Darker along the bank, where it lies in the shade.
+    to.water.brush = { ...WATER, tint: [176, 184, 190] };
+    sound.forEach((ring, r) => {
+      const inner = inset(ring, r === 0 ? SHALLOWS : -SHALLOWS);
+      for (let i = 0; i < ring.length; i += 2) {
+        const k = (i + 2) % ring.length;
+        if (onRim(ring[i] as number, ring[i + 1] as number, ring[k] as number, ring[k + 1] as number)) continue;
+        const [a, b, c, d] = [[ring, i], [ring, k], [inner, k], [inner, i]].map(([list, at]) => to.water.corner((list as number[])[at as number] as number, LOW, (list as number[])[(at as number) + 1] as number, 0, 1, 0)) as [number, number, number, number];
+        to.water.level(a, b, c);
+        to.water.level(a, c, d);
+      }
+    });
+    to.water.brush = plain(t('deck'), [190, 186, 180]);
     to.water.walls(sound, LOW, 0, true, onRim);
-    lay(to.waterMask, 0, wear('water'));
-  } else if (cls === 'green') lay(to.ground, GREEN, wear('green'));
-  // Railway land is as bare as a paved square.
-  else lay(to.streets, GREEN, cls === 'rail' ? wear('railway') : wear('paved'), false);
+    lay(to.waterMask, 0, WATER);
+  } else if (cls === 'green') lay(to.ground, GREEN, FIELDS.green as Brush);
+  // Railway land is as bare as a paved square. Small squares are sometimes laid in brick.
+  else lay(to.streets, GREEN, FIELDS[cls === 'rail' ? 'railway' : Math.abs(area(sound[0] as number[])) < 3000 && hash32('paving', number) % 3 === 0 ? 'bricks' : 'slabs'] as Brush, false);
 }
 
 /** A street's own line at one height, without repeated points. */
@@ -133,26 +194,80 @@ function line({ pts }: Street, y: number): DeckLine {
   return out;
 }
 
-/** A strip along a line, round at the bends and, unless `open`, at the ends. */
-function ribbon(mesh: MeshBuilder, pts: DeckLine, width: number, colour: Brush, open = false): void {
-  if (pts.length < 2) return;
-  mesh.brush = colour;
+type Stretch = readonly [from: number, to: number];
+
+/** For each road with lines on it, the stretches where there are none because others cross, in metres along it. */
+function bareStretches(place: PlaceFile, junctions: readonly Junction[], crossings: readonly Crossing[]): Map<number, Stretch[]> {
+  const bare = new Map<number, Stretch[]>();
+  for (const { x, z, arms } of junctions) {
+    const real = arms.filter((a) => place.streets[a.street]?.cls !== 'lane');
+    if (real.length < 3) continue;
+    const seen = new Set<number>();
+    for (const { street, at } of real) {
+      if (seen.has(street)) continue;
+      seen.add(street);
+      const s = place.streets[street] as Street;
+      const others = real.filter((a) => a.street !== street).map((a) => (place.streets[a.street] as Street).width);
+      const reach = Math.max(s.width, ...others) / 2 + 0.6;
+      let along = 0;
+      for (let k = 0; k < at; k++) along += Math.hypot((s.pts[k * 2 + 2] as number) - (s.pts[k * 2] as number), (s.pts[k * 2 + 3] as number) - (s.pts[k * 2 + 1] as number));
+      along += Math.hypot(x - (s.pts[at * 2] as number), z - (s.pts[at * 2 + 1] as number));
+      bare.set(street, [...(bare.get(street) ?? []), [along - reach, along + reach]]);
+    }
+  }
+  // Lines stop short of a crossing.
+  const roads = place.streets.flatMap((s, i) => (s.level === 'ground' && (s.cls === 'main' || s.cls === 'street') ? [{ s, i }] : []));
+  for (const { s, i } of roads) {
+    let along = 0;
+    for (const p of pairs(s.pts)) {
+      for (const c of crossings) {
+        const t0 = (c.x - p.ax) * p.dx + (c.z - p.az) * p.dz;
+        const off = Math.abs((c.x - p.ax) * p.dz - (c.z - p.az) * p.dx);
+        if (off > 1 || t0 < 0 || t0 > p.long) continue;
+        const slant = Math.abs(c.walk[0] * p.dx + c.walk[1] * p.dz) * 2;
+        bare.set(i, [...(bare.get(i) ?? []), [along + t0 - 3 - slant, along + t0 + 3 + slant]]);
+      }
+      along += p.long;
+    }
+  }
+  return bare;
+}
+
+/** The straight pieces of a strip along a line. Its pattern counts tiles across from the right side and along from the start. */
+function strip(mesh: MeshBuilder, pts: DeckLine, width: number, brush: Brush, bare: readonly Stretch[] = []): void {
   const half = width / 2;
-  const angles: number[] = [];
+  const without: Brush = { ...brush, facts: [brush.facts[0], MARKS.none, 0, 0] };
+  let walked = 0;
   for (let i = 0; i + 1 < pts.length; i++) {
     const [ax, ay, az] = pts[i] as DeckLine[number];
     const [bx, by, bz] = pts[i + 1] as DeckLine[number];
     const long = Math.hypot(bx - ax, bz - az);
     const [dx, dz] = [(bx - ax) / long, (bz - az) / long];
-    angles.push(Math.atan2(dz, dx));
     const slope = (by - ay) / long;
     const up = 1 / Math.hypot(1, slope);
-    const side = (x: number, y: number, z: number, way: number): number =>
-      mesh.corner(x - dz * half * way, y, z + dx * half * way, -slope * dx * up, up, -slope * dz * up);
-    const [a, b, c, d] = [side(ax, ay, az, 1), side(bx, by, bz, 1), side(bx, by, bz, -1), side(ax, ay, az, -1)];
-    mesh.level(a, b, c);
-    mesh.level(a, c, d);
+    const side = (s: number, way: number): number => {
+      const [x, y, z] = [ax + dx * s, ay + slope * s, az + dz * s];
+      return mesh.corner(x - dz * half * way, y, z + dx * half * way, -slope * dx * up, up, -slope * dz * up, (half + half * way) / TILE_METRES, (walked + s) / TILE_METRES);
+    };
+    const stops = [0, ...bare.flat().map((s) => s - walked).filter((s) => s > 0.05 && s < long - 0.05), long].sort((p, q) => p - q);
+    for (let k = 0; k + 1 < stops.length; k++) {
+      const [from, to] = [stops[k] as number, stops[k + 1] as number];
+      const middle = walked + (from + to) / 2;
+      mesh.brush = bare.some(([p, q]) => middle > p && middle < q) ? without : brush;
+      const [a, b, c, d] = [side(from, 1), side(to, 1), side(to, -1), side(from, -1)];
+      mesh.level(a, b, c);
+      mesh.level(a, c, d);
+    }
+    walked += long;
   }
+}
+
+/** What fills the outside of the bends of a strip and, unless `open`, rounds off its ends. */
+function joints(mesh: MeshBuilder, pts: DeckLine, width: number, brush: Brush, open = false): void {
+  if (pts.length < 2) return;
+  mesh.brush = brush;
+  const half = width / 2;
+  const angles = pts.slice(1).map((b, i) => Math.atan2(b[2] - (pts[i] as DeckLine[number])[2], b[0] - (pts[i] as DeckLine[number])[0]));
   const last = pts.length - 1;
   for (let i = 1; i < last; i++) {
     const turn = wrap((angles[i] as number) - (angles[i - 1] as number));
@@ -185,20 +300,157 @@ function fan(mesh: MeshBuilder, [x, y, z]: DeckLine[number], from: number, turn:
   }
 }
 
-/** A raised deck with its sides, underside and piers. */
-function deck(mesh: MeshBuilder, pts: DeckLine, { cls, width }: Street): void {
-  const colour = cls === 'rail' ? wear('rail') : wear(cls);
+/** The ends of roads where nothing goes on, as "street 0" for the first point and "street 1" for the last. */
+function deadEnds(junctions: readonly Junction[]): Set<string> {
+  return new Set(junctions.flatMap(({ arms }) => (arms.length === 1 && arms[0] ? [`${arms[0].street} ${arms[0].step === 1 ? 0 : 1}`] : [])));
+}
+
+/** The stones between road and pavement: their faces to the road, and their tops. Roads painted later leave them out of junctions. */
+function kerbs(mesh: MeshBuilder, pts: DeckLine, half: number, roundStart: boolean, roundEnd: boolean): void {
+  if (pts.length < 2) return;
+  const way = (i: number): [number, number] => {
+    const [a, b] = [pts[Math.max(0, Math.min(pts.length - 2, i))] as Point, pts[Math.max(1, Math.min(pts.length - 1, i + 1))] as Point];
+    const long = Math.hypot(b[0] - a[0], b[2] - a[2]);
+    return [(b[0] - a[0]) / long, (b[2] - a[2]) / long];
+  };
+  /** The line moved to one side. At a bend it is the corner of the two moved pieces. */
+  const beside = (off: number): [number, number][] =>
+    pts.map(([x, , z], i) => {
+      const [p, q] = [way(i - 1), way(i)];
+      const [sx, sz] = [-p[1] - q[1], p[0] + q[0]];
+      const size = Math.hypot(sx, sz);
+      if (size < 0.2) return [x - q[1] * off, z + q[0] * off];
+      const reach = Math.min(2, 2 / size) * off;
+      return [x + (sx / size) * reach, z + (sz / size) * reach];
+    });
+  const stones = (inner: readonly [number, number][], outer: readonly [number, number][]): void => {
+    let walked = 0;
+    for (let i = 0; i + 1 < inner.length; i++) {
+      const [a, b, c, d] = [inner[i], inner[i + 1], outer[i + 1], outer[i]] as [[number, number], [number, number], [number, number], [number, number]];
+      const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (long < 1e-3) continue;
+      const [v0, v1] = [walked / TILE_METRES, (walked + long) / TILE_METRES];
+      mesh.brush = plain(t('kerb'));
+      mesh.face([[a[0], PAVEMENT, a[1]], [b[0], PAVEMENT, b[1]], [c[0], PAVEMENT, c[1]], [d[0], PAVEMENT, d[1]]], [0, 1, 0], (_, k) => [k < 2 ? 0.02 : 0.07, k === 1 || k === 2 ? v1 : v0]);
+      mesh.brush = plain(t('kerb'), [170, 168, 170]);
+      mesh.face([[a[0], ROAD, a[1]], [b[0], ROAD, b[1]], [b[0], PAVEMENT, b[1]], [a[0], PAVEMENT, a[1]]], [a[0] - d[0], 0, a[1] - d[1]], (_, k) => [k < 2 ? 0.02 : 0.055, k === 1 || k === 2 ? v1 : v0]);
+      walked += long;
+    }
+  };
+  for (const side of [1, -1]) stones(beside(half * side), beside((half + KERB) * side));
+  const round = (at: Point, from: number): void => {
+    const arc = (r: number): [number, number][] => Array.from({ length: 9 }, (_, i) => [at[0] + r * Math.cos(from + (i * Math.PI) / 8), at[2] + r * Math.sin(from + (i * Math.PI) / 8)]);
+    stones(arc(half), arc(half + KERB));
+  };
+  const [first, last] = [way(0), way(pts.length - 1)];
+  if (roundStart) round(pts[0] as Point, Math.atan2(first[1], first[0]) + Math.PI / 2);
+  if (roundEnd) round(pts[pts.length - 1] as Point, Math.atan2(last[1], last[0]) - Math.PI / 2);
+}
+
+/** A place to cross: its middle, the way people walk over it, the way of the road, and how far it is from kerb to kerb along the walk. */
+export interface Crossing {
+  x: number;
+  z: number;
+  walk: readonly [number, number];
+  road: readonly [number, number];
+  long: number;
+}
+
+/** Where the map has a footpath over a road, and where a street ends at a main road. */
+export function crossingsOf(place: PlaceFile, junctions: readonly Junction[]): Crossing[] {
+  const found: Crossing[] = [];
+  const add = (c: Crossing): void => {
+    const near = found.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < CROSSING_APART && Math.abs(o.walk[0] * c.walk[0] + o.walk[1] * c.walk[1]) > 0.7);
+    if (!near) found.push(c);
+  };
+  const roads = place.streets.filter((s) => s.level === 'ground' && (s.cls === 'main' || s.cls === 'street'));
+  const paths = place.streets.filter((s) => s.level === 'ground' && s.cls === 'footpath');
+  const pieces = roads.flatMap((s) => pairs(s.pts).map((p) => ({ ...p, width: s.width })));
+  for (const path of paths) {
+    for (const f of pairs(path.pts)) {
+      for (const r of pieces) {
+        if (Math.max(f.ax, f.bx) < Math.min(r.ax, r.bx) || Math.min(f.ax, f.bx) > Math.max(r.ax, r.bx) || Math.max(f.az, f.bz) < Math.min(r.az, r.bz) || Math.min(f.az, f.bz) > Math.max(r.az, r.bz)) continue;
+        const across = f.dx * r.dz - f.dz * r.dx;
+        if (Math.abs(across) < CROSSING_ANGLE) continue;
+        const along = ((r.ax - f.ax) * r.dz - (r.az - f.az) * r.dx) / across;
+        const onRoad = ((r.ax - f.ax) * f.dz - (r.az - f.az) * f.dx) / across;
+        if (along < 0 || along > f.long || onRoad < 0 || onRoad > r.long) continue;
+        add({ x: f.ax + f.dx * along, z: f.az + f.dz * along, walk: [f.dx, f.dz], road: [r.dx, r.dz], long: r.width / Math.abs(across) });
+      }
+    }
+  }
+  for (const { x, z, arms } of junctions) {
+    const mains = arms.filter((a) => place.streets[a.street]?.cls === 'main');
+    for (const arm of arms) {
+      const s = place.streets[arm.street] as Street;
+      const ends = arms.filter((a) => a.street === arm.street).length === 1;
+      if (s.cls === 'lane' || !ends) continue;
+      // It ends at a main road that passes by, or at one that is cut here into two.
+      const past = mains.filter((m) => m.street !== arm.street && Math.abs(m.dx * arm.dx + m.dz * arm.dz) < 0.8);
+      if (past.length < 2 || (s.cls === 'main' && arms.some((a) => a !== arm && a.dx * arm.dx + a.dz * arm.dz < -0.8))) continue;
+      const back = Math.max(...past.map((m) => (place.streets[m.street] as Street).width)) / 2 + CROSSING_BACK + CROSSING / 2;
+      const next = s.pts.slice(arm.step === 1 ? arm.at * 2 + 2 : arm.at * 2 - 2).slice(0, 2) as [number, number];
+      if (Math.hypot(next[0] - x, next[1] - z) < back + CROSSING / 2) continue;
+      add({ x: x + arm.dx * back, z: z + arm.dz * back, walk: [-arm.dz, arm.dx], road: [arm.dx, arm.dz], long: s.width });
+    }
+  }
+  return found;
+}
+
+function pairs(pts: readonly number[]): { ax: number; az: number; bx: number; bz: number; dx: number; dz: number; long: number }[] {
+  const out = [];
+  for (let i = 0; i + 3 < pts.length; i += 2) {
+    const [ax, az, bx, bz] = [pts[i], pts[i + 1], pts[i + 2], pts[i + 3]] as [number, number, number, number];
+    const long = Math.hypot(bx - ax, bz - az);
+    if (long > 1e-3) out.push({ ax, az, bx, bz, dx: (bx - ax) / long, dz: (bz - az) / long, long });
+  }
+  return out;
+}
+
+function zebra(mesh: MeshBuilder, { x, z, walk, road: way, long }: Crossing): void {
+  mesh.brush = plain(t('zebra'));
+  const corner = (s: number, r: number): number => mesh.corner(x + walk[0] * s + way[0] * r, ROAD, z + walk[1] * s + way[1] * r, 0, 1, 0, (s + long / 2) / TILE_METRES, r / TILE_METRES);
+  const [a, b, c, d] = [corner(-long / 2, -CROSSING / 2), corner(long / 2, -CROSSING / 2), corner(long / 2, CROSSING / 2), corner(-long / 2, CROSSING / 2)];
+  mesh.level(a, b, c);
+  mesh.level(a, c, d);
+}
+
+/** Whether a spot lies on another deck of about the same height, where a railing would bar the way. */
+function onAnother(x: number, y: number, z: number, own: Street, all: readonly { street: Street; line: DeckLine }[]): boolean {
+  return all.some(({ street, line: pts }) => {
+    if (street === own) return false;
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const [ax, ay, az] = pts[i] as DeckLine[number];
+      const [bx, by, bz] = pts[i + 1] as DeckLine[number];
+      const long = (bx - ax) ** 2 + (bz - az) ** 2;
+      const s = long === 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / long));
+      if (Math.hypot(ax + (bx - ax) * s - x, az + (bz - az) * s - z) < street.width / 2 - 0.05 && Math.abs(ay + (by - ay) * s - y) < 1.5) return true;
+    }
+    return false;
+  });
+}
+
+/** Railings are cut into pieces about this long where another deck may join. */
+const RAILING_PIECE = 4;
+
+/** A raised deck with its sides, railings, underside and piers. */
+function deck(mesh: MeshBuilder, pts: DeckLine, street: Street, all: readonly { street: Street; line: DeckLine }[]): void {
+  const { cls, width } = street;
   const half = width / 2;
   const under = (y: number): number => Math.max(0, y - DECK_THICK);
-  ribbon(mesh, pts, width, colour, true);
-  mesh.brush = wear('deck');
+  joints(mesh, pts, width, plain(t(SURFACES_OF[cls][0]), TINTS[cls]), true);
+  const marks = cls === 'main' ? MARKS.main : cls === 'street' ? MARKS.street : MARKS.none;
+  strip(mesh, pts, width, road(SURFACES_OF[cls], width, marks, TINTS[cls]));
+  const concrete = plain(t('deck'), [236, 234, 232]);
+  const rail = plain(t('render'), [205, 206, 208]);
   let walked = PIER_EVERY / 2;
   pts.slice(1).forEach((b, i) => {
     const a = pts[i] as DeckLine[number];
     const long = Math.hypot(b[0] - a[0], b[2] - a[2]);
     const [dx, dz] = [(b[0] - a[0]) / long, (b[2] - a[2]) / long];
-    const edge = ([x, , z]: DeckLine[number], way: number): [number, number] => [x - dz * half * way, z + dx * half * way];
+    const edge = ([x, , z]: readonly [number, number, number], way: number, off = half): [number, number] => [x - dz * off * way, z + dx * off * way];
     const [la, lb, ra, rb] = [edge(a, -1), edge(b, -1), edge(a, 1), edge(b, 1)];
+    mesh.brush = concrete;
     mesh.wall(...la, ...lb, [under(a[1]), under(b[1])], [a[1], b[1]]);
     mesh.wall(...rb, ...ra, [under(b[1]), under(a[1])], [b[1], a[1]]);
     if (i === 0 && a[1] > 0) mesh.wall(...ra, ...la, under(a[1]), a[1]);
@@ -211,6 +463,24 @@ function deck(mesh: MeshBuilder, pts: DeckLine, { cls, width }: Street): void {
       mesh.level(p, q, r, -1);
       mesh.level(p, r, s, -1);
     }
+    // A ramp has railings from where a fall would hurt.
+    mesh.brush = rail;
+    const pieces = Math.max(1, Math.round(long / RAILING_PIECE));
+    for (const way of [-1, 1]) {
+      const at = (n: number): Point => [a[0] + ((b[0] - a[0]) * n) / pieces, a[1] + ((b[1] - a[1]) * n) / pieces, a[2] + ((b[2] - a[2]) * n) / pieces];
+      const open = (n: number): boolean => {
+        const middle = at(n + 0.5);
+        return middle[1] < 0.4 || onAnother(...([edge(middle, way)[0], middle[1], edge(middle, way)[1]] as [number, number, number]), street, all);
+      };
+      for (let n = 0; n < pieces; n++) {
+        if (open(n)) continue;
+        let last = n;
+        while (last + 1 < pieces && !open(last + 1)) last++;
+        railing(mesh, at(n), at(last + 1), (p, off) => edge(p, way, half - off), [-dz * way, dx * way]);
+        n = last;
+      }
+    }
+    mesh.brush = concrete;
     for (; walked < long; walked += PIER_EVERY) {
       const y = a[1] + ((b[1] - a[1]) * walked) / long;
       if (y > PIER_FROM) pier(mesh, a[0] + dx * walked, a[2] + dz * walked, dx, dz, Math.max(0.5, width / 4), under(y));
@@ -219,9 +489,22 @@ function deck(mesh: MeshBuilder, pts: DeckLine, { cls, width }: Street): void {
   });
 }
 
+function railing(mesh: MeshBuilder, a: Point, b: Point, edge: (p: Point, off: number) => [number, number], out: readonly [number, number]): void {
+  const long = Math.hypot(b[0] - a[0], b[2] - a[2]);
+  const spot = (p: Point, off: number, up: number): Point => {
+    const [x, z] = edge(p, off);
+    return [x, p[1] + up, z];
+  };
+  const uv = (p: Point, i: number): [number, number] => [i === 1 || i === 2 ? long / TILE_METRES : 0, -p[1] / TILE_METRES];
+  mesh.face([spot(a, 0, 0), spot(b, 0, 0), spot(b, 0, RAILING), spot(a, 0, RAILING)], [out[0], 0, out[1]], uv);
+  mesh.face([spot(a, RAILING_THICK, 0), spot(b, RAILING_THICK, 0), spot(b, RAILING_THICK, RAILING), spot(a, RAILING_THICK, RAILING)], [-out[0], 0, -out[1]], uv);
+  mesh.face([spot(a, 0, RAILING), spot(b, 0, RAILING), spot(b, RAILING_THICK, RAILING), spot(a, RAILING_THICK, RAILING)], [0, 1, 0], (_, i) => [i === 1 || i === 2 ? long / TILE_METRES : 0, i < 2 ? 0 : 0.06]);
+}
+
 function pier(mesh: MeshBuilder, x: number, z: number, dx: number, dz: number, across: number, top: number): void {
   const along = 0.5;
   const corner = (u: number, v: number): [number, number] => [x + dx * along * u - dz * across * v, z + dz * along * u + dx * across * v];
   const ring = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)];
+  mesh.brush = { ...mesh.brush, tint: shade([236, 234, 232], 0.9) };
   ring.forEach((a, i) => mesh.wall(...a, ...(ring[(i + 1) % 4] as [number, number]), 0, top));
 }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FRONTS, tileIndex } from '../../content/surfaces.ts';
 import { CUT, FLOOR, SURFACE } from '../../sim/city/mesh.ts';
+import type { LandUse } from '../../sim/city/landUse.ts';
 import { tileStack } from './tiles.ts';
 
 type Shader = Parameters<THREE.Material['onBeforeCompile']>[0];
@@ -158,10 +159,10 @@ const WALL = `
     int bays = int(vWalls.x + 0.5);
     int own = int(vWalls.y + 0.5);
     float foot = low + (onGround ? 0.0 : first + float(storey - above) * each);
-    bool blank = bay < 0 || bay >= bays || storey >= count || foot + tall * 0.5 < vWalls.z;
+    bool shut = foot + tall * 0.5 < vWalls.z;
     int layer = vTiles.y;
-    if (blank) layer = vTiles.w;
-    else if (storey == count - 1 && row < 8.0) layer = vTiles.z;
+    if (storey == count - 1 && row < 8.0 && !shut) layer = vTiles.z;
+    else if (shut || bay < 0 || bay >= bays || storey >= count) layer = vTiles.w;
     else if (storey == 0 && above == 1 && vTiles.x != vTiles.y) {
       layer = vTiles.x;
       if (vDoor != 255 && bay >= vDoor && (bay - vDoor) % 8 == 0) layer = vMore.x;
@@ -230,13 +231,101 @@ export function buildingMaterial(radius: number, light: Light, levels: THREE.Dat
   return material;
 }
 
-export const groundMaterial = (radius: number, light: Light): THREE.MeshLambertMaterial => cityMaterial(radius, light, 'ground', PLAIN);
+/**
+ * Everything flat. Roads carry their own pattern along them and choose lines and odd tiles by where on the road a spot
+ * is; fields take turns between tiles so that no picture is seen twice in a row; land asks whether it is lawn or yard.
+ */
+const FLAT = `
+  if (vMore.z == ${SURFACE.road}) {
+    float wide = vFacts.x;
+    int marks = int(vFacts.y + 0.5);
+    float across = vUvs.x * 3.0;
+    float middle = across - wide * 0.5;
+    ivec2 cell = ivec2(floor(vUvs));
+    float chance = luck(ivec3(cell, vTiles.x));
+    float layer = float(chance < 0.05 ? vTiles.z : chance < 0.2 ? vTiles.y : vTiles.x);
+    vec2 at = vec2(vUvs.x * 96.0, -vUvs.y * 96.0);
+    vec2 dx = dFdx(at);
+    vec2 dy = dFdy(at);
+    if (vTiles.x == ${tileIndex('rail')}) at.x = (middle + 1.5) * 32.0;
+    if (marks > 0) {
+      bool dash = (cell.y & 3) < 2;
+      if (abs(middle) < 0.3 && (marks == 2 || dash)) {
+        layer = float(vTiles.w);
+        at.x = (middle + 1.5) * 32.0;
+      } else if (marks == 2) {
+        float side = min(across, wide - across);
+        // Between two lanes that go the same way.
+        float lanes = abs(abs(middle) - wide * 0.25);
+        if (side < 0.6) {
+          layer = float(vMore.x);
+          at.x = side * 32.0;
+        } else if (lanes < 0.3 && dash) {
+          layer = float(vTiles.w);
+          at.x = (abs(middle) - wide * 0.25 + 1.5) * 32.0;
+        }
+      }
+    }
+    surface = texelOf(at, dx, dy, layer);
+  } else if (vMore.z == ${SURFACE.field} || vMore.z == ${SURFACE.land}) {
+    vec2 at = vAt.xz * 32.0;
+    ivec2 cell = ivec2(floor(vAt.xz / 3.0));
+    float chance = luck(ivec3(cell, vTiles.x));
+    float layer = float(chance < 0.12 ? vTiles.z : chance < 0.4 ? vTiles.y : vTiles.x);
+    if (vMore.z == ${SURFACE.land}) {
+      // The line between lawn and yard wanders, a clump at a time.
+      vec2 clump = floor(at / 4.0) / 8.0;
+      float green = texture(uLand, (clump - uLandAt.x) / uLandAt.y).r + (blur(clump * 0.7) - 0.5) * 0.24 + (luck(ivec3(ivec2(clump * 8.0), 5)) - 0.5) * 0.05;
+      layer = green < 0.46 ? float(chance < 0.16 ? vTiles.w : vTiles.z) : green < 0.5 ? float(vMore.y) : float(chance < 0.12 ? vMore.x : chance < 0.4 ? vTiles.y : vTiles.x);
+    }
+    surface = texelOf(at, dFdx(at), dFdy(at), layer);
+  } else if (vMore.z == ${SURFACE.water}) {
+    float frame = floor(uTime / 0.8);
+    vec2 at = vAt.xz * 32.0;
+    vec2 cell = floor(vAt.xz / 3.0);
+    // Neighbouring tiles change at different moments.
+    bool second = mod(frame + cell.x + cell.y, 2.0) > 0.5;
+    surface = texelOf(at, dFdx(at), dFdy(at), float(second ? vTiles.y : vTiles.x));
+  } else ${PLAIN}
+  if (vMore.z != ${SURFACE.water}) {
+    // Large soft patches in steps, so that wide ground is not one flat colour.
+    float patch_ = blur(floor(vAt.xz * 2.0) / 2.0 * 0.11) * 0.65 + blur(floor(vAt.xz * 4.0) / 4.0 * 0.37) * 0.35;
+    surface.rgb *= 0.9 + floor(patch_ * 5.0) / 5.0 * 0.22;
+    surface.rgb *= mix(vec3(1.0), vec3(0.5, 0.53, 0.6), uWet);
+  }`;
+
+const BLUR = `
+  uniform sampler2D uLand;
+  uniform vec2 uLandAt;
+  // Soft noise from 0 to 1.
+  float blur(vec2 at) {
+    ivec2 i = ivec2(floor(at));
+    vec2 f = fract(at);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(luck(ivec3(i, 3)), luck(ivec3(i + ivec2(1, 0), 3)), f.x), mix(luck(ivec3(i + ivec2(0, 1), 3)), luck(ivec3(i + ivec2(1, 1), 3)), f.x), f.y);
+  }`;
+
+/** The map of land use, for the shader. */
+export function landTexture({ size, green }: LandUse): THREE.DataTexture {
+  const texture = new THREE.DataTexture(green, size, size, THREE.RedFormat);
+  texture.magFilter = texture.minFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+export const groundMaterial = (radius: number, light: Light, land: LandUse, landMap: THREE.DataTexture): THREE.MeshLambertMaterial =>
+  cityMaterial(radius, light, 'ground', FLAT, (shader) => {
+    shader.uniforms.uLand = { value: landMap };
+    shader.uniforms.uLandAt = { value: new THREE.Vector2(land.origin, land.cell * land.size) };
+    shader.fragmentShader = shader.fragmentShader.replace('//more', BLUR);
+  });
 
 /** Bridges, with a round opening wherever one lies between the camera and the person at `person`. */
-export function bridgeMaterial(radius: number, light: Light, person: THREE.Vector3): THREE.MeshLambertMaterial {
-  return cityMaterial(radius, light, 'bridge', PLAIN, (shader) => {
-    shader.uniforms.uPerson = { value: person };
-    shader.fragmentShader = shader.fragmentShader.replace('//more', 'uniform vec3 uPerson;').replace(
+export function bridgeMaterial(radius: number, light: Light, person: THREE.Vector3, landMap: THREE.DataTexture): THREE.MeshLambertMaterial {
+  return cityMaterial(radius, light, 'bridge', FLAT, (shader) => {
+    // Decks never ask about land, but the shader has the question in it.
+    Object.assign(shader.uniforms, { uPerson: { value: person }, uLand: { value: landMap }, uLandAt: { value: new THREE.Vector2(0, 1) } });
+    shader.fragmentShader = shader.fragmentShader.replace('//more', `uniform vec3 uPerson;${BLUR}`).replace(
       '#include <clipping_planes_fragment>',
       `#include <clipping_planes_fragment>
         vec3 sight = uPerson - cameraPosition;
@@ -244,5 +333,31 @@ export function bridgeMaterial(radius: number, light: Light, person: THREE.Vecto
         // A low deck hides no more than feet, and stays whole under them.
         if (vAt.y > 1.2 && along > 0.0 && along < 0.98 && distance(vAt, cameraPosition + sight * along) < 2.2) discard;`,
     );
+  });
+}
+
+/** The shade along the foot of walls, in four steps of whole texels. */
+export function footMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    vertexShader: `
+      attribute float dark;
+      varying float vDark;
+      varying float vAway;
+      void main() {
+        vDark = dark;
+        vec4 at = modelViewMatrix * vec4(position, 1.0);
+        vAway = -at.z;
+        gl_Position = projectionMatrix * at;
+      }`,
+    fragmentShader: `
+      varying float vDark;
+      varying float vAway;
+      void main() {
+        float step_ = floor(vDark * 4.0) / 4.0;
+        gl_FragColor = vec4(0.03, 0.03, 0.06, step_ * 0.5 * (1.0 - smoothstep(100.0, 260.0, vAway)));
+      }`,
   });
 }

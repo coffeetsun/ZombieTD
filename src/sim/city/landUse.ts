@@ -1,0 +1,43 @@
+import { area, centroid } from '../../core/poly.ts';
+import type { PlaceFile } from '../place/shape.ts';
+
+/** How green the open land is, from 0 (paved) to 255 (lawn), in squares over the whole ground. */
+export interface LandUse {
+  size: number;
+  cell: number;
+  /** Where the first square begins, both ways. */
+  origin: number;
+  green: Uint8Array;
+}
+
+const SIZE = 128;
+/** How far a building's say reaches, in metres. */
+const REACH = 45;
+/** Open country's own say, against one house's. */
+const COUNTRY = 0.12;
+
+/** Lawn around houses and in the open; paving around shops, flats and offices. */
+export function landUse(place: PlaceFile, reach: number): LandUse {
+  const cell = (reach * 2) / SIZE;
+  const origin = -reach;
+  const lawn = new Float32Array(SIZE * SIZE);
+  const all = new Float32Array(SIZE * SIZE);
+  const steps = Math.ceil(REACH / cell);
+  for (const b of place.buildings) {
+    const { x, z } = centroid(b.rings[0] ?? []);
+    const weight = b.kind === 'misc' ? 0.3 : b.kind === 'house' ? 1 : Math.min(4, 1 + Math.abs(area(b.rings[0] ?? [])) / 300);
+    const [col, row] = [Math.floor((x - origin) / cell), Math.floor((z - origin) / cell)];
+    for (let r = Math.max(0, row - steps); r <= Math.min(SIZE - 1, row + steps); r++) {
+      for (let c = Math.max(0, col - steps); c <= Math.min(SIZE - 1, col + steps); c++) {
+        const off = Math.hypot(origin + (c + 0.5) * cell - x, origin + (r + 0.5) * cell - z) / REACH;
+        if (off >= 1) continue;
+        const say = weight * (1 - off * off) ** 2;
+        const i = r * SIZE + c;
+        all[i] = (all[i] as number) + say;
+        if (b.kind === 'house') lawn[i] = (lawn[i] as number) + say;
+      }
+    }
+  }
+  const green = Uint8Array.from(all, (sum, i) => Math.round((255 * ((lawn[i] as number) + COUNTRY)) / (sum + COUNTRY)));
+  return { size: SIZE, cell, origin, green };
+}

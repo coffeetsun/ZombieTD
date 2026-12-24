@@ -50,6 +50,8 @@ test('each storey has its own tile: the ground floor, the last under the roof, a
   // Beyond the bays there is only wall.
   expect(at(4, -0.2)).toBe('blank');
   expect(at(4, 12.1)).toBe('blank');
+  // The line under the roof goes on from corner to corner.
+  expect(at(11.9, -0.2)).toBe('top');
   // And above the roof line, the parapet.
   expect(at(12.3)).toBe('blank');
 });

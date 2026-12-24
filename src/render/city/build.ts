@@ -8,7 +8,7 @@ import { type Sky, skyAt, sunAt } from '../../sim/world/sun.ts';
 import { QUALITY, type Quality } from '../quality.ts';
 import { FRAMES, type Pace, spread } from '../spread.ts';
 import { Cutaway } from './cutaway.ts';
-import { bridgeMaterial, buildingMaterial, createLight, groundMaterial } from './material.ts';
+import { bridgeMaterial, buildingMaterial, createLight, footMaterial, groundMaterial, landTexture } from './material.ts';
 
 export interface City {
   /** How the city is lit from now on. `minute` is the minute of the day, for where the sun is. */
@@ -82,7 +82,7 @@ function numbersOf({ positions, indexes }: MeshData, ranges: readonly BuildingRa
 
 class BuiltCity implements City {
   private readonly group = new THREE.Group();
-  private readonly chunks: { mesh: THREE.Mesh; trim: THREE.Mesh | null; ranges: BuildingRange[]; box: [number, number, number, number] }[];
+  private readonly chunks: { mesh: THREE.Mesh; trim: THREE.Mesh | null; foot: THREE.Mesh | null; ranges: BuildingRange[]; box: [number, number, number, number] }[];
   private readonly sun = new THREE.DirectionalLight(0xffffff, 1);
   private readonly around = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
   private readonly fog = new THREE.Fog(0xffffff, 1, 2);
@@ -102,7 +102,8 @@ class BuiltCity implements City {
 
     this.cutaway = new Cutaway(place, chunks.flatMap((c) => c.ranges));
     const walls = buildingMaterial(place.radius, this.light, this.cutaway.texture);
-    this.chunks = chunks.map(({ mesh, trim, trimOf, ranges }) => {
+    const feet = footMaterial();
+    this.chunks = chunks.map(({ mesh, trim, trimOf, shade, ranges }) => {
       const geometry = geometryOf(mesh, true);
       geometry.setAttribute('building', new THREE.BufferAttribute(numbersOf(mesh, ranges), 1));
       const built = this.add(geometry, walls);
@@ -114,11 +115,20 @@ class BuiltCity implements City {
         more = this.add(edges, walls);
         more.castShadow = more.receiveShadow = true;
       }
+      let foot: THREE.Mesh | null = null;
+      if (shade.indexes.length > 0) {
+        const strips = new THREE.BufferGeometry();
+        strips.setAttribute('position', new THREE.BufferAttribute(shade.positions, 3));
+        strips.setAttribute('dark', new THREE.BufferAttribute(shade.dark, 1));
+        strips.setIndex(new THREE.BufferAttribute(shade.indexes, 1));
+        foot = this.add(strips, feet);
+        foot.renderOrder = -1;
+      }
       const box = ranges.reduce<[number, number, number, number]>(
         ([a, b, c, d], { box: [x0, z0, x1, z1] }) => [Math.min(a, x0), Math.min(b, z0), Math.max(c, x1), Math.max(d, z1)],
         [Infinity, Infinity, -Infinity, -Infinity],
       );
-      return { mesh: built, trim: more, ranges, box };
+      return { mesh: built, trim: more, foot, ranges, box };
     });
 
     this.group.add(this.around, this.sun, this.sun.target);
@@ -143,9 +153,10 @@ class BuiltCity implements City {
    * far away. The water's outline goes first, into the stencil: the land is painted around it and the water within.
    */
   private addGround(radius: number, meshes: GroundMeshes): void {
+    this.landMap = landTexture(meshes.land);
     const flat = (data: MeshData, order: number, inWater: 'draw' | 'skip' | 'any'): void => {
       if (data.indexes.length === 0) return;
-      const material = groundMaterial(radius, this.light);
+      const material = groundMaterial(radius, this.light, meshes.land, this.landMap);
       material.depthWrite = false;
       if (inWater !== 'any') {
         material.stencilWrite = true;
@@ -164,7 +175,7 @@ class BuiltCity implements City {
     flat(meshes.water, -3, 'draw');
     flat(meshes.streets, -2, 'any');
     if (meshes.bridges.indexes.length > 0) {
-      const decks = this.add(geometryOf(meshes.bridges), bridgeMaterial(radius, this.light, this.person));
+      const decks = this.add(geometryOf(meshes.bridges), bridgeMaterial(radius, this.light, this.person, this.landMap));
       decks.castShadow = decks.receiveShadow = true;
     }
   }
@@ -179,6 +190,7 @@ class BuiltCity implements City {
   }
 
   private sunUp = true;
+  private landMap!: THREE.DataTexture;
 
   setSky(sky: Sky, minute: number): void {
     this.sky = sky;
@@ -206,14 +218,16 @@ class BuiltCity implements City {
     this.person.set(x, 1, z);
     const { x: ex, y: ey, z: ez } = camera.position;
     this.cutaway.update({ x: ex, y: ey, z: ez, near: camera.near }, { x, z }, dt);
+    this.light.uTime.value += Number.isFinite(dt) ? dt : 0;
     const { draw, fog, trim: near } = QUALITY[this.quality];
     const away = Math.hypot(camera.position.x - x, camera.position.y, camera.position.z - z);
     // The haze of the level, or that of the weather where it is nearer.
     this.fog.near = Math.min(fog, this.sky.fogStart) + away;
     this.fog.far = Math.min(this.fog.near + (draw - fog) * CLOSED + away * 0.5, away * 1.5 + this.sky.fogEnd);
-    for (const { mesh, trim, box } of this.chunks) {
+    for (const { mesh, trim, foot, box } of this.chunks) {
       const off = Math.hypot(Math.max(box[0] - x, 0, x - box[2]), Math.max(box[1] - z, 0, z - box[3]));
       mesh.visible = off < draw + away;
+      if (foot) foot.visible = off < near * 1.5 && away < near * 1.5;
       if (trim) trim.visible = off < near && away < near * 1.5;
     }
     this.placeSun(x, z, away);
@@ -252,7 +266,7 @@ class BuiltCity implements City {
     this.scene.remove(this.group);
     this.scene.fog = this.before.fog;
     this.scene.background = this.before.background;
-    const things = new Set<{ dispose(): void }>([this.sun, this.cutaway]);
+    const things = new Set<{ dispose(): void }>([this.sun, this.cutaway, this.landMap]);
     for (const child of this.group.children) {
       if (!(child instanceof THREE.Mesh)) continue;
       things.add(child.geometry as THREE.BufferGeometry);

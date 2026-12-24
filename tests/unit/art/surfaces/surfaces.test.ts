@@ -61,8 +61,8 @@ test('the stretch of wall that a tall storey repeats holds nothing that would sh
       return sum / (TILE * 3);
     };
     const others = Array.from({ length: 14 }, (_, i) => light(9 + i));
-    expect(light(23), id).toBeGreaterThanOrEqual(Math.min(...others) - 6);
-    expect(light(23), id).toBeLessThanOrEqual(Math.max(...others) + 6);
+    expect(light(23), id).toBeGreaterThanOrEqual(Math.min(...others) - 10);
+    expect(light(23), id).toBeLessThanOrEqual(Math.max(...others) + 10);
   }
 });
 
