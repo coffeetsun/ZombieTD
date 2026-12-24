@@ -143,6 +143,13 @@ Rules for making it **(my call unless marked)**:
 - **Where the person can go**: anywhere on the ground except water, raised rail, and through walls. Fences and railings block; gaps under 0.6 m are closed.
 - **The area map**: a flat map of the place the player can open, with their position and the tags. Tapping a spot on it walks there.
 
+### The person
+
+- **The player makes their own (owner: "Create my own").** A short screen at new game: gender, build, skin, hair and its colour, face, top, bottom, shoes. It can be changed later from a mirror or wardrobe.
+- **Everyone looks different (owner: "I want survivor to look different too. So it is not a plain same look for everyone").** People are drawn in layers by code: body, skin, face, hair, clothes, and later what they carry and wear (backpack, weapon, armour, wounds, dirt). The same layers and a seed give every survivor of part 5 their own look, and **(my call)** every zombie too, since each was a person.
+- True scale, about 48 by 72 pixels, facings and a walk cycle as in the test. Step 3 builds the layers and a few choices for each; step 5 fills in the full set and the creation screen.
+- Enough choices that a crowd does not show repeats: the bar is that twenty people side by side all read as different people.
+
 ## 9. Insides
 
 ### What is always true
