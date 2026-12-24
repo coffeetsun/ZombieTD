@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { drawSheet, type Sheet } from '../art/person/sheet.ts';
+import type { Colour } from '../core/colour.ts';
 import type { Look } from '../sim/person/look.ts';
+import type { Sky } from '../sim/world/sun.ts';
+
+/** The share of full light that the person always has. */
+const DIMMEST = 0.62;
 
 /** Metres. Everything beside them is at the same scale. */
 export const TALL = 1.75;
@@ -30,6 +35,8 @@ export function cellFor(seconds: number, speed: number): number {
 export interface PersonView {
   /** Puts them on the ground there. `dt` is in seconds. */
   place(at: Way, heading: Way, speed: number, dt: number, camera: { yaw: number; pitch: number }): void;
+  /** The light they stand in, white in full day, and how far it is night, from 0 to 1. */
+  setLight(light: Colour, night: number): void;
   setVisible(visible: boolean): void;
   dispose(): void;
 }
@@ -42,9 +49,10 @@ export function createPerson(scene: THREE.Scene, look: Look): PersonView {
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.needsUpdate = true;
 
+  const rim = { value: 0 };
   const wide = (TALL * sheet.cell.w) / sheet.cell.h;
   const geometry = new THREE.PlaneGeometry(wide, TALL).translate(0, TALL / 2, 0);
-  const quad = new THREE.Mesh(geometry, personMaterial(texture));
+  const quad = new THREE.Mesh(geometry, personMaterial(texture, rim));
   quad.name = 'person';
   quad.rotation.order = 'YXZ';
   quad.frustumCulled = false;
@@ -83,6 +91,10 @@ export function createPerson(scene: THREE.Scene, look: Look): PersonView {
       if (next !== shown) show(sheet.rows.indexOf(row), col, flip);
       shown = next;
     },
+    setLight([r, g, b], night) {
+      quad.material.color.setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
+      rim.value = night;
+    },
     setVisible(visible) {
       group.visible = visible;
     },
@@ -101,9 +113,18 @@ export function createPerson(scene: THREE.Scene, look: Look): PersonView {
  * The drawing leans back to face the camera, or from above it would look squashed. But it must not lean into the wall
  * behind, so what is in front of what is decided as if it stood upright.
  */
-function personMaterial(map: THREE.Texture): THREE.MeshBasicMaterial {
+function personMaterial(map: THREE.Texture, rim: { value: number }): THREE.MeshBasicMaterial {
   const material = new THREE.MeshBasicMaterial({ map, alphaTest: 0.5 });
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.uRim = rim;
+    // At night the line around them catches a little cold light, so that they stand out from dark ground.
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uRim;').replace('#include <alphatest_fragment>', `#include <alphatest_fragment>
+      if (max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) < 0.012) {
+        // Only where nothing is beside it: not in the eyes, nor between arm and coat.
+        vec2 step_ = 1.0 / vec2(textureSize(map, 0));
+        float beside = min(min(texture(map, vMapUv + vec2(step_.x, 0.0)).a, texture(map, vMapUv - vec2(step_.x, 0.0)).a), min(texture(map, vMapUv + vec2(0.0, step_.y)).a, texture(map, vMapUv - vec2(0.0, step_.y)).a));
+        if (beside < 0.5) diffuseColor.rgb += vec3(0.03, 0.05, 0.1) * uRim;
+      }`);
     shader.vertexShader = shader.vertexShader.replace(
       '#include <project_vertex>',
       `#include <project_vertex>
@@ -128,4 +149,15 @@ function softShadow(): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>
   // Before the person, who stands on it.
   mesh.renderOrder = -1;
   return mesh;
+}
+
+/** The person's light under a sky: that of the world, but never so dark that they are lost. */
+export function personLight({ sky, sun, ambient, sunStrength }: Pick<Sky, 'sky' | 'sun' | 'ambient' | 'sunStrength'>): Colour {
+  const channel = (i: 0 | 1 | 2): number => (sky[i] / 255) * ambient + (sun[i] / 255) * sunStrength * 0.6;
+  // As light as on a clear noon is full light.
+  const full = 1.08;
+  const lit = [channel(0), channel(1), channel(2)].map((v) => Math.min(1, v / full) ** 0.45);
+  const most = Math.max(...lit);
+  const lift = most < DIMMEST ? DIMMEST / most : 1;
+  return lit.map((v) => Math.round(255 * Math.min(1, v * lift))) as [number, number, number];
 }

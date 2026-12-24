@@ -6,16 +6,20 @@ import type { MeshData } from '../../sim/city/mesh.ts';
 import type { PlaceFile } from '../../sim/place/shape.ts';
 import { type Sky, skyAt, sunAt } from '../../sim/world/sun.ts';
 import { QUALITY, type Quality } from '../quality.ts';
+import { Dome } from '../sky.ts';
 import { FRAMES, type Pace, spread } from '../spread.ts';
+import { Rain } from '../weather.ts';
 import { Cutaway } from './cutaway.ts';
 import type { Prop } from '../../sim/city/props.ts';
 import { PropField } from './props.ts';
 import { Signs } from './signs.ts';
-import { bridgeMaterial, buildingMaterial, createLight, footMaterial, groundMaterial, landTexture } from './material.ts';
+import { bridgeMaterial, buildingMaterial, createLight, footMaterial, groundMaterial, landTexture, spillMaterial } from './material.ts';
 
 export interface City {
   /** How the city is lit from now on. `minute` is the minute of the day, for where the sun is. */
   setSky(sky: Sky, minute: number): void;
+  /** How far it is night, from 0 to 1. */
+  night(): number;
   setQuality(quality: Quality): void;
   /** Call once for each frame, when the camera is where it will be, `dt` seconds after the last. Endless time settles what moves. */
   update(camera: THREE.PerspectiveCamera, focus: { x: number; z: number }, dt: number): void;
@@ -85,7 +89,7 @@ function numbersOf({ positions, indexes }: MeshData, ranges: readonly BuildingRa
 
 class BuiltCity implements City {
   private readonly group = new THREE.Group();
-  private readonly chunks: { mesh: THREE.Mesh; trim: THREE.Mesh | null; foot: THREE.Mesh | null; ranges: BuildingRange[]; box: [number, number, number, number] }[];
+  private readonly chunks: { mesh: THREE.Mesh; trim: THREE.Mesh | null; flat: THREE.Mesh[]; ranges: BuildingRange[]; box: [number, number, number, number] }[];
   private readonly sun = new THREE.DirectionalLight(0xffffff, 1);
   private readonly around = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
   private readonly fog = new THREE.Fog(0xffffff, 1, 2);
@@ -97,6 +101,8 @@ class BuiltCity implements City {
   private readonly cutaway: Cutaway;
   private readonly field: PropField;
   private readonly signs: Signs;
+  private readonly dome = new Dome();
+  private readonly rain = new Rain();
   private readonly person = new THREE.Vector3();
   private quality: Quality;
 
@@ -108,7 +114,8 @@ class BuiltCity implements City {
     this.cutaway = new Cutaway(place, chunks.flatMap((c) => c.ranges));
     const walls = buildingMaterial(place.radius, this.light, this.cutaway.texture);
     const feet = footMaterial();
-    this.chunks = chunks.map(({ mesh, trim, trimOf, shade, ranges }) => {
+    const shine = spillMaterial(this.light);
+    this.chunks = chunks.map(({ mesh, trim, trimOf, shade, spill, ranges }) => {
       const geometry = geometryOf(mesh, true);
       geometry.setAttribute('building', new THREE.BufferAttribute(numbersOf(mesh, ranges), 1));
       const built = this.add(geometry, walls);
@@ -120,26 +127,28 @@ class BuiltCity implements City {
         more = this.add(edges, walls);
         more.castShadow = more.receiveShadow = true;
       }
-      let foot: THREE.Mesh | null = null;
-      if (shade.indexes.length > 0) {
-        const strips = new THREE.BufferGeometry();
-        strips.setAttribute('position', new THREE.BufferAttribute(shade.positions, 3));
-        strips.setAttribute('dark', new THREE.BufferAttribute(shade.dark, 1));
-        strips.setIndex(new THREE.BufferAttribute(shade.indexes, 1));
-        foot = this.add(strips, feet);
-        foot.renderOrder = -1;
-      }
+      const strips = ({ positions, dark, indexes }: Chunk['shade'], material: THREE.Material, order: number): THREE.Mesh[] => {
+        if (indexes.length === 0) return [];
+        const strip = new THREE.BufferGeometry();
+        strip.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        strip.setAttribute('dark', new THREE.BufferAttribute(dark, 1));
+        strip.setIndex(new THREE.BufferAttribute(indexes, 1));
+        const laid = this.add(strip, material);
+        laid.renderOrder = order;
+        return [laid];
+      };
+      const flat = [...strips(shade, feet, -1), ...strips(spill, shine, 1)];
       const box = ranges.reduce<[number, number, number, number]>(
         ([a, b, c, d], { box: [x0, z0, x1, z1] }) => [Math.min(a, x0), Math.min(b, z0), Math.max(c, x1), Math.max(d, z1)],
         [Infinity, Infinity, -Infinity, -Infinity],
       );
-      return { mesh: built, trim: more, foot, ranges, box };
+      return { mesh: built, trim: more, flat, ranges, box };
     });
 
     this.field = new PropField(props, place.radius, this.light, this.cutaway.texture);
     this.signs = new Signs(chunks.flatMap((c) => c.signs), place.radius, this.light, this.cutaway.texture);
     if (this.signs.mesh) this.group.add(this.signs.mesh);
-    this.group.add(this.around, this.sun, this.sun.target, this.field.group);
+    this.group.add(this.around, this.sun, this.sun.target, this.field.group, this.dome.mesh, this.rain.group);
     this.sun.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
     this.before = { fog: scene.fog, background: scene.background };
     scene.fog = this.fog;
@@ -191,14 +200,26 @@ class BuiltCity implements City {
   setQuality(quality: Quality): void {
     this.quality = quality;
     this.field.setQuality(quality);
+    this.rain.setQuality(quality);
     this.shade();
   }
 
+  /**
+   * Shadows fade while the sun is low and are not worked out at all when it is down. The light itself keeps its
+   * shadow, because taking it away would have every surface's shader made again in the middle of play.
+   */
   private shade(): void {
-    this.sun.castShadow = QUALITY[this.quality].shadows && this.sunUp;
+    this.sun.castShadow = QUALITY[this.quality].shadows;
+    const strong = Math.max(0, Math.min(1, (this.sunHigh - LOWEST_SUN) / LOWEST_SUN));
+    this.sun.shadow.intensity = strong;
+    this.sun.shadow.autoUpdate = strong > 0;
   }
 
-  private sunUp = true;
+  night(): number {
+    return this.light.uNight.value;
+  }
+
+  private sunHigh = 1;
   private landMap!: THREE.DataTexture;
 
   setSky(sky: Sky, minute: number): void {
@@ -211,16 +232,19 @@ class BuiltCity implements City {
     this.around.intensity = sky.ambient * FULL;
     colour(this.fog.color, sky.fog);
     colour(this.scene.background as THREE.Color, sky.fog);
-    const { azimuth, elevation } = sunAt(minute);
+    // The sun goes in small steps, or the edges of all shadows would creep all the time.
+    const { azimuth, elevation } = sunAt(Math.round(minute * 2) / 2);
     // While the sun is down its place is taken by the moon, across the sky from it.
     const high = Math.max(LOWEST_SUN, Math.abs(elevation));
     const way = elevation < 0 ? -1 : 1;
     this.toSun.set(Math.sin(azimuth) * Math.cos(high) * way, Math.sin(high), -Math.cos(azimuth) * Math.cos(high) * way);
-    this.sunUp = elevation >= LOWEST_SUN;
+    this.sunHigh = elevation;
     this.light.uLit.value = sky.windowsLit;
     this.light.uNight.value = Math.max(0, Math.min(1, (0.2 - elevation) / 0.24));
     this.light.uWet.value = sky.wet;
     this.field.setNight(this.light.uNight.value);
+    this.dome.setSky(sky, this.toSun, this.light.uNight.value);
+    this.rain.setRain(sky.rain, sky.fog);
     this.shade();
   }
 
@@ -228,16 +252,19 @@ class BuiltCity implements City {
     this.person.set(x, 1, z);
     const { x: ex, y: ey, z: ez } = camera.position;
     this.cutaway.update({ x: ex, y: ey, z: ez, near: camera.near }, { x, z }, dt);
-    this.light.uTime.value += Number.isFinite(dt) ? dt : 0;
+    const played = Number.isFinite(dt) ? dt : 0;
+    this.light.uTime.value = (this.light.uTime.value + played) % 3600;
+    this.dome.update(camera, played);
+    this.rain.update(camera, x, z, played);
     const { draw, fog, trim: near } = QUALITY[this.quality];
     const away = Math.hypot(camera.position.x - x, camera.position.y, camera.position.z - z);
     // The haze of the level, or that of the weather where it is nearer.
-    this.fog.near = Math.min(fog, this.sky.fogStart) + away;
-    this.fog.far = Math.min(this.fog.near + (draw - fog) * CLOSED + away * 0.5, away * 1.5 + this.sky.fogEnd);
-    for (const { mesh, trim, foot, box } of this.chunks) {
+    this.fog.near = Math.min(fog + away, this.sky.fogStart * 0.6 + away * 0.65);
+    this.fog.far = Math.min(this.fog.near + (draw - fog) * CLOSED + away * 0.5, away * 1.1 + this.sky.fogEnd * 0.6);
+    for (const { mesh, trim, flat, box } of this.chunks) {
       const off = Math.hypot(Math.max(box[0] - x, 0, x - box[2]), Math.max(box[1] - z, 0, z - box[3]));
       mesh.visible = off < draw + away;
-      if (foot) foot.visible = off < near * 1.5 && away < near * 1.5;
+      for (const strip of flat) strip.visible = off < near * 1.5 && away < near * 1.5;
       if (trim) trim.visible = off < near && away < near * 1.5;
     }
     this.field.update(x, z, away);
@@ -278,7 +305,7 @@ class BuiltCity implements City {
     this.scene.remove(this.group);
     this.scene.fog = this.before.fog;
     this.scene.background = this.before.background;
-    const things = new Set<{ dispose(): void }>([this.sun, this.cutaway, this.landMap, this.field, this.signs]);
+    const things = new Set<{ dispose(): void }>([this.sun, this.cutaway, this.landMap, this.field, this.signs, this.rain]);
     for (const child of this.group.children) {
       if (!(child instanceof THREE.Mesh)) continue;
       things.add(child.geometry as THREE.BufferGeometry);

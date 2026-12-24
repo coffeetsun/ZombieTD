@@ -25,6 +25,13 @@ export interface BuildingRange {
   box: [minX: number, minZ: number, maxX: number, maxZ: number];
 }
 
+/** Strips on the ground, with one number for each corner. */
+export interface Strip {
+  positions: Float32Array;
+  dark: Float32Array;
+  indexes: Uint32Array;
+}
+
 /** A board with a building's name, over the front of its shop. */
 export interface SignSpot {
   building: number;
@@ -52,7 +59,9 @@ export interface Chunk {
   ranges: BuildingRange[];
   /** The darker ground along the foot of walls: strips from `dark` 1 at the wall to 0 further out. */
   signs: SignSpot[];
-  shade: { positions: Float32Array; dark: Float32Array; indexes: Uint32Array };
+  shade: Strip;
+  /** The ground in front of shops, where their light falls: 1 at the wall to 0 further out. */
+  spill: Strip;
 }
 
 /** Buildings made between two stops. */
@@ -90,7 +99,7 @@ function outlookOf(around: Around, building: number, ax: number, az: number, bx:
 
 /** Every building as a true-size solid with its surfaces, in square chunks by where its middle is. */
 export function* buildingSteps(place: PlaceFile, chunkSize: number, seed = 1): Steps<{ chunks: Chunk[] }> {
-  const open = new Map<string, { cx: number; cz: number; mesh: MeshBuilder; trim: MeshBuilder; trimOf: number[]; foot: Foot; signs: SignSpot[]; ranges: BuildingRange[] }>();
+  const open = new Map<string, { cx: number; cz: number; mesh: MeshBuilder; trim: MeshBuilder; trimOf: number[]; foot: Foot; spill: Foot; signs: SignSpot[]; ranges: BuildingRange[] }>();
   const total = place.buildings.length;
   yield { done: 0, total };
   const around = lookAround(place);
@@ -105,12 +114,12 @@ export function* buildingSteps(place: PlaceFile, chunkSize: number, seed = 1): S
 
     const middle = centroid(b.rings[0] ?? solids[0]?.rings[0] ?? []);
     const [cx, cz] = [Math.floor(middle.x / chunkSize), Math.floor(middle.z / chunkSize)];
-    const chunk = open.get(`${cx},${cz}`) ?? { cx, cz, mesh: new MeshBuilder(), trim: new MeshBuilder(), trimOf: [], foot: { positions: [], dark: [], indexes: [] }, signs: [], ranges: [] };
+    const chunk = open.get(`${cx},${cz}`) ?? { cx, cz, mesh: new MeshBuilder(), trim: new MeshBuilder(), trimOf: [], foot: { positions: [], dark: [], indexes: [] }, spill: { positions: [], dark: [], indexes: [] }, signs: [], ranges: [] };
     open.set(`${cx},${cz}`, chunk);
     const { mesh, trim, trimOf } = chunk;
     const firstIndex = mesh.indexCount;
     const range: BuildingRange = { building: index, firstIndex, indexCount: 0, minY: Infinity, maxY: 0, box: [Infinity, Infinity, -Infinity, -Infinity] };
-    const over = dress(b, index, solids, { mesh, trim, signs: chunk.signs }, around, seed);
+    const over = dress(b, index, solids, { mesh, trim, signs: chunk.signs, spill: chunk.spill }, around, seed);
     while (trimOf.length < trim.corners) trimOf.push(index);
     for (const { rings, base, height } of solids) {
       if (base === 0) for (const [r, ring] of rings.entries()) shadeFoot(chunk.foot, ring, r === 0 ? -SHADE : SHADE);
@@ -125,7 +134,7 @@ export function* buildingSteps(place: PlaceFile, chunkSize: number, seed = 1): S
     range.indexCount = mesh.indexCount - firstIndex;
     chunk.ranges.push(range);
   }
-  return { chunks: [...open.values()].map(({ cx, cz, mesh, trim, trimOf, foot, signs, ranges }) => ({
+  return { chunks: [...open.values()].map(({ cx, cz, mesh, trim, trimOf, foot, spill, signs, ranges }) => ({
     cx,
     cz,
     mesh: mesh.done(),
@@ -133,7 +142,8 @@ export function* buildingSteps(place: PlaceFile, chunkSize: number, seed = 1): S
     trimOf: Float32Array.from(trimOf),
     ranges,
     signs,
-    shade: { positions: Float32Array.from(foot.positions), dark: Float32Array.from(foot.dark), indexes: Uint32Array.from(foot.indexes) },
+    shade: stripOf(foot),
+    spill: stripOf(spill),
   })) };
 }
 
@@ -141,6 +151,32 @@ interface Foot {
   positions: number[];
   dark: number[];
   indexes: number[];
+}
+
+const stripOf = ({ positions, dark, indexes }: Foot): Strip => ({ positions: Float32Array.from(positions), dark: Float32Array.from(dark), indexes: Uint32Array.from(indexes) });
+
+/** How far the light of a shop falls, in metres, and how much wider it is there on each side. */
+const SPILL = 4.5;
+const SPILL_WIDER = 2.2;
+
+function spillLight({ positions, dark, indexes }: Foot, e: Edge, [ox, oz]: readonly [number, number]): void {
+  const long = Math.hypot(e.bx - e.ax, e.bz - e.az);
+  const [dx, dz] = [((e.bx - e.ax) / long) * SPILL_WIDER, ((e.bz - e.az) / long) * SPILL_WIDER];
+  const first = positions.length / 3;
+  const put = (x: number, z: number, light: number): void => {
+    positions.push(x, SHADE_HIGH, z);
+    dark.push(light);
+  };
+  put(e.ax, e.az, 1);
+  put(e.bx, e.bz, 1);
+  put(e.bx + ox * SPILL, e.bz + oz * SPILL, 0);
+  put(e.ax + ox * SPILL, e.az + oz * SPILL, 0);
+  // It fades to both sides as well.
+  put(e.ax - dx, e.az - dz, 0);
+  put(e.bx + dx, e.bz + dz, 0);
+  put(e.ax - dx * 0.7 + ox * SPILL * 0.7, e.az - dz * 0.7 + oz * SPILL * 0.7, 0);
+  put(e.bx + dx * 0.7 + ox * SPILL * 0.7, e.bz + dz * 0.7 + oz * SPILL * 0.7, 0);
+  for (const [a, b, c] of [[0, 1, 2], [0, 2, 3], [0, 3, 6], [0, 6, 4], [1, 5, 7], [1, 7, 2]] as const) indexes.push(first + a, first + b, first + c);
 }
 
 /** How wide the shade along a wall is, and how high over the ground it is drawn, in metres. */
@@ -181,7 +217,7 @@ function boardOn(e: Edge, out: readonly [number, number], first: number, buildin
 
 const part = (style: StyleId, name: WallPart): number => tileIndex(`${style}-${name}`);
 
-function dress(b: Building, index: number, solids: readonly { rings: number[][]; base: number; height: number }[], to: { mesh: MeshBuilder; trim: MeshBuilder; signs: SignSpot[] }, around: Around, seed: number): number {
+function dress(b: Building, index: number, solids: readonly { rings: number[][]; base: number; height: number }[], to: { mesh: MeshBuilder; trim: MeshBuilder; signs: SignSpot[]; spill: Foot }, around: Around, seed: number): number {
   const { mesh, trim } = to;
   const style = styleOf(b, seed);
   const front = frontOf(b, seed);
@@ -288,6 +324,7 @@ function dress(b: Building, index: number, solids: readonly { rings: number[][];
         if (style === 'flats-slab' && base === 0) balconies(trim, e, look.out, storeys, tint, clear);
         if (shop && b.name && e.to - e.from > Math.max(2.4, board?.wide ?? 0)) board = boardOn(e, look.out, storeys.first, index, b.name);
         if (shop && BLADED.has(style) && e.long > 4 && luck.next() < 0.7) blades(trim, e, look.out, storeys, top - PARAPET, luck.fork('blades', i), clear);
+        if (shop && e.to - e.from > 2.5) spillLight(to.spill, e, look.out);
         if (shop) awning(trim, e, look.out, storeys, shop as FrontId, luck.fork('awning', e.run), clear);
       });
     });

@@ -490,3 +490,42 @@ progress::-webkit-progress-value {
   font-size: 19px;
   font-variant-numeric: tabular-nums;
 }
+
+.look {
+  position: absolute;
+  top: calc(max(16px, env(safe-area-inset-top)) + 60px);
+  left: max(16px, env(safe-area-inset-left));
+  padding: 14px 16px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--night);
+}
+.look[hidden] {
+  display: none;
+}
+.look .row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.look .row + .row {
+  margin-top: 12px;
+}
+.look span {
+  min-width: 2.5em;
+}
+.look input {
+  width: 240px;
+  accent-color: #e2a04e;
+}
+.look output {
+  min-width: 3.2em;
+  font-variant-numeric: tabular-nums;
+}
+.look button {
+  padding: 8px 14px;
+}
+.look button[aria-pressed='true'] {
+  border-color: #e2a04e;
+  color: #f4cb7f;
+}

@@ -1,17 +1,26 @@
 import { expect, test } from '@playwright/test';
 
-/** Recorded landmarks from fixed spots. Angles are in degrees and distances in metres. */
+const STREET = 'place=shibuya-crossing&x=-135.5&z=-80&distance=24&pitch=20&yaw=160';
+
+/** Recorded landmarks from fixed spots at fixed hours. Angles are in degrees and distances in metres. */
 for (const [name, address] of [
-  ['a whole place from far out', 'place=marina-bay-sands&distance=1200&pitch=40'],
-  ['a building in front of the person is cut down', 'place=shibuya-crossing&x=-134.3&z=-60.8'],
-  ['a station from above', 'place=sapporo-station&x=40&z=-130&distance=450&pitch=60'],
-  ['a suburb at the default view', 'place=levittown&x=29.8&z=-77.3'],
-  ['as close and as flat as the camera goes', 'place=shibuya-crossing&x=-104.8&z=-104.8&distance=4&pitch=12'],
+  ['shibuya', 'place=shibuya-crossing'],
+  ['levittown', 'place=levittown&x=94&z=-140'],
+  ['sapporo', 'place=sapporo-station&x=40&z=-130'],
+  ['long-wall', 'place=shibuya-crossing&x=-60&z=-62&distance=14&pitch=14&yaw=62'],
+  ['from-120-m', 'place=shibuya-crossing&distance=120&pitch=40'],
+  ['from-800-m', 'place=shibuya-crossing&distance=800&pitch=40'],
+  ['dusk', 'place=levittown&x=94&z=-140&distance=34&pitch=30&hour=18.5'],
+  ['night', `${STREET}&hour=23`],
+  ['night-fog', 'place=shibuya-crossing&distance=30&pitch=25&hour=23&weather=fog'],
+  ['rain', 'place=marina-bay-sands&x=-20&z=20&distance=40&pitch=30&yaw=200&weather=rain'],
+  ['cut-down', 'place=shibuya-crossing&x=-134.3&z=-60.8'],
+  ['whole-place', 'place=marina-bay-sands&distance=1200&pitch=40'],
 ] as const) {
-  test(name, async ({ page }) => {
+  test(`the city: ${name}`, async ({ page }) => {
     await page.goto(`/?shot=1&ui=0&${address}`);
     await page.locator('body[data-ready="1"]').waitFor();
-    await expect(page).toHaveScreenshot(`city-${name.split(' ').slice(-2).join('-')}.png`);
+    await expect(page).toHaveScreenshot(`city-${name}.png`);
   });
 }
 

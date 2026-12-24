@@ -18,8 +18,8 @@ const channels = (s: Sky): number[] => [
   ...[s.sun, s.sky, s.ground, s.fog, s.zenith].flatMap((c) => c.map((v) => v / 255)),
   s.sunStrength,
   s.ambient,
-  s.fogStart / 500,
-  s.fogEnd / 1500,
+  s.fogStart / 1500,
+  s.fogEnd / 4000,
   s.windowsLit,
 ];
 

@@ -30,6 +30,7 @@ export interface Sky {
   lampsOn: boolean;
   wet: number;
   cloud: number;
+  rain: number;
 }
 
 const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
@@ -42,13 +43,17 @@ export function skyAt(minute: number, weather: Weather): Sky {
   const b = SKY_KEYS[(at + 1) % SKY_KEYS.length] as SkyKey;
   const t = (hour - a.hour) / ((b.hour > a.hour ? b.hour : 24) - a.hour);
   const w = WEATHER_TABLE[weather];
+  const { elevation } = sunAt(minute);
+  // Cloud greys the day. At night there is little to grey: the dark stays blue, and mist glows with the town's lamps.
+  const day = Math.max(0, Math.min(1, (elevation + FADE) / (2.5 * FADE)));
+  const [grey, dim] = [w.grey * mix(0.35, 1, day), mix(1, w.dim, day)];
   const colour = (key: 'sun' | 'sky' | 'ground' | 'zenith' | 'fog'): Colour => {
     const clear = mixed(a[key], b[key], t);
     const light = 0.3 * clear[0] + 0.59 * clear[1] + 0.11 * clear[2];
-    const [r, g, bl] = mixed(clear, [light * 0.98, light, light * 1.03], w.grey);
-    return [Math.min(255, r * w.dim), Math.min(255, g * w.dim), Math.min(255, bl * w.dim)];
+    const [r, g, bl] = mixed(clear, [light * 0.98, light, light * 1.03], grey);
+    const by = dim * (key === 'fog' ? mix(w.glow, 1, day) : 1);
+    return [Math.min(255, r * by), Math.min(255, g * by), Math.min(255, bl * by)];
   };
-  const { elevation } = sunAt(minute);
   const fade = Math.min(1, Math.abs(elevation) / FADE);
   return {
     sun: colour('sun'),
@@ -65,5 +70,28 @@ export function skyAt(minute: number, weather: Weather): Sky {
     lampsOn: elevation < LAMPS_BELOW,
     wet: w.wet,
     cloud: w.cloud,
+    rain: w.rain,
+  };
+}
+
+/** The first sky with this share of the second in it. Lamps are those of the first. */
+export function blendSky(a: Sky, b: Sky, share: number): Sky {
+  const colour = (key: 'sun' | 'sky' | 'ground' | 'zenith' | 'fog'): Colour => mixed(a[key], b[key], share);
+  const number = (key: 'sunStrength' | 'ambient' | 'fogStart' | 'fogEnd' | 'windowsLit' | 'wet' | 'cloud' | 'rain'): number => mix(a[key], b[key], share);
+  return {
+    sun: colour('sun'),
+    sunStrength: number('sunStrength'),
+    sky: colour('sky'),
+    ground: colour('ground'),
+    ambient: number('ambient'),
+    zenith: colour('zenith'),
+    fog: colour('fog'),
+    fogStart: number('fogStart'),
+    fogEnd: number('fogEnd'),
+    windowsLit: number('windowsLit'),
+    lampsOn: a.lampsOn,
+    wet: number('wet'),
+    cloud: number('cloud'),
+    rain: number('rain'),
   };
 }

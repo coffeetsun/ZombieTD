@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { expect, test } from 'vitest';
-import { cellFor, createPerson, rowFor } from '../../../src/render/person.ts';
+import { type Weather, WEATHERS } from '../../../src/content/sky.ts';
+import { skyAt } from '../../../src/sim/world/sun.ts';
+import { cellFor, personLight, createPerson, rowFor } from '../../../src/render/person.ts';
 import { defaultLook } from '../../../src/sim/person/look.ts';
 
 const NORTH = { x: 0, z: -1 };
@@ -38,4 +40,11 @@ test('they stand where they are put, 1.75 m tall, with their feet on the ground'
   expect((box.min.z + box.max.z) / 2).toBeCloseTo(-7, 5);
   person.dispose();
   expect(scene.children).toHaveLength(0);
+});
+
+test('the person is as light as the world by day, and never darker than 55% at night', () => {
+  const at = (hour: number, weather: Weather) => Math.max(...personLight(skyAt(hour * 60, weather))) / 255;
+  expect(at(12, 'clear')).toBeGreaterThan(0.95);
+  for (const weather of WEATHERS) for (let hour = 0; hour < 24; hour++) expect(at(hour, weather)).toBeGreaterThanOrEqual(0.55);
+  expect(at(0, 'clear')).toBeLessThan(at(12, 'clear') - 0.2);
 });

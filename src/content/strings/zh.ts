@@ -94,6 +94,15 @@ export const S = {
   quality_medium: '中',
   quality_low: '低',
 
+  look: '外观',
+  time: '时间',
+  weather: '天气',
+  auto: '自动',
+  weather_clear: '晴',
+  weather_overcast: '阴',
+  weather_rain: '雨',
+  weather_fog: '雾',
+
   kind_flats: '住宅楼',
   kind_house: '独栋住宅',
   kind_supermarket: '超市',

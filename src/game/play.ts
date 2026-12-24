@@ -3,7 +3,7 @@ import { fill } from '../core/fill.ts';
 import { buildCity, type City } from '../render/city/build.ts';
 import { followStep } from '../render/follow.ts';
 import type { Orbit } from '../render/orbit.ts';
-import { createPerson, type PersonView } from '../render/person.ts';
+import { createPerson, personLight, type PersonView } from '../render/person.ts';
 import type { Quality } from '../render/quality.ts';
 import { spread } from '../render/spread.ts';
 import type { Stage } from '../render/stage.ts';
@@ -11,14 +11,17 @@ import { move, nearestFree, type Spot, type WalkMap } from '../sim/city/walk.ts'
 import { propSteps } from '../sim/city/props.ts';
 import type { Look } from '../sim/person/look.ts';
 import type { PlaceFile } from '../sim/place/shape.ts';
+import type { Clock } from '../sim/world/clock.ts';
 import type { Save } from '../sim/save/shape.ts';
 import { showAreaMap } from '../ui/areaMap.ts';
 import { button, h } from '../ui/dom.ts';
 import { notify } from '../ui/notice.ts';
+import { lookPanel } from '../ui/lookPanel.ts';
 import { qualityButton } from '../ui/quality.ts';
 import { attachStick, steer, type Stick } from '../ui/stick.ts';
 import { createPlayClock } from './playClock.ts';
 import type { SaveStore } from './saves.ts';
+import { createWorldTime, type WorldTime } from './worldTime.ts';
 
 /** Metres from the person's middle to their side. */
 const PERSON = 0.3;
@@ -86,7 +89,8 @@ export interface View {
 export interface World {
   city: City;
   walk: Walk;
-  /** One frame: the person walks, the camera follows, the city keeps up. */
+  time: WorldTime;
+  /** One frame: the clock goes on, the person walks, the camera follows, the city keeps up. */
   frame(dt: number, way: { dx: number; dz: number }): void;
   dispose(): void;
 }
@@ -94,7 +98,7 @@ export interface World {
 export async function openWorld(
   stage: Stage,
   view: View,
-  { place, look, start, quality, seed }: { place: PlaceFile; look: Look; start: Spot; quality: Quality; seed: number },
+  { place, look, start, quality, seed, clock }: { place: PlaceFile; look: Look; start: Spot; quality: Quality; seed: number; clock: Clock },
   onProgress: (share: number) => void,
 ): Promise<World> {
   const { props, map } = await spread(propSteps(place, seed), (done, total) => onProgress((0.5 * done) / Math.max(1, total)));
@@ -102,7 +106,12 @@ export async function openWorld(
   const city = await buildCity(stage.scene, place, quality, (done, total) => onProgress(0.5 + (0.5 * done) / total), { seed, props });
   const person: PersonView = createPerson(stage.scene, look);
   view.setOrbit({ ...view.orbit(), target: walk.at() });
+  const time = createWorldTime(clock, seed);
   const frame = (dt: number, way: { dx: number; dz: number }, settle = false): void => {
+    time.step(dt);
+    const { minute, sky } = time.shown();
+    city.setSky(sky, minute);
+    person.setLight(personLight(sky), city.night());
     walk.step(dt, way);
     view.setOrbit(followStep(view.orbit(), walk.at(), Math.min(dt, LONGEST)));
     person.place(walk.at(), walk.heading(), walk.speed(), dt, view.orbit());
@@ -112,6 +121,7 @@ export async function openWorld(
   return {
     city,
     walk,
+    time,
     frame: (dt, way) => frame(dt, way),
     dispose() {
       person.dispose();
@@ -151,7 +161,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     stage.stop();
     ui.replaceChildren(h('div', 'building', line));
     try {
-      world = await openWorld(stage, view, { place, look: save.person, start: save.player, quality: deps.quality, seed: save.seed }, tell);
+      world = await openWorld(stage, view, { place, look: save.person, start: save.player, quality: deps.quality, seed: save.seed, clock: save.clock }, tell);
     } catch {
       notify(S.buildFailed);
       deps.leave();
@@ -162,7 +172,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   const clock = createPlayClock(save.playedSeconds, performance.now());
   const keep = async (): Promise<void> => {
     const player = world ? { ...save.player, ...world.walk.at() } : save.player;
-    const kept = await store.write({ ...save, player, playedSeconds: clock.seconds(performance.now()) }, Date.now());
+    const kept = await store.write({ ...save, player, clock: world ? { ...world.time.clock() } : save.clock, playedSeconds: clock.seconds(performance.now()) }, Date.now());
     // Without storage the title already says that nothing is kept.
     if (!kept.ok && store.usable) notify(S.notSaved);
   };
@@ -198,7 +208,10 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
       world?.city.setQuality(quality);
       deps.setQuality(quality);
     });
-  ui.replaceChildren(h('div', 'hud', back, openMap, level));
+  const time = world?.time;
+  const look = time && lookPanel(time.override(), () => time.shown().minute / 60, (choice) => time.show(choice));
+  ui.replaceChildren(h('div', 'hud', back, openMap, level, look?.toggle ?? null));
+  if (look) ui.append(look.panel);
 
   const stick = world && attachStick(canvas, ui);
   deps.setStick(stick);

@@ -292,7 +292,7 @@ const FLAT = `
     // Large soft patches in steps, so that wide ground is not one flat colour.
     float patch_ = blur(floor(vAt.xz * 2.0) / 2.0 * 0.11) * 0.65 + blur(floor(vAt.xz * 4.0) / 4.0 * 0.37) * 0.35;
     surface.rgb *= 0.9 + floor(patch_ * 5.0) / 5.0 * 0.22;
-    surface.rgb *= mix(vec3(1.0), vec3(0.5, 0.53, 0.6), uWet);
+    surface.rgb *= mix(vec3(1.0), vec3(0.68, 0.71, 0.78), uWet);
   }`;
 
 const BLUR = `
@@ -452,5 +452,22 @@ export function signMaterial(radius: number, light: Light, levels: THREE.DataTex
     shader.fragmentShader = shader.fragmentShader.replace('//more', 'uniform sampler2D uNames;');
   });
   material.side = THREE.DoubleSide;
+  return material;
+}
+
+/** Light that falls out of the fronts of shops onto the ground, by night. */
+export function spillMaterial(light: Light): THREE.ShaderMaterial {
+  const material = footMaterial();
+  material.uniforms = { uNight: light.uNight, uLit: light.uLit };
+  material.blending = THREE.AdditiveBlending;
+  material.fragmentShader = `
+    uniform float uNight;
+    uniform float uLit;
+    varying float vDark;
+    varying float vAway;
+    void main() {
+      float level = floor(vDark * 7.0 + 0.5) / 7.0;
+      gl_FragColor = vec4(vec3(1.0, 0.7, 0.4) * level * level * 0.2 * uNight * min(1.0, uLit * 1.8) * (1.0 - smoothstep(100.0, 260.0, vAway)), 1.0);
+    }`;
   return material;
 }
