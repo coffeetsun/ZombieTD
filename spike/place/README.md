@@ -68,9 +68,11 @@ Checked in Chromium: the four places through the real search box; tap, turn, pin
 
 ## How big should the person be?
 
+**Decided by the owner, 24 Dec 2026: 1×, true scale** ("go 1x, I don't want narrow alleys"). It is the default. The camera now starts 14.5 m away, so the person still fills a sixth of the screen's height. The comparison below was made before that, at 21.5 m.
+
 The owner's note on the first build: too small, no detail. That person was already 2.3 m tall, not true scale. They looked tiny because the camera stood 55 m away and the drawing was only 14 by 18 pixels.
 
-Now the person is drawn at 48 by 72 pixels in 22 colours (front, back, side; 2 idle and 6 walking pictures), and the camera starts 21.5 m away. The 数据 panel has 人物大小, which changes the person, shadow and collision only. Compare `screenshots/levittown-wall-*.png`:
+Now the person is drawn at 48 by 72 pixels in 22 colours (front, back, side; 2 idle and 6 walking pictures), and the camera starts much closer. The 数据 panel has 人物大小, which changes the person, shadow and collision only. Compare `screenshots/levittown-wall-*.png`:
 
 | Size | Height | Share of the screen | Beside a real house (5.7 m, two floors) |
 |---|---|---|---|
@@ -78,7 +80,7 @@ Now the person is drawn at 48 by 72 pixels in 22 colours (front, back, side; 2 i
 | 1.5× | 2.6 m | 1/6 | Head level with the top of the ground-floor windows. Reads as a sturdy hero, not as a mistake. Taller than a real 2.1 m door. |
 | 2× | 3.5 m | nearly 1/4 | Taller than the ground floor, as tall as a kiosk at Shibuya. A giant. |
 
-**My pick: 1.5×**, if doors, cars and furniture are later drawn to match the person and not the real world. If those must be true size, 1.25× (2.2 m).
+My pick had been 1.5×, if doors, cars and furniture are later drawn to match the person and not the real world. If those must be true size, 1.25× (2.2 m).
 
 **Does a wider body get stuck?** Hardly. Collision radius is 0.3 m times the size. Share of mapped street length where the person does not fit:
 
@@ -95,9 +97,10 @@ Zoomed far out the person never gets smaller than about 34 points, so all four s
 
 - Fixed: the camera can now look up. Keep dragging two fingers upwards past the lowest angle. The SkyPark on Marina Bay Sands shows (`screenshots/marina-lookup.png`).
 - Fixed: a building the person stood right in front of used to turn see-through.
+- Fixed: with the close camera, a building just beside the line of sight filled half the screen. Buildings right by the camera now fade too (`screenshots/shibuya-alley.png`, a real alley 2.25 m wide).
+- The price: in some alleys both walls fade and only their feet are left, so it stops feeling like an alley. Part 1's cutaway design should keep more of the wall, for example the lowest metre.
 - Up close the ground is bare: wide plain asphalt and grass. The nearer camera needs street detail (kerbs, signs, cars, doors) that the far one did not.
 - Tags crowd badly in a city centre. Shibuya has over 170.
-- Among towers, buildings beside the person still fill the screen; only what hides the person fades.
 - The person can walk on water. Bridges and railways lie flat on the ground, and there are no hills.
 - Walking straight stops at the first building.
 
@@ -105,7 +108,7 @@ Zoomed far out the person never gets smaller than about 34 points, so all four s
 
 1. **Use Overture, fetched once and kept in the save.** Do not count on fetching the same release again.
 2. **Heights need a better guess.** From 17% to 74% are guessed. Learn from neighbours with known heights, and let the owner correct their own block.
-3. **Fix the person's size first**, since doors, rooms, cars and furniture are all drawn against it.
+3. **Everything is true size**: person, doors, rooms, cars and furniture. The close camera and the drawing carry readability.
 4. **Path-finding and water edges belong in part 1.**
 5. **Tags need rules**: nearest few, or only on request.
 6. **Bridges, railways above ground and slopes** need a decision after the owner sees their own place.

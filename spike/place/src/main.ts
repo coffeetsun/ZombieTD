@@ -107,7 +107,7 @@ function world(raw: Raw, place: ReturnType<typeof build>) {
   scene.add(me, glow, foot, mark);
 
   let at: P = walls.start(), goal: P | undefined, stuck = 0, walked = 0, dirX = 0, dirZ = 1;
-  let yaw = 0, tilt = 0.38, dist = 21.5, size = 1.5; const focus = new THREE.Vector3(at[0], 1.2, at[1]); // person is 1.75 m times size; at 1.5 this view makes them a sixth of the screen's height
+  let yaw = 0, tilt = 0.38, dist = 14.5, size = 1; const focus = new THREE.Vector3(at[0], 1.2, at[1]); // person is 1.75 m times size; at 1 this view makes them a sixth of the screen's height
   const keys = new Set<string>();
 
   // ---- on-screen controls ----

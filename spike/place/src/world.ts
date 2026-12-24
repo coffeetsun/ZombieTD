@@ -100,10 +100,11 @@ export class Buildings {
   look(eye: THREE.Vector3, at: THREE.Vector3, tall: number, wide: number) {
     this.goal.fill(0);
     const d = Math.hypot(at.x - eye.x, at.z - eye.z) || 1, sx = -(at.z - eye.z) / d, sz = (at.x - eye.x) / d;
-    for (const [side, y] of [[0, 0.2], [0, tall * 0.9], [-wide, tall * 0.5], [wide, tall * 0.5]]) {
-      const tx = at.x + sx * side, tz = at.z + sz * side;
-      for (const b of this.list) if (!this.goal[b.g] && hit(b, eye, tx, y, tz) < 1) this.goal[b.g] = 255;
-    }
+    const mark = (from: THREE.Vector3, tx: number, y: number, tz: number) => { for (const b of this.list) if (!this.goal[b.g] && hit(b, from, tx, y, tz) < 1) this.goal[b.g] = 255; };
+    for (const [side, y] of [[0, 0.2], [0, tall * 0.9], [-wide, tall * 0.5], [wide, tall * 0.5]]) mark(eye, at.x + sx * side, y, at.z + sz * side);
+    // Up close, a building just beside the line fills half the screen: also look from either side of the eye. All lines end at the person, so walls behind them stay.
+    const reach = Math.min(6, d * 0.35);
+    for (const k of [-1, -0.5, 0.5, 1]) mark(new THREE.Vector3(eye.x + sx * reach * k, eye.y, eye.z + sz * reach * k), at.x, tall * 0.5, at.z);
   }
   step(dt: number) {
     let ch = false; const k = Math.max(1, Math.round(dt * 1100));
