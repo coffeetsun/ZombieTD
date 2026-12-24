@@ -1,0 +1,35 @@
+{
+  "name": "moshi",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": { "node": "22.x" },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "check": "npm run check:types && npm run check:content && npm run check:guards",
+    "check:types": "tsc",
+    "check:content": "node scripts/check-content.ts",
+    "check:guards": "vitest run tests/guards",
+    "pictures": "npm run build && playwright test --trace off",
+    "pictures:update": "npm run build && playwright test --trace off --update-snapshots"
+  },
+  "dependencies": {
+    "three": "0.188.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "22.20.8",
+    "@types/pngjs": "6.0.5",
+    "@types/three": "0.188.0",
+    "fake-indexeddb": "6.2.9",
+    "pngjs": "7.0.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.5",
+    "vite-plugin-pwa": "2.0.0",
+    "vitest": "5.1.2"
+  }
+}
