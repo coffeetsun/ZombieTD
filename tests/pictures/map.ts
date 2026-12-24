@@ -82,6 +82,7 @@ export async function toConfirm(page: Page): Promise<void> {
 /** All the way into a new game. */
 export async function newGame(page: Page): Promise<void> {
   await toConfirm(page);
-  await tap(page, S.start);
+  await tap(page, S.next);
+  await tap(page, S.done);
   await expect(page.getByRole('button', { name: S.backToTitle })).toBeVisible();
 }

@@ -7,6 +7,7 @@ import { twoBuildings } from '../place/twoBuildings.ts';
 import v0Fixture from './fixtures/v0.json' with { type: 'json' };
 import v1Fixture from './fixtures/v1.json' with { type: 'json' };
 import v2Fixture from './fixtures/v2.json' with { type: 'json' };
+import v3Fixture from './fixtures/v3.json' with { type: 'json' };
 
 test('a new save starts outside on the first morning', () => {
   const s = newSave('a', 'x', 5);
@@ -32,6 +33,12 @@ test('version 1, which had no place, is brought up to date', () => {
 
 test('version 2, which had nobody in it, gets the first look and keeps its place', () => {
   expect(parseSave(v2Fixture)).toEqual(ok({ ...v2Fixture, version: 3, person: defaultLook() }));
+});
+
+test('a save from before there was more to choose from loads with the same look', () => {
+  const r = parseSave(structuredClone(v3Fixture));
+  expect(r).toEqual(ok(v3Fixture));
+  expect(r.ok && r.value.person).toEqual(defaultLook());
 });
 
 test('a save keeps its place', () => {

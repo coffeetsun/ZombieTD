@@ -1,14 +1,17 @@
 import { S } from '../content/strings/zh.ts';
 import { fill } from '../core/fill.ts';
+import { createRng } from '../core/rng.ts';
 import { type LatLon, toLatLon, toMetres } from '../core/geo.ts';
 import { makePlace, sketchPlace } from '../sim/place/make.ts';
 import type { RawFeatures } from '../sim/place/raw.ts';
 import { type FetchProblem, type MapSource, type Theme, THEMES } from '../sim/place/source.ts';
 import { summarise } from '../sim/place/summary.ts';
+import type { Look } from '../sim/person/look.ts';
 import { newSave, type Save } from '../sim/save/shape.ts';
 import type { SaveStore } from '../sim/save/store.ts';
 import { button, h, randomId } from './dom.ts';
 import { attachPanZoom, type Drawable, drawPlace, fitView, HEIGHT_STEPS, kindColours, liveCanvas, type View } from './flatMap.ts';
+import { type Maker, makePerson } from './makePerson.ts';
 import { FIRST, type NewGameEvent, type NewGameState, type SearchMessage, step } from './newGameSteps.ts';
 import { notify } from './notice.ts';
 import { oneAtATime } from './once.ts';
@@ -58,7 +61,7 @@ const swatch = (colour: string): HTMLElement => {
 };
 const fact = (name: string, value: string | number): HTMLElement => h('div', '', h('dt', '', name), h('dd', '', String(value)));
 
-/** The screens of a new game: search, pin, download, confirm. It takes the whole of `root`. */
+/** The screens of a new game: search, pin, download, confirm, and the player's own person. It takes the whole of `root`. */
 export function showNewGame(root: HTMLElement, deps: NewGameDeps, on: { start(save: Save): void; cancel(): void }): void {
   let state: NewGameState = FIRST;
   /** Raised when what is being waited for no longer matters. Late answers are then dropped. */
@@ -82,7 +85,7 @@ export function showNewGame(root: HTMLElement, deps: NewGameDeps, on: { start(sa
     toMetres(s.map?.centre ?? s.centre, s.centre);
 
   const draw = liveCanvas(canvas, (ctx, size) => {
-    if (state.at === 'search' || state.at === 'results') return;
+    if (state.at === 'search' || state.at === 'results' || state.at === 'person') return;
     const shape = `${size.width}x${size.height}`;
     if (!touched && shape !== fittedTo) view = null;
     fittedTo = shape;
@@ -188,15 +191,21 @@ export function showNewGame(root: HTMLElement, deps: NewGameDeps, on: { start(sa
     );
   };
 
+  /** The person as they are being made. Going back to the map and on again keeps them. */
+  let maker: Maker | null = null;
   const start = once(async () => {
-    if (state.at !== 'confirm') return;
+    if (state.at !== 'person' || !maker) return;
+    const person: Look = maker.look();
     const { place, seed } = state;
     send({ type: 'save' });
     try {
       const listed = await deps.store.list();
-      const save: Save = { ...newSave(randomId(), newSaveName(listed.ok ? listed.value : []), seed), place };
+      const save: Save = { ...newSave(randomId(), newSaveName(listed.ok ? listed.value : []), seed), place, person };
       const written = await deps.store.write(save, deps.now());
-      if (written.ok) return on.start(save);
+      if (written.ok) {
+        maker.stop();
+        return on.start(save);
+      }
     } catch (error) {
       send({ type: 'saveFailed' });
       throw error;
@@ -302,9 +311,6 @@ export function showNewGame(root: HTMLElement, deps: NewGameDeps, on: { start(sa
     const steps = HEIGHT_STEPS.map(({ below, colour }, i) =>
       h('li', '', swatch(colour), below === Number.POSITIVE_INFINITY ? fill(S.above, { m: HEIGHT_STEPS[i - 1]?.below ?? 0 }) : fill(S.below, { m: below })),
     );
-    const startButton = button(S.start, start, 'primary');
-    const againButton = button(S.chooseAgain, () => send({ type: 'back' }));
-    startButton.disabled = againButton.disabled = s.saving;
     return [
       h('h2', '', S.confirmTitle),
       h('p', '', `${fill(S.buildingCount, { n: sum.buildings })} · ${fill(S.tallest, { m: Math.round(sum.tallest) })}`),
@@ -320,8 +326,7 @@ export function showNewGame(root: HTMLElement, deps: NewGameDeps, on: { start(sa
         h('h3', '', S.kinds),
         h('ul', 'legend', ...kinds),
       ),
-      ...(s.message === null ? [] : [alert(S.notKept)]),
-      h('div', 'choices', startButton, againButton),
+      h('div', 'choices', button(S.next, () => send({ type: 'chosen' }), 'primary'), button(S.chooseAgain, () => send({ type: 'back' }))),
     ];
   };
 
@@ -338,11 +343,23 @@ export function showNewGame(root: HTMLElement, deps: NewGameDeps, on: { start(sa
         return problemPanel(s);
       case 'confirm':
         return confirmPanel(s);
+      case 'person':
+        return [];
     }
   };
 
   function render(before: NewGameState | null): void {
     if (state.at === 'downloading' && before?.at === 'downloading') return showProgress(state);
+    if (state.at === 'person') {
+      maker ??= makePerson(null, createRng(state.seed).fork('person'), { note: S.personNote, back: () => send({ type: 'back' }), done: start });
+      maker.tell(state.message === null ? null : S.notKept);
+      maker.busy(state.saving);
+      if (!maker.element.isConnected) root.replaceChildren(maker.element);
+      maker.start();
+      return;
+    }
+    maker?.stop();
+    if (before?.at === 'person') root.replaceChildren(screen);
     screen.dataset.at = state.at;
     canvas.hidden = state.at === 'search' || state.at === 'results';
     // A new small map has a new middle: the view moves over to it, so that nothing jumps.

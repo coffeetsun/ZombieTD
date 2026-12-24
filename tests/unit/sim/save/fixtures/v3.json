@@ -1,0 +1,94 @@
+{
+  "version": 3,
+  "id": "3f9c0a7be1d24568a0c1d2e3f4051627",
+  "name": "第3个存档",
+  "seed": 2718281828,
+  "place": {
+    "formatVersion": 1,
+    "centre": {
+      "lat": 0,
+      "lon": 0
+    },
+    "radius": 800,
+    "source": {
+      "name": "overture",
+      "release": "2026-12-16.0"
+    },
+    "buildings": [
+      {
+        "id": "hall",
+        "rings": [
+          [
+            -20,
+            -20,
+            20,
+            -20,
+            20,
+            20,
+            -20,
+            20
+          ]
+        ],
+        "parts": [],
+        "height": 12,
+        "heightFrom": "real",
+        "floors": [
+          12
+        ],
+        "basements": 0,
+        "kind": "public",
+        "kindFrom": "data",
+        "name": null,
+        "shops": []
+      }
+    ],
+    "streets": [
+      {
+        "pts": [
+          -100,
+          30,
+          100,
+          30
+        ],
+        "cls": "street",
+        "width": 8,
+        "level": "ground"
+      }
+    ],
+    "ground": [],
+    "points": []
+  },
+  "person": {
+    "gender": "male",
+    "build": 0,
+    "skin": 0,
+    "faceShape": 0,
+    "eyes": 0,
+    "eyeColour": 0,
+    "brows": 0,
+    "nose": 0,
+    "mouth": 0,
+    "hair": 0,
+    "hairColour": 0,
+    "marks": [],
+    "top": 0,
+    "topColour": 0,
+    "bottom": 0,
+    "bottomColour": 1,
+    "shoes": 0,
+    "carried": []
+  },
+  "player": {
+    "x": 0,
+    "z": 0,
+    "floor": 0,
+    "building": null
+  },
+  "clock": {
+    "day": 1,
+    "minute": 480
+  },
+  "floors": {},
+  "changes": {},
+  "playedSeconds": 754.2130000000001
+}

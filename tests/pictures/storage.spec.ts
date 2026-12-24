@@ -20,7 +20,8 @@ test('without storage the title says so, and a place that cannot be kept is not 
   await expect(page.getByText(S.storageOff)).toBeVisible();
   await expect(page).toHaveScreenshot('title-no-storage.png');
   await toConfirm(page);
-  await tap(page, S.start);
+  await tap(page, S.next);
+  await tap(page, S.done);
   await expect(page.getByText(S.notKept)).toBeVisible();
 });
 

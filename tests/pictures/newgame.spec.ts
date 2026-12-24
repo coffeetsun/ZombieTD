@@ -119,9 +119,10 @@ test('a device that will not keep the place says so, and lists no save', async (
   await fakeMap(page);
   await page.goto('/');
   await toConfirm(page);
-  await tap(page, S.start);
+  await tap(page, S.next);
+  await tap(page, S.done);
   await expect(page.getByText(S.notKept)).toBeVisible();
-  await expect(page.getByRole('button', { name: S.start, exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: S.done, exact: true })).toBeEnabled();
   await page.reload();
   await expect(page.getByRole('button', { name: S.newGame })).toBeVisible();
   await expect(page.getByRole('button', { name: S.continue })).toHaveCount(0);

@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import { S } from '../content/strings/zh.ts';
 import { fill } from '../core/fill.ts';
+import { createRng } from '../core/rng.ts';
 import { buildCity, type City } from '../render/city/build.ts';
 import { followStep } from '../render/follow.ts';
 import type { Orbit } from '../render/orbit.ts';
@@ -20,6 +21,7 @@ import type { Save } from '../sim/save/shape.ts';
 import { showAreaMap } from '../ui/areaMap.ts';
 import { button, h } from '../ui/dom.ts';
 import { notify } from '../ui/notice.ts';
+import { makePerson } from '../ui/makePerson.ts';
 import { lookPanel } from '../ui/lookPanel.ts';
 import { qualityButton } from '../ui/quality.ts';
 import { attachStick, steer, type Stick } from '../ui/stick.ts';
@@ -44,6 +46,8 @@ export interface World {
   sendTo(x: number, z: number, level?: 0 | 1): void;
   /** Sends them to what is seen at a place on the screen: from -1 to 1 across it, and from the bottom up. */
   sendToSeen(right: number, up: number, run: boolean): void;
+  /** The person looks like this from now on. */
+  setLook(look: Look): void;
   /** One frame: the clock goes on, the person walks, the camera follows, the city keeps up. */
   frame(dt: number, way: { dx: number; dz: number }): void;
   dispose(): void;
@@ -58,7 +62,7 @@ export async function openWorld(
   const { props, map, doors } = await spread(propSteps(place, seed), (done, total) => onProgress((0.5 * done) / Math.max(1, total)));
   const walk = createWalk(map, start);
   const city = await buildCity(stage.scene, place, quality, (done, total) => onProgress(0.5 + (0.5 * done) / total), { seed, props, doors });
-  const person: PersonView = createPerson(stage.scene, look);
+  let person: PersonView = createPerson(stage.scene, look);
   const mark = createPathMark(stage.scene);
   const doorAt = doorFinder(place, doors);
   const height = (s: Spot): number => heightAt(map, s);
@@ -95,6 +99,11 @@ export async function openWorld(
       const door = hit.building === null ? null : doorFor(doors, hit.building, hit, walk.at());
       walk.send(hit, { run, door, found });
     },
+    setLook(next) {
+      person.dispose();
+      person = createPerson(stage.scene, next);
+      frame(0, { dx: 0, dz: 0 });
+    },
     frame: (dt, way) => frame(dt, way),
     dispose() {
       mark.dispose();
@@ -127,6 +136,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   const { stage, view, canvas, ui, store, save } = deps;
   const { place } = save;
   let world: World | null = null;
+  let look: Look = save.person;
   if (place) {
     const line = h('p', '');
     const tell = (share: number): void => void (line.textContent = fill(S.building, { percent: Math.floor(share * 100) }));
@@ -135,7 +145,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     stage.stop();
     ui.replaceChildren(h('div', 'building', line));
     try {
-      world = await openWorld(stage, view, { place, look: save.person, start: { ...save.player, level: save.player.building === null && save.player.floor === 1 ? 1 : 0 }, quality: deps.quality, seed: save.seed, clock: save.clock, onShort: () => notify(S.cannotReach) }, tell);
+      world = await openWorld(stage, view, { place, look, start: { ...save.player, level: save.player.building === null && save.player.floor === 1 ? 1 : 0 }, quality: deps.quality, seed: save.seed, clock: save.clock, onShort: () => notify(S.cannotReach) }, tell);
     } catch {
       notify(S.buildFailed);
       deps.leave();
@@ -148,7 +158,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     const at = world?.walk.at();
     // Outside, floor 1 is the deck of a bridge.
     const player = at ? { ...save.player, x: at.x, z: at.z, floor: at.level } : save.player;
-    const kept = await store.write({ ...save, player, clock: world ? { ...world.time.clock() } : save.clock, playedSeconds: clock.seconds(performance.now()) }, Date.now());
+    const kept = await store.write({ ...save, person: look, player, clock: world ? { ...world.time.clock() } : save.clock, playedSeconds: clock.seconds(performance.now()) }, Date.now());
     // Without storage the title already says that nothing is kept.
     if (!kept.ok && store.usable) notify(S.notSaved);
   };
@@ -185,10 +195,34 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
       world?.city.setQuality(quality);
       deps.setQuality(quality);
     });
+  // Until there are mirrors and wardrobes. The person stands behind the screen, and the picture rests.
+  const openMaker =
+    world &&
+    button(S.appearance, () => {
+      stage.stop();
+      const shut = (): void => {
+        maker.stop();
+        maker.element.remove();
+        stage.start();
+      };
+      const maker = makePerson(look, createRng(clock.seconds(performance.now()) * 1000).fork('person', save.seed), {
+        note: S.personNote,
+        back: shut,
+        done(next) {
+          look = next;
+          world?.setLook(next);
+          shut();
+          void keep();
+        },
+      });
+      maker.element.classList.add('over');
+      ui.append(maker.element);
+      maker.start();
+    });
   const time = world?.time;
-  const look = time && lookPanel(time.override(), () => time.shown().minute / 60, (choice) => time.show(choice));
-  ui.replaceChildren(h('div', 'hud', back, openMap, level, look?.toggle ?? null));
-  if (look) ui.append(look.panel);
+  const sky = time && lookPanel(time.override(), () => time.shown().minute / 60, (choice) => time.show(choice));
+  ui.replaceChildren(h('div', 'hud', back, openMap, level, sky?.toggle ?? null, openMaker));
+  if (sky) ui.append(sky.panel);
 
   const stick = world && attachStick(canvas, ui);
   const noTaps = world && attachTaps(canvas, (x, y, double) => world?.sendToSeen((x / canvas.clientWidth) * 2 - 1, 1 - (y / canvas.clientHeight) * 2, double));

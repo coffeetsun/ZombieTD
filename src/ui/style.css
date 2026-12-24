@@ -529,3 +529,102 @@ progress::-webkit-progress-value {
   border-color: #e2a04e;
   color: #f4cb7f;
 }
+
+/* Making a person: them on one side, what can be chosen on the other. */
+.maker {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr) min(560px, 56%);
+  height: 100%;
+  background: var(--night);
+}
+.maker.over {
+  position: fixed;
+  inset: 0;
+}
+.stand {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 24px;
+  --feet: 84%;
+  background: radial-gradient(ellipse 190px 34px at 50% var(--feet), rgb(0 0 0 / 0.45), transparent 70%), linear-gradient(#3a4149, #2b3037 calc(var(--feet) - 6%), #343a41 calc(var(--feet) - 6%), #2a2f35);
+}
+.figure {
+  width: auto;
+  height: min(76%, 648px);
+  max-width: 100%;
+  aspect-ratio: 48 / 72;
+  image-rendering: pixelated;
+}
+.maker .rows {
+  flex: 1;
+  min-height: 0;
+  margin: 0 -12px 0 -4px;
+  padding: 0 12px 0 4px;
+  overflow-y: auto;
+}
+.maker .rows h3:first-child {
+  margin-top: 0;
+}
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.option {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  min-height: 44px;
+  padding: 3px;
+  overflow: hidden;
+  background: #454c54;
+}
+.option:active {
+  background: #59626c;
+}
+.option[aria-pressed='true'] {
+  border-color: var(--lit);
+  box-shadow: 0 0 0 1px var(--lit);
+}
+.option canvas {
+  max-width: 100%;
+  max-height: 100%;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.option:is(.gender, .build) {
+  width: 60px;
+  height: 84px;
+}
+.option.colour {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: var(--colour);
+}
+.option.colour[aria-pressed='true'] {
+  border-color: var(--night);
+  box-shadow: 0 0 0 2px var(--lit);
+}
+@media (orientation: portrait) {
+  .maker {
+    grid-template: 34% minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  .maker .panel {
+    max-height: none;
+  }
+  .stand {
+    --feet: 92%;
+    padding: 12px;
+  }
+  .figure {
+    height: 92%;
+  }
+}

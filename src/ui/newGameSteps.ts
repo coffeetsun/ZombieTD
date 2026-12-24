@@ -3,7 +3,7 @@ import type { RawFeatures } from '../sim/place/raw.ts';
 import type { PlaceFile } from '../sim/place/shape.ts';
 import type { FetchProblem, FetchProgress, Found, SearchProblem, Theme } from '../sim/place/source.ts';
 
-/** The steps of choosing a place, with no screen and no network. */
+/** The steps of choosing a place and making a person, with no screen and no network. */
 
 /** The pin may leave the middle of the small map by this many metres before another is read. */
 const PIN_ROOM = 600;
@@ -49,6 +49,12 @@ export type NewGameState =
       place: PlaceFile;
       seed: number;
       colourBy: 'kind' | 'height';
+    })
+  | (Trail & {
+      at: 'person';
+      place: PlaceFile;
+      seed: number;
+      colourBy: 'kind' | 'height';
       saving: boolean;
       message: 'not-kept' | null;
     });
@@ -68,6 +74,7 @@ export type NewGameEvent =
   | { type: 'made'; place: PlaceFile; seed: number }
   | { type: 'retry' }
   | { type: 'colour'; by: 'kind' | 'height' }
+  | { type: 'chosen' }
   | { type: 'save' }
   | { type: 'saveFailed' }
   | { type: 'back' };
@@ -154,8 +161,6 @@ export function step(s: NewGameState, event: NewGameEvent): NewGameState {
             place: event.place,
             seed: event.seed,
             colourBy: 'kind',
-            saving: false,
-            message: null,
           };
         case 'back':
           return toPin(s);
@@ -171,12 +176,21 @@ export function step(s: NewGameState, event: NewGameEvent): NewGameState {
       switch (event.type) {
         case 'colour':
           return s.colourBy === event.by ? s : { ...s, colourBy: event.by };
+        case 'chosen':
+          return { ...s, at: 'person', saving: false, message: null };
+        case 'back':
+          return { at: 'search', ...trailOf(s), busy: false, message: null };
+        default:
+          return s;
+      }
+    case 'person':
+      switch (event.type) {
         case 'save':
           return s.saving ? s : { ...s, saving: true, message: null };
         case 'saveFailed':
           return s.saving ? { ...s, saving: false, message: 'not-kept' } : s;
         case 'back':
-          return s.saving ? s : { at: 'search', ...trailOf(s), busy: false, message: null };
+          return s.saving ? s : { at: 'confirm', ...trailOf(s), place: s.place, seed: s.seed, colourBy: s.colourBy };
         default:
           return s;
       }

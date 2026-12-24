@@ -19,7 +19,8 @@ test('the drawing turns with the walk and with the camera', () => {
   expect(rowFor(EAST, Math.PI / 2)).toEqual({ row: 'down', flip: false });
 });
 
-test('walking goes through six drawings, eight a second, and standing breathes', () => {
+test('walking goes through six drawings, eight a second, running through six others, and standing breathes', () => {
+  expect(new Set(Array.from({ length: 60 }, (_, i) => cellFor(i / 40, 3.6)))).toEqual(new Set([8, 9, 10, 11, 12, 13]));
   const walked = Array.from({ length: 8 }, (_, i) => cellFor((i + 0.5) / 8, 1.4));
   expect(walked).toEqual([2, 3, 4, 5, 6, 7, 2, 3]);
   expect(new Set(Array.from({ length: 40 }, (_, i) => cellFor(i / 8, 0)))).toEqual(new Set([0, 1]));

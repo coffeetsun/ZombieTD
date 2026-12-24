@@ -20,7 +20,7 @@ test('the way through', () => {
   expect(after(...toResults)).toMatchObject({ at: 'results', query: 'st', found: [station, island], busy: false });
   expect(after(...toPin)).toMatchObject({ at: 'pin', centre: { lat: 43, lon: 141 }, map: null, loading: true });
   expect(after(...toDownload)).toMatchObject({ at: 'downloading', centre: { lat: 43, lon: 141 }, resume: {} });
-  expect(after(...toConfirm)).toMatchObject({ at: 'confirm', place, seed: 5, colourBy: 'kind', saving: false, message: null });
+  expect(after(...toConfirm)).toMatchObject({ at: 'confirm', place, seed: 5, colourBy: 'kind' });
 });
 
 test('a search in hand is busy, and what goes wrong is said on the same screen', () => {
@@ -83,10 +83,14 @@ test('too few buildings goes back to the search and says so', () => {
   expect(after(...toDownload, { type: 'tooFew' })).toMatchObject({ at: 'search', message: 'too-few', query: 'st', busy: false });
 });
 
-test('a place that could not be kept stays on the confirm screen', () => {
-  const saving = after(...toConfirm, { type: 'save' });
-  expect(saving).toMatchObject({ at: 'confirm', saving: true });
-  expect(step(saving, { type: 'saveFailed' })).toMatchObject({ at: 'confirm', saving: false, message: 'not-kept', place });
+test('after the place comes the person, and a game that could not be kept stays there', () => {
+  const person = after(...toConfirm, { type: 'colour', by: 'height' }, { type: 'chosen' });
+  expect(person).toMatchObject({ at: 'person', saving: false, place });
+  expect(step(person, { type: 'back' })).toMatchObject({ at: 'confirm', place, colourBy: 'height' });
+  const saving = step(person, { type: 'save' });
+  expect(saving).toMatchObject({ at: 'person', saving: true });
+  expect(step(saving, { type: 'back' })).toBe(saving);
+  expect(step(saving, { type: 'saveFailed' })).toMatchObject({ at: 'person', saving: false, message: 'not-kept', place });
 });
 
 test('the colours of the map can be changed', () => {
@@ -108,7 +112,8 @@ test('an event that makes no sense changes nothing', () => {
     pin: [{ type: 'found', found: [] }, { type: 'made', place, seed: 1 }, { type: 'save' }],
     downloading: [{ type: 'here' }, { type: 'retry' }, { type: 'move', centre: station }, { type: 'search', query: 'x' }],
     problem: [],
-    confirm: [{ type: 'here' }, { type: 'retry' }, { type: 'progress', progress: { theme: 'base', done: 1, total: 1, bytes: 1 } }],
+    person: [],
+    confirm: [{ type: 'here' }, { type: 'retry' }, { type: 'save' }, { type: 'progress', progress: { theme: 'base', done: 1, total: 1, bytes: 1 } }],
   };
   for (const state of states) for (const event of senseless[state.at]) expect(step(state, event), `${state.at} ${event.type}`).toBe(state);
 });

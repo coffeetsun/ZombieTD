@@ -29,7 +29,7 @@ export function rowFor(heading: Way, yaw: number): { row: Sheet['rows'][number];
 /** Which column of the sheet to show after this many seconds of walking or standing. */
 export function cellFor(seconds: number, speed: number): number {
   if (speed < 0.05) return Math.floor(seconds / BREATH) % 2;
-  return 2 + (Math.floor(seconds * (speed > RUNNING ? RUN_RATE : WALK_RATE)) % 6);
+  return speed > RUNNING ? 8 + (Math.floor(seconds * RUN_RATE) % 6) : 2 + (Math.floor(seconds * WALK_RATE) % 6);
 }
 
 export interface PersonView {
@@ -64,7 +64,8 @@ export function createPerson(scene: THREE.Scene, look: Look): PersonView {
 
   const show = (row: number, col: number, flip: boolean): void => {
     const uv = geometry.getAttribute('uv') as THREE.BufferAttribute;
-    const [left, right] = [col / 8, (col + 1) / 8];
+    const across = sheet.width / sheet.cell.w;
+    const [left, right] = [col / across, (col + 1) / across];
     // The sheet's first row of pixels is at the bottom of the texture's space.
     const [top, bottom] = [row / 3, (row + 1) / 3];
     const [a, b] = flip ? [right, left] : [left, right];

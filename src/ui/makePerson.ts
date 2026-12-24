@@ -1,0 +1,214 @@
+import { drawCell } from '../art/person/sheet.ts';
+import { BOTTOMS, BUILDS, CARRIED, CLOTH_COLOURS, GENDERS, HAIR_COLOURS, HAIRS, MARKS, SHOES, SKINS, TOPS } from '../content/looks.ts';
+import { S } from '../content/strings/zh.ts';
+import type { Rng } from '../core/rng.ts';
+import { defaultLook, type Look, randomLook } from '../sim/person/look.ts';
+import { button, h } from './dom.ts';
+
+export type RowKey = 'gender' | 'build' | 'skin' | 'hair' | 'hairColour' | 'top' | 'topColour' | 'bottom' | 'bottomColour' | 'shoes' | 'carried' | 'marks';
+
+/** One row of choices. */
+export interface Row {
+  key: RowKey;
+  /** Places in the row's list. -1 is none. */
+  choices(look: Look): number[];
+  /** Whether somebody who looks like this has that choice. */
+  has(look: Look, choice: number): boolean;
+  /** What it is called, for whoever cannot see it. */
+  name(look: Look, choice: number): string;
+  /** A swatch of one colour, or the part of the person to show. */
+  shows: { colour: (choice: number) => string } | { part: Part };
+}
+
+/** A piece of a drawing of the person, in its pixels. */
+type Part = readonly [x: number, y: number, w: number, h: number];
+const [WHOLE, HEAD, BODY, LEGS, FEET, BAGS] = [[4, 0, 40, 72], [9, 0, 30, 30], [6, 22, 36, 32], [9, 42, 30, 30], [11, 50, 26, 22], [4, 20, 40, 36]] as const satisfies readonly Part[];
+
+const each = (list: { length: number }): number[] => Array.from({ length: list.length }, (_, at) => at);
+const numbered = (key: RowKey) => (_: Look, choice: number): string => `${S[`row_${key}`]} ${choice + 1}`;
+type Plain = Exclude<RowKey, 'gender' | 'carried' | 'marks'>;
+const plain = (key: Plain, list: (look: Look) => { length: number }, shows: Row['shows'], name: Row['name'] = numbered(key)): Row => ({ key, choices: (look) => each(list(look)), has: (look, choice) => look[key] === choice, name, shows });
+const BEARD = MARKS.indexOf('beard');
+
+export const ROWS: readonly Row[] = [
+  { key: 'gender', choices: () => each(GENDERS), has: (look, choice) => look.gender === GENDERS[choice], name: (_, choice) => S[`gender_${GENDERS[choice] ?? 'male'}`], shows: { part: WHOLE } },
+  plain('build', (look) => BUILDS[look.gender], { part: WHOLE }),
+  plain('skin', () => SKINS, { colour: (at) => SKINS[at] ?? '' }),
+  plain('hair', (look) => HAIRS[look.gender], { part: HEAD }),
+  plain('hairColour', () => HAIR_COLOURS, { colour: (at) => HAIR_COLOURS[at] ?? '' }),
+  plain('top', () => TOPS, { part: BODY }, (_, at) => S[`top_${TOPS[at] ?? 'jacket'}`]),
+  plain('topColour', () => CLOTH_COLOURS, { colour: (at) => CLOTH_COLOURS[at] ?? '' }),
+  plain('bottom', () => BOTTOMS, { part: LEGS }, (_, at) => S[`bottom_${BOTTOMS[at] ?? 'trousers'}`]),
+  plain('bottomColour', () => CLOTH_COLOURS, { colour: (at) => CLOTH_COLOURS[at] ?? '' }),
+  plain('shoes', () => SHOES, { part: FEET }, (_, at) => S[`shoes_${SHOES[at] ?? 'boots'}`]),
+  {
+    key: 'carried',
+    choices: () => [-1, ...each(CARRIED)],
+    has: (look, choice) => (choice < 0 ? look.carried.length === 0 : look.carried.includes(choice)),
+    name: (_, choice) => S[`carried_${CARRIED[choice] ?? 'none'}`],
+    shows: { part: BAGS },
+  },
+  {
+    key: 'marks',
+    choices: (look) => each(MARKS).filter((at) => look.gender === 'male' || at !== BEARD),
+    has: (look, choice) => look.marks.includes(choice),
+    name: (_, choice) => S[`mark_${MARKS[choice] ?? 'glasses'}`],
+    shows: { part: HEAD },
+  },
+];
+
+/** The same person with this chosen. A mark that is there already is taken off again. */
+export function pick(look: Look, key: RowKey, choice: number): Look {
+  switch (key) {
+    case 'gender': {
+      const gender = GENDERS[choice] ?? look.gender;
+      return { ...look, gender, hair: look.hair % HAIRS[gender].length, build: look.build % BUILDS[gender].length, marks: look.marks.filter((at) => gender === 'male' || at !== BEARD) };
+    }
+    case 'carried':
+      return { ...look, carried: choice < 0 ? [] : [choice] };
+    case 'marks':
+      return { ...look, marks: look.marks.includes(choice) ? look.marks.filter((at) => at !== choice) : [...look.marks, choice].sort((a, b) => a - b) };
+    default:
+      return { ...look, [key]: choice };
+  }
+}
+
+/** Anybody at all. */
+export const randomise = (rng: Rng): Look => randomLook(rng);
+
+export interface Maker {
+  element: HTMLElement;
+  look(): Look;
+  /** While the choice is being kept nothing can be pressed. */
+  busy(is: boolean): void;
+  /** A line of warning, or null for none. */
+  tell(warning: string | null): void;
+  /** Lets the person walk, and rest. */
+  start(): void;
+  stop(): void;
+}
+
+const [W, H] = [48, 72];
+/** Toward, to the right, away, and to the left: the row of the sheet, and whether it is turned over. */
+const TURNS = [[0, false], [2, false], [1, false], [2, true]] as const;
+/** Seconds they show each side, and drawings a second. */
+const SIDE = 1.5;
+const STEPS = 8;
+
+function paint(canvas: HTMLCanvasElement, look: Look, row: number, col: number, [x, y, w, h_]: Part, flip = false): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h_) canvas.height = h_;
+  const whole = new OffscreenCanvas(W, H);
+  whole.getContext('2d')?.putImageData(new ImageData(drawCell(look, row, col), W, H), 0, 0);
+  ctx.setTransform(flip ? -1 : 1, 0, 0, 1, flip ? w : 0, 0);
+  ctx.clearRect(0, 0, w, h_);
+  ctx.drawImage(whole, x, y, w, h_, 0, 0, w, h_);
+}
+
+/** The screen where somebody makes their person: large on one side, turning and walking; what can be chosen on the other. */
+export function makePerson(from: Look | null, rng: Rng, on: { note: string; done(look: Look): void; back(): void }): Maker {
+  let look: Look = structuredClone(from ?? defaultLook());
+  const figure = h('canvas', 'figure');
+  figure.setAttribute('aria-hidden', 'true');
+  const rows = h('div', 'rows');
+  const warning = h('p', 'warning');
+  warning.setAttribute('role', 'alert');
+  warning.hidden = true;
+  const buttons = [
+    button(S.done, () => on.done(structuredClone(look)), 'primary'),
+    button(S.random, () => change(randomise(rng))),
+    button(S.back, on.back),
+  ];
+  const element = h('main', 'maker', h('div', 'stand', figure), h('section', 'panel', h('h2', '', S.personTitle), h('p', 'quiet', on.note), rows, warning, h('div', 'choices', ...buttons)));
+
+  /** Small pictures that are still to be drawn. They come a few at a time, so that a tap is answered at once. */
+  let waiting: (() => void)[] = [];
+  let working = false;
+  const work = (): void => {
+    const until = performance.now() + 6;
+    while (waiting.length > 0 && performance.now() < until) waiting.shift()?.();
+    working = waiting.length > 0;
+    if (working) requestAnimationFrame(work);
+  };
+
+  const made = new Map<string, HTMLButtonElement>();
+  function show(): void {
+    waiting = [];
+    for (const row of ROWS) {
+      const { key, shows } = row;
+      const choices = row.choices(look);
+      const old = rows.querySelector<HTMLElement>(`[data-row="${key}"]`);
+      const list = old ?? h('div', 'options');
+      if (!old) {
+        list.dataset.row = key;
+        list.setAttribute('role', 'group');
+        list.setAttribute('aria-label', S[`row_${key}`]);
+        rows.append(h('h3', '', S[`row_${key}`]), list);
+      }
+      const options = choices.map((choice) => {
+        const name = `${key} ${choice}`;
+        let el = made.get(name);
+        if (!el) {
+          el = button('', () => change(pick(look, key, choice)));
+          el.className = 'colour' in shows ? 'option colour' : `option ${key}`;
+          if ('colour' in shows) el.style.setProperty('--colour', shows.colour(choice));
+          else el.append(h('canvas', ''));
+          made.set(name, el);
+        }
+        el.setAttribute('aria-label', row.name(look, choice));
+        el.setAttribute('aria-pressed', String(row.has(look, choice)));
+        const picture = el.querySelector('canvas');
+        if (picture && 'part' in shows) {
+          // Everybody else in the row is this person with that one thing changed. A mark is shown alone.
+          const as = key === 'marks' ? { ...look, marks: [choice] } : pick(look, key, choice);
+          waiting.push(() => paint(picture, as, 0, 0, shows.part));
+        }
+        return el;
+      });
+      if (list.children.length !== options.length || options.some((el, i) => list.children[i] !== el)) list.replaceChildren(...options);
+    }
+    if (!working) work();
+  }
+
+  let loop: number | null = null;
+  let began = 0;
+  let shown = '';
+  const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const walk = (now: number): void => {
+    loop = requestAnimationFrame(walk);
+    began ||= now;
+    const seconds = calm ? 0 : (now - began) / 1000;
+    const [row, flip] = TURNS[Math.floor(seconds / SIDE) % TURNS.length] as (typeof TURNS)[number];
+    const col = calm ? 0 : 2 + (Math.floor(seconds * STEPS) % 6);
+    const next = `${row} ${col} ${flip}`;
+    if (next === shown) return;
+    shown = next;
+    paint(figure, look, row, col, [0, 0, W, H], flip);
+  };
+  function change(to: Look): void {
+    look = to;
+    shown = '';
+    show();
+  }
+  show();
+  return {
+    element,
+    look: () => structuredClone(look),
+    busy: (is) => {
+      for (const b of buttons) b.disabled = is;
+    },
+    tell(text) {
+      warning.hidden = text === null;
+      warning.textContent = text;
+    },
+    start() {
+      loop ??= requestAnimationFrame(walk);
+    },
+    stop() {
+      if (loop !== null) cancelAnimationFrame(loop);
+      loop = null;
+    },
+  };
+}
