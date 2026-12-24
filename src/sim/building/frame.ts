@@ -2,10 +2,11 @@ import type { Shape } from '../../core/planar.ts';
 import { sizeOf } from '../../core/planar.ts';
 import { runAll, type Steps } from '../../core/steps.ts';
 import type { Building, PlaceFile } from '../place/shape.ts';
-import { at, type Core, placeCores } from './cores.ts';
+import { at, type Core, placeCores, SMALL } from './cores.ts';
 import type { Door } from './doors.ts';
 import { groundOf } from './room.ts';
-import { ruleFor } from './rules/index.ts';
+import { reaches } from './floorWalk.ts';
+import { openFloor, ruleFor } from './rules/index.ts';
 import { type Storey, storeysIn } from './storeys.ts';
 
 export type { Core } from './cores.ts';
@@ -35,7 +36,36 @@ export function* frameSteps(place: PlaceFile, building: number, seed: number, do
   const own = doors.filter((d) => d.building === building);
   const all = storeysIn(b, seed);
   if (!all.some((s) => s.floor === 0 && s.shapes.length > 0)) return null;
-  const cores = yield* placeCores(b, all, own);
+  let frame = yield* standing(b, building, all, own, []);
+  // In a small building a stair may shut a corner off in ways that show only once the floor is planned.
+  const banned: Core[] = [];
+  for (let tries = 0; tries < TRIES; tries++) {
+    const core = yield* inTheWay(frame);
+    if (!core) return frame;
+    banned.push(core);
+    const next = yield* standing(b, building, all, own, banned);
+    if (next.shut.length <= frame.shut.length) frame = next;
+  }
+  return frame;
+}
+
+const TRIES = 16;
+
+/** A stair of a small floor from which not everything can be walked to, even with no walls but its own. */
+function* inTheWay(frame: Frame): Steps<Core | null> {
+  const seen = new Set<Shape>();
+  for (const s of frame.storeys) {
+    const [shape] = s.shapes;
+    if (!shape || s.area > SMALL * 1.5 || s.shapes.length > 1 || (seen.has(shape) && s.floor !== 0)) continue;
+    seen.add(shape);
+    const own = frame.cores.filter((c) => c.from <= s.floor && c.to >= s.floor);
+    if (own.length > 0 && !reaches(yield* openFloor(frame, s), frame).ok) return own[0] as Core;
+  }
+  return null;
+}
+
+function* standing(b: Building, building: number, all: readonly Storey[], own: readonly Door[], banned: readonly Core[]): Steps<Frame> {
+  const cores = yield* placeCores(b, all, own, banned);
   // From the doors on, up and down whatever stairs there are.
   const reached = new Set<Shape>();
   const names = new Map<Shape, Set<number>>();
@@ -71,7 +101,7 @@ export function* frameSteps(place: PlaceFile, building: number, seed: number, do
     const piece = pieceAt(c.from, c);
     return piece !== undefined && has(c.from, piece);
   });
-  return { building, id: b.id, storeys, cores: used.map((c, id) => ({ ...c, id })), doors: own, rule: ruleFor(b.kind), shut };
+  return { building, id: b.id, storeys, cores: used.map((c, id) => ({ ...c, id })), doors: [...own], rule: ruleFor(b.kind), shut };
 }
 
 export const storeyOf = (frame: Frame, floor: number): Storey | undefined => frame.storeys.find((s) => s.floor === floor);

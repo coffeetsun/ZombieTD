@@ -33,7 +33,8 @@ test('a ring inside is a hole of the face around it, and a face of its own', () 
 
 test('faces that are joined lose the line between them', () => {
   const lines = [...segsOf([square(0, 0, 10)]), [4, 0, 4, 10], [7, 0, 7, 10]] as const;
-  const { faces, edges } = layOut(lines, (all) => all.map((f) => (contains(f, 8, 5) ? 1 : 0)));
+  const laid = layOut(lines);
+  const { faces, edges } = laid.join(laid.faces.map((f) => (contains(f, 8, 5) ? 1 : 0)));
   expect(sizes(faces)).toEqual([30, 70]);
   expect(faces[0]?.map((r) => area(straighten(r)))).toHaveLength(1);
   expect(straighten(faces[0]?.[0] ?? [])).toHaveLength(8);

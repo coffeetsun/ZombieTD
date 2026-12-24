@@ -116,8 +116,13 @@ function split(points: Points, lines: readonly Pair[]): { pairs: Pair[]; changed
   return { pairs, changed };
 }
 
-/** Lays lines over each other. `join`, when given, says which faces are really one: it names each, and -1 is outside. */
-export function layOut(lines: readonly Seg[], join?: (faces: Shape[], edges: NetEdge[]) => number[]): Net {
+/** Lines laid over each other, before anybody said which faces are really one. */
+export interface Laid extends Net {
+  /** The same with some faces joined: `names` names each, and -1 is outside. */
+  join(names: readonly number[]): Net;
+}
+
+export function layOut(lines: readonly Seg[]): Laid {
   const points = new Points();
   let pairs: Pair[] = lines.map(([ax, az, bx, bz]): Pair => [points.at(ax, az), points.at(bx, bz)]).filter(([a, b]) => a !== b);
   for (let turn = 0; turn < 6; turn++) {
@@ -125,20 +130,22 @@ export function layOut(lines: readonly Seg[], join?: (faces: Shape[], edges: Net
     pairs = next.pairs;
     if (!next.changed) break;
   }
-  const sides = sidesOf(points, pairs);
-  const first = trace(points, pairs, sides);
-  if (!join) return first;
-  const names = join(first.faces, first.edges);
-  const named = (face: number): number => (face < 0 ? -1 : (names[face] as number));
-  const kept: Pair[] = [];
-  const labels: Pair[] = [];
-  first.edges.forEach((e, i) => {
-    const [l, r] = [named(e.left), named(e.right)];
-    if (l === r) return;
-    kept.push(pairs[i] as Pair);
-    labels.push([l, r]);
-  });
-  return ringsFrom(points, kept, labels);
+  const first = trace(points, pairs, sidesOf(points, pairs));
+  return {
+    ...first,
+    join(names) {
+      const named = (face: number): number => (face < 0 ? -1 : (names[face] as number));
+      const kept: Pair[] = [];
+      const labels: Pair[] = [];
+      first.edges.forEach((e, i) => {
+        const [l, r] = [named(e.left), named(e.right)];
+        if (l === r) return;
+        kept.push(pairs[i] as Pair);
+        labels.push([l, r]);
+      });
+      return ringsFrom(points, kept, labels);
+    },
+  };
 }
 
 /** For each point the half-lines that leave it, in order of their angle. A half-line is twice its pair, and one more for the way back. */
@@ -254,7 +261,7 @@ function ringsFrom(points: Points, pairs: readonly Pair[], labels: readonly Pair
 }
 
 /** A spot well inside a shape, or null when it has no inside to speak of. */
-export function spotIn(shape: Shape): { x: number; z: number; wide: number } | null {
+export function spotIn(shape: Shape): { x: number; z: number } | null {
   const heights = [...new Set(shape.flatMap((r) => r.filter((_, i) => i % 2 === 1)))].sort((a, b) => a - b);
   let best: { x: number; z: number; wide: number } | null = null;
   const gaps = heights.slice(1).map((z, i) => [z - (heights[i] as number), (z + (heights[i] as number)) / 2] as const).sort((a, b) => b[0] - a[0]);
@@ -312,4 +319,11 @@ export function crossesShape(shape: Shape, ax: number, az: number, bx: number, b
     }
   }
   return false;
+}
+
+/** About how wide a shape is where it is long: its area over half the way around it. */
+export function widthOf(shape: Shape): number {
+  let round = 0;
+  for (const [ax, az, bx, bz] of segsOf(shape)) round += Math.hypot(bx - ax, bz - az);
+  return round === 0 ? 0 : (2 * sizeOf(shape)) / round;
 }

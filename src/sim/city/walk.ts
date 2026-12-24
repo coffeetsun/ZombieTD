@@ -10,9 +10,10 @@ import { soundRings } from './mesh.ts';
 
 export type { Spot } from './levels.ts';
 
-/** Where a person can stand, in squares of half a metre: on the ground, and over it on `decks`. */
+/** Where a person can stand, in squares: on the ground, and over it on `decks`. Outside a square is half a metre, inside it is smaller. */
 export interface WalkMap {
-  cell: 0.5;
+  /** Metres along the side of a square. */
+  cell: number;
   originX: number;
   originZ: number;
   width: number;
@@ -294,12 +295,12 @@ export function block(map: WalkMap, { x, z, turn, halfLong, halfWide, round }: B
   map.version++;
   const [c, s] = [Math.cos(turn), Math.sin(turn)];
   const reach = SEES / 100 + Math.hypot(halfLong, halfWide) + round;
-  const from = (v: number, origin: number): number => Math.max(0, Math.floor((v - reach - origin) / CELL));
-  const to = (v: number, origin: number, size: number): number => Math.min(size - 1, Math.floor((v + reach - origin) / CELL));
+  const from = (v: number, origin: number): number => Math.max(0, Math.floor((v - reach - origin) / map.cell));
+  const to = (v: number, origin: number, size: number): number => Math.min(size - 1, Math.floor((v + reach - origin) / map.cell));
   for (let row = from(z, map.originZ); row <= to(z, map.originZ, map.height); row++) {
-    const dz = map.originZ + (row + 0.5) * CELL - z;
+    const dz = map.originZ + (row + 0.5) * map.cell - z;
     for (let col = from(x, map.originX); col <= to(x, map.originX, map.width); col++) {
-      const dx = map.originX + (col + 0.5) * CELL - x;
+      const dx = map.originX + (col + 0.5) * map.cell - x;
       const [u, v] = [Math.abs(dx * c + dz * s) - halfLong, Math.abs(dz * c - dx * s) - halfWide];
       const off = (u > 0 || v > 0 ? Math.hypot(Math.max(u, 0), Math.max(v, 0)) : Math.max(u, v)) - round;
       if (off >= SEES / 100) continue;
@@ -321,7 +322,7 @@ export function openWay(map: WalkMap, line: readonly { x: number; z: number }[],
     around(map, a.x, a.z, b.x, b.z, WAY, (i, off) => {
       const cm = Math.floor((WAY - off) * 100);
       if (off >= WAY || (map.blocked[i] === 0 && (map.clear[i] as number) >= cm)) return;
-      const [x, z] = [map.originX + ((i % map.width) + 0.5) * CELL, map.originZ + (Math.floor(i / map.width) + 0.5) * CELL];
+      const [x, z] = [map.originX + ((i % map.width) + 0.5) * map.cell, map.originZ + (Math.floor(i / map.width) + 0.5) * map.cell];
       if (!keep(x, z)) return;
       map.blocked[i] = 0;
       map.clear[i] = Math.max(map.clear[i] as number, cm);
@@ -333,19 +334,19 @@ export function openWay(map: WalkMap, line: readonly { x: number; z: number }[],
 const WAY = 0.75;
 
 export const indexAt = (map: WalkMap, x: number, z: number): number => {
-  const [col, row] = [Math.floor((x - map.originX) / CELL), Math.floor((z - map.originZ) / CELL)];
+  const [col, row] = [Math.floor((x - map.originX) / map.cell), Math.floor((z - map.originZ) / map.cell)];
   return col < 0 || row < 0 || col >= map.width || row >= map.height ? -1 : row * map.width + col;
 };
 
 /** Every square whose middle is inside the outline and in none of its holes. */
-function fill(map: WalkMap, rings: readonly (readonly number[])[], mark: (index: number) => void): void {
+export function fill(map: WalkMap, rings: readonly (readonly number[])[], mark: (index: number) => void): void {
   let [low, high] = [Infinity, -Infinity];
   for (const ring of rings) for (let i = 1; i < ring.length; i += 2) [low, high] = [Math.min(low, ring[i] as number), Math.max(high, ring[i] as number)];
-  const first = Math.max(0, Math.ceil((low - map.originZ) / CELL - 0.5));
-  const last = Math.min(map.height - 1, Math.floor((high - map.originZ) / CELL - 0.5));
+  const first = Math.max(0, Math.ceil((low - map.originZ) / map.cell - 0.5));
+  const last = Math.min(map.height - 1, Math.floor((high - map.originZ) / map.cell - 0.5));
   const cuts: number[] = [];
   for (let row = first; row <= last; row++) {
-    const z = map.originZ + (row + 0.5) * CELL;
+    const z = map.originZ + (row + 0.5) * map.cell;
     cuts.length = 0;
     for (const ring of rings) {
       for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
@@ -355,8 +356,8 @@ function fill(map: WalkMap, rings: readonly (readonly number[])[], mark: (index:
     }
     cuts.sort((a, b) => a - b);
     for (let k = 0; k + 1 < cuts.length; k += 2) {
-      const from = Math.max(0, Math.ceil(((cuts[k] as number) - map.originX) / CELL - 0.5));
-      const to = Math.min(map.width - 1, Math.floor(((cuts[k + 1] as number) - map.originX) / CELL - 0.5));
+      const from = Math.max(0, Math.ceil(((cuts[k] as number) - map.originX) / map.cell - 0.5));
+      const to = Math.min(map.width - 1, Math.floor(((cuts[k + 1] as number) - map.originX) / map.cell - 0.5));
       for (let col = from; col <= to; col++) mark(row * map.width + col);
     }
   }
@@ -411,14 +412,14 @@ function sides(pts: readonly number[], width: number, each: (ax: number, az: num
 function around(map: WalkMap, ax: number, az: number, bx: number, bz: number, reach: number, each: (index: number, off: number) => void): void {
   const [dx, dz] = [bx - ax, bz - az];
   const long = dx * dx + dz * dz;
-  const from = (low: number, origin: number): number => Math.max(0, Math.floor((low - reach - origin) / CELL));
-  const to = (high: number, origin: number, size: number): number => Math.min(size - 1, Math.floor((high + reach - origin) / CELL));
+  const from = (low: number, origin: number): number => Math.max(0, Math.floor((low - reach - origin) / map.cell));
+  const to = (high: number, origin: number, size: number): number => Math.min(size - 1, Math.floor((high + reach - origin) / map.cell));
   const [col0, col1] = [from(Math.min(ax, bx), map.originX), to(Math.max(ax, bx), map.originX, map.width)];
   const row1 = to(Math.max(az, bz), map.originZ, map.height);
   for (let row = from(Math.min(az, bz), map.originZ); row <= row1; row++) {
-    const pz = map.originZ + (row + 0.5) * CELL - az;
+    const pz = map.originZ + (row + 0.5) * map.cell - az;
     for (let col = col0; col <= col1; col++) {
-      const px = map.originX + (col + 0.5) * CELL - ax;
+      const px = map.originX + (col + 0.5) * map.cell - ax;
       const t = long === 0 ? 0 : Math.max(0, Math.min(1, (px * dx + pz * dz) / long));
       const [ox, oz] = [px - dx * t, pz - dz * t];
       each(row * map.width + col, Math.sqrt(ox * ox + oz * oz));
@@ -429,7 +430,7 @@ function around(map: WalkMap, ax: number, az: number, bx: number, bz: number, re
 /** Writes how near this piece of wall is. With `keep`, only along the bits whose middle it says yes to. */
 function stamp(map: WalkMap, ax: number, az: number, bx: number, bz: number, keep?: (x: number, z: number) => boolean, to: Int8Array = map.clear): void {
   if (!keep) return write(map, ax, az, bx, bz, to);
-  const bits = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / CELL));
+  const bits = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / map.cell));
   for (let k = 0; k < bits; k++) {
     const at = (t: number): [number, number] => [ax + ((bx - ax) * t) / bits, az + ((bz - az) * t) / bits];
     if (keep(...at(k + 0.5))) write(map, ...at(k), ...at(k + 1), to);
@@ -445,8 +446,8 @@ const write = (map: WalkMap, ax: number, az: number, bx: number, bz: number, to:
 /** Metres to the nearest thing that blocks, read between the four squares around. */
 function room(map: WalkMap, x: number, z: number, level: 0 | 1): number {
   const clear = level === 1 ? map.decks?.clear : map.clear;
-  const u = (x - map.originX) / CELL - 0.5;
-  const v = (z - map.originZ) / CELL - 0.5;
+  const u = (x - map.originX) / map.cell - 0.5;
+  const v = (z - map.originZ) / map.cell - 0.5;
   const [col, row] = [Math.floor(u), Math.floor(v)];
   if (!clear || !(col >= 0 && row >= 0 && col + 1 < map.width && row + 1 < map.height)) return -1;
   const [s, t] = [u - col, v - row];
@@ -512,15 +513,15 @@ const ROOMY_SHARE = 0.2;
  */
 export function nearestFree(map: WalkMap, x: number, z: number, radius: number, level: 0 | 1 = 0): Spot {
   const real = Number.isFinite(x) && Number.isFinite(z);
-  const reach = (map.width * CELL) / 2 - 1.5;
+  const reach = (map.width * map.cell) / 2 - 1.5;
   const out = real ? Math.max(1, Math.hypot(x, z) / reach) : 1;
   const [sx, sz] = real ? [x / out, z / out] : [0, 0];
 
-  const enough = Math.min(ROOMY, (Math.PI * reach * reach * ROOMY_SHARE) / (CELL * CELL));
+  const enough = Math.min(ROOMY, (Math.PI * reach * reach * ROOMY_SHARE) / (map.cell * map.cell));
   const chart = chartOf(map);
   const roomy = (i: number, on: 0 | 1): boolean => chart.sizeAt(i, on) >= enough;
 
-  const [col, row] = [Math.floor((sx - map.originX) / CELL), Math.floor((sz - map.originZ) / CELL)];
+  const [col, row] = [Math.floor((sx - map.originX) / map.cell), Math.floor((sz - map.originZ) / map.cell)];
   let shut: Spot | null = null;
   for (const on of level === 1 ? ([1, 0] as const) : ([0, 1] as const)) {
     if (!isFree(map, sx, sz, radius, on)) continue;
@@ -529,10 +530,10 @@ export function nearestFree(map: WalkMap, x: number, z: number, radius: number, 
   }
   let best: { spot: Spot; off: number } | null = null;
   // Outward in square rings, until no further ring can hold a nearer spot.
-  for (let k = 0; k <= map.width && (best === null || (k - 1) * CELL < (best as { off: number }).off); k++) {
+  for (let k = 0; k <= map.width && (best === null || (k - 1) * map.cell < (best as { off: number }).off); k++) {
     ring(map, col, row, k, (i, c, r) => {
       if ((map.clear[i] as number) < radius * 100) return;
-      const spot: Spot = { x: map.originX + (c + 0.5) * CELL, z: map.originZ + (r + 0.5) * CELL, level: 0 };
+      const spot: Spot = { x: map.originX + (c + 0.5) * map.cell, z: map.originZ + (r + 0.5) * map.cell, level: 0 };
       const off = Math.hypot(spot.x - sx, spot.z - sz);
       if (!isFree(map, spot.x, spot.z, radius)) return;
       shut ??= spot;

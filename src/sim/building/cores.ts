@@ -47,7 +47,7 @@ const MOST = 6;
 const FAR = 30;
 const [FIRST_AREA, EACH_AREA] = [600, 900];
 /** Below this many square metres a stair goes into whatever corner leaves the best room. */
-const SMALL = 160;
+export const SMALL = 160;
 const LIFTS_FROM = 5;
 /** Spots looked at after the first good one. */
 const ENOUGH = 600;
@@ -172,6 +172,8 @@ class Squares {
         queue.push(next);
       }
     }
+    // The lift opens to the front, unless the landing is deep enough for its door.
+    if (lift && core.land < 1.1 && this.near(...at(core, -0.6, core.lift * (core.lane + INNER + LIFT / 2)), (i) => state[i] === 2) < 0) return null;
     for (const d of doors) if (this.near(d.x - d.nx * 0.9, d.z - d.nz * 0.9, (i) => state[i] === 2) < 0) return null;
     return { reached: queue.length / Math.max(1, left), left: left / Math.max(1, this.count) };
   }
@@ -225,7 +227,10 @@ class Mason {
   private readonly makes: readonly Make[];
   private readonly runs = new Map<Make, { run: number; climb: number }>();
 
-  constructor(b: Building, storeys: readonly Storey[], doors: readonly Door[]) {
+  private readonly banned: readonly Core[];
+
+  constructor(b: Building, storeys: readonly Storey[], doors: readonly Door[], banned: readonly Core[]) {
+    this.banned = banned;
     this.storeys = storeys;
     this.doors = doors;
     const above = storeys.filter((s) => s.floor >= 0).length;
@@ -390,6 +395,7 @@ class Mason {
       const found: { t: Tried; down: number; cost: number }[] = [];
       for (const t of spotsFor(g, size, make.lift ? [1, -1] : [0], g.size < 60 ? 0.25 : g.size < 200 ? 0.5 : 1)) {
         if (n++ % 100 === 0) yield STOP;
+        if (this.banned.some((c) => c.lane === t.lane && c.lift === t.lift && Math.abs(c.turn - t.turn) < 0.01 && Math.hypot(c.x - t.x, c.z - t.z) < 0.6)) continue;
         if (!fitsIn(g, t) || (floor === 0 && !this.clearOfDoors(t))) continue;
         const down = this.down(storey, t);
         if (down === 0 || (whole && (this.storeys[storey - down] as Storey).floor > 0)) continue;
@@ -480,4 +486,5 @@ function middleOf(spots: readonly [number, number][], taken: readonly [number, n
   return middles[0] ?? [0, 0];
 }
 
-export const placeCores = (b: Building, storeys: readonly Storey[], doors: readonly Door[]): Steps<Core[]> => new Mason(b, storeys, doors).run();
+/** `banned` are stairs that turned out to stand in the way. */
+export const placeCores = (b: Building, storeys: readonly Storey[], doors: readonly Door[], banned: readonly Core[] = []): Steps<Core[]> => new Mason(b, storeys, doors, banned).run();

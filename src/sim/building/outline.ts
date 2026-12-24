@@ -72,7 +72,8 @@ export function joined(solids: readonly Shape[]): Shape[] {
     names.add(name);
     sound.push(weld(rings, sound));
   }
-  const { faces } = layOut(sound.flatMap(segsOf), (all) => all.map((face) => {
+  const laid = layOut(sound.flatMap(segsOf));
+  const { faces } = laid.join(laid.faces.map((face) => {
     const spot = spotIn(face);
     return spot && sound.some((s) => contains(s, spot.x, spot.z)) ? 0 : -1;
   }));

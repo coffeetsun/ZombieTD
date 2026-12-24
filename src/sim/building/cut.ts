@@ -1,0 +1,408 @@
+import { layOut, type NetEdge, type Seg, type Shape, segsOf, sizeOf, spotIn, straighten, widthOf } from '../../core/planar.ts';
+import type { Steps } from '../../core/steps.ts';
+import { at, type Core, corners, INNER, liftBox, longOf, offBox, OUTER, stairBox, within } from './cores.ts';
+import type { Frame } from './frame.ts';
+import type { FloorPlan, InnerDoor, Room, Wall } from './plan.ts';
+import { groundOf } from './room.ts';
+import type { Storey } from './storeys.ts';
+
+/**
+ * Cutting a floor into rooms, shared by every rule. A rule only draws lines and says what the spots between them are
+ * for. What comes out always fills the floor: pieces too small or too thin go to a neighbour, every room gets a door
+ * where one fits, and a room that can have none is opened to the one beside it.
+ */
+export interface Cut {
+  lines: Seg[];
+  /** What a piece of floor is for, by a spot well inside it. Pieces with the same name that touch are one room. */
+  useAt(x: number, z: number): Use;
+  /** Rooms of this use are joined to the others last. A door leads there from whatever is named first. */
+  order: readonly string[];
+}
+
+export interface Use {
+  use: string;
+  /** Pieces are one room only when this is the same as well: which shop, or which side of a wall. Null keeps pieces apart. */
+  name: string | null;
+  core?: number;
+}
+
+export const DOOR = 0.9;
+/** No side of an inner door is nearer to the end of its wall than this. */
+const FROM_END = 0.3;
+const SMALLEST = 4;
+/** A piece narrower than this is no room. */
+const NARROW = 0.8;
+const SLIVER = 0.4;
+/** Somebody needs this much room around them on both sides of a door, and stands this far from its middle. */
+const [PERSON, STEP] = [0.32, 0.6];
+
+const STOP = { done: 0, total: 1 };
+
+const rectangle = (corner: readonly (readonly [number, number])[]): Seg[] => corner.map((p, i): Seg => [...p, ...(corner[(i + 1) % corner.length] as readonly [number, number])]);
+
+/** The lines around the stairs and lifts of a floor. */
+export const coreLines = (cores: readonly Core[]): Seg[] =>
+  cores.flatMap((c) => {
+    const lift = liftBox(c);
+    return [...(c.open ? [] : rectangle(corners(c, stairBox(c), INNER / 2))), ...(lift ? rectangle(corners(c, lift, INNER / 2)) : [])];
+  });
+
+/** Which stair or lift a spot is in. An open stair has no room of its own. */
+export function coreUse(cores: readonly Core[], x: number, z: number): Use | null {
+  for (const c of cores) {
+    const lift = liftBox(c);
+    if (lift && offBox(c, lift, x, z) < INNER / 2) return { use: 'lift', name: `lift ${c.id}`, core: c.id };
+    if (!c.open && offBox(c, stairBox(c), x, z) < INNER / 2) return { use: 'core', name: `core ${c.id}`, core: c.id };
+  }
+  return null;
+}
+
+export const coresOn = (frame: Frame, floor: number): Core[] => frame.cores.filter((c) => c.from <= floor && c.to >= floor);
+
+interface Piece {
+  use: Use;
+  size: number;
+  wide: number;
+}
+
+/** A straight stretch of wall between two rooms. */
+interface Run {
+  a: number;
+  b: number;
+  ax: number;
+  az: number;
+  bx: number;
+  bz: number;
+}
+
+/** Joins edges that go straight on between the same two rooms. */
+function runsOf(edges: readonly NetEdge[], name: (face: number) => number): Run[] {
+  const ends = new Map<string, number[]>();
+  const key = (x: number, z: number): string => `${x},${z}`;
+  const live = edges.flatMap((e) => {
+    const [a, b] = [e.left < 0 ? -1 : name(e.left), e.right < 0 ? -1 : name(e.right)];
+    return a === b ? [] : [{ a, b, ax: e.ax, az: e.az, bx: e.bx, bz: e.bz }];
+  });
+  live.forEach((e, i) => {
+    for (const k of [key(e.ax, e.az), key(e.bx, e.bz)]) {
+      const list = ends.get(k);
+      if (list) list.push(i);
+      else ends.set(k, [i]);
+    }
+  });
+  const used = new Uint8Array(live.length);
+  const out: Run[] = [];
+  live.forEach((e, i) => {
+    if (used[i]) return;
+    used[i] = 1;
+    const run = { ...e };
+    const [dx, dz] = [e.bx - e.ax, e.bz - e.az];
+    const long = Math.hypot(dx, dz);
+    for (const ahead of [true, false]) {
+      for (;;) {
+        const [x, z] = ahead ? [run.bx, run.bz] : [run.ax, run.az];
+        // Where a third wall begins, the wall still goes on.
+        const next = ends.get(key(x, z))?.find((j) => {
+          const o = live[j] as Run;
+          if (used[j]) return false;
+          const [ox, oz] = [o.bx - o.ax, o.bz - o.az];
+          const turn = (ox * dz - oz * dx) / long / Math.hypot(ox, oz);
+          if (Math.abs(turn) > 0.003) return false;
+          const same = ox * dx + oz * dz > 0;
+          return (same ? o.a === run.a && o.b === run.b : o.a === run.b && o.b === run.a) && (ahead ? (same ? o.ax === x && o.az === z : o.bx === x && o.bz === z) : same ? o.bx === x && o.bz === z : o.ax === x && o.az === z);
+        });
+        if (next === undefined) break;
+        used[next] = 1;
+        const o = live[next] as Run;
+        const [px, pz] = o.ax === x && o.az === z ? [o.bx, o.bz] : [o.ax, o.az];
+        if (ahead) [run.bx, run.bz] = [px, pz];
+        else [run.ax, run.az] = [px, pz];
+      }
+    }
+    out.push(run);
+  });
+  return out;
+}
+
+/** Everything about doors on a floor whose rooms are named but not yet final. */
+class Doors {
+  private readonly runs: readonly Run[];
+  private readonly cores: readonly Core[];
+  private readonly coreOf: (room: number) => Use;
+  private readonly known = new Map<string, InnerDoor | null>();
+  readonly beside = new Map<number, Map<number, Run[]>>();
+
+  constructor(runs: readonly Run[], cores: readonly Core[], use: (room: number) => Use) {
+    this.runs = runs;
+    this.cores = cores;
+    this.coreOf = use;
+    for (const r of runs) {
+      if (r.a < 0 || r.b < 0) continue;
+      for (const [p, q] of [[r.a, r.b], [r.b, r.a]] as const) {
+        const mine = this.beside.get(p) ?? new Map<number, Run[]>();
+        mine.set(q, [...(mine.get(q) ?? []), r]);
+        this.beside.set(p, mine);
+      }
+    }
+  }
+
+  /** Whether somebody has room to stand here, away from walls and slopes. */
+  private roomy(x: number, z: number): boolean {
+    for (const r of this.runs) {
+      const thick = r.a < 0 || r.b < 0 ? OUTER : INNER / 2;
+      const [dx, dz] = [r.bx - r.ax, r.bz - r.az];
+      const t = Math.max(0, Math.min(1, ((x - r.ax) * dx + (z - r.az) * dz) / (dx * dx + dz * dz)));
+      const [ox, oz] = [x - r.ax - dx * t, z - r.az - dz * t];
+      if (ox * ox + oz * oz < (thick + PERSON) ** 2) return false;
+    }
+    return this.cores.every((c) => offBox(c, [c.land, -c.lane, longOf(c), c.lane], x, z) >= PERSON - 0.05);
+  }
+
+  /** Whether nothing lies across the way through a door: two walls may run a hand's width apart. */
+  private through(own: Run, [ax, az]: readonly [number, number], [bx, bz]: readonly [number, number]): boolean {
+    const [dx, dz] = [bx - ax, bz - az];
+    return this.runs.every((r) => {
+      if (r === own) return true;
+      if ((r.ax - ax) * dz - (r.az - az) * dx > 0 === (r.bx - ax) * dz - (r.bz - az) * dx > 0) return true;
+      const [ex, ez] = [r.bx - r.ax, r.bz - r.az];
+      return (ax - r.ax) * ez - (az - r.az) * ex > 0 === (bx - r.ax) * ez - (bz - r.az) * ex > 0;
+    });
+  }
+
+  /** A room with a stair is entered over its landing. */
+  private lands(room: number, x: number, z: number): boolean {
+    const { use, core } = this.coreOf(room);
+    const c = this.cores.find((k) => k.id === core);
+    if (!c) return true;
+    const [u, v] = within(c, x, z);
+    return use !== 'core' || (u < c.land && Math.abs(v) < c.lane);
+  }
+
+  between(p: number, q: number): InnerDoor | null {
+    const [a, b] = p < q ? [p, q] : [q, p];
+    const name = `${a} ${b}`;
+    const known = this.known.get(name);
+    if (known !== undefined) return known;
+    const runs = [...(this.beside.get(a)?.get(b) ?? [])].sort((r, s) => Math.hypot(s.bx - s.ax, s.bz - s.az) - Math.hypot(r.bx - r.ax, r.bz - r.az));
+    const lift = this.cores.find((c) => c.id === [a, b].map(this.coreOf).find((u) => u.use === 'lift')?.core);
+    if (lift) {
+      // As near as can be to the landing beside it.
+      const [x, z] = at(lift, 0, 0);
+      const spots = runs.flatMap((r) => [...this.along(r)]).sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z));
+      return this.keep(name, spots[0] ?? null);
+    }
+    for (const r of runs) for (const door of this.along(r)) return this.keep(name, door);
+    return this.keep(name, null);
+  }
+
+  private keep(name: string, door: InnerDoor | null): InnerDoor | null {
+    this.known.set(name, door);
+    return door;
+  }
+
+  /** Every spot for a door in a wall, from its middle outward. */
+  *along(r: Run): Generator<InnerDoor> {
+    const [a, b] = r.a < r.b ? [r.a, r.b] : [r.b, r.a];
+    const long = Math.hypot(r.bx - r.ax, r.bz - r.az);
+    const most = long / 2 - DOOR / 2 - FROM_END;
+    if (most < 0) return;
+    const [dx, dz] = [(r.bx - r.ax) / long, (r.bz - r.az) / long];
+    // Left of the way from a to b, seen from above, is where `r.a` lies.
+    const way = r.a === a ? 1 : -1;
+    const [nx, nz] = [-dz * way, dx * way];
+    for (let k = 0; k * 0.15 <= most + 0.15; k++) {
+      for (const off of k === 0 ? [0] : [Math.min(most, k * 0.15), -Math.min(most, k * 0.15)]) {
+        const [x, z] = [(r.ax + r.bx) / 2 + dx * off, (r.az + r.bz) / 2 + dz * off];
+        const [near, far] = [[x - nx * STEP, z - nz * STEP], [x + nx * STEP, z + nz * STEP]] as [[number, number], [number, number]];
+        if (this.lands(a, ...near) && this.lands(b, ...far) && this.roomy(...near) && this.roomy(...far) && this.through(r, near, far)) yield { a, b, x, z, nx, nz, width: DOOR, outer: null };
+      }
+    }
+  }
+}
+
+/** Makes the plan of a floor from a rule's lines. */
+export function* cutFloor(frame: Frame, storey: Storey, { lines, useAt, order }: Cut, rule: string, version: number): Steps<FloorPlan> {
+  const cores = coresOn(frame, storey.floor);
+  const grounds = storey.shapes.map(groundOf);
+  const outside = storey.floor === 0 ? frame.doors : [];
+  const laid = layOut([...storey.shapes.flatMap(segsOf), ...coreLines(cores), ...lines]);
+  const { faces, edges } = laid;
+  yield STOP;
+  const pieces = faces.map((face): Piece | null => {
+    const spot = spotIn(face);
+    if (!spot || !grounds.some((g) => g.has(spot.x, spot.z))) return null;
+    return { use: coreUse(cores, spot.x, spot.z) ?? useAt(spot.x, spot.z), size: sizeOf(face), wide: widthOf(face) };
+  });
+  const parent = faces.map((_, i) => i);
+  const root = (i: number): number => {
+    let at = i;
+    while (parent[at] !== at) at = parent[at] as number;
+    return at;
+  };
+  const piece = (i: number): Piece => pieces[root(i)] as Piece;
+  /** The first takes in the second. */
+  const join = (into: number, from: number): void => {
+    const [p, q] = [root(into), root(from)];
+    if (p === q) return;
+    const [a, b] = [pieces[p] as Piece, pieces[q] as Piece];
+    parent[q] = p;
+    pieces[p] = { use: a.use, size: a.size + b.size, wide: Math.max(a.wide, b.wide) };
+  };
+  const inner = edges.map((e) => ({ ...e, left: pieces[e.left] ? e.left : -1, right: pieces[e.right] ? e.right : -1, long: Math.hypot(e.bx - e.ax, e.bz - e.az) }));
+  const shared = inner.filter((e) => e.left >= 0 && e.right >= 0);
+  for (const e of shared) if (piece(e.left).use.name !== null && piece(e.left).use.name === piece(e.right).use.name) join(e.left, e.right);
+  /** Pieces that nobody can take. */
+  const done = new Set<number>();
+  // Pieces that are no rooms, the smallest first.
+  for (;;) {
+    const roots = faces.map((_, i) => i).filter((i) => pieces[i] && parent[i] === i);
+    const poor = roots.filter((i) => {
+      const { use, size, wide } = pieces[i] as Piece;
+      return use.core === undefined && (size < SMALLEST || wide < NARROW) && !done.has(i);
+    }).sort((a, b) => (pieces[a] as Piece).size - (pieces[b] as Piece).size)[0];
+    if (poor === undefined) break;
+    const { wide } = pieces[poor] as Piece;
+    const beside = new Map<number, number>();
+    for (const e of shared) {
+      const [l, r] = [root(e.left), root(e.right)];
+      if (l !== r && (l === poor || r === poor)) beside.set(l === poor ? r : l, (beside.get(l === poor ? r : l) ?? 0) + e.long);
+    }
+    const worth = ([i, long]: [number, number]): number => {
+      const { use } = pieces[i] as Piece;
+      // A sliver behind a stair belongs to the stair. Anything wider is somebody's nook.
+      if (use.core !== undefined) return wide < SLIVER ? long + 2 : -1;
+      return long + (use.use === (pieces[poor] as Piece).use.use ? 3 : 0) - (use.use === 'corridor' ? 2 : 0) + 10;
+    };
+    const best = [...beside].sort((p, q) => worth(q) - worth(p) || p[0] - q[0])[0];
+    if (!best || worth(best) < 0) done.add(poor);
+    else join(best[0], poor);
+  }
+
+  let doors: InnerDoor[] = [];
+  // Doors, from the first room on: each room is joined to those that can be reached already.
+  for (;;) {
+    yield STOP;
+    const runs = runsOf(inner, root);
+    const make = new Doors(runs, cores, (i) => piece(i).use);
+    const rooms = faces.map((_, i) => i).filter((i) => pieces[i] && parent[i] === i);
+    const rank = (i: number): number => {
+      const at = order.indexOf(piece(i).use.use);
+      return at < 0 ? order.length : at;
+    };
+    doors = [];
+    const reached = new Set<number>();
+    let alone: number | null = null;
+    for (const first of [...rooms].sort((a, b) => rank(a) - rank(b) || piece(b).size - piece(a).size)) {
+      if (reached.has(first)) continue;
+      // A piece of floor that touches none of those before it begins anew.
+      if (reached.size > 0 && [...(make.beside.get(first)?.keys() ?? [])].length > 0 && connected(make, first, reached)) {
+        alone = first;
+        break;
+      }
+      reached.add(first);
+      const list = [first];
+      for (let k = 0; k < list.length; k++) {
+        // Rooms that others lead on from come first in the list.
+        list.splice(k, list.length - k, ...list.slice(k).sort((a, b) => rank(a) - rank(b)));
+        if (k % 8 === 7) yield STOP;
+        const from = list[k] as number;
+        for (const to of [...(make.beside.get(from)?.keys() ?? [])].sort((a, b) => rank(a) - rank(b) || a - b)) {
+          if (reached.has(to)) continue;
+          const door = make.between(from, to);
+          if (!door) continue;
+          doors.push(door);
+          reached.add(to);
+          list.push(to);
+        }
+      }
+    }
+    if (alone === null) break;
+    // Every wall it has is too short for a door: it is opened to whatever it shares the most wall with.
+    const long = [...(make.beside.get(alone) ?? [])].map(([i, r]) => [i, r.reduce((s, e) => s + Math.hypot(e.bx - e.ax, e.bz - e.az), 0) - (piece(i).use.use === 'lift' ? 1000 : 0)] as const).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+    const [into] = long[0] as readonly [number, number];
+    if (piece(alone).use.core !== undefined || piece(into).use.core === undefined) join(into, alone);
+    else join(alone, into);
+  }
+
+  const roots = faces.map((_, i) => i).filter((i) => pieces[i] && parent[i] === i);
+  const uses = roots.map((i) => (pieces[i] as Piece).use);
+  doors = doors.map((d) => ({ ...d, a: roots.indexOf(d.a), b: roots.indexOf(d.b) }));
+  yield STOP;
+  const net = laid.join(faces.map((_, i) => (pieces[i] ? roots.indexOf(root(i)) : -1)));
+
+  const rooms = uses.map((use, id): Room => {
+    const [ring, ...holes] = (net.faces[id] ?? []).map((r) => straighten(r));
+    return { id, use: use.use, ring: ring ?? [], holes, area: sizeOf([ring ?? [], ...holes]), core: use.core ?? null };
+  });
+  const walls = runsOf(net.edges, (i) => i).map((r): Wall => ({ ax: r.ax, az: r.az, bx: r.bx, bz: r.bz, outer: r.a < 0 || r.b < 0, rooms: [r.a, r.b] }));
+  outside.forEach((d) => {
+    const spot = ontoWall(walls, d.x, d.z);
+    const room = rooms.find((r) => groundOf([r.ring, ...r.holes]).has(d.x - d.nx * 0.45, d.z - d.nz * 0.45));
+    if (room) doors.push({ a: room.id, b: -1, ...spot, nx: d.nx, nz: d.nz, width: d.width, outer: frame.doors.indexOf(d) });
+  });
+  return {
+    building: frame.building,
+    floor: storey.floor,
+    rule,
+    version,
+    rooms,
+    walls,
+    doors,
+    stairs: cores.map((c) => ({ core: c.id, up: c.to > storey.floor, down: c.from < storey.floor })),
+    fellBack: false,
+  };
+}
+
+/** Every spot where one of these rooms could have one more inner door. */
+export function* moreDoors(plan: FloorPlan, frame: Frame, near: ReadonlySet<number>): Generator<InnerDoor> {
+  const runs = plan.walls.map((w): Run => ({ a: w.rooms[0], b: w.rooms[1], ax: w.ax, az: w.az, bx: w.bx, bz: w.bz }));
+  const make = new Doors(runs, coresOn(frame, plan.floor), (id) => ({ use: plan.rooms[id]?.use ?? '', name: null, ...(plan.rooms[id]?.core === null ? {} : { core: plan.rooms[id]?.core as number }) }));
+  for (const r of runs) if (r.a >= 0 && r.b >= 0 && (near.has(r.a) || near.has(r.b))) yield* make.along(r);
+}
+
+/** Whether a room touches, over any number of others, one that is reached. */
+function connected(make: Doors, from: number, reached: ReadonlySet<number>): boolean {
+  const seen = new Set([from]);
+  for (const i of seen) {
+    if (reached.has(i)) return true;
+    for (const next of make.beside.get(i)?.keys() ?? []) seen.add(next);
+  }
+  return false;
+}
+
+/** The spot of the outer walls that is nearest: a door may stand a few centimetres off after parts were joined. */
+function ontoWall(walls: readonly Wall[], x: number, z: number): { x: number; z: number } {
+  let best = { x, z, off: 0.5 };
+  for (const w of walls) {
+    if (!w.outer) continue;
+    const [dx, dz] = [w.bx - w.ax, w.bz - w.az];
+    const t = Math.max(0, Math.min(1, ((x - w.ax) * dx + (z - w.az) * dz) / (dx * dx + dz * dz)));
+    const [px, pz] = [w.ax + dx * t, w.az + dz * t];
+    const off = Math.hypot(px - x, pz - z);
+    if (off < best.off) best = { x: px, z: pz, off };
+  }
+  return { x: best.x, z: best.z };
+}
+
+/** The stretches of a line inside a shape. */
+export function clipLine(shape: Shape, ax: number, az: number, bx: number, bz: number): Seg[] {
+  const [dx, dz] = [bx - ax, bz - az];
+  const cuts: number[] = [];
+  for (const ring of shape) {
+    for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+      const [px, pz, qx, qz] = [ring[j], ring[j + 1], ring[i], ring[i + 1]] as [number, number, number, number];
+      const [s, t] = [(px - ax) * dz - (pz - az) * dx, (qx - ax) * dz - (qz - az) * dx];
+      if (s > 0 === t > 0) continue;
+      const k = s / (s - t);
+      const [x, z] = [px + (qx - px) * k, pz + (qz - pz) * k];
+      cuts.push(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz));
+    }
+  }
+  cuts.sort((a, b) => a - b);
+  const out: Seg[] = [];
+  for (let k = 0; k + 1 < cuts.length; k += 2) {
+    const [from, to] = [Math.max(0, cuts[k] as number), Math.min(1, cuts[k + 1] as number)];
+    if (to - from > 1e-6) out.push([ax + dx * from, az + dz * from, ax + dx * to, az + dz * to]);
+  }
+  return out;
+}
