@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import { defaultLook, LookSchema } from '../person/look.ts';
+import { StoredCoreSchema, StoredFloorSchema } from '../building/stored.ts';
 import { PlaceSchema } from '../place/shape.ts';
 
 /** Raise this with every change of shape, and add a migration in migrate.ts. */
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export const SaveSchema = z.object({
   version: z.literal(SAVE_VERSION),
@@ -17,17 +18,21 @@ export const SaveSchema = z.object({
   player: z.object({
     x: z.number(),
     z: z.number(),
+    /** In a building its floor, from the lowest basement up; outside 1 on the deck of a bridge. */
     floor: z.number().int(),
     /** The id of the building the person is in, or null outside. */
     building: z.string().nullable(),
+    /** The stair they are on, which leads up from `floor`, and where on it. */
+    stair: z.object({ core: z.number().int().min(0), turn: z.number().int().min(0), landing: z.boolean() }).nullable(),
   }),
   clock: z.object({
     day: z.number().int(),
     /** Minute of the game day. */
     minute: z.number().min(0).lt(1440),
   }),
-  /** Plans of the floors already visited, keyed "building:floor". Step 6. */
-  floors: z.record(z.string(), z.unknown()),
+  /** Plans of the floors already visited, keyed "building:floor", and the stairs of those buildings by their ids. */
+  floors: z.record(z.string(), StoredFloorSchema),
+  stairs: z.record(z.string(), z.array(StoredCoreSchema)),
   /** What the player changed in the world. Later parts. */
   changes: z.record(z.string(), z.unknown()),
   playedSeconds: z.number().min(0),
@@ -44,9 +49,10 @@ export function newSave(id: string, name: string, seed: number): Save {
     seed,
     place: null,
     person: defaultLook(),
-    player: { x: 0, z: 0, floor: 0, building: null },
+    player: { x: 0, z: 0, floor: 0, building: null, stair: null },
     clock: { day: 1, minute: 480 },
     floors: {},
+    stairs: {},
     changes: {},
     playedSeconds: 0,
   };

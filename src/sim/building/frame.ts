@@ -29,13 +29,14 @@ export interface Frame {
 
 /**
  * The frame of a building. It depends on nothing but the building itself, its doors and the seed. Null where the map
- * has something too small or too broken to be drawn.
+ * has something too small or too broken to be drawn. `kept` are its stairs from the save, for one that was visited.
  */
-export function* frameSteps(place: PlaceFile, building: number, seed: number, doors: readonly Door[]): Steps<Frame | null> {
+export function* frameSteps(place: PlaceFile, building: number, seed: number, doors: readonly Door[], kept?: readonly Core[]): Steps<Frame | null> {
   const b = place.buildings[building] as Building;
   const own = doors.filter((d) => d.building === building);
   const all = storeysIn(b, seed);
   if (!all.some((s) => s.floor === 0 && s.shapes.length > 0)) return null;
+  if (kept) return reachedFrom(b, building, all, own, kept);
   let frame = yield* standing(b, building, all, own, []);
   // In a small building a stair may shut a corner off in ways that show only once the floor is planned.
   const banned: Core[] = [];
@@ -65,7 +66,11 @@ function* inTheWay(frame: Frame): Steps<Core | null> {
 }
 
 function* standing(b: Building, building: number, all: readonly Storey[], own: readonly Door[], banned: readonly Core[]): Steps<Frame> {
-  const cores = yield* placeCores(b, all, own, banned);
+  return reachedFrom(b, building, all, own, yield* placeCores(b, all, own, banned));
+}
+
+/** What of a building can be reached with these stairs. */
+function reachedFrom(b: Building, building: number, all: readonly Storey[], own: readonly Door[], cores: readonly Core[]): Frame {
   // From the doors on, up and down whatever stairs there are.
   const reached = new Set<Shape>();
   const names = new Map<Shape, Set<number>>();
@@ -106,4 +111,4 @@ function* standing(b: Building, building: number, all: readonly Storey[], own: r
 
 export const storeyOf = (frame: Frame, floor: number): Storey | undefined => frame.storeys.find((s) => s.floor === floor);
 
-export const frameOf = (place: PlaceFile, building: number, seed: number, doors: readonly Door[]): Frame | null => runAll(frameSteps(place, building, seed, doors));
+export const frameOf = (place: PlaceFile, building: number, seed: number, doors: readonly Door[], kept?: readonly Core[]): Frame | null => runAll(frameSteps(place, building, seed, doors, kept));

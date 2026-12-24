@@ -16,6 +16,8 @@ const MIGRATIONS: readonly Migration[] = [
   { from: 1, run: (old) => ({ ...old, version: 2 }) },
   // `person` was always null before people had a look.
   { from: 2, run: (old) => ({ ...old, version: 3, person: defaultLook() }) },
+  // Nobody could go into a building before there were insides.
+  { from: 3, run: (old) => ({ ...old, version: 4, player: { ...('player' in old && typeof old.player === 'object' ? old.player : {}), building: null, stair: null }, floors: {}, stairs: {} }) },
 ];
 
 /** Reads a save of this version or older. Never changes what it is given. */

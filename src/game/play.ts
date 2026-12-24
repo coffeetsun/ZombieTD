@@ -29,11 +29,13 @@ import { showAreaMap } from '../ui/areaMap.ts';
 import { button, h } from '../ui/dom.ts';
 import { notify } from '../ui/notice.ts';
 import { makePerson } from '../ui/makePerson.ts';
+import { liftPanel } from '../ui/liftPanel.ts';
 import { lookPanel } from '../ui/lookPanel.ts';
 import { qualityButton } from '../ui/quality.ts';
 import { attachStick, steer, type Stick } from '../ui/stick.ts';
 import { attachTaps } from '../ui/tap.ts';
-import { createInsides, type Insides } from './insides.ts';
+import { createInsides, type Insides, type Visited } from './insides.ts';
+import { createRide, type Ride } from './lift.ts';
 import { createPlayClock } from './playClock.ts';
 import type { SaveStore } from './saves.ts';
 import { createWalk, LONGEST, type Walk } from './walker.ts';
@@ -56,6 +58,10 @@ export interface World {
   insides: Insides;
   /** Puts the person into a building at once, near a spot of a floor or in the middle of it. False when there is no such floor. */
   enter(building: number, floor: number, near?: { x: number; z: number }): boolean;
+  /** The lift that the person stands in, with the floors it goes to. Null elsewhere, while they walk and while it goes. */
+  lift(): { floors: number[]; floor: number } | null;
+  /** Rides the lift they are in to another floor of it. */
+  ride(floor: number): void;
   /** Sends the person into a building, to a spot of one of its floors, by the way they would take. */
   sendInto(building: number, floor: number, x: number, z: number): void;
   /** The floor that is looked at, or null outside. */
@@ -77,13 +83,13 @@ export interface World {
 export async function openWorld(
   stage: Stage,
   view: View,
-  { place, look, start, quality, seed, clock, onShort = () => undefined }: { place: PlaceFile; look: Look; start: Spot; quality: Quality; seed: number; clock: Clock; onShort?: () => void },
+  { place, look, start, quality, seed, clock, visited, onShort = () => undefined }: { place: PlaceFile; look: Look; start: Spot; visited?: Visited; quality: Quality; seed: number; clock: Clock; onShort?: () => void },
   onProgress: (share: number) => void,
 ): Promise<World> {
   const { props, map, doors } = await spread(propSteps(place, seed), (done, total) => onProgress((0.5 * done) / Math.max(1, total)));
-  const insides = createInsides(place, map, doors, seed);
+  const insides = createInsides(place, map, doors, seed, visited);
   if (start.inside) insides.settle(start);
-  const walk = createWalk(map, start.inside && !insides.house(start.inside.building) ? { x: start.x, z: start.z, level: 0 } : start, undefined, insides);
+  const walk = createWalk(map, sound(start, insides), undefined, insides);
   const city = await buildCity(stage.scene, place, quality, (done, total) => onProgress(0.5 + (0.5 * done) / total), { seed, props, doors });
   let person: PersonView = createPerson(stage.scene, look);
   const mark = createPathMark(stage.scene);
@@ -111,12 +117,25 @@ export async function openWorld(
     goal = next.goal;
     view.setOrbit({ ...view.orbit(), distance: next.distance });
   };
+  let riding: Ride | null = null;
+  const go = (ride: Ride, dt: number): void => {
+    const at = walk.at();
+    if (!at.inside) return void (riding = null);
+    if (ride.step(dt)) walk.put({ ...at, inside: { ...at.inside, floor: ride.to, stair: null } });
+    // The doors stay shut until there is something behind them.
+    else if (ride.done() && insides.floors().some((f) => f.building === at.inside?.building && f.floor === ride.to)) riding = null;
+  };
+  const liftHere = () => {
+    const at = walk.at();
+    return at.inside ? (insides.house(at.inside.building)?.liftAt(at) ?? null) : null;
+  };
   const frame = (dt: number, way: { dx: number; dz: number }, settle = false, sure = settle): void => {
     time.step(dt);
     const { minute, sky } = time.shown();
     city.setSky(sky, minute);
     person.setLight(walk.at().inside ? indoorLight(personLight(sky), city.night()) : personLight(sky), walk.at().inside ? 0 : city.night());
-    walk.step(dt, way);
+    if (riding) go(riding, dt);
+    else walk.step(dt, way);
     if (sure) insides.settle(walk.at());
     else insides.update(walk.at());
     zoom(Math.min(dt, LONGEST));
@@ -128,7 +147,7 @@ export async function openWorld(
     const hidden = path?.points.findIndex((p) => floorOf(p) !== floor && !(floor === 0 && !p.inside)) ?? -1;
     mark.show(path ? (hidden < 0 ? path.points : path.points.slice(0, hidden)) : null, path?.reached ?? true, height);
     mark.update(dt, view.orbit().distance);
-    rooms.update(insides.floors(), stage.camera.position, { ...at, inside: spot.inside && floor !== null ? { building: spot.inside.building, floor } : null }, settle ? Infinity : dt);
+    rooms.update(insides.floors(), stage.camera.position, { ...at, inside: spot.inside && floor !== null ? { building: spot.inside.building, floor } : null }, settle ? Infinity : dt, riding !== null);
     city.update(stage.camera, at, settle ? Infinity : dt);
   };
   const found = ({ reached }: Path): void => {
@@ -161,9 +180,20 @@ export async function openWorld(
       frame(0, { dx: 0, dz: 0 }, true);
       return true;
     },
+    lift() {
+      const core = riding || walk.busy() ? null : liftHere();
+      return core && { floors: Array.from({ length: core.to - core.from + 1 }, (_, i) => core.from + i), floor: walk.at().inside?.floor ?? 0 };
+    },
+    ride(floor) {
+      const [core, at] = [liftHere(), walk.at()];
+      if (riding || !core || !at.inside || floor === at.inside.floor || floor < core.from || floor > core.to) return;
+      walk.put(at);
+      riding = createRide(at.inside.floor, floor);
+    },
     sendInto: (building, floor, x, z) => walk.send({ x, z, level: 0, inside: { building, floor, stair: null } }, { found }),
     sendTo: (x, z, level = 0) => walk.send({ x, z, level }, { doorAt, found }),
     sendToSeen(right, up, run) {
+      if (riding) return;
       const { position } = stage.camera;
       const to = new Vector3(right, up, 0.5).unproject(stage.camera);
       const here = walk.at();
@@ -216,6 +246,28 @@ export interface PlayDeps {
   leave(): void;
 }
 
+/** The same spot, or right outside when there is no such floor or stair in that building. */
+function sound(start: Spot, insides: Insides): Spot {
+  const { x, z, inside } = start;
+  if (!inside) return start;
+  const house = insides.house(inside.building);
+  const there = house?.storey(inside.floor) && (!inside.stair || house.frame.cores[inside.stair.core]);
+  return there ? start : { x, z, level: 0 };
+}
+
+/** Where the save says that the person is. One in a building that is not there any more is right outside. */
+export function startOf({ player }: Pick<Save, 'player'>, place: PlaceFile): Spot {
+  const { x, z, floor, stair } = player;
+  // Outside, floor 1 is the deck of a bridge.
+  if (player.building === null) return { x, z, level: floor === 1 ? 1 : 0 };
+  const building = place.buildings.findIndex((b) => b.id === player.building);
+  return building < 0 ? { x, z, level: 0 } : { x, z, level: 0, inside: { building, floor, stair } };
+}
+
+/** The same the other way round. */
+export const playerAt = ({ x, z, level, inside }: Spot, place: PlaceFile): Save['player'] =>
+  inside ? { x, z, floor: inside.floor, building: place.buildings[inside.building]?.id ?? null, stair: inside.stair } : { x, z, floor: level, building: null, stair: null };
+
 /** The game itself: the player's own place, or the grey scene for saves from before there were places. */
 export async function startPlay(deps: PlayDeps): Promise<void> {
   const { stage, view, canvas, ui, store, save } = deps;
@@ -230,7 +282,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     stage.stop();
     ui.replaceChildren(h('div', 'building', line));
     try {
-      world = await openWorld(stage, view, { place, look, start: { ...save.player, level: save.player.building === null && save.player.floor === 1 ? 1 : 0 }, quality: deps.quality, seed: save.seed, clock: save.clock, onShort: () => notify(S.cannotReach) }, tell);
+      world = await openWorld(stage, view, { place, look, start: startOf(save, place), visited: { floors: save.floors, stairs: save.stairs }, quality: deps.quality, seed: save.seed, clock: save.clock, onShort: () => notify(S.cannotReach) }, tell);
     } catch {
       notify(S.buildFailed);
       deps.leave();
@@ -241,9 +293,8 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   const clock = createPlayClock(save.playedSeconds, performance.now());
   const keep = async (): Promise<void> => {
     const at = world?.walk.at();
-    // Outside, floor 1 is the deck of a bridge.
-    const player = at ? { ...save.player, x: at.x, z: at.z, floor: at.level } : save.player;
-    const kept = await store.write({ ...save, person: look, player, clock: world ? { ...world.time.clock() } : save.clock, playedSeconds: clock.seconds(performance.now()) }, Date.now());
+    const player = at && place ? playerAt(at, place) : save.player;
+    const kept = await store.write({ ...save, ...world?.insides.visited(), person: look, player, clock: world ? { ...world.time.clock() } : save.clock, playedSeconds: clock.seconds(performance.now()) }, Date.now());
     // Without storage the title already says that nothing is kept.
     if (!kept.ok && store.usable) notify(S.notSaved);
   };
@@ -308,6 +359,8 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   const sky = time && lookPanel(time.override(), () => time.shown().minute / 60, (choice) => time.show(choice));
   ui.replaceChildren(h('div', 'hud', back, openMap, level, sky?.toggle ?? null, openMaker));
   if (sky) ui.append(sky.panel);
+  const lift = world && liftPanel((floor) => world?.ride(floor));
+  if (lift) ui.append(lift.element);
 
   const stick = world && attachStick(canvas, ui);
   const noTaps = world && attachTaps(canvas, (x, y, double) => world?.sendToSeen((x / canvas.clientWidth) * 2 - 1, 1 - (y / canvas.clientHeight) * 2, double));
@@ -315,7 +368,10 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   deps.setWorld(world);
   if (world && stick) {
     const { frame } = world;
-    stage.onFrame((dt) => frame(dt, steer(stick.read(), view.orbit().yaw)));
+    stage.onFrame((dt) => {
+      frame(dt, steer(stick.read(), view.orbit().yaw));
+      lift?.show(world?.lift() ?? null);
+    });
   }
   stage.start();
 }

@@ -9,9 +9,12 @@ import v1Fixture from './fixtures/v1.json' with { type: 'json' };
 import v2Fixture from './fixtures/v2.json' with { type: 'json' };
 import v3Fixture from './fixtures/v3.json' with { type: 'json' };
 
+/** What every save from before there were insides gets: outside, and no floor visited. */
+const now = <T extends { player: object }>(old: T) => ({ version: 4, player: { ...old.player, building: null, stair: null }, floors: {}, stairs: {} });
+
 test('a new save starts outside on the first morning', () => {
   const s = newSave('a', 'x', 5);
-  expect(s.player).toEqual({ x: 0, z: 0, floor: 0, building: null });
+  expect(s.player).toEqual({ x: 0, z: 0, floor: 0, building: null, stair: null });
   expect(s.clock).toEqual({ day: 1, minute: 480 });
 });
 
@@ -23,27 +26,35 @@ test('a new save parses as itself', () => {
 test('version 0 is brought up to date', () => {
   const before = structuredClone(v0Fixture);
   const r = parseSave(v0Fixture);
-  expect(r).toEqual(ok({ ...before, version: 3, person: defaultLook(), floors: {}, playedSeconds: 0 }));
+  expect(r).toEqual(ok({ ...before, ...now(before), person: defaultLook(), playedSeconds: 0 }));
   expect(v0Fixture).toEqual(before);
 });
 
 test('version 1, which had no place, is brought up to date', () => {
-  expect(parseSave(v1Fixture)).toEqual(ok({ ...v1Fixture, version: 3, place: null, person: defaultLook() }));
+  expect(parseSave(v1Fixture)).toEqual(ok({ ...v1Fixture, ...now(v1Fixture), place: null, person: defaultLook() }));
 });
 
 test('version 2, which had nobody in it, gets the first look and keeps its place', () => {
-  expect(parseSave(v2Fixture)).toEqual(ok({ ...v2Fixture, version: 3, person: defaultLook() }));
+  expect(parseSave(v2Fixture)).toEqual(ok({ ...v2Fixture, ...now(v2Fixture), person: defaultLook() }));
 });
 
 test('a save from before there was more to choose from loads with the same look', () => {
   const r = parseSave(structuredClone(v3Fixture));
-  expect(r).toEqual(ok(v3Fixture));
+  expect(r).toEqual(ok({ ...v3Fixture, ...now(v3Fixture) }));
   expect(r.ok && r.value.person).toEqual(defaultLook());
+});
+
+test('version 3, from before anybody could go in, is outside with no floor visited', () => {
+  const old = { ...structuredClone(v3Fixture), player: { x: 12.5, z: -3, floor: 1, building: null } };
+  const r = parseSave(old);
+  // On the deck of a bridge they stay on it.
+  expect(r.ok && r.value.player).toEqual({ x: 12.5, z: -3, floor: 1, building: null, stair: null });
+  expect(r.ok && [r.value.floors, r.value.stairs]).toEqual([{}, {}]);
 });
 
 test('a save keeps its place', () => {
   const s = { ...newSave('a', 'x', 5), place: twoBuildings() };
-  expect(s.version).toBe(3);
+  expect(s.version).toBe(4);
   expect(parseSave(JSON.parse(JSON.stringify(s)))).toEqual(ok(s));
 });
 

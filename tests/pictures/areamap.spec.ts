@@ -29,7 +29,7 @@ test('a save from before there were places has no map to open', async ({ page })
   await page.locator('input[type=file]').setInputFiles({
     name: 'save.json',
     mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify({ game: 'moshi', version: 3, save: newSave('x', 'from a file', 5) })),
+    buffer: Buffer.from(JSON.stringify({ game: 'moshi', version: 4, save: newSave('x', 'from a file', 5) })),
   });
   await tap(page, S.continue);
   await expect(page.getByRole('button', { name: S.backToTitle })).toBeVisible();

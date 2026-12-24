@@ -19,6 +19,10 @@ export interface Debug {
   tap(right: number, up: number, double?: boolean): void;
   /** Where on the screen a spot is, as `tap` takes it. */
   seenAt(x: number, y: number, z: number): [right: number, up: number];
+  /** Rides the lift they stand in. Walk into one first. */
+  ride(floor: number): void;
+  /** The middle of the first lift of the building they are in, or null. */
+  liftSpot(): { x: number; z: number } | null;
   /** Which floor is looked at, or null outside. */
   floor(): number | null;
   /** The building they are in, which floors of it are there, and its doors, lifts and rooms: null outside. */

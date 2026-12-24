@@ -1,0 +1,39 @@
+import { S } from '../content/strings/zh.ts';
+import { button, h } from './dom.ts';
+
+/** What a floor is called on a lift's buttons: the ground floor is 1, and basements count down as B1, B2. */
+export const floorLabel = (floor: number): string => (floor < 0 ? `B${-floor}` : `${floor + 1}`);
+
+export interface LiftPanel {
+  readonly element: HTMLElement;
+  /** Shows the floors of the lift that somebody is in, the highest first, or nothing. */
+  show(lift: { floors: readonly number[]; floor: number } | null): void;
+}
+
+/** The buttons in a lift. */
+export function liftPanel(onChoose: (floor: number) => void): LiftPanel {
+  const keys = h('div', 'keys');
+  const element = h('section', 'lift', h('h2', '', S.lift), keys);
+  element.setAttribute('aria-label', S.lift);
+  element.hidden = true;
+  let shown = '';
+  return {
+    element,
+    show(lift) {
+      const name = lift ? `${lift.floor}: ${lift.floors.join()}` : '';
+      if (name === shown) return;
+      shown = name;
+      element.hidden = lift === null;
+      if (!lift) return;
+      const buttons = lift.floors.toSorted((a, b) => b - a).map((floor) => {
+        const key = button(floorLabel(floor), () => onChoose(floor));
+        // The floor one is on cannot be ridden to.
+        key.disabled = floor === lift.floor;
+        if (key.disabled) key.ariaCurrent = 'true';
+        return key;
+      });
+      keys.replaceChildren(...buttons);
+      keys.querySelector('[aria-current]')?.scrollIntoView({ block: 'center' });
+    },
+  };
+}

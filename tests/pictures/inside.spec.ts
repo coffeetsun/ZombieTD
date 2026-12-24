@@ -68,3 +68,23 @@ test('a tap on a house walks to its door, the next goes in, one on the stair cli
   expect(out?.inside ?? null).toBeNull();
   expect(out?.away).toBeGreaterThan(13);
 });
+
+test('a lift: walk in, choose a floor, step out up there, and the save remembers it', async ({ page }) => {
+  await page.setViewportSize({ width: 834, height: 640 });
+  await open(page, `${BLOCK}&floor=0&x=-179.7&z=-175.4&distance=9&yaw=150`);
+  const spot = await page.evaluate(() => window.__debug?.liftSpot());
+  if (!spot) throw new Error('no lift');
+  const state = await page.evaluate((s) => {
+    const d = window.__debug;
+    d?.walkInto(95, 0, s.x, s.z);
+    d?.play(12);
+    const before = d?.person()?.inside;
+    d?.ride(5);
+    d?.play(4);
+    return [before, d?.person()?.inside, d?.inside()?.floors.length] as const;
+  }, spot);
+  expect(state[0]).toMatchObject({ floor: 0 });
+  expect(state[1]).toMatchObject({ floor: 5, stair: null });
+  expect(state[2]).toBe(3);
+  await expect(page).toHaveScreenshot('inside-lift.png');
+});

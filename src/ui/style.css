@@ -530,6 +530,45 @@ progress::-webkit-progress-value {
   color: #f4cb7f;
 }
 
+/* The buttons in a lift, at the side where neither thumb rests. */
+.lift {
+  position: absolute;
+  top: 50%;
+  right: max(20px, env(safe-area-inset-right));
+  padding: 14px 16px 16px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--night);
+  transform: translateY(-50%);
+}
+.lift[hidden] {
+  display: none;
+}
+.lift h2 {
+  margin: 0 0 12px;
+  font-size: 1rem;
+  font-weight: normal;
+  text-align: center;
+}
+.lift .keys {
+  display: grid;
+  grid-template-columns: repeat(3, 56px);
+  gap: 10px;
+  max-height: min(420px, 60vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.lift button {
+  height: 48px;
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+}
+.lift button[aria-current] {
+  border-color: #e2a04e;
+  color: #f4cb7f;
+  opacity: 1;
+}
+
 /* Making a person: them on one side, what can be chosen on the other. */
 .maker {
   display: grid;

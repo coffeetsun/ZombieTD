@@ -1,6 +1,8 @@
 import type { Steps } from '../core/steps.ts';
 import type { Door } from '../sim/building/doors.ts';
 import { type Frame, frameSteps } from '../sim/building/frame.ts';
+import { packFloor, floorName, storedCores, unpackFloor } from '../sim/building/stored.ts';
+import type { Save } from '../sim/save/shape.ts';
 import { House, type Seen, type Ways } from '../sim/building/house.ts';
 import type { Core } from '../sim/building/cores.ts';
 import { type InsideMesh, insideSteps, type Part } from '../sim/building/insideMesh.ts';
@@ -40,7 +42,12 @@ export interface Insides extends Ways {
   settle(at: Spot): void;
   /** Every floor that can be drawn just now. */
   floors(): readonly LiveFloor[];
+  /** Every floor that somebody has stepped onto, for the save. */
+  visited(): Visited;
 }
+
+/** What the save keeps of insides. */
+export type Visited = Pick<Save, 'floors' | 'stairs'>;
 
 interface Held {
   house: House;
@@ -49,8 +56,24 @@ interface Held {
 }
 
 /** Keeps the insides that are near, and only those. */
-export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonly Door[], seed: number, seen?: Seen, now: () => number = () => performance.now()): Insides {
+export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonly Door[], seed: number, before: Visited = { floors: {}, stairs: {} }, now: () => number = () => performance.now()): Insides {
   const held = new Map<number, Held | null>();
+  const visited: Visited = { floors: { ...before.floors }, stairs: { ...before.stairs } };
+  const seenOf = (building: number): Seen => (id, floor) => {
+    const stored = visited.floors[floorName(id, floor)];
+    return stored ? unpackFloor(stored, building, floor) : null;
+  };
+  /** Keeps the floor that somebody stands on, the first time. */
+  const visit = ({ inside }: Spot): void => {
+    if (!inside || inside.stair) return;
+    const house = held.get(inside.building)?.house;
+    const plan = house?.known(inside.floor);
+    if (!house || !plan) return;
+    const name = floorName(house.frame.id, inside.floor);
+    if (visited.floors[name]) return;
+    visited.floors[name] = packFloor(plan);
+    visited.stairs[house.frame.id] ??= storedCores(house.frame.cores);
+  };
   const CELL = 40;
   const cells = Map.groupBy(doors, (d) => `${Math.floor(d.x / CELL)},${Math.floor(d.z / CELL)}`);
   const near = (x: number, z: number, within: number): { door: Door; off: number }[] => {
@@ -69,11 +92,11 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
   function* houseSteps(building: number): Steps<House | null> {
     const known = held.get(building);
     if (known !== undefined) return known?.house ?? null;
-    const frame = yield* frameSteps(place, building, seed, doors);
+    const frame = yield* frameSteps(place, building, seed, doors, visited.stairs[place.buildings[building]?.id ?? '']);
     // Somebody else may have made it meanwhile.
     const by = held.get(building);
     if (by !== undefined) return by?.house ?? null;
-    held.set(building, frame && { house: new House(frame, seed, seen), pieces: facadeOf(place, building, seed, doors), live: new Map() });
+    held.set(building, frame && { house: new House(frame, seed, seenOf(building)), pieces: facadeOf(place, building, seed, doors), live: new Map() });
     return held.get(building)?.house ?? null;
   }
 
@@ -145,6 +168,7 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
   const update = (at: Spot, until: () => boolean): void => {
     drop(at, wanted(at));
     run(at, until);
+    visit(at);
   };
 
   return {
@@ -161,6 +185,7 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
       // Once for the house, and again for the floors that it turns out to have.
       for (let i = 0; i < 3; i++) update(at, () => false);
     },
+    visited: () => visited,
     floors: () => (list ??= [...held.values()].flatMap((h) => [...(h?.live.values() ?? [])])),
   };
 }

@@ -55,7 +55,7 @@ export interface Leaves {
 
 export interface InsideMesh {
   plan: FloorPlan;
-  /** Floors, the inner faces of walls, window frames: in tiles of the inside's stack. */
+  /** Floors, the inner faces of walls, frames of glass: in tiles of the inside's stack. */
   rooms: Part;
   /** The faces toward the street, worn as the city's own walls are. */
   shell: Part;

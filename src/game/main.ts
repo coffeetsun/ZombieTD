@@ -5,6 +5,7 @@ import { attachOrbit, clampOrbit, DEFAULT_ORBIT, type Orbit } from '../render/or
 import { firstQuality, QUALITIES } from '../render/quality.ts';
 import { aimCamera, createStage, type Stage } from '../render/stage.ts';
 import { defaultLook } from '../sim/person/look.ts';
+import { inLift } from '../sim/building/pickInside.ts';
 import { type PlaceFile, PlaceSchema } from '../sim/place/shape.ts';
 import type { Save } from '../sim/save/shape.ts';
 import { showNewGame } from '../ui/newGame.ts';
@@ -65,6 +66,13 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
       stage.camera.updateMatrixWorld();
       const at = new Vector3(x, y, z).project(stage.camera);
       return [at.x, at.y];
+    },
+    ride: (floor) => world?.ride(floor),
+    liftSpot() {
+      const at = world?.walk.at().inside;
+      const core = at && world?.insides.house(at.building)?.frame.cores.find((c) => c.lift !== 0);
+      const spot = core && inLift(core);
+      return spot ? { x: spot[0], z: spot[1] } : null;
     },
     floor: () => world?.floor() ?? null,
     inside() {
