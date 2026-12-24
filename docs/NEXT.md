@@ -15,7 +15,7 @@
 ## Next
 
 - **The owner looks at step 5 on the iPad** (list below).
-- **Part 1, step 6: the frame for insides.** It needs a plan first. It starts from the doors of `src/sim/building/doors.ts`, whose rule is fixed from then on, so any wish to change where doors are should come before it.
+- **Part 1, step 6: the frame for insides.** Its plan is `docs/superpowers/plans/2026-12-24-part1-step6-insides-frame.md`. It starts from the doors of `src/sim/building/doors.ts`, whose rule is fixed from then on, so any wish to change where doors are should come before it.
 
 ## Numbers from step 5
 
