@@ -1,0 +1,30 @@
+import type { Kind } from '../../content/kinds.ts';
+import type { PlaceFacts } from '../../content/overtureKinds.ts';
+import type { Building } from './shape.ts';
+
+/** Metres around a building that count as its neighbourhood. */
+export const NEIGHBOURHOOD = 150;
+/** Fewer known neighbours than this say nothing. */
+export const ENOUGH_NEIGHBOURS = 3;
+
+/** A building while it is being made: what the map said, and what has been settled so far. */
+export interface Draft {
+  id: string;
+  name: string | null;
+  subtype: string | undefined;
+  cls: string | undefined;
+  /** What stands on the ground, largest first. More than one when the outline is in pieces. */
+  pieces: number[][][];
+  parts: { rings: number[][]; base: number; height: number | undefined; floors: number | undefined }[];
+  /** Footprint in square metres, holes left out. */
+  area: number;
+  x: number;
+  z: number;
+  /** From the map. */
+  realHeight: number | undefined;
+  realFloors: number | undefined;
+  /** The shops and services inside. */
+  shops: { index: number; facts: PlaceFacts }[];
+  kind: Kind | null;
+  kindFrom: Building['kindFrom'];
+}
