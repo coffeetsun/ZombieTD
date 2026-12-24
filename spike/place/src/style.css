@@ -37,3 +37,4 @@ input{min-height:44px;width:100%;padding:8px 12px;border:1px solid #454b59;borde
 #stats .row button{flex:1;padding:4px}
 #hud .credit{right:max(12px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));background:#0f1116b0;padding:2px 8px;border-radius:4px}
 #toast{left:50%;bottom:64px;transform:translateX(-50%);background:#0f1116d9;padding:8px 16px;border-radius:8px;text-align:center;max-width:80vw}
+.cap{color:#a9adb8;margin:8px 0 4px}

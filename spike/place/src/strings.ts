@@ -15,11 +15,12 @@ export const S = {
   sparse: (r: number, n: number) => `这个点方圆 ${r} 米内${n ? `只有 ${n} 栋建筑` : '没有建筑'}。如果搜的是一个岛、一个省或一个国家，会落在它的正中间，多半是山林或海面。请改搜具体的车站、街道或地标。`,
   anyway: '还是去看看', wide: '（范围很大，只会到它的中心点）',
   back: '换地点', tags: '标签', stats: '数据',
-  hint: '点地面走路 · 单指转视角 · 双指捏合缩放 · 双指上下拖动改俯仰',
+  hint: '点地面走路 · 单指转视角 · 双指捏合缩放 · 双指上下拖动改俯仰，拖到底可以抬头看楼顶',
   hintPc: '点地面或 WASD 走路 · 拖动转视角 · 滚轮缩放',
   edge: '已经到地图边缘',
   fps: '帧率', worst: '最慢一帧', cpu: '每帧计算', calls: '绘制次数', tris: '三角形', buildings: '建筑',
   hReal: '真实高度', hLevels: '按楼层数算', hGuess: '猜的高度', fetch: '数据', reqs: '请求次数 · 版本', first: '点击到出画面', cached: '缓存', fake: '虚构',
+  size: '人物大小（1× 是真实比例）', qualityCap: '画质',
   quality: { high: '高', medium: '中', low: '低' },
   poi: { supermarket: '超市', convenience: '便利店', hospital: '医院', clinic: '诊所', pharmacy: '药店', police: '警局', school: '学校', fire: '消防站' },
 };

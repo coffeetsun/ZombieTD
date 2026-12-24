@@ -34,7 +34,7 @@ Times are from a cloud machine with a fast line. They will be longer on home Wi-
 
 **Do they read as themselves?** (my eyes, from the screenshots)
 
-- **Marina Bay Sands: yes.** Three towers over the water, stepped mall roofs. The SkyPark is in the data (193 m up, 319 m long), but the camera cannot look up far enough to show it from the street.
+- **Marina Bay Sands: yes.** Three towers over the water, stepped mall roofs. The SkyPark is there too (193 m up, 319 m long).
 - **札幌駅: yes.** The south plaza, its curved canopies, the tower and the street grid are there, although almost no building has a real height.
 - **Levittown: yes.** Curving streets of small houses. Flat roofs look wrong on houses.
 - **Shibuya: the crossing yes, the skyline half.** The zebra stripes make it. Around it, guessed heights sit beside real ones and look the same.
@@ -66,20 +66,46 @@ Checked in Chromium: the four places through the real search box; tap, turn, pin
 
 **Not checked:** Safari, an iPad, or any real graphics chip. The build machine draws in software (about 1 frame a second at iPad size), so smoothness is still the owner's to judge. Read 帧率 and 最慢一帧 in the 数据 panel.
 
+## How big should the person be?
+
+The owner's note on the first build: too small, no detail. That person was already 2.3 m tall, not true scale. They looked tiny because the camera stood 55 m away and the drawing was only 14 by 18 pixels.
+
+Now the person is drawn at 48 by 72 pixels in 22 colours (front, back, side; 2 idle and 6 walking pictures), and the camera starts 21.5 m away. The 数据 panel has 人物大小, which changes the person, shadow and collision only. Compare `screenshots/levittown-wall-*.png`:
+
+| Size | Height | Share of the screen | Beside a real house (5.7 m, two floors) |
+|---|---|---|---|
+| 1× | 1.75 m | 1/9 | Right against the windows. Readable, but the face is small. |
+| 1.5× | 2.6 m | 1/6 | Head level with the top of the ground-floor windows. Reads as a sturdy hero, not as a mistake. Taller than a real 2.1 m door. |
+| 2× | 3.5 m | nearly 1/4 | Taller than the ground floor, as tall as a kiosk at Shibuya. A giant. |
+
+**My pick: 1.5×**, if doors, cars and furniture are later drawn to match the person and not the real world. If those must be true size, 1.25× (2.2 m).
+
+**Does a wider body get stuck?** Hardly. Collision radius is 0.3 m times the size. Share of mapped street length where the person does not fit:
+
+| | 1× | 1.25× | 1.5× | 2× |
+|---|---|---|---|---|
+| Shibuya | 2.59% | 2.61% | 2.64% | 2.72% |
+| Levittown | 0.24% | 0.25% | 0.25% | 0.27% |
+
+Nearly all of that is paths that run through buildings, blocked at any size. No random walk ended inside a building at any size (113 at Shibuya, 165 at Levittown, per size). Gaps under a metre are closed to the bigger sizes.
+
+Zoomed far out the person never gets smaller than about 34 points, so all four sizes look the same there.
+
 ## What felt wrong
 
-- The camera cannot look up, so tall towers lose their tops. This matters for recognising a place.
+- Fixed: the camera can now look up. Keep dragging two fingers upwards past the lowest angle. The SkyPark on Marina Bay Sands shows (`screenshots/marina-lookup.png`).
+- Fixed: a building the person stood right in front of used to turn see-through.
+- Up close the ground is bare: wide plain asphalt and grass. The nearer camera needs street detail (kerbs, signs, cars, doors) that the far one did not.
 - Tags crowd badly in a city centre. Shibuya has over 170.
 - Among towers, buildings beside the person still fill the screen; only what hides the person fades.
 - The person can walk on water. Bridges and railways lie flat on the ground, and there are no hills.
 - Walking straight stops at the first building.
-- The person is drawn oversized so they can be seen.
 
 ## What part 1 should decide differently
 
 1. **Use Overture, fetched once and kept in the save.** Do not count on fetching the same release again.
 2. **Heights need a better guess.** From 17% to 74% are guessed. Learn from neighbours with known heights, and let the owner correct their own block.
-3. **Let the camera look up**, or give a separate look-around view.
+3. **Fix the person's size first**, since doors, rooms, cars and furniture are all drawn against it.
 4. **Path-finding and water edges belong in part 1.**
 5. **Tags need rules**: nearest few, or only on request.
 6. **Bridges, railways above ground and slopes** need a decision after the owner sees their own place.

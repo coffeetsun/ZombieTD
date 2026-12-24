@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { Raw, P, build, loadLast, saveLast, search } from './place';
 import { fetchPlace } from './overture';
-import { Buildings, Walls, flatMesh, personTexture, tagMesh, treeMesh } from './world';
+import { Buildings, Walls, flatMesh, tagMesh, treeMesh } from './world';
+import { CH, COLS, CW, IDLE, WALK, personSheet } from './person';
 import { fixture } from './fixture';
 import { S } from './strings';
 
@@ -95,17 +96,18 @@ function world(raw: Raw, place: ReturnType<typeof build>) {
   scene.add(flat, tags); if (trees) scene.add(trees);
 
   // person
-  const tex = personTexture(), me = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide, fog: false }));
+  const tex = new THREE.CanvasTexture(personSheet()); tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.SRGBColorSpace; tex.repeat.set(1 / COLS, 1 / 3);
+  const me = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide, fog: false }));
   const gc = document.createElement('canvas'); gc.width = gc.height = 128; const gg = gc.getContext('2d')!, gr = gg.createRadialGradient(64, 64, 2, 64, 64, 64);
   gr.addColorStop(0, 'rgba(243,198,101,.5)'); gr.addColorStop(1, 'rgba(243,198,101,0)'); gg.fillStyle = gr; gg.fillRect(0, 0, 128, 128);
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(12, 12).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(gc), transparent: true, depthWrite: false }));
-  const foot = new THREE.Mesh(new THREE.CircleGeometry(0.55, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.45, depthWrite: false })); foot.renderOrder = 1;
+  const foot = new THREE.Mesh(new THREE.CircleGeometry(0.4, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.45, depthWrite: false })); foot.renderOrder = 1;
   const mark = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.85, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#f3c665', transparent: true, depthWrite: false, fog: false })); mark.visible = false; mark.renderOrder = 2;
   for (const m of [glow, foot, mark]) m.position.y = 0.05;
   scene.add(me, glow, foot, mark);
 
   let at: P = walls.start(), goal: P | undefined, stuck = 0, walked = 0, dirX = 0, dirZ = 1;
-  let yaw = 0, tilt = 0.8, dist = 55; const focus = new THREE.Vector3(at[0], 1.2, at[1]);
+  let yaw = 0, tilt = 0.38, dist = 21.5, size = 1.5; const focus = new THREE.Vector3(at[0], 1.2, at[1]); // person is 1.75 m times size; at 1.5 this view makes them a sixth of the screen's height
   const keys = new Set<string>();
 
   // ---- on-screen controls ----
@@ -114,7 +116,10 @@ function world(raw: Raw, place: ReturnType<typeof build>) {
   const tagBtn = el('button', { textContent: S.tags, className: 'on', onclick: () => { tags.visible = !tags.visible; tagBtn.className = tags.visible ? 'on' : ''; } });
   const statBtn = el('button', { textContent: S.stats, className: 'on', onclick: () => { stats.hidden = !stats.hidden; statBtn.className = stats.hidden ? '' : 'on'; } });
   const qBtns = (['high', 'medium', 'low'] as Q[]).map(k => el('button', { textContent: S.quality[k], onclick: () => setQ(k) }));
-  stats.append(dl, el('div', { className: 'row' }, ...qBtns));
+  const SIZES = [1, 1.25, 1.5, 2], sBtns = SIZES.map(k => el('button', { textContent: k + '×', onclick: () => setSize(k) }));
+  function setSize(k: number) { size = k; foot.scale.setScalar(k); sBtns.forEach((b, i) => b.className = SIZES[i] === k ? 'on' : ''); }
+  setSize(size);
+  stats.append(dl, el('div', { className: 'cap', textContent: S.size }), el('div', { className: 'row' }, ...sBtns), el('div', { className: 'cap', textContent: S.qualityCap }), el('div', { className: 'row' }, ...qBtns));
   const hud = el('div', { id: 'hud' }, stats, el('div', { id: 'bar' }, tagBtn, statBtn, el('button', { textContent: S.back, onclick: () => { stop(); start.hidden = false; } })), toast, credit());
   app.append(canvas, hud); show(matchMedia('(pointer:coarse)').matches ? S.hint : S.hintPc, 7000);
   const vals: Record<string, HTMLElement> = {};
@@ -142,7 +147,7 @@ function world(raw: Raw, place: ReturnType<typeof build>) {
   addEventListener('resize', resize, on); setQ('high');
 
   // ---- touch, mouse, keys ----
-  const TURN = 0.006, limit = () => { tilt = Math.min(1.45, Math.max(0.2, tilt)); dist = Math.min(260, Math.max(10, dist)); };
+  const TURN = 0.006, limit = () => { tilt = Math.min(1.45, Math.max(-0.3, tilt)); dist = Math.min(260, Math.max(10, dist)); };
   const pts = new Map<number, { x: number; y: number }>(); let tap: { x: number; y: number; t: number } | undefined, two: { d: number; y: number; mode?: 'zoom' | 'tilt' } | undefined;
   const pair = () => { const [a, b] = [...pts.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), y: (a.y + b.y) / 2 }; };
   canvas.addEventListener('pointerdown', e => {
@@ -194,7 +199,7 @@ function world(raw: Raw, place: ReturnType<typeof build>) {
     if (!goal && !(r || f)) { mark.visible = false; walked = 0; return; }
     const l = Math.hypot(mx, mz) || 1; mx /= l; mz /= l; dirX = mx; dirZ = mz;
     let left = Math.min(SPEED * dt, goal ? l : Infinity); const from = at;
-    while (left > 1e-4) { const s = Math.min(0.25, left); left -= s; const q = walls.move(at, mx * s, mz * s); if (Math.hypot(...q) > place.radius) { if (!edge) show(S.edge); edge = true; goal = undefined; break; } edge = false; at = q; }
+    while (left > 1e-4) { const s = Math.min(0.25, left); left -= s; const q = walls.move(at, mx * s, mz * s, 0.3 * size); if (Math.hypot(...q) > place.radius) { if (!edge) show(S.edge); edge = true; goal = undefined; break; } edge = false; at = q; }
     walked += Math.hypot(at[0] - from[0], at[1] - from[1]);
     if (goal) { const gain = l - Math.hypot(goal[0] - at[0], goal[1] - at[1]); stuck = gain < SPEED * dt * 0.15 ? stuck + dt : 0; if (stuck > 0.35) goal = undefined; }
   }
@@ -203,19 +208,21 @@ function world(raw: Raw, place: ReturnType<typeof build>) {
     const c0 = performance.now(), gap = now - last, dt = Math.min(0.1, Math.max(0, gap / 1000)); last = now;
     walk(dt);
     focus.lerp(new THREE.Vector3(at[0], 1.2, at[1]), 1 - Math.exp(-dt * 9));
-    cam.position.set(focus.x + Math.sin(yaw) * Math.cos(tilt) * dist, focus.y + Math.sin(tilt) * dist, focus.z + Math.cos(yaw) * Math.cos(tilt) * dist);
-    cam.lookAt(focus); cam.near = Math.max(0.5, dist * 0.04); cam.far = ql.far + dist; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    // Tilting on past a low angle stops lowering the camera and looks up instead, with a wider view, so tower tops come in.
+    const up = Math.max(0, (0.3 - tilt) / 0.6), rise = tilt > 0.3 ? tilt : 0.3 - up * 0.18, look = up * 0.45 - rise;
+    cam.position.set(focus.x + Math.sin(yaw) * Math.cos(rise) * dist, focus.y + Math.sin(rise) * dist, focus.z + Math.cos(yaw) * Math.cos(rise) * dist);
+    cam.fov = 40 + up * 22; cam.rotation.set(look, yaw, 0, 'YXZ'); cam.near = Math.max(0.5, dist * 0.04); cam.far = ql.far + dist; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     fog.near = dist + ql.far * 0.25; fog.far = ql.far + dist;
     for (const m of blds.meshes) { const s = m.geometry.boundingSphere!; m.visible = s.center.distanceTo(cam.position) - s.radius < cam.far; }
 
     // person: upright, turned to the camera, never smaller than a readable size
-    const px = innerHeight / (2 * Math.tan(cam.fov * Math.PI / 360) * dist), tall = Math.max(2.3, 34 / px);
+    const px = innerHeight / (2 * Math.tan(cam.fov * Math.PI / 360) * dist), tall = Math.max(1.75 * size, 34 / px);
     me.position.set(at[0], 0, at[1]); me.rotation.y = yaw; const side = dirX * Math.cos(yaw) - dirZ * Math.sin(yaw), away = -dirX * Math.sin(yaw) - dirZ * Math.cos(yaw);
-    const pose = Math.abs(side) > 0.75 ? 2 : away > 0 ? 1 : 0, step = walked ? [1, 0, 2, 0][Math.floor(walked / 0.7) % 4] : 0;
-    me.scale.set(tall * 14 / 18 * (pose === 2 && side < 0 ? -1 : 1), tall / Math.max(0.45, Math.cos(tilt)), 1); tex.offset.set(step / 3, 1 - (pose + 1) / 3);
+    const pose = Math.abs(side) > 0.7 ? 2 : away > 0 ? 1 : 0, col = walked ? IDLE + Math.floor(walked / (0.42 * size)) % WALK : Math.floor(now / 700) % IDLE;
+    me.scale.set(tall * CW / CH * (pose === 2 && side < 0 ? -1 : 1), tall / Math.max(0.45, Math.cos(rise)), 1); tex.offset.set(col / COLS, 1 - (pose + 1) / 3);
     foot.position.x = glow.position.x = at[0]; foot.position.z = glow.position.z = at[1];
 
-    if (tick++ % 3 === 0) blds.look(cam.position, me.position); blds.step(dt);
+    if (tick++ % 3 === 0) blds.look(cam.position, me.position, 1.75 * size, 0.28 * size); blds.step(dt);
     // The town does not move, so its shadows are only redrawn when the person has gone a little way.
     if (ql.shadow && Math.hypot(lit.x - at[0], lit.z - at[1]) > 12) { lit.set(at[0], 0, at[1]); sun.target.position.copy(lit); sun.position.copy(lit).addScaledVector(SUN, 900); renderer.shadowMap.needsUpdate = true; }
     (tags.material as THREE.ShaderMaterial).uniforms.me.value.copy(me.position);
@@ -229,7 +236,7 @@ function world(raw: Raw, place: ReturnType<typeof build>) {
       n = 0; t0 = now; worst = cpu = calls = tris = 0;
     }
   }
-  const dbg: any = { stats: {}, place, walls, get at() { return at; }, get goal() { return goal; }, get yaw() { return yaw; }, get tilt() { return tilt; }, get dist() { return dist; }, get quality() { return quality; }, inside: () => walls.inside(at), faded: () => place.buildings.filter((_, i) => blds.isFaded(i)).length, raw, first: 0,
+  const dbg: any = { stats: {}, place, walls, get at() { return at; }, get goal() { return goal; }, get yaw() { return yaw; }, get tilt() { return tilt; }, get dist() { return dist; }, get size() { return size; }, setSize, tallPx: () => me.scale.y, get quality() { return quality; }, cam, inside: () => walls.inside(at), faded: () => place.buildings.filter((_, i) => blds.isFaded(i)).length, raw, first: 0,
     view: (y: number, t: number, d: number) => { yaw = y; tilt = t; dist = d; }, put: (x: number, z: number) => { at = [x, z]; goal = undefined; } };
   (window as any).__spike = dbg;
   requestAnimationFrame(frame);

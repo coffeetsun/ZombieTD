@@ -96,11 +96,11 @@ export class Buildings {
     return m;
   }
   isFaded(i: number) { return this.goal[i] > 0; }
-  /** Mark everything standing between the eye and the person (or just beside them). */
-  look(eye: THREE.Vector3, at: THREE.Vector3) {
+  /** Mark everything standing between the eye and the person (never what they stand in front of, so stay within the person's own width). */
+  look(eye: THREE.Vector3, at: THREE.Vector3, tall: number, wide: number) {
     this.goal.fill(0);
     const d = Math.hypot(at.x - eye.x, at.z - eye.z) || 1, sx = -(at.z - eye.z) / d, sz = (at.x - eye.x) / d;
-    for (const [side, y] of [[0, 0.3], [0, 2], [-4, 0.5], [4, 0.5]]) {
+    for (const [side, y] of [[0, 0.2], [0, tall * 0.9], [-wide, tall * 0.5], [wide, tall * 0.5]]) {
       const tx = at.x + sx * side, tz = at.z + sz * side;
       for (const b of this.list) if (!this.goal[b.g] && hit(b, eye, tx, y, tz) < 1) this.goal[b.g] = 255;
     }
@@ -249,7 +249,7 @@ export class Walls {
   }
   inside(p: P) { return this.p.bodies.some(b => b.base < 2.5 && p[0] >= b.box[0] && p[0] <= b.box[2] && p[1] >= b.box[1] && p[1] <= b.box[3] && inPoly(p, b.rings)); }
   /** One small step (keep it well under the radius); slides along walls. */
-  move(at: P, dx: number, dz: number, r = 0.6): P {
+  move(at: P, dx: number, dz: number, r: number): P {
     let x = at[0] + dx, z = at[1] + dz;
     for (let i = 0; i < 4; i++) { let hit = false; this.near(x, z, r, (nx, nz, d) => { if (hit || d < 1e-6) return; hit = true; x += nx / d * (r - d + 1e-4); z += nz / d * (r - d + 1e-4); }); if (!hit) return this.inside([x, z]) && !this.inside(at) ? at : [x, z]; } // in a gap narrower than the person, being pushed off one wall can land inside the next
     let bad = false; this.near(x, z, r - 0.02, () => { bad = true; });
@@ -267,26 +267,4 @@ export class Walls {
     for (const [, q] of c) { let ok = true; this.near(q[0], q[1], 1, () => { ok = false; }); if (ok && !this.inside(q)) return q; }
     return [0, 0];
   }
-}
-
-// ---------- the person: a pixel drawing made here ----------
-const POSES: string[][] = [
-  // front, back, side; the last rows are legs and are swapped per step
-  ['....hhhh....', '...hhhhhh...', '...hffffh...', '...fefef....', '...ffffff...', '....ffff....', '..jjjyyjjj..', '.jjjjyyjjjj.', '.jjjjyyjjjj.', '.jjbjyyjbjj.', '.ffbbbbbbff.', '...pppppp...'],
-  ['....hhhh....', '...hhhhhh...', '...hhhhhh...', '...hhhhhh...', '...fhhhhf...', '....ffff....', '..jjrrrrjj..', '.jjrrrrrrjj.', '.jjrkkkkrjj.', '.jjrrrrrrjj.', '.ffrrrrrrff.', '...pppppp...'],
-  ['....hhhh....', '...hhhhhh...', '...hhhfff...', '...hhffef...', '...hhffff...', '....ffff....', '..rrjjjj....', '.rrrjjjjj...', '.rkrjjjjj...', '.rrrjjjjj...', '.rrrbbfb....', '....pppp....'],
-];
-const LEGS = [['...pp..pp...', '...pp..pp...', '...pp..pp...', '...ss..ss...'], ['...pp..pp...', '...pp..pp...', '...ss..pp...', '.......ss...'], ['...pp..pp...', '...pp..pp...', '...pp..ss...', '...ss.......']];
-const SIDE = [['....pppp....', '.....pp.....', '.....pp.....', '.....sss....'], ['....pppp....', '...pp.ppp...', '..pp...pp...', '..ss....ss..'], ['....pppp....', '....ppp.....', '...ppp.p....', '...s..ss....']];
-const PAL: Record<string, string> = { h: '#2b211d', f: '#e0ab86', e: '#1d1512', j: '#d9952b', y: '#f2ead8', b: '#4a3a2c', p: '#3d4a66', s: '#1f1c1b', r: '#6d7a4c', k: '#4c5735' };
-export function personTexture() {
-  const c = document.createElement('canvas'); c.width = 14 * 3; c.height = 18 * 3; const g = c.getContext('2d')!;
-  for (let d = 0; d < 3; d++) for (let f = 0; f < 3; f++) {
-    const rows = [...POSES[d], ...(d === 2 ? SIDE : LEGS)[f]], ox = f * 14 + 1, oy = d * 18 + 1;
-    const each = (fn: (x: number, y: number, ch: string) => void) => rows.forEach((r, y) => [...r].forEach((ch, x) => { if (ch !== '.') fn(x, y, ch); }));
-    g.fillStyle = '#120e0c'; each((x, y) => { g.fillRect(ox + x - 1, oy + y, 3, 1); g.fillRect(ox + x, oy + y - 1, 1, 3); });
-    each((x, y, ch) => { g.fillStyle = PAL[ch]; g.fillRect(ox + x, oy + y, 1, 1); });
-  }
-  const t = new THREE.CanvasTexture(c); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace; t.repeat.set(1 / 3, 1 / 3);
-  return t;
 }
