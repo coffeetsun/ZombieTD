@@ -36,8 +36,9 @@ export function facing({ points: [a, b, c] }: Triangle): Point {
 export function flaws(mesh: MeshData): string[] {
   const out: string[] = [];
   const count = mesh.positions.length / 3;
-  if (mesh.normals.length !== count * 3 || mesh.colours.length !== count * 3) out.push('lists of different lengths');
+  if (mesh.normals.length !== count * 3 || mesh.uvs.length !== count * 2 || [mesh.tiles, mesh.more, mesh.tints, mesh.facts, mesh.walls].some((l) => l.length !== count * 4)) out.push('lists of different lengths');
   if (mesh.positions.some((v) => !Number.isFinite(v))) out.push('a position is not a number');
+  if (mesh.uvs.some((v) => !Number.isFinite(v)) || mesh.facts.some((v) => !Number.isFinite(v)) || mesh.walls.some((v) => !Number.isFinite(v))) out.push('a fact is not a number');
   if (mesh.normals.some((v) => !Number.isFinite(v))) out.push('a normal is not a number');
   for (let i = 0; i < count; i++) {
     const long = Math.hypot(mesh.normals[i * 3] ?? 0, mesh.normals[i * 3 + 1] ?? 0, mesh.normals[i * 3 + 2] ?? 0);

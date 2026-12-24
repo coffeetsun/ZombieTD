@@ -1,3 +1,4 @@
+import { type Weather, WEATHERS } from '../content/sky.ts';
 import { clampOrbit, DEFAULT_ORBIT } from '../render/orbit.ts';
 import { QUALITIES, type Quality } from '../render/quality.ts';
 
@@ -13,9 +14,14 @@ export interface Shot {
   /** Where in it to stand, in metres from its middle. */
   x: number;
   z: number;
+  /** The hour of the day, from 0 to 24, and the weather. */
+  hour: number;
+  weather: Weather;
 }
 
-/** Reads `?shot=1&yaw=&pitch=&distance=&quality=&ui=&place=&x=&z=`. Angles in the address are in degrees. */
+const NOON = 12;
+
+/** Reads `?shot=1&yaw=&pitch=&distance=&quality=&ui=&place=&x=&z=&hour=&weather=`. Angles in the address are in degrees. */
 export function parseShot(search: string): Shot | null {
   const query = new URLSearchParams(search);
   if (query.get('shot') !== '1') return null;
@@ -31,8 +37,10 @@ export function parseShot(search: string): Shot | null {
     pitch: number('pitch', degrees, DEFAULT_ORBIT.pitch),
     distance: number('distance', 1, DEFAULT_ORBIT.distance),
   });
+  const hour = Math.max(0, Math.min(24, number('hour', 1, NOON)));
+  const weather = WEATHERS.find((w) => w === query.get('weather')) ?? 'clear';
   const quality = QUALITIES.find((q) => q === query.get('quality')) ?? 'high';
   const named = query.get('place') ?? '';
   const place = /^[a-z-]+$/.test(named) ? named : null;
-  return { yaw, pitch, distance, quality, ui: query.get('ui') !== '0', place, x: number('x', 1, 0), z: number('z', 1, 0) };
+  return { yaw, pitch, distance, quality, ui: query.get('ui') !== '0', place, x: number('x', 1, 0), z: number('z', 1, 0), hour, weather };
 }

@@ -30,8 +30,8 @@ const shown = (city: City): number => city.stats().chunksShown;
 test('one mesh for each chunk, and one for each kind of ground', async () => {
   const scene = new THREE.Scene();
   const city = await buildCity(scene, thirty(), 'high', quiet);
-  // Ground, streets, water, its mask, bridges, and two chunks.
-  expect(meshes(scene)).toHaveLength(7);
+  // Ground, streets, water, its mask, bridges, and two chunks with their trims.
+  expect(meshes(scene)).toHaveLength(9);
   expect(city.stats().chunks).toBe(2);
   expect([...city.ranges(0), ...city.ranges(1)]).toHaveLength(30);
 });
@@ -39,7 +39,7 @@ test('one mesh for each chunk, and one for each kind of ground', async () => {
 test('a place without water or bridges makes no empty meshes', async () => {
   const scene = new THREE.Scene();
   await buildCity(scene, town({ buildings: [solid('a', [square(0, 0, 9)])] }), 'high', quiet);
-  expect(meshes(scene)).toHaveLength(2);
+  expect(meshes(scene)).toHaveLength(3);
 });
 
 test('progress goes up to the end, and the work lets go in between', async () => {
@@ -47,8 +47,7 @@ test('progress goes up to the end, and the work lets go in between', async () =>
   let pauses = 0;
   let now = 0;
   await buildCity(new THREE.Scene(), thirty(), 'high', (done, total) => seen.push([done, total]), {
-    now: () => (now += 7),
-    pause: async () => void pauses++,
+    pace: { now: () => (now += 7), pause: async () => void pauses++ },
   });
   expect(pauses).toBeGreaterThan(1);
   const parts = seen.map(([done, total]) => done / total);

@@ -57,7 +57,7 @@ const RECIPES: Record<StyleId, Recipe> = {
       t.rect(10, 26, 76, 70, ['concrete', 1]);
       doorIn(t, 19, 2, ['metal', 2], 'glazed');
       plinth(t, ['concrete', 1], 4);
-      t.rect(30, 20, 36, 3, ['warmLight', 3], SIGN);
+      t.rect(30, 24, 36, 2, ['warmLight', 3], SIGN);
     },
     top: ['concrete', 4],
   },
@@ -87,8 +87,8 @@ const RECIPES: Record<StyleId, Recipe> = {
     door: (t) => {
       doorIn(t, 19, 2, ['wood', 1], 'glazed');
       plinth(t, ['brick', 1], 3);
-      t.rect(10, 22, 76, 4, ['plaster', 0]);
-      t.rect(10, 26, 76, 1, ['ink', 0]);
+      t.rect(10, 24, 76, 3, ['plaster', 0]);
+      t.rect(10, 27, 76, 1, ['ink', 0]);
     },
     top: ['plaster', 3],
   },
@@ -104,8 +104,8 @@ const RECIPES: Record<StyleId, Recipe> = {
     ground: all(twoWindows(['paint', 1], WHITE, ['paint', 2], 'blind', 'net'), (t) => plinth(t, ['concrete', 2], 12)),
     door: (t) => {
       doorIn(t, 34, 1, ['blue', 1], 'panel');
-      t.rect(28, 20, 41, 5, ['paint', 0]);
-      t.rect(28, 25, 41, 1, ['ink', 0]);
+      t.rect(28, 24, 41, 3, ['paint', 0]);
+      t.rect(28, 27, 41, 1, ['ink', 0]);
       t.rect(74, 38, 12, 16, ['metal', 2]);
       for (let j = 40; j < 53; j += 4) t.rect(76, j, 8, 2, ['metal', 0]);
       plinth(t, ['concrete', 2], 3);
@@ -376,9 +376,9 @@ const RECIPES: Record<StyleId, Recipe> = {
     side: (t) => windowIn(t, { x: 32, y: 30, w: 32, h: 30, frame: STEEL, behind: 'frosted', sill: ['paint', 2], wall: ['paint', 1] }),
     ground: all((t) => lobby(t, false), (t) => plinth(t, ['green', 0], 6)),
     door: all((t) => lobby(t, true), (t) => {
-      t.rect(40, 9, 16, 14, ['paint', 2], SIGN);
-      t.rect(46, 11, 4, 10, ['green', 1], SIGN);
-      t.rect(43, 14, 10, 4, ['green', 1], SIGN);
+      t.rect(40, 32, 16, 14, ['paint', 2], SIGN);
+      t.rect(46, 34, 4, 10, ['green', 1], SIGN);
+      t.rect(43, 37, 10, 4, ['green', 1], SIGN);
     }),
     top: ['green', 1],
   },
@@ -421,7 +421,7 @@ const RECIPES: Record<StyleId, Recipe> = {
       shutter(t, 4, 24, 88, 72, ['red', 1]);
       for (let x = 12; x < 84; x += 20) t.rect(x, 44, 12, 7, ['glass', 2], DIM);
     },
-    door: all((t) => lobby(t, true), (t) => t.rect(41, 10, 14, 13, ['red', 1], SIGN), (t) => t.rect(44, 12, 4, 4, ['warmLight', 2], SIGN)),
+    door: all((t) => lobby(t, true), (t) => t.rect(41, 32, 14, 13, ['red', 1], SIGN), (t) => t.rect(44, 34, 4, 4, ['warmLight', 2], SIGN)),
     top: ['blue', 1],
   },
   'industrial-sheet': {
@@ -451,7 +451,7 @@ const RECIPES: Record<StyleId, Recipe> = {
     },
     door: (t) => {
       doorIn(t, 34, 1, ['blue', 1], 'solid');
-      t.rect(42, 20, 12, 4, ['warmLight', 3], SIGN);
+      t.rect(42, 24, 12, 3, ['warmLight', 3], SIGN);
       plinth(t, ['concrete', 1], 5);
     },
     top: ['metal', 1],
@@ -489,7 +489,7 @@ const RECIPES: Record<StyleId, Recipe> = {
     },
     side: (t) => windowIn(t, { x: 35, y: 30, w: 26, h: 34, frame: ['plaster', 3], panes: 1, behind: 'frosted', sill: ['plaster', 3] }),
     ground: all((t) => lobby(t, false, ['wood', 1]), (t) => plinth(t, ['brick', 0], 6)),
-    door: all((t) => lobby(t, true, ['wood', 1]), (t) => t.rect(16, 18, 64, 3, ['warmLight', 3], SIGN)),
+    door: all((t) => lobby(t, true, ['wood', 1]), (t) => t.rect(16, 24, 64, 2, ['warmLight', 3], SIGN)),
     top: ['plaster', 3],
   },
   'hotel-panel': {
@@ -510,7 +510,7 @@ const RECIPES: Record<StyleId, Recipe> = {
     },
     side: (t) => windowIn(t, { x: 34, y: 26, w: 28, h: 58, frame: DARK, panes: 1, behind: 'net', wall: ['concrete', 4] }),
     ground: (t) => lobby(t, false, DARK),
-    door: all((t) => lobby(t, true, DARK), (t) => t.rect(12, 18, 72, 3, ['warmLight', 3], SIGN)),
+    door: all((t) => lobby(t, true, DARK), (t) => t.rect(12, 24, 72, 2, ['warmLight', 3], SIGN)),
     top: ['wood', 1],
   },
   station: {
@@ -534,9 +534,9 @@ const RECIPES: Record<StyleId, Recipe> = {
     ground: (t) => lobby(t, false, STEEL),
     door: (t) => {
       lobby(t, true, STEEL);
-      t.rect(8, 9, 80, 13, ['green', 0], SIGN);
-      t.rect(12, 12, 7, 7, ['paint', 2], SIGN);
-      for (let x = 24; x < 78; x += 8) t.rect(x, 13, 5, 5, ['paint', 2], SIGN);
+      t.rect(8, 26, 80, 13, ['green', 0], SIGN);
+      t.rect(12, 29, 7, 7, ['paint', 2], SIGN);
+      for (let x = 24; x < 78; x += 8) t.rect(x, 30, 5, 5, ['paint', 2], SIGN);
     },
     top: ['metal', 1],
   },
@@ -667,8 +667,8 @@ function cottage(t: Tile, w: number, behind: Behind, paint: Ink): void {
 
 /** The stone over an opening. */
 function lintel(t: Tile, x: number, w: number, ink: Ink = ['plaster', 2]): void {
-  t.rect(x, 23, w, 4, ink);
-  t.rect(x, 23, w, 1, [ink[0], ink[1] + 1]);
+  t.rect(x, 24, w, 3, ink);
+  t.rect(x, 24, w, 1, [ink[0], ink[1] + 1]);
   t.rect(x, 27, w, 1, ['ink', 0]);
 }
 
@@ -718,7 +718,7 @@ function arched(t: Tile, behind: Behind): void {
     t.rect(68 - w, 28, w, h, ['concrete', 3]);
   }
   t.rect(24, 24, 48, 4, ['concrete', 4]);
-  t.rect(43, 23, 10, 7, ['concrete', 3]);
+  t.rect(43, 24, 10, 7, ['concrete', 3]);
 }
 
 /** The ground floor of something large: glass, and doors that slide. */
@@ -840,7 +840,7 @@ export function drawFront(t: Tile, front: FrontId, open: boolean): void {
   const ink = FASCIA[front];
   panels(ink[0], ink[1] + 1, 96, 16)(t);
   t.rect(0, 0, TILE, 3, [ink[0], ink[1] - 1]);
-  t.rect(0, 23, TILE, 1, ['ink', 0]);
+  t.rect(0, 24, TILE, 1, ['ink', 0]);
   if (front === 'front-glass') {
     lobby(t, !open, ['metal', 0]);
     if (open) {

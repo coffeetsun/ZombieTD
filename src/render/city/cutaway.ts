@@ -8,10 +8,17 @@ interface At {
   z: number;
 }
 
+/** The camera. What is nearer than `near` metres it does not draw. */
+interface Eye extends At {
+  near?: number;
+}
+
 /** Buildings this near the camera would fill the picture. */
 const BESIDE = 2;
+/** From further away than this, in metres, nothing is cut: the person is a dot, and holes in the city are not. */
+const FURTHEST = 200;
 /** Short lines out of the camera that find what is beside it. */
-const AROUND = [[1, 0, 0], [-1, 0, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map((way) => way.map((v) => v * BESIDE)) as [number, number, number][];
+const AROUND = [[1, 0, 0], [-1, 0, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1], [0.7, 0, 0.7], [-0.7, 0, 0.7], [0.7, 0, -0.7], [-0.7, 0, -0.7]] as const;
 const CHEST = 1;
 /** The rest of the person: head, feet and both sides. Within their own width, so that a wall they touch is never "between". */
 const ALSO: readonly (readonly [side: number, up: number])[] = [[0, 1.65], [0, 0.15], [-0.28, 0.6], [0.28, 0.6]];
@@ -20,7 +27,9 @@ const ALSO: readonly (readonly [side: number, up: number])[] = [[0, 1.65], [0, 0
  * The buildings that stand between the camera and the person, and those right beside the camera, by their boxes.
  * `closer`, when given, has the last word on whether a building really is on a line.
  */
-export function toCut(ranges: readonly BuildingRange[], camera: At, person: { x: number; z: number }, closer?: (building: number, from: At, to: At) => boolean): number[] {
+export function toCut(ranges: readonly BuildingRange[], camera: Eye, person: { x: number; z: number }, closer?: (building: number, from: At, to: At) => boolean): number[] {
+  if (Math.hypot(person.x - camera.x, camera.y, person.z - camera.z) > FURTHEST) return [];
+  const beside = BESIDE + (camera.near ?? 0);
   const chest = { x: person.x, y: CHEST, z: person.z };
   const targets = [chest];
   if (closer) {
@@ -29,20 +38,20 @@ export function toCut(ranges: readonly BuildingRange[], camera: At, person: { x:
     for (const [side, up] of ALSO) targets.push({ x: person.x - (dz / flat) * side, y: up, z: person.z + (dx / flat) * side });
   }
   // Every line lies in this box, so most buildings are out after four comparisons.
-  const [x0, x1] = [Math.min(camera.x, person.x) - BESIDE, Math.max(camera.x, person.x) + BESIDE];
-  const [z0, z1] = [Math.min(camera.z, person.z) - BESIDE, Math.max(camera.z, person.z) + BESIDE];
+  const [x0, x1] = [Math.min(camera.x, person.x) - beside, Math.max(camera.x, person.x) + beside];
+  const [z0, z1] = [Math.min(camera.z, person.z) - beside, Math.max(camera.z, person.z) + beside];
   const cut: number[] = [];
   for (const r of ranges) {
     const { box } = r;
     if (box[0] > x1 || box[2] < x0 || box[1] > z1 || box[3] < z0) continue;
-    if ((isBeside(r, camera) && (closer === undefined || AROUND.some(([x, y, z]) => closer(r.building, camera, { x: camera.x + x, y: camera.y + y, z: camera.z + z })))) || targets.some((t) => crosses(r, camera, t) && (closer?.(r.building, camera, t) ?? true))) cut.push(r.building);
+    if ((isBeside(r, camera, beside) && (closer === undefined || AROUND.some(([x, y, z]) => closer(r.building, camera, { x: camera.x + x * beside, y: camera.y + y * beside, z: camera.z + z * beside })))) || targets.some((t) => crosses(r, camera, t) && (closer?.(r.building, camera, t) ?? true))) cut.push(r.building);
   }
   return cut;
 }
 
-function isBeside({ box, minY, maxY }: BuildingRange, { x, y, z }: At): boolean {
+function isBeside({ box, minY, maxY }: BuildingRange, { x, y, z }: At, beside: number): boolean {
   const off = Math.hypot(Math.max(box[0] - x, 0, x - box[2]), Math.max(minY - y, 0, y - maxY), Math.max(box[1] - z, 0, z - box[3]));
-  return off <= BESIDE;
+  return off <= beside;
 }
 
 /** Whether a line from one spot to another touches the box. */
@@ -134,7 +143,7 @@ export class Cutaway {
     return this.going.size;
   }
 
-  update(camera: At, person: { x: number; z: number }, dt: number): void {
+  update(camera: Eye, person: { x: number; z: number }, dt: number): void {
     const wanted = new Set(toCut(this.ranges, camera, person, (building, from, to) => hitsSolid(this.solids[building] ?? [], from, to)));
     for (const building of wanted) if (!this.going.has(building)) this.going.set(building, 0);
     const step = dt / EASE;

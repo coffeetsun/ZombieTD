@@ -5,6 +5,7 @@ import { firstQuality, QUALITIES } from '../render/quality.ts';
 import { aimCamera, createStage, type Stage } from '../render/stage.ts';
 import { defaultLook } from '../sim/person/look.ts';
 import { type PlaceFile, PlaceSchema } from '../sim/place/shape.ts';
+import { skyAt } from '../sim/world/sun.ts';
 import type { Save } from '../sim/save/shape.ts';
 import { showNewGame } from '../ui/newGame.ts';
 import { fatal, notify } from '../ui/notice.ts';
@@ -56,7 +57,8 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
     if (shot.place !== null) {
       grey.visible = false;
       const place = await recorded(shot.place);
-      await openWorld(stage, view, { place, look: defaultLook(), start: shot, quality: shot.quality }, () => undefined);
+      const { city } = await openWorld(stage, view, { place, look: defaultLook(), start: shot, quality: shot.quality, seed: 1 }, () => undefined);
+      city.setSky(skyAt(shot.hour * 60, shot.weather), shot.hour * 60);
     }
   } else {
     attachOrbit(canvas, () => orbit, setOrbit, (e) => stick?.takes(e) ?? false);

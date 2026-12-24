@@ -93,12 +93,12 @@ export interface World {
 export async function openWorld(
   stage: Stage,
   view: View,
-  { place, look, start, quality }: { place: PlaceFile; look: Look; start: Spot; quality: Quality },
+  { place, look, start, quality, seed }: { place: PlaceFile; look: Look; start: Spot; quality: Quality; seed: number },
   onProgress: (share: number) => void,
 ): Promise<World> {
   const map = await spread(walkSteps(place), (done, total) => onProgress((0.5 * done) / Math.max(1, total)));
   const walk = createWalk(map, start);
-  const city = await buildCity(stage.scene, place, quality, (done, total) => onProgress(0.5 + (0.5 * done) / total));
+  const city = await buildCity(stage.scene, place, quality, (done, total) => onProgress(0.5 + (0.5 * done) / total), { seed });
   const person: PersonView = createPerson(stage.scene, look);
   view.setOrbit({ ...view.orbit(), target: walk.at() });
   const frame = (dt: number, way: { dx: number; dz: number }, settle = false): void => {
@@ -150,7 +150,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     stage.stop();
     ui.replaceChildren(h('div', 'building', line));
     try {
-      world = await openWorld(stage, view, { place, look: save.person, start: save.player, quality: deps.quality }, tell);
+      world = await openWorld(stage, view, { place, look: save.person, start: save.player, quality: deps.quality, seed: save.seed }, tell);
     } catch {
       notify(S.buildFailed);
       deps.leave();

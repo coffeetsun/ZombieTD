@@ -26,6 +26,18 @@ test('one that the camera is in, or right beside, is cut', () => {
   expect(toCut([range(6, 2.5, 9, 10, 50)], CAMERA, PERSON)).toEqual([]);
 });
 
+test('from far away nothing is cut', () => {
+  const between = range(7, -3, 20, 6, 60);
+  expect(toCut([between], { x: 0, y: 40, z: 40 }, PERSON)).toEqual([7]);
+  expect(toCut([between], { x: 0, y: 177, z: 177 }, PERSON)).toEqual([]);
+});
+
+test('one that begins before the camera can see it is cut', () => {
+  const near = range(6, 3.5, 9, 10, 50);
+  expect(toCut([near], CAMERA, PERSON)).toEqual([]);
+  expect(toCut([near], { ...CAMERA, near: 2.4 }, PERSON)).toEqual([6]);
+});
+
 test('a closer look can say that only the box is in the way', () => {
   // An L around the person's corner: its box holds them, its walls do not hide them.
   const rings = [[-10, -10, 10, -10, 10, -2, -2, -2, -2, 10, -10, 10]];

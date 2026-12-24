@@ -8,14 +8,16 @@ export interface QualityFacts {
   shadows: boolean;
   /** Most drawn pixels behind one screen point. */
   ratio: number;
+  /** Balconies, awnings and the edges of roofs are drawn on blocks this near, in metres. */
+  trim: number;
   /** Where the haze begins, in metres past the person. */
   fog: number;
 }
 
 export const QUALITY: Record<Quality, QualityFacts> = {
-  high: { draw: 900, shadows: true, ratio: 2, fog: 500 },
-  medium: { draw: 600, shadows: false, ratio: 1.5, fog: 350 },
-  low: { draw: 400, shadows: false, ratio: 1, fog: 250 },
+  high: { draw: 900, trim: 170, shadows: true, ratio: 2, fog: 500 },
+  medium: { draw: 600, trim: 80, shadows: false, ratio: 1.5, fog: 350 },
+  low: { draw: 400, trim: 25, shadows: false, ratio: 1, fog: 250 },
 };
 
 /** How many drawn pixels stand behind one screen point. */

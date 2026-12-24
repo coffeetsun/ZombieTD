@@ -70,6 +70,8 @@ export const GROUNDS = [
   'roof-tile-a',
   'roof-tile-b',
   'floor',
+  'canvas',
+  'render',
 ] as const;
 export type GroundId = (typeof GROUNDS)[number];
 

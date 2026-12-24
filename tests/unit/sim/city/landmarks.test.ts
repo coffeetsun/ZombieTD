@@ -15,13 +15,16 @@ test.each(places)('%s can be built whole, soundly and quickly', (name, make) => 
   const flat = buildGround(place);
   const took = performance.now() - began;
   let triangles = 0;
+  let trims = 0;
   let furthest = 0;
-  for (const mesh of [...chunks.map((c) => c.mesh), ...Object.values(flat)]) {
+  for (const mesh of [...chunks.map((c) => c.mesh), ...chunks.map((c) => c.trim), ...Object.values(flat)]) {
     expect(flaws(mesh)).toEqual([]);
-    triangles += mesh.indexes.length / 3;
+    // Trims are drawn only on the blocks around the person.
+    if (chunks.some((c) => c.trim === mesh)) trims += mesh.indexes.length / 3;
+    else triangles += mesh.indexes.length / 3;
     for (const v of mesh.positions) furthest = Math.max(furthest, Math.abs(v));
   }
-  console.log(`${name}: ${place.buildings.length} buildings, ${chunks.length} chunks, ${triangles} triangles, ${Math.round(took)} ms`);
+  process.stdout.write(`${name}: ${place.buildings.length} buildings, ${chunks.length} chunks, ${triangles} triangles and ${trims} of trim, ${Math.round(took)} ms\n`);
   expect(triangles).toBeGreaterThan(1000);
   expect(triangles).toBeLessThan(400_000);
   expect(took).toBeLessThan(3000);

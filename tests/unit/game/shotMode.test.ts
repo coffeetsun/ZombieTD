@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { parseShot } from '../../../src/game/shotMode.ts';
 import { rad } from '../../../src/render/orbit.ts';
 
-const DEFAULTS = { yaw: 0.6, pitch: rad(50), distance: 14.5, quality: 'high', ui: true, place: null, x: 0, z: 0 };
+const DEFAULTS = { yaw: 0.6, pitch: rad(50), distance: 14.5, quality: 'high', ui: true, place: null, x: 0, z: 0, hour: 12, weather: 'clear' };
 
 test('not a shot', () => {
   expect(parseShot('?x=1')).toBeNull();
@@ -30,4 +30,11 @@ test('angles are in degrees and the rest is read as given', () => {
 test('a recorded place and where to stand in it', () => {
   expect(parseShot('?shot=1&place=levittown&x=-12.5&z=30')).toMatchObject({ place: 'levittown', x: -12.5, z: 30 });
   expect(parseShot('?shot=1&place=../../secret&x=far')).toMatchObject({ place: null, x: 0 });
+});
+
+test('the hour and the weather, with junk left out', () => {
+  expect(parseShot('?shot=1&hour=18.5&weather=rain')).toMatchObject({ hour: 18.5, weather: 'rain' });
+  expect(parseShot('?shot=1&hour=99&weather=snow')).toMatchObject({ hour: 24, weather: 'clear' });
+  expect(parseShot('?shot=1&hour=-3&weather=')).toMatchObject({ hour: 0, weather: 'clear' });
+  expect(parseShot('?shot=1&hour=noon')).toMatchObject({ hour: 12 });
 });

@@ -48,6 +48,24 @@ describe.each(drawn)('$id', ({ id, size, rgba, glow }) => {
   }
 });
 
+test('the stretch of wall that a tall storey repeats holds nothing that would show twice', () => {
+  // Rows 8 to 23. A sign there would hang four times over a high shop.
+  for (const { id, rgba, glow } of drawn) {
+    if ((GROUNDS as readonly string[]).includes(id)) continue;
+    expect(glow.slice(8 * TILE, 24 * TILE).some((v) => v > 0), id).toBe(false);
+    // A line all of its own at the edge of the stretch: the foot of it must look like the middle of it.
+    if (/glass|mall|front|office-banded/.test(id)) continue;
+    const light = (row: number): number => {
+      let sum = 0;
+      for (let i = row * TILE * 4; i < (row + 1) * TILE * 4; i += 4) sum += (rgba[i] as number) + (rgba[i + 1] as number) + (rgba[i + 2] as number);
+      return sum / (TILE * 3);
+    };
+    const others = Array.from({ length: 14 }, (_, i) => light(9 + i));
+    expect(light(23), id).toBeGreaterThanOrEqual(Math.min(...others) - 6);
+    expect(light(23), id).toBeLessThanOrEqual(Math.max(...others) + 6);
+  }
+});
+
 test('no two tiles are the same, and each is drawn the same every time', () => {
   const text = drawn.map(({ rgba, glow }) => `${Buffer.from(rgba.buffer).toString('base64')} ${Buffer.from(glow.buffer).toString('base64')}`);
   expect(new Set(text).size).toBe(SURFACES.length);

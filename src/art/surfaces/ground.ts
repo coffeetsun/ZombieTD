@@ -255,9 +255,27 @@ const PAINTS: Record<GroundId, Paint> = {
   'roof-tile-b': roofTiles('asphalt', 3, 16),
   // What is seen inside a building that is cut down.
   floor: (t) => {
-    t.fill(['asphalt', 0]);
-    for (let y = 0; y < TILE; y += 24) t.rect(0, y, TILE, 1, ['ink', 0]);
-    for (let x = 0; x < TILE; x += 24) t.rect(x, 0, 1, TILE, ['ink', 0]);
+    t.fill(['asphalt', 1]);
+    t.wear(60, -1, undefined, 3);
+    for (let y = 0; y < TILE; y += 24) t.rect(0, y, TILE, 1, ['asphalt', 0]);
+    for (let x = 0; x < TILE; x += 24) t.rect(x, 0, 1, TILE, ['asphalt', 0]);
+  },
+  // Striped cloth. The building gives it its colour.
+  canvas: (t) => {
+    t.fill(['paint', 2]);
+    for (let x = 0; x < TILE; x += 16) {
+      t.rect(x, 0, 8, TILE, ['metal', 2]);
+      t.rect(x + 7, 0, 1, TILE, ['metal', 1]);
+      t.rect(x + 15, 0, 1, TILE, ['paint', 1]);
+    }
+    for (let y = 31; y < TILE; y += 32) for (let x = 0; x < TILE; x++) t.shift(x, y, -1);
+  },
+  // Plain painted concrete, for edges, balconies and boxes on roofs.
+  render: (t) => {
+    t.fill(['paint', 1]);
+    t.wear(50, -1, undefined, 4);
+    t.wear(24, 1, undefined, 4);
+    for (const x of [18, 50, 77]) t.stain(x, 2, 4, 26);
   },
 };
 
