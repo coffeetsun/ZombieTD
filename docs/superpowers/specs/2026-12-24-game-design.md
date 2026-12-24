@@ -2,7 +2,7 @@
 
 Working title: 末日 (the repository is `ZombieTD`, named before the idea moved away from tower defence). The real name is the owner's to choose.
 
-Status: written on 24 Dec 2026 from the owner's answers in the main session. Not yet approved. Lines marked **(owner)** are the owner's own words or decisions. Lines marked **(my call)** were decided by Claude and are open to change.
+Status: approved by the owner on 24 Dec 2026 ("Approve design"), written from their answers in the main session. Lines marked **(owner)** are the owner's own words or decisions. Lines marked **(my call)** were decided by Claude and are open to change.
 
 This document covers the whole game. Each of its seven parts (section 13) gets its own design and plan before it is built.
 
