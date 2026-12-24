@@ -1,0 +1,73 @@
+import { makePlace } from '../../src/sim/place/make.ts';
+import type { Building, Ground, PlaceFile, Street } from '../../src/sim/place/shape.ts';
+import { type Landmark, landmark } from './landmarks.ts';
+
+/** A recorded landmark, made into a place. */
+export function placeOf(name: Landmark, seed = 1): PlaceFile {
+  const { raw, centre, radius } = landmark(name);
+  const made = makePlace(raw, seed, centre, radius);
+  if (!made.ok) throw new Error(made.error);
+  return made.value;
+}
+
+export const square = (x: number, z: number, w: number, d = w): number[] => [x, z, x + w, z, x + w, z + d, x, z + d];
+
+/** A building with nothing special about it. Heights are split into even floors of about 3 m. */
+export function solid(id: string, rings: number[][], height = 9, more: Partial<Building> = {}): Building {
+  const count = Math.max(1, Math.round(height / 3));
+  return {
+    id,
+    rings,
+    parts: [],
+    height,
+    heightFrom: 'real',
+    floors: Array.from({ length: count }, () => height / count),
+    basements: 0,
+    kind: 'office',
+    kindFrom: 'data',
+    name: null,
+    shops: [],
+    ...more,
+  };
+}
+
+export const street = (pts: number[], more: Partial<Street> = {}): Street => ({ pts, cls: 'street', width: 8, level: 'ground', ...more });
+
+/** A hand-made place with only these things in it. */
+export function town(has: { buildings?: Building[]; streets?: Street[]; ground?: Ground[]; radius?: number }): PlaceFile {
+  return {
+    formatVersion: 1,
+    centre: { lat: 0, lon: 0 },
+    radius: has.radius ?? 800,
+    source: { name: 'overture', release: 'test' },
+    buildings: has.buildings ?? [],
+    streets: has.streets ?? [],
+    ground: has.ground ?? [],
+    points: [],
+  };
+}
+
+/** About as large as a real place gets: Shibuya laid out again and again until there are `count` buildings within 800 m. */
+export function fullSize(count = 6000): PlaceFile {
+  const one = placeOf('shibuya-crossing');
+  const step = 420;
+  const spots: [number, number][] = [];
+  for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) spots.push([i * step * 0.5, j * step * 0.5]);
+  spots.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+  const move = (pts: readonly number[], dx: number, dz: number): number[] => pts.map((v, i) => v + (i % 2 === 0 ? dx : dz));
+  const all = town({ radius: 800 });
+  spots.forEach(([dx, dz], n) => {
+    for (const b of one.buildings) {
+      if (all.buildings.length >= count) return;
+      const rings = b.rings.map((r) => move(r, dx, dz));
+      if (Math.hypot(rings[0]?.[0] ?? 0, rings[0]?.[1] ?? 0) > 800) continue;
+      all.buildings.push({ ...b, id: `${n}:${b.id}`, rings, parts: b.parts.map((p) => ({ ...p, rings: p.rings.map((r) => move(r, dx, dz)) })), shops: [] });
+    }
+    // Streets once for every place their neighbours do not already cover.
+    if (Math.abs(dx % step) < 1 && Math.abs(dz % step) < 1) {
+      all.streets.push(...one.streets.map((s) => ({ ...s, pts: move(s.pts, dx, dz) })));
+      all.ground.push(...one.ground.map((g) => ({ ...g, rings: g.rings.map((r) => move(r, dx, dz)) })));
+    }
+  });
+  return all;
+}
