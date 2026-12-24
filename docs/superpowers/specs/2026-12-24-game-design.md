@@ -94,6 +94,7 @@ The owner handed the how to Claude ("I trust your decision making").
 
 ## 6. You
 
+- **True scale (owner, 24 Dec 2026: "go 1x, I don't want narrow alleys").** The person is drawn at real size beside real buildings, about 1.75 m. Doors, furniture and cars are real size too. Readability comes from a detailed drawing (about 48 by 72 pixels) and a camera that starts close, with the person about a sixth of the screen's height.
 - One body, moved by hand. **(my call)** Tap to walk, tap a zombie to attack, tap a thing to loot or use. Keyboard and mouse on a PC.
 - **Needs (my call)**: hunger, thirst, sleep and injury exist and stay light. They are a reason to go out, not a chore.
 - **Setbacks (my call)**: a bad night costs supplies, a wall, an injury, a recruit. It does not end the save. What exactly happens when the player would die is settled in part 2's design.
