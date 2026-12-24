@@ -172,9 +172,26 @@ export class Chart {
     return (this.blockOf[piece] as number) >= this.blocks ? 1 : 0;
   }
 
+  regionOf(piece: number): number {
+    return this.region[piece] as number;
+  }
+
   regionAt(i: number, level: 0 | 1): number {
     const piece = this.pieceAt(i, level);
     return piece < 0 ? -1 : (this.region[piece] as number);
+  }
+
+  /** Every square of the ground in a region. */
+  squaresOf(region: number, each: (i: number) => void): void {
+    const { width, height } = this.map;
+    const label = this.label[0];
+    for (let piece = 0; piece < (this.start[this.blocks] as number); piece++) {
+      if (this.region[piece] !== region) continue;
+      const b = this.blockOf[piece] as number;
+      const name = piece - (this.start[b] as number) + 1;
+      const [c0, r0] = [(b % this.across) * BLOCK, Math.floor(b / this.across) * BLOCK];
+      for (let r = r0; r < Math.min(height, r0 + BLOCK); r++) for (let i = r * width + c0; i < r * width + Math.min(width, c0 + BLOCK); i++) if (label[i] === name) each(i);
+    }
   }
 
   /** How many squares can be reached from this one. */

@@ -10,10 +10,20 @@
 
 - **Part 1, step 4: the look outside.** Branch `claude/part1-step4-the-look`. Pixel surfaces on every wall, roof, road and lawn; pitched roofs on houses; kerbs, road lines and crossings; street lamps, trees, parked cars, bus stops, vending machines, signs with the buildings' own names; day and night on the game's clock with lit windows; clear, overcast, rain and fog. 外观 in play shows any hour and weather.
 
+- **Part 1, step 5: walking, doors and your own person.** Branch `claude/part1-step5-walking`. A tap walks there, along pavements, over crossings and bridges; far taps and double taps run. A tap on a building goes to its door; where nobody can go, to the nearest spot, with a red mark and a line that says so. 地图 can be tapped too. Every building has its real doors: main, shop, back, and bays for lorries. After the place the player makes their person, and 外貌 changes them in play.
+
 ## Next
 
-- **The owner approved the look of step 4 on 24 Dec 2026** ("Looks really nice... can proceed for now"). Build on it; do not restyle.
-- **Part 1, step 5: walking, doors and your own person.** Its plan is `docs/superpowers/plans/2026-12-24-part1-step5-walking.md`.
+- **The owner looks at step 5 on the iPad** (list below).
+- **Part 1, step 6: the frame for insides.** It needs a plan first. It starts from the doors of `src/sim/building/doors.ts`, whose rule is fixed from then on, so any wish to change where doors are should come before it.
+
+## Numbers from step 5
+
+Way-finding, in the cloud with one processor: the worst of 1,000 ways between chance spots is 36 to 46 ms at Marina Bay Sands (800 m), 7 to 13 ms at the other three landmarks (300 m); the mean is 10 ms and 2 to 3 ms. In the made-up place of 6,000 buildings the worst of 150 was 42 to 58 ms. In play the search is spread over frames, 3 ms of each and a little more.
+
+Triangles and draw calls with doors, High / Medium: Shibuya from 60 m 176,000 / 77 and 65,000 / 39. The 6,000 made-up buildings, default view 362,000 / 62 and 204,000 / 30; from 60 m 397,000 / 78 and 179,000 / 32. The budget is 400,000 / 150, and half of the first at Medium. To stay in it, small trim is now drawn on blocks within 60 m at Medium (it was 80).
+
+Opening takes longer: finding doors, two levels and the net for way-finding. Before the city's mesh, about 3.5 s for Marina Bay Sands in the cloud, and 7 to 8 s for the made-up place, where buildings stand in each other and 4,660 doors need a way opened (a real place has up to a few dozen).
 
 ## Numbers from step 4
 
@@ -33,6 +43,7 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 
 ## For the owner, whenever they like
 
+- **Step 5, on the iPad:** does a tap ever turn the camera, or a drag ever walk? Is walking to a far spot smooth? Do the doors read as doors? Is 随机 fun, and is anything missing from the person's lists?
 - On the iPad, in Safari: 新游戏, search for your own neighbourhood, and see whether the kinds and heights look right. Then try it from the home screen and in flight mode. None of that can be checked from the cloud.
 - **Step 4, on the iPad: is it smooth at 画质 高, and does it stay cool?** Frame rate cannot be judged from the cloud. Every spot of ground is painted several times over, which is the first thing to look at if it is not.
 - Step 3, on the iPad: whether walking with the thumb feels right, whether it is smooth at 画质 高, and whether 高 was chosen by itself the first time (Safari may not say how strong the device is).
@@ -40,7 +51,7 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 ## To know
 
 - The lens is 40 degrees (`LENS` in `src/render/stage.ts`), so that the person, who is drawn leaning back to face the camera, fills a sixth of the screen's height at the default view.
-- Buildings are solid, bridges are walked under, and walking is in straight lines: doors, decks and path-finding are step 5.
+- Buildings are still solid. The person walks to a door and stops on its threshold.
 - A new version of the app waits until the game is fully closed and opened again.
 
 - In a place file, a building's `parts`, when there are any, are the whole solid, and `rings` is only the main outline. Both heights of a part are above ground.
@@ -48,14 +59,19 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 
 ## Known and left for later
 
-- A new game that starts in a closed courtyard is moved to the nearest open ground, because there are no doors yet.
+- **From step 5.** A building nobody could reach has a way opened to its door. Where the map puts one building inside another, or at the rim of the place, that way leads through walls or water: 18 at Marina Bay Sands, 15 at Shibuya, 1 at Sapporo.
+- A mall or station has a door for each shop the map lists in it, as far as they fit, so long fronts are rows of doors 3 m apart.
+- A door on a building whose every part begins above the ground (none in the landmarks) has a place but is not drawn. The same for outlines under 1 square metre.
+- Under a bridge lower than 1.9 m nobody passes, except where a street runs there: then the person's head goes through the deck.
+- Car parks show a door for people and no way in for cars. That is for step 8c.
+- The person's eye colour and the shape of their face are kept but not shown; the person screen does not offer them.
+- A new game that starts in a closed courtyard is moved to the nearest open ground.
 - Railway land is walkable; only the tracks block. A street drawn over water can be walked on even if the map did not call it a bridge.
-- No bridge ramp is steeper than 1 in 8, so a bridge shorter than 80 m stays below 5 m. Step 5, which puts people on decks, must read its height (`deckLines` in `src/sim/city/bridges.ts`).
+- No bridge ramp is steeper than 1 in 8, so a bridge shorter than 80 m stays below 5 m.
 - If making the person failed after the city was built, the city would stay behind the title (`openWorld` in `src/game/play.ts`). Never seen.
 - Storeys are drawn as if every floor above the first were equally high, which is so in all data today. A hall of one room higher than 6 m shows rows of windows as if it had floors.
 
 - **What looks weakest in step 4, in order.** A cut-down building is a bare floor with a rim, and with a flat camera it can fill the bottom of the picture: insides (step 6) will fill it. Large flat roofs and squares are plain when seen from above. The green or brown board between a shop's front and the floor above is empty where the map has no name for the building. Trees have three shapes. Cars are always parked and none is ever lit.
-- Doors are drawn where the wall's rule puts them, one in eight bays of a street front. Step 6 decides where doors are, and the walls must then draw them there (`door` in `buildings.ts`).
 - The map's rails at ground level are drawn even where they really run in a cutting or under a street, as at Shibuya.
 - Open land in a dense town is drawn as bare concrete, and among houses as lawn; the line between them is a guess from the buildings around.
 - Cars are parked wherever a street has room, also where parking is forbidden.

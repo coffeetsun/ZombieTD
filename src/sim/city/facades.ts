@@ -1,4 +1,4 @@
-import { DOOR_BOX, type DoorId, FRONTS, type FrontId, type SurfaceId, type StyleId, STYLES_OF, type WallPart } from '../../content/surfaces.ts';
+import { DOOR_BOX, type DoorId, FRONTS, type FrontId, hasWideDoor, type SurfaceId, type StyleId, STYLES_OF, type WallPart } from '../../content/surfaces.ts';
 import type { Colour } from '../../core/colour.ts';
 import { createRng } from '../../core/rng.ts';
 import type { Building } from '../place/shape.ts';
@@ -142,8 +142,7 @@ export function doorRow(tile: DoorId, x: number, h: number, row: number): number
   return x >= box.from && x < box.to && own >= box.top ? own : null;
 }
 
-/** Styles whose own door has two leaves, and those of them that have a narrow one as well. */
-const DOUBLE = /^(flats-slab|flats-tiled|flats-shophouse|office-|mall-|hospital|school|police|hotel-|station|public-)/;
+/** Styles with a wide door that have a narrow one as well. */
 const SINGLES: ReadonlySet<StyleId> = new Set<StyleId>(['flats-slab', 'flats-tiled', 'flats-shophouse', 'police']);
 
 /** The picture of a door, as wide as the door is. `front` is the shop front around it, if any. */
@@ -155,7 +154,7 @@ export function doorTileOf(style: StyleId, front: FrontId | null, { kind, width 
     if (wide) return 'front-glass-shut';
     return front && front !== 'front-glass' ? `${front}-shut` : 'front-glass-single';
   }
-  if (DOUBLE.test(style) === wide) return `${style}-door`;
+  if (hasWideDoor(style) === wide) return `${style}-door`;
   if (!wide && SINGLES.has(style)) return `${style}-single` as DoorId;
   return wide ? 'door-double' : 'door-single';
 }

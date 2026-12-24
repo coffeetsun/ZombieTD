@@ -1,5 +1,5 @@
 import type { RampName } from '../../content/palette.ts';
-import { DIM, type Ink, LIT, TILE, type Tile } from './tile.ts';
+import { DIM, type Ink, LIT, SIGN, TILE, type Tile } from './tile.ts';
 
 /**
  * The pieces walls are made of. A tile is one storey of 3 m, top row first. The rows from 8 to 23 are nothing but
@@ -232,6 +232,12 @@ export function doorIn(t: Tile, x: number, leaves: 1 | 2, ink: Ink, look: 'solid
     t.rect(hand, y + 39, 2, 1, ['ink', 0]);
   }
   t.rect(x - 4, 94, w + 8, 2, ['concrete', 3]);
+}
+
+/** A lamp over a door, on all night, under a hood. */
+export function doorLamp(t: Tile, half = 9): void {
+  t.rect(48 - half - 1, 24, half * 2 + 2, 1, ['ink', 0]);
+  t.rect(48 - half, 25, half * 2, 2, ['warmLight', 3], SIGN);
 }
 
 /** A rolling shutter over a whole bay. */

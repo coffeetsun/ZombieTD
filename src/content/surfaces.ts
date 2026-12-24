@@ -35,6 +35,9 @@ export const STYLES = [
 ] as const;
 export type StyleId = (typeof STYLES)[number];
 
+/** Whether a style's own door has two leaves. */
+export const hasWideDoor = (style: StyleId): boolean => /^(flats-slab|flats-tiled|flats-shophouse|office-|mall-|hospital|school|police|hotel-|station|public-)/.test(style);
+
 /** What a shop shows to the street. Each has an open tile, and one for a bay with a door. */
 export const FRONTS = ['front-glass', 'front-shutter', 'front-awning', 'front-stall'] as const;
 export type FrontId = (typeof FRONTS)[number];
@@ -72,7 +75,6 @@ export const GROUNDS = [
   'floor',
   'canvas',
   'render',
-  'lamp',
 ] as const;
 export type GroundId = (typeof GROUNDS)[number];
 
@@ -86,8 +88,8 @@ export type DoorId = (typeof DOORS)[number];
 
 /** Which texels of a door's tile are the door: across from `from` to `to`, below row `top`. Around it is the plain wall of its building. */
 export const DOOR_BOX: Partial<Record<DoorId, { from: number; to: number; top: number }>> = {
-  'door-single': { from: 31, to: 66, top: 27 },
-  'door-double': { from: 16, to: 80, top: 27 },
+  'door-single': { from: 31, to: 66, top: 24 },
+  'door-double': { from: 16, to: 80, top: 24 },
   'door-back': { from: 31, to: 66, top: 27 },
   'door-bay': { from: 0, to: 96, top: 0 },
 };

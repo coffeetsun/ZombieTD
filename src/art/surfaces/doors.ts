@@ -1,5 +1,5 @@
 import type { DoorId } from '../../content/surfaces.ts';
-import { doorIn, glass, panels, plinth, shutter, slabLine, windowIn } from './parts.ts';
+import { doorIn, doorLamp, glass, panels, plinth, shutter, slabLine, windowIn } from './parts.ts';
 import { type Ink, SIGN, TILE, type Tile } from './tile.ts';
 import { plainWall, posters, shelves } from './walls.ts';
 
@@ -30,7 +30,6 @@ const PICTURES: Record<DoorId, (t: Tile) => void> = {
     doorIn(t, 34, 1, STEEL, 'glazed');
     bells(t, 74, 44);
     plinth(t, ['concrete', 1], 4);
-    t.rect(30, 24, 36, 2, ['warmLight', 3], SIGN);
   },
   'flats-tiled-single': (t) => {
     plainWall(t, 'flats-tiled');
@@ -97,4 +96,7 @@ function bells(t: Tile, x: number, y: number): void {
   for (let j = y + 3; j < y + 14; j += 4) t.rect(x + 2, j, 8, 2, ['metal', 0]);
 }
 
-export const drawDoor = (t: Tile, id: DoorId): void => PICTURES[id](t);
+export function drawDoor(t: Tile, id: DoorId): void {
+  PICTURES[id](t);
+  if (id !== 'door-back' && id !== 'door-bay') doorLamp(t, id === 'door-double' ? 15 : 9);
+}

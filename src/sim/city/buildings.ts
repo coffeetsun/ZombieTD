@@ -10,7 +10,7 @@ import { BAY, baysAround, doorTileOf, type Edge, frontOf, runsOf, type Storeys, 
 import { CUT, fillRings, FLOOR, MeshBuilder, type MeshData, plain, SURFACE, soundRings } from './mesh.ts';
 import { type Gable, gablesOf, inset } from './roofs.ts';
 import { solidsOf } from './solids.ts';
-import { awning, balconies, blades, gable, doorLamp, doorStep, gableTrim, PARAPET, parapet, stairHead } from './trim.ts';
+import { awning, balconies, blades, gable, doorStep, gableTrim, PARAPET, parapet, stairHead } from './trim.ts';
 
 export { solidsOf } from './solids.ts';
 
@@ -72,6 +72,8 @@ const FACES = 16;
 /** Houses taller than this are blocks of flats in all but name. */
 const HOUSE_HIGHEST = 13;
 const NO_DOOR = 255;
+/** The share of doors with a step. The others are level with the ground. */
+const STEPPED = 0.4;
 
 /** What a wall looks at: a street, somebody else's wall up to some height, or neither. */
 interface Outlook {
@@ -270,8 +272,8 @@ function dress(b: Building, index: number, solids: readonly { rings: number[][];
   }
 
   doors.forEach((d, n) => {
-    if (d.kind === 'main' || d.kind === 'shop') doorLamp(trim, d);
-    if (d.kind !== 'bay' && createRng(seed).fork('step', b.id, n).next() < 0.5) doorStep(trim, d);
+    // Shops are level with the street, and so are the ways in for lorries.
+    if ((d.kind === 'main' || d.kind === 'back') && !(front && d.kind === 'main') && createRng(seed).fork('step', b.id, n).next() < STEPPED) doorStep(trim, d);
     if (d.kind === 'main') spillDoor(to.spill, d);
   });
 
@@ -380,10 +382,14 @@ function doorsAlong(edges: readonly Edge[], looks: readonly { out: readonly [num
   return found;
 }
 
-/** The light of the lamp over a door, on the ground in front of it. */
-function spillDoor(foot: Foot, { x, z, nx, nz }: Door): void {
-  const half = 0.8;
-  spillLight(foot, { ax: x + nz * half, az: z - nx * half, bx: x - nz * half, bz: z + nx * half, from: 0, to: half * 2, long: half * 2, run: 0 }, [nx, nz]);
+/** The light of the lamp over a door, on the ground in front of it: brightest at the door, gone a few steps out. */
+function spillDoor({ positions, dark, indexes }: Foot, { x, z, nx, nz }: Door): void {
+  const first = positions.length / 3;
+  for (const [side, off] of [[0, 0], [-2.2, 0], [-1.6, 2.6], [1.6, 2.6], [2.2, 0]] as const) {
+    positions.push(x - nz * side + nx * off, SHADE_HIGH, z + nx * side + nz * off);
+    dark.push(off === 0 && side === 0 ? 1 : 0);
+  }
+  for (const k of [1, 2, 3]) indexes.push(first, first + k, first + k + 1);
 }
 
 export const buildBuildings = (place: PlaceFile, chunkSize: number, seed = 1, doors: readonly Door[] = []): { chunks: Chunk[] } => runAll(buildingSteps(place, chunkSize, seed, doors));

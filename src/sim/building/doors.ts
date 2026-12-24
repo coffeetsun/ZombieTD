@@ -4,6 +4,7 @@ import { createRng } from '../../core/rng.ts';
 import { runAll, type Steps } from '../../core/steps.ts';
 import { type Around, lookAround } from '../city/around.ts';
 import { BAY } from '../city/facades.ts';
+import { chartOf } from '../city/chart.ts';
 import { type Regions, regionsOf } from '../city/regions.ts';
 import { solidsOf } from '../city/solids.ts';
 import { indexAt, isFree, openWay, type WalkMap } from '../city/walk.ts';
@@ -359,17 +360,19 @@ function wayOut(map: WalkMap): Ways {
   const found = waysOf.get(map);
   if (found?.version === map.version) return found.ways;
   const { width, clear, blocked } = map;
-  const regions = regionsOf(map);
+  const chart = chartOf(map);
+  const label = chart.label[0];
   const cost = new Uint16Array(clear.length).fill(0xffff);
   /** One more than the way back to the open ground: 0 is where it begins. */
   const back = new Uint8Array(clear.length);
   const sides = [-1, 1, -width, width];
   const lists: number[][] = [[]];
-  for (let i = width; i < clear.length - width; i++) {
-    if (!regions.isLargest(i)) continue;
+  const rim = lists[0] as number[];
+  chart.squaresOf(chart.largest, (i) => {
     cost[i] = 0;
-    if (sides.some((s) => !regions.isLargest(i + s))) lists[0]?.push(i);
-  }
+    // What is beside open ground and open itself is of the same piece.
+    if (!label[i - 1] || !label[i + 1] || !label[i - width] || !label[i + width]) rim.push(i);
+  });
   let now = 0;
   let at = 0;
   const reach = (cell: number): void => {

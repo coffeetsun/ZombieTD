@@ -2,9 +2,6 @@ import { expect, test, type Page } from '@playwright/test';
 import { S } from '../../src/content/strings/zh.ts';
 import { fakeMap, newGame, tap } from './map.ts';
 
-// The cloud paints in software, a few frames a second at best. What is tested here is not how fast.
-test.setTimeout(90_000);
-
 type Finger = { x: number; y: number; id: number };
 const person = (page: Page) => page.evaluate(() => window.__debug?.person() ?? { x: 0, z: 0 });
 const yaw = (page: Page) => page.evaluate(() => window.__debug?.orbit().yaw ?? 0);

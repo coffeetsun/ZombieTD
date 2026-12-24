@@ -1,5 +1,5 @@
-import type { FrontId, StyleId, WallPart } from '../../content/surfaces.ts';
-import { balconyDoor, type Behind, boards, bricks, concrete, coolerBox, cornice, corrugated, doorIn, glass, type Paint, panels, pipe, plinth, render, shutter, slabLine, stone, tiling, washing, windowIn } from './parts.ts';
+import { type FrontId, hasWideDoor, type StyleId, type WallPart } from '../../content/surfaces.ts';
+import { balconyDoor, type Behind, boards, bricks, concrete, coolerBox, cornice, corrugated, doorIn, doorLamp, glass, type Paint, panels, pipe, plinth, render, shutter, slabLine, stone, tiling, washing, windowIn } from './parts.ts';
 import { DIM, type Ink, LIT, SIGN, TILE, type Tile } from './tile.ts';
 
 /** How to draw one style of wall. Every part begins with `wall`. */
@@ -14,6 +14,7 @@ interface Recipe {
   door: Paint;
   top: Ink;
 }
+
 
 const WHITE: Ink = ['paint', 1];
 const DARK: Ink = ['metal', 0];
@@ -833,6 +834,7 @@ export function drawWall(t: Tile, style: StyleId, part: WallPart): void {
     return;
   }
   r[part](t);
+  if (part === 'door') doorLamp(t, hasWideDoor(style) ? 15 : 9);
 }
 
 const FASCIA: Record<FrontId, Ink> = { 'front-glass': ['metal', 1], 'front-shutter': ['blue', 1], 'front-awning': ['green', 0], 'front-stall': ['wood', 1] };
@@ -922,6 +924,7 @@ export function drawFront(t: Tile, front: FrontId, open: boolean): void {
     t.rect(0, 24, 4, 72, ink);
     t.rect(92, 24, 4, 72, ink);
   }
+  if (!open) doorLamp(t, front === 'front-glass' ? 15 : 9);
 }
 
 /** Goods in rows. */

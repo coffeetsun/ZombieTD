@@ -4,7 +4,7 @@ A lone-survivor sandbox in the browser: the end of the world comes to a real pla
 
 ## Where things stand
 
-Part 1, steps 1 to 4 are built: an installable offline app with versioned saves; a new game that searches for any place, downloads 800 m around a pin once, and keeps it as a **place file** in the save; and that place in 3D with pixel surfaces, street furniture, day and night and weather, with a layered pixel person to steer through it, a follow camera, walls that are cut down when they hide the person, and three quality levels. **The look (step 4) waits for the owner's verdict**: `docs/look/gallery.html`. Nothing is built on it before they approve it. `docs/NEXT.md` says what comes next. The whole-game design and the part 1 design are approved; part 1's steps are being planned one at a time. The game's code lives on `main`; step branches start from it and are merged back by the main session. The live build is at zombietd.vercel.app (the main session deploys it by hand). A throwaway test from before lives on the branch `claude/spike-place`. Start here:
+Part 1, steps 1 to 5 are built: an installable offline app with versioned saves; a new game that searches for any place, downloads 800 m around a pin once, keeps it as a **place file** in the save, and lets the player make their own person; and that place in 3D with pixel surfaces, street furniture, day and night and weather, a follow camera, walls that are cut down when they hide the person, and three quality levels. The person is steered or sent by a tap, finds their way over pavements, crossings and bridges, and stops at real doors. Insides (step 6) are next. The owner approved the look of step 4 on 24 Dec 2026: build on it, do not restyle. `docs/NEXT.md` says what comes next. The whole-game design and the part 1 design are approved; part 1's steps are being planned one at a time. The game's code lives on `main`; step branches start from it and are merged back by the main session. The live build is at zombietd.vercel.app (the main session deploys it by hand). A throwaway test from before lives on the branch `claude/spike-place`. Start here:
 
 - `docs/superpowers/specs/2026-12-24-game-design.md`: the whole game. Read it before any work.
 - `docs/superpowers/specs/2026-12-24-part1-place-design.md`: part 1, the place. Its section 12 is the order of steps.
@@ -26,9 +26,10 @@ Node 22. `npm install` first.
 | `npm run record -- <name> <lat> <lon> [radius]` | records a public landmark's raw map features into `tests/places/`. Never a home |
 | `node scripts/surface-sheet.ts [folder] [scale]` | every surface tile on contact sheets, into `out/` |
 | `node scripts/gallery.ts` | makes `docs/look/gallery.html` again, with `npm run preview` running |
+| `node scripts/people-sheet.ts [folder] [scale]` | forty people by chance, every hair, garment and mark, and the walk and run, into `out/` |
 | `npm run icons` | draws the app icons into `public/icons/` |
 
-Addresses for looking: `?shot=1&yaw=&pitch=&distance=&quality=high|medium|low&ui=0|1` draws one still frame (angles in degrees, distance in metres) and sets `data-ready="1"` on the body. With `&place=<landmark>&x=&z=` it is drawn in a recorded landmark with the person standing there, in metres from its middle (`marina-bay-sands`, `shibuya-crossing`, `sapporo-station`, `levittown`, and `full-size`, 6,000 buildings for measuring); `&hour=<0-24>&weather=clear|overcast|rain|fog` set the light (noon and clear when left out); the dev and preview servers answer for those, and the build does not hold them. `?debug=1` adds `window.__debug` with `stats()`, `orbit()`, `setOrbit()`, `person()`, `walkTo(x, z)` and `measure(frames)`, the script time of a frame.
+Addresses for looking: `?shot=1&yaw=&pitch=&distance=&quality=high|medium|low&ui=0|1` draws one still frame (angles in degrees, distance in metres) and sets `data-ready="1"` on the body. With `&place=<landmark>&x=&z=` it is drawn in a recorded landmark with the person standing there, in metres from its middle (`marina-bay-sands`, `shibuya-crossing`, `sapporo-station`, `levittown`, and `full-size`, 6,000 buildings for measuring); `&hour=<0-24>&weather=clear|overcast|rain|fog` set the light (noon and clear when left out); the dev and preview servers answer for those, and the build does not hold them. `?debug=1` adds `window.__debug` with `stats()`, `orbit()`, `setOrbit()`, `person()`, `walkTo(x, z, level)` (the real way there), `path()` (what is left of it), `play(seconds)` (that much play at once) and `measure(frames)`, the script time of a frame.
 
 ## Layers
 
@@ -42,11 +43,15 @@ Addresses for looking: `?shot=1&yaw=&pitch=&distance=&quality=high|medium|low&ui
 
 **A wall is one piece of mesh.** Which bay, storey and tile a spot of it shows is worked out in the shader (`src/render/city/material.ts`) by the same rule as `spotOn` in `src/sim/city/facades.ts`, which is the tested one. Change both or neither. Roads choose their lines the same way. What stands out from walls and roofs (parapets, balconies, awnings, eaves) is a second mesh, `trim`, drawn only near the person. `more.w` of a corner says what a cut does to it (`CUT` in `mesh.ts`).
 
+**Doors are decided once, by rule** (`src/sim/building/doors.ts`): from the place, the world seed and the building's id, never from the order of anything, and before street things are placed. The walls only draw them. A wall's bays stand around its doors (`baysAround`), so all doors of one wall are a whole number of 3 m bays apart. **Once step 6 makes insides from these doors, the rule must never change**: a door that moved would open into a wall. A building nobody could reach gets a way opened to its door on the walk map.
+
+**Walking has two levels** (`src/sim/city/levels.ts`): the ground, and over it the decks of bridges. A `Spot` says which. The two are one where a deck is lower than 0.3 m, at the foot of its ramps. A person on a deck is saved with `floor: 1` and no building. `chart.ts` is the walk map in blocks of 4 m, for asking what hangs together; `path.ts` finds the way: over the chart, then straight lines and small searches around what is in the way. Whoever changes the walk map must raise its `version`. `src/game/walker.ts` follows a way; steering or a new target drops it.
+
 **Street things** are placed by `src/sim/city/props.ts` from the seed, and are on the walk map from the start. `render` draws the nearest of each kind, one instanced mesh a model, within the limits in `src/render/city/props.ts`.
 
 **The hour and the weather are rules** (`src/sim/world/`): the sky is a table in `src/content/sky.ts`, blended. `src/game/worldTime.ts` moves the save's clock by time played, and holds what the 外观 panel shows instead without touching the save.
 
-**How a person looks is one description**, `Look` in `src/sim/person/look.ts`: places in the lists of `src/content/looks.ts`. Add choices at the end of a list and never take one out. `src/art/person/sheet.ts` draws the pixel person from it.
+**How a person looks is one description**, `Look` in `src/sim/person/look.ts`: places in the lists of `src/content/looks.ts`. Add choices at the end of a list and never take one out. `src/art/person/sheet.ts` draws the pixel person from it: two cells standing, six walking and six running, in three rows. `src/ui/makePerson.ts` is the screen that edits it, at new game and behind 外貌 in play.
 
 A change to the save's shape means: raise `SAVE_VERSION` in `src/sim/save/shape.ts`, add a migration in `migrate.ts`, and keep a fixture of the old shape.
 

@@ -1,5 +1,5 @@
 import { contains } from '../../core/poly.ts';
-import type { Steps } from '../../core/steps.ts';
+import { runAll, type Steps } from '../../core/steps.ts';
 import { type Door, outsideOf } from '../building/doors.ts';
 import type { PlaceFile } from '../place/shape.ts';
 import { BLOCK, type Chart, chartOf, chartSteps } from './chart.ts';
@@ -105,7 +105,9 @@ function squareAt(map: WalkMap, chart: Chart, s: Spot): number {
 }
 
 /** The spot nearest to there that somebody at `from` can walk to. */
-export function nearestReachable(map: WalkMap, from: Spot, x: number, z: number, level: 0 | 1 = 0): Spot {
+export const nearestReachable = (map: WalkMap, from: Spot, x: number, z: number, level: 0 | 1 = 0): Spot => runAll(nearestSteps(map, from, x, z, level));
+
+function* nearestSteps(map: WalkMap, from: Spot, x: number, z: number, level: 0 | 1): Steps<Spot> {
   const chart = chartOf(map);
   const home = chart.regionAt(squareAt(map, chart, from), from.level);
   if (home < 0) return from;
@@ -114,21 +116,40 @@ export function nearestReachable(map: WalkMap, from: Spot, x: number, z: number,
     const i = squareAt(map, chart, { x, z, level: on });
     if (i >= 0 && chart.regionAt(i, on) === home) return { x, z, level: on };
   }
-  const [col, row] = [colOf(map, x), rowOf(map, z)];
-  let best: { spot: Spot; off: number } | null = null;
-  for (let k = 0; k <= map.width; k++) {
-    if (best !== null && (k - 1) * map.cell > (best as { off: number }).off) break;
-    ring(map, col, row, k, (i) => {
-      for (const on of [0, 1] as const) {
-        if (chart.regionAt(i, on) !== home) continue;
+  // First by blocks: none whose nearest side is further than the nearest square known can hold a nearer one.
+  const { width, cell } = map;
+  const away = (piece: number): number => (chart.levelOf(piece) === level ? 0 : OTHER_LEVEL);
+  let most = Infinity;
+  for (let piece = 0; piece < chart.count; piece++) {
+    if (piece % 40_000 === 0) yield { done: 0, total: 1 };
+    if (chart.regionOf(piece) !== home) continue;
+    const heart = chart.heart[piece] as number;
+    const col = heart % width;
+    const off = Math.hypot(map.originX + (col + 0.5) * cell - x, map.originZ + ((heart - col) / width + 0.5) * cell - z) + away(piece);
+    if (off < most) most = off;
+  }
+  let best: Spot = from;
+  most += 1e-6;
+  const side = BLOCK * cell;
+  for (let piece = 0; piece < chart.count; piece++) {
+    if (piece % 40_000 === 0) yield { done: 0, total: 1 };
+    if (chart.regionOf(piece) !== home) continue;
+    const on = chart.levelOf(piece);
+    const flat = (chart.blockOf[piece] as number) - on * chart.blocks;
+    const [c0, r0] = [(flat % chart.across) * BLOCK, Math.floor(flat / chart.across) * BLOCK];
+    const [bx, bz] = [map.originX + c0 * cell, map.originZ + r0 * cell];
+    if (Math.hypot(Math.max(bx - x, 0, x - bx - side), Math.max(bz - z, 0, z - bz - side)) + away(piece) >= most) continue;
+    for (let r = r0; r < Math.min(map.height, r0 + BLOCK); r++) {
+      for (let i = r * width + c0; i < r * width + Math.min(width, c0 + BLOCK); i++) {
+        if (chart.pieceAt(i, on) !== piece) continue;
         const spot = middle(map, i, on);
         // The deck overhead is further than the ground beside.
-        const off = Math.hypot(spot.x - x, spot.z - z) + (on === level ? 0 : OTHER_LEVEL);
-        if (best === null || off < best.off) best = { spot, off };
+        const off = Math.hypot(spot.x - x, spot.z - z) + away(piece);
+        if (off < most) [best, most] = [spot, off];
       }
-    });
+    }
   }
-  return (best as { spot: Spot } | null)?.spot ?? from;
+  return best;
 }
 
 /** The cheapest first. */
@@ -417,7 +438,7 @@ function* stitch(map: WalkMap, chart: Chart, rough: readonly number[], from: Squ
   const stops: Square[] = [from, ...rough.slice(1, -1).map((piece): Square => ({ i: chart.heart[piece] as number, level: chart.levelOf(piece) })), to];
   const out: Spot[] = [middle(map, from.i, from.level)];
   for (let n = 1; n < stops.length; n++) {
-    if (n % 60 === 0) yield { done: 0, total: 1 };
+    if (n % 20 === 0) yield { done: 0, total: 1 };
     const [a, b] = [stops[n - 1] as Square, stops[n] as Square];
     const [p, q] = [middle(map, a.i, a.level), middle(map, b.i, b.level)];
     if (a.level === b.level && lineCost(map, p, q, radius + SPARE) !== null) out.push(q);
@@ -441,11 +462,14 @@ function* pull(map: WalkMap, points: readonly Spot[], radius: number): Steps<Spo
   const out = [points[0] as Spot];
   const last = points.length - 1;
   const spent = [0];
-  for (let k = 1; k <= last; k++) spent.push((spent[k - 1] as number) + (lineCost(map, points[k - 1] as Spot, points[k] as Spot, 0) ?? 0));
+  for (let k = 1; k <= last; k++) {
+    if (k % 250 === 0) yield { done: 0, total: 1 };
+    spent.push((spent[k - 1] as number) + (lineCost(map, points[k - 1] as Spot, points[k] as Spot, 0) ?? 0));
+  }
   yield { done: 0, total: 1 };
   const fits = (a: number, b: number): boolean => lineCost(map, points[a] as Spot, points[b] as Spot, radius + SPARE, ((spent[b] as number) - (spent[a] as number)) * STRAIGHTER + 0.1) !== null;
-  for (let at = 0, n = 1; at < last; n++) {
-    if (n % 8 === 0) yield { done: 0, total: 1 };
+  for (let at = 0; at < last; ) {
+    yield { done: 0, total: 1 };
     // As far as the level stays the same.
     let end = at + 1;
     while (end < last && (points[end + 1] as Spot).level === (points[at] as Spot).level) end++;
@@ -457,11 +481,13 @@ function* pull(map: WalkMap, points: readonly Spot[], radius: number): Steps<Spo
         break;
       }
       good = to;
+      if (far > 32) yield { done: 0, total: 1 };
     }
     while (bad <= end && bad - good > 1) {
       const half = (good + bad) >> 1;
       if (fits(at, half)) good = half;
       else bad = half;
+      if (half - at > 32) yield { done: 0, total: 1 };
     }
     out.push(points[good] as Spot);
     at = good;
@@ -479,7 +505,7 @@ export function* findPath(map: WalkMap, from: Spot, to: Spot, opts: { radius?: n
   const chart = chartOf(map);
   const door = to.level === 0 && !isFree(map, to.x, to.z, 0) ? (doorAt?.(to.x, to.z) ?? null) : null;
   const wish: Spot = door ? { ...outsideOf(door), level: 0 } : to;
-  const end = nearestReachable(map, from, wish.x, wish.z, wish.level);
+  const end = yield* nearestSteps(map, from, wish.x, wish.z, wish.level);
   const reached = end.x === wish.x && end.z === wish.z && end.level === wish.level;
   const [a, b] = [squareAt(map, chart, from), squareAt(map, chart, end)];
   const start: Spot = { x: from.x, z: from.z, level: from.level };

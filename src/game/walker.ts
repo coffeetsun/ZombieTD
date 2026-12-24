@@ -16,7 +16,7 @@ export const FAR = 40;
 /** Radians a second that somebody turns when they are on their way. */
 const TURN = 12;
 /** Milliseconds of a frame that looking for a way may take. */
-const LOOKING = 5;
+const LOOKING = 3;
 
 type Way = { x: number; z: number };
 
@@ -35,6 +35,8 @@ export interface Walk {
   step(dt: number, way: { dx: number; dz: number }): void;
   /** Goes there by the way a person would take, from where they are now. Steering or another target ends it. */
   send(target: Spot, opts?: SendOptions): void;
+  /** Finishes looking for a way at once, however long that takes: for stills, which must not depend on the machine. */
+  find(): void;
   at(): Spot;
   /** The way they face, one metre long. */
   heading(): Way;
@@ -72,7 +74,7 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
     [search, path, face] = [null, null, null];
   };
 
-  const look = (): void => {
+  const look = (budget: number): void => {
     const began = now();
     while (search) {
       const step = search.steps.next();
@@ -84,7 +86,7 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
         pace = opts.run || path.length > FAR ? RUN : WALK;
         face = path.door ? { x: -path.door.nx, z: -path.door.nz } : null;
         opts.found?.(path);
-      } else if (now() - began > LOOKING) return;
+      } else if (now() - began > budget) return;
     }
   };
 
@@ -123,7 +125,7 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
         at = to;
         return;
       }
-      look();
+      look(LOOKING);
       if (time === 0) return;
       if (path) follow(time);
       else if (face) heading = turned(heading, face, TURN * time);
@@ -133,6 +135,7 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
       const to: Spot = opts.door ? { ...outsideOf(opts.door), level: 0 } : target;
       search = { steps: findPath(map, at, to, opts.doorAt ? { doorAt: opts.doorAt } : {}), opts };
     },
+    find: () => look(Infinity),
     at: () => at,
     heading: () => heading,
     speed: () => speed,

@@ -2,8 +2,6 @@ import { expect, test } from '@playwright/test';
 import { S } from '../../src/content/strings/zh.ts';
 import { fakeMap, newGame, tap, toConfirm } from './map.ts';
 
-test.setTimeout(90_000);
-
 for (const [name, width, height] of [['wide', 1194, 834], ['tall', 834, 1194], ['small', 390, 780]] as const) {
   test(`making a person, ${name}`, async ({ page }) => {
     await page.setViewportSize({ width, height });

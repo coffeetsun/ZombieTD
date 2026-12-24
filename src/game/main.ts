@@ -51,6 +51,7 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
     walkTo: (x, z, level) => world?.sendTo(x, z, level),
     path: () => world?.walk.path() ?? null,
     play(seconds) {
+      world?.walk.find();
       for (let i = 0; i < seconds * 30; i++) world?.frame(1 / 30, { dx: 0, dz: 0 });
       stage.frame(0);
     },

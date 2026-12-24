@@ -1,5 +1,5 @@
 import type { GroundId } from '../../content/surfaces.ts';
-import { type Ink, SIGN, TILE, type Tile } from './tile.ts';
+import { type Ink, TILE, type Tile } from './tile.ts';
 
 type Paint = (t: Tile) => void;
 
@@ -277,8 +277,6 @@ const PAINTS: Record<GroundId, Paint> = {
     t.wear(24, 1, undefined, 4);
     for (const x of [18, 50, 77]) t.stain(x, 2, 4, 26);
   },
-  // The glass of a lamp over a door.
-  lamp: (t) => t.rect(0, 0, TILE, TILE, ['warmLight', 3], SIGN),
 };
 
 /** A painted line that tyres have been wearing off. */

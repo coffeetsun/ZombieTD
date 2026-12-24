@@ -7,6 +7,8 @@ export default defineConfig({
   fullyParallel: true,
   workers: '100%',
   forbidOnly: true,
+  // The cloud paints in software, a few pages at once. A test that opens a game takes most of a minute there.
+  timeout: 90_000,
   reporter: 'list',
   snapshotPathTemplate: '{testDir}/kept/{arg}{ext}',
   expect: {

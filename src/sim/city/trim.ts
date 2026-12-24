@@ -110,36 +110,18 @@ export function awning(mesh: MeshBuilder, e: Edge, out: readonly [number, number
   mesh.face([[b[0], high, b[1]], [c[0], low, c[1]], [c[0], low - lip, c[1]]], [e.bx - e.ax, 0, e.bz - e.az], (p) => [0.01, -p[1] / TILE_METRES]);
 }
 
-/** A box against a wall in front of a door: `wide` along it, `deep` out from it, between two heights. */
-function boxAt(mesh: MeshBuilder, { x, z, nx, nz }: Door, wide: number, deep: number, low: number, high: number, brush: (side: 'front' | 'top' | 'under' | 'end') => Brush): void {
+/** One step up to a door. */
+export function doorStep(mesh: MeshBuilder, { x, z, nx, nz, width }: Door): void {
+  const [wide, deep, low, high] = [width + 0.36, 0.28, 0, 0.15];
   const at = (side: number, off: number, y: number): Point => [x - nz * side + nx * off, y, z + nx * side + nz * off];
   const half = wide / 2;
   const uv = (p: Point): [number, number] => [((p[0] - x) * -nz + (p[2] - z) * nx) / TILE_METRES + 0.5, -p[1] / TILE_METRES];
   const flat = (p: Point): [number, number] => [p[0] / TILE_METRES, p[2] / TILE_METRES];
-  mesh.brush = brush('front');
+  mesh.brush = plain(tileIndex('render'), [138, 136, 134]);
   mesh.face([at(-half, deep, low), at(half, deep, low), at(half, deep, high), at(-half, deep, high)], [nx, 0, nz], uv);
-  mesh.brush = brush('top');
-  mesh.face([at(-half, 0, high), at(half, 0, high), at(half, deep, high), at(-half, deep, high)], [0, 1, 0], flat);
-  if (low > 0) {
-    mesh.brush = brush('under');
-    mesh.face([at(-half, 0, low), at(half, 0, low), at(half, deep, low), at(-half, deep, low)], [0, -1, 0], flat);
-  }
-  mesh.brush = brush('end');
   for (const side of [1, -1]) mesh.face([at(half * side, 0, low), at(half * side, deep, low), at(half * side, deep, high), at(half * side, 0, high)], [-nz * side, 0, nx * side], (p) => [0.5, -p[1] / TILE_METRES]);
-}
-
-/** A lamp on the wall over a door: a hood of dark metal with the light under it. */
-export function doorLamp(mesh: MeshBuilder, door: Door): void {
-  const wide = door.width > 1 ? 0.62 : 0.34;
-  const [metal, light] = [plain(tileIndex('render'), [64, 66, 74], CUT.gone), plain(tileIndex('lamp'), WHITE, CUT.gone)];
-  boxAt(mesh, door, wide + 0.06, 0.2, 2.35, 2.4, () => metal);
-  boxAt(mesh, door, wide, 0.15, 2.25, 2.35, () => light);
-}
-
-/** One step up to a door. */
-export function doorStep(mesh: MeshBuilder, door: Door): void {
-  const [top, side] = [plain(tileIndex('render'), [188, 186, 180]), plain(tileIndex('render'), [138, 136, 134])];
-  boxAt(mesh, door, door.width + 0.36, 0.28, 0, 0.15, (which) => (which === 'top' ? top : side));
+  mesh.brush = plain(tileIndex('render'), [188, 186, 180]);
+  mesh.face([at(-half, 0, high), at(half, 0, high), at(half, deep, high), at(-half, deep, high)], [0, 1, 0], flat);
 }
 
 const BLADE_WIDE = 0.8;

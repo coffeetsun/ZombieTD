@@ -159,3 +159,30 @@ describe.each([...LANDMARKS, 'full'] as const)('%s', (name) => {
     expect(worst).toBeLessThan(name === 'full' ? 200 : 100);
   }, 60_000);
 });
+
+test('no part of a search holds up a frame, not even toward the open sea', () => {
+  const place = placeOf('marina-bay-sands');
+  const { map } = propsAndMap(place, 1);
+  const rng = createRng(8);
+  const home = nearestFree(map, 0, 0, R);
+  const pauses: number[] = [];
+  for (let n = 0; n < 150; n++) {
+    // Anywhere: in the bay, inside buildings, and far beyond the edge.
+    const target = at((rng.next() * 2 - 1) * 2000, (rng.next() * 2 - 1) * 2000);
+    // The same search has the same parts, so the best of three times is the
+    // part's own, without what else the machine was doing.
+    const best: number[] = [];
+    for (let again = 0; again < 3; again++) {
+      const steps = findPath(map, home, target);
+      for (let part = 0, more = true; more; part++) {
+        const began = performance.now();
+        more = !steps.next().done;
+        best[part] = Math.min(best[part] ?? Infinity, performance.now() - began);
+      }
+    }
+    pauses.push(...best);
+  }
+  pauses.sort((a, b) => b - a);
+  process.stdout.write(`longest parts of a search: ${pauses.slice(0, 4).map((p) => p.toFixed(1)).join(', ')} ms\n`);
+  expect(pauses[0]).toBeLessThan(8);
+}, 30_000);

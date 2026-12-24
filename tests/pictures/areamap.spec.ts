@@ -2,9 +2,6 @@ import { expect, test } from '@playwright/test';
 import { S } from '../../src/content/strings/zh.ts';
 import { fakeMap, newGame, tap } from './map.ts';
 
-// The cloud paints in software, and this one plays in a full-size window.
-test.setTimeout(90_000);
-
 test('the area map opens over the game, moves, and closes', async ({ page }) => {
   await fakeMap(page, 'shibuya-crossing');
   await page.goto('/');

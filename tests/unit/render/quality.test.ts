@@ -4,7 +4,7 @@ import { firstQuality, nextQuality, pixelRatio, QUALITY } from '../../../src/ren
 test('what each level gives', () => {
   expect(QUALITY).toEqual({
     high: { draw: 900, trim: 170, shadows: true, ratio: 2, fog: 500 },
-    medium: { draw: 600, trim: 80, shadows: false, ratio: 1.5, fog: 350 },
+    medium: { draw: 600, trim: 60, shadows: false, ratio: 1.5, fog: 350 },
     low: { draw: 400, trim: 25, shadows: false, ratio: 1, fog: 250 },
   });
 });
