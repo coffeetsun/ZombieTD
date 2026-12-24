@@ -1,0 +1,28 @@
+import { expect, test } from 'vitest';
+import { parseShot } from '../../../src/game/shotMode.ts';
+import { rad } from '../../../src/render/orbit.ts';
+
+const DEFAULTS = { yaw: 0.6, pitch: rad(50), distance: 14.5, quality: 'high', ui: true };
+
+test('not a shot', () => {
+  expect(parseShot('?x=1')).toBeNull();
+  expect(parseShot('')).toBeNull();
+  expect(parseShot('?shot=0')).toBeNull();
+});
+
+test('defaults', () => {
+  expect(parseShot('?shot=1')).toEqual(DEFAULTS);
+  expect(parseShot('?shot=1&yaw=&pitch=&distance=&quality=&ui=')).toEqual(DEFAULTS);
+});
+
+test('junk and out-of-range values are clamped, never NaN', () => {
+  expect(parseShot('?shot=1&distance=abc&pitch=999&quality=ultra')).toEqual({ ...DEFAULTS, pitch: rad(80) });
+  expect(parseShot('?shot=1&distance=Infinity&yaw=Infinity')).toEqual(DEFAULTS);
+  expect(parseShot('?shot=1&distance=1')?.distance).toBe(6);
+});
+
+test('angles are in degrees and the rest is read as given', () => {
+  const shot = parseShot('?shot=1&yaw=-90&pitch=70&distance=120&quality=low&ui=0');
+  expect(shot?.yaw).toBeCloseTo(rad(270));
+  expect(shot).toMatchObject({ pitch: rad(70), distance: 120, quality: 'low', ui: false });
+});
