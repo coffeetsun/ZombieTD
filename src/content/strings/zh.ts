@@ -87,6 +87,12 @@ export const S = {
 
   areaMap: '地图',
   close: '关闭',
+  building: '正在搭建城市… {percent}%',
+  buildFailed: '城市没有搭建成功，请重新载入存档。',
+  quality: '画质',
+  quality_high: '高',
+  quality_medium: '中',
+  quality_low: '低',
 
   kind_flats: '住宅楼',
   kind_house: '独栋住宅',

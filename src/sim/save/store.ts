@@ -21,4 +21,8 @@ export interface SaveStore {
   remove(id: string): Promise<void>;
   exportText(id: string): Promise<Result<string, 'missing' | 'storage-failed'>>;
   importText(text: string, newId: string, now: number): Promise<Result<Save, SaveProblem | 'storage-failed'>>;
+  /** What the player chose for this device, such as the picture quality. Null when it was never chosen or cannot be read. */
+  readSetting(key: string): Promise<string | null>;
+  /** One that cannot be kept is let go: it only has to be chosen again. */
+  writeSetting(key: string, value: string): Promise<void>;
 }

@@ -274,3 +274,36 @@ test('storage that was slow at the start is tried again when there is something 
   expect(store.usable).toBe(true);
   expect((await listOf(store)).map((l) => l.id)).toEqual(['a']);
 });
+
+test('settings are kept beside the saves and never listed with them', async () => {
+  const factory = new IDBFactory();
+  const store = await openSaves(factory);
+  expect(await store.readSetting('quality')).toBeNull();
+  await store.writeSetting('quality', 'low');
+  expect(await store.readSetting('quality')).toBe('low');
+  expect(await listOf(store)).toEqual([]);
+  expect(await (await openSaves(factory)).readSetting('quality')).toBe('low');
+});
+
+test('saves from before there were settings are still there', async () => {
+  const factory = new IDBFactory();
+  await new Promise<void>((resolve) => {
+    const request = factory.open('moshi', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('saves', { keyPath: 'id' });
+    request.onsuccess = () => {
+      request.result.close();
+      resolve();
+    };
+  });
+  await putRaw(factory, { id: 'a', savedAt: 1, save: saveA });
+  const store = await openSaves(factory);
+  expect(await store.load('a')).toEqual(ok(saveA));
+  await store.writeSetting('quality', 'high');
+  expect(await store.readSetting('quality')).toBe('high');
+});
+
+test('without storage a setting is simply not kept', async () => {
+  const store = await openSaves();
+  await store.writeSetting('quality', 'low');
+  expect(await store.readSetting('quality')).toBeNull();
+});

@@ -7,6 +7,9 @@ export type { ListedSave, SaveStore } from '../sim/save/store.ts';
 
 const DATABASE = 'moshi';
 const STORE = 'saves';
+const SETTINGS = 'settings';
+/** Raised when there is a new store. The shape of a save has its own version. */
+const DATABASE_VERSION = 2;
 /** A browser that has not opened storage by now is treated as having none, so the title still shows. */
 const OPEN_WAIT_MS = 4000;
 /** Safari can leave a transaction that never ends. After this long it has failed. */
@@ -28,8 +31,12 @@ function openDatabase(factory: IDBFactory): Promise<IDBDatabase> {
       late = true;
       reject(new Error('storage did not answer'));
     }, OPEN_WAIT_MS);
-    const request = factory.open(DATABASE, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: 'id' });
+    const request = factory.open(DATABASE, DATABASE_VERSION);
+    request.onupgradeneeded = () => {
+      const { result } = request;
+      if (!result.objectStoreNames.contains(STORE)) result.createObjectStore(STORE, { keyPath: 'id' });
+      if (!result.objectStoreNames.contains(SETTINGS)) result.createObjectStore(SETTINGS);
+    };
     request.onsuccess = () => {
       clearTimeout(waiting);
       if (late) request.result.close();
@@ -95,15 +102,15 @@ export async function openSaves(factory?: IDBFactory): Promise<SaveStore> {
   };
 
   /** One transaction. It settles only when the whole transaction is done or undone. */
-  const run = async <T>(mode: IDBTransactionMode, act: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> => {
+  const run = async <T>(mode: IDBTransactionMode, act: (store: IDBObjectStore) => IDBRequest<T>, from = STORE): Promise<T> => {
     let tx: IDBTransaction;
     const before = db;
     try {
-      tx = (before ?? (await connect())).transaction(STORE, mode);
+      tx = (before ?? (await connect())).transaction(from, mode);
     } catch (error) {
       if (before === null) throw error;
       // Safari drops connections while the app is in the background: open again, once.
-      tx = (await connect()).transaction(STORE, mode);
+      tx = (await connect()).transaction(from, mode);
     }
     const used = db;
     let waiting: ReturnType<typeof setTimeout> | undefined;
@@ -125,7 +132,7 @@ export async function openSaves(factory?: IDBFactory): Promise<SaveStore> {
       tx.onabort = () => reject(tx.error ?? new Error('the transaction was undone'));
       tx.onerror = () => reject(tx.error ?? new Error('the transaction failed'));
       try {
-        const request = act(tx.objectStore(STORE));
+        const request = act(tx.objectStore(from));
         tx.oncomplete = () => resolve(request.result);
       } catch (error) {
         undo(error);
@@ -201,6 +208,14 @@ export async function openSaves(factory?: IDBFactory): Promise<SaveStore> {
       const save: Save = { ...read.value, id: newId };
       const written = await put({ id: newId, savedAt: now, save });
       return written.ok ? ok(save) : written;
+    },
+    async readSetting(key) {
+      if (!usable) return null;
+      const value = await run<unknown>('readonly', (store) => store.get(key), SETTINGS).catch(() => null);
+      return typeof value === 'string' ? value : null;
+    },
+    async writeSetting(key, value) {
+      await run('readwrite', (store) => store.put(value, key), SETTINGS).catch(() => undefined);
     },
   };
 }
