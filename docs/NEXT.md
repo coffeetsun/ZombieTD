@@ -12,10 +12,29 @@
 
 - **Part 1, step 5: walking, doors and your own person.** Branch `claude/part1-step5-walking`. A tap walks there, along pavements, over crossings and bridges; far taps and double taps run. A tap on a building goes to its door; where nobody can go, to the nearest spot, with a red mark and a line that says so. 地图 can be tapped too. Every building has its real doors: main, shop, back, and bays for lorries. After the place the player makes their person, and 外貌 changes them in play.
 
+- **Part 1, step 6: the frame for insides.** Branch `claude/part1-step6-insides-frame`. Every building can be entered. A tap on a building walks to its door, and a second one goes in; the thumb does the same. Inside, a tap walks there, a tap on a stair climbs it, one on the street walks out by the nearest door. From five floors up there are lifts: stand in one and choose a floor. Some large blocks, offices and malls have a basement. Walls in the way are cut down, windows are where they are outside, and doors swing open. Rooms are bare. Visited floors are kept in the save (version 4).
+
 ## Next
 
-- **The owner looks at step 5 on the iPad** (list below).
-- **Part 1, step 6: the frame for insides.** Its plan is `docs/superpowers/plans/2026-12-24-part1-step6-insides-frame.md`. It starts from the doors of `src/sim/building/doors.ts`, whose rule is fixed from then on, so any wish to change where doors are should come before it.
+- **The owner looks at steps 5 and 6 on the iPad** (lists below).
+- **Part 1, step 7: insides for homes**, flat blocks and houses with their rooms and furniture. It needs a plan. It adds rules beside `src/sim/building/rules/bare.ts` and does not touch the frame.
+
+## Numbers from step 6
+
+In the cloud, which is slower than the iPad. Every number is for the recorded landmarks.
+
+| | Marina Bay Sands | Shibuya | Sapporo | Levittown |
+|---|---|---|---|---|
+| Buildings with an inside | 275 of 275 | 457 of 458 | 139 of 139 | 144 of 144 |
+| Pieces shut because no stair fits or no door is on them | 4 buildings | 1 | 0 | 0 |
+| Floors planned, and fell back to one open room | 835, 1 | 1,779, 0 | 506, 1 | 207, 0 |
+| A floor's plan and walk map: mean, worst | 18 ms, 0.6 s | 6 ms, 0.12 s | 15 ms, 0.34 s | 7 ms, 0.09 s |
+
+The worst are single floors of 8,000 to 28,000 m². A frame takes 23 to 42 ms on average, 1.2 s at worst (a tower of 26 parts), and 15 ms in the made-up place of 6,000 buildings. All of it is spread over play, 4 ms a frame; nearly every step of it is under 16 ms here. The longest one, 88 ms, is in the plan of one floor of 28,000 m².
+
+With the player inside, High / Medium: a mall floor of 4,156 m² in Shibuya 167,000 triangles and 72 calls / 69,000 and 43; from 60 m 190,000 and 84 / 72,000 and 47; the largest mall 146,000 and 58 / 95,000 and 36; an office among 6,000 buildings 357,000 and 77 / 199,000 and 43. Script is 1 to 2 ms a frame. The last one is right at the budget of Medium (200,000).
+
+200 visited floors add about 200 KB to a save.
 
 ## Numbers from step 5
 
@@ -43,6 +62,7 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 
 ## For the owner, whenever they like
 
+- **Step 6, on the iPad:** is going in by a second tap what you expect? Is it always clear where you are, on the stairs too? Does it stay smooth when you come near many doors, or climb a tower? Are the lift's buttons easy to hit? Is the camera inside close enough, or too close?
 - **Step 5, on the iPad:** does a tap ever turn the camera, or a drag ever walk? Is walking to a far spot smooth? Do the doors read as doors? Is 随机 fun, and is anything missing from the person's lists?
 - On the iPad, in Safari: 新游戏, search for your own neighbourhood, and see whether the kinds and heights look right. Then try it from the home screen and in flight mode. None of that can be checked from the cloud.
 - **Step 4, on the iPad: is it smooth at 画质 高, and does it stay cool?** Frame rate cannot be judged from the cloud. Every spot of ground is painted several times over, which is the first thing to look at if it is not.
@@ -51,13 +71,23 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 ## To know
 
 - The lens is 40 degrees (`LENS` in `src/render/stage.ts`), so that the person, who is drawn leaning back to face the camera, fills a sixth of the screen's height at the default view.
-- Buildings are still solid. The person walks to a door and stops on its threshold.
 - A new version of the app waits until the game is fully closed and opened again.
 
 - In a place file, a building's `parts`, when there are any, are the whole solid, and `rings` is only the main outline. Both heights of a part are above ground.
 - The map's marks for shops are on points, and each point says what need it `gives` (food, medicine, tools).
 
 ## Known and left for later
+
+- **From step 6, what looks weakest, in order.** Rooms are empty, so large ones are plain floors. Rooms on deep floors are long and narrow: the bare rule only cuts blocks into strips. Halls in malls have few features. The sun does not come in through windows.
+- A place file says nothing about basements, so the frame decides: half of the flat blocks, offices and malls of 600 m² and more have one level.
+- A building that says it has one floor but is over 9 m tall, and is no hall, gets the floors that its windows show.
+- One wing of a mall at Marina Bay Sands (2,629 m²) has no door of its own, because the map gives two pieces 17 m apart as one building and the doors are fixed. It cannot be entered. The same for three of four small houses in one outline.
+- Where a building is too small or narrow for a stair 1.2 m wide, the stair is narrower and steeper, down to 0.7 m, and some have no lift though they have five floors.
+- The reach check asks that the largest part of each room can be walked to. Corners cut off by a stair or a sharp angle are about 0.1% of the floor (0.5% in Shibuya).
+- Where the map puts one building inside another, the inner one stands in the rooms of the outer one.
+- Lifts have no shaft doors that show where the car is, and the ride is only a pause.
+- On a cut-down building near the person the rooms are seen, on one further off still the bare floor.
+- Rain is not drawn at all while the person is inside, not even beyond the windows.
 
 - **From step 5.** A building nobody could reach has a way opened to its door. Where the map puts one building inside another, or at the rim of the place, that way leads through walls or water: 18 at Marina Bay Sands, 15 at Shibuya, 1 at Sapporo.
 - A mall or station has a door for each shop the map lists in it, as far as they fit, so long fronts are rows of doors 3 m apart.
@@ -71,15 +101,12 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 - If making the person failed after the city was built, the city would stay behind the title (`openWorld` in `src/game/play.ts`). Never seen.
 - Storeys are drawn as if every floor above the first were equally high, which is so in all data today. A hall of one room higher than 6 m shows rows of windows as if it had floors.
 
-- **What looks weakest in step 4, in order.** A cut-down building is a bare floor with a rim, and with a flat camera it can fill the bottom of the picture: insides (step 6) will fill it. Large flat roofs and squares are plain when seen from above. The green or brown board between a shop's front and the floor above is empty where the map has no name for the building. Trees have three shapes. Cars are always parked and none is ever lit.
+- **What looks weakest in step 4, in order.** Large flat roofs and squares are plain when seen from above. The green or brown board between a shop's front and the floor above is empty where the map has no name for the building. Trees have three shapes. Cars are always parked and none is ever lit.
 - The map's rails at ground level are drawn even where they really run in a cutting or under a street, as at Shibuya.
 - Open land in a dense town is drawn as bare concrete, and among houses as lawn; the line between them is a guess from the buildings around.
 - Cars are parked wherever a street has room, also where parking is forbidden.
 - Signs use the device's own font, so they differ a little between devices. So do the kept pictures with a name in them (`city-long-wall`, `city-night`).
 
-- A few very large buildings are cut by a tile's edge. Their pieces are kept as `parts` that meet at the cut, not joined into one outline. Step 6 needs one outline.
-- By the design's rule, a station, hall, factory or supermarket with a real height and no floor count is one room of its full height, however tall. A station under a tower could become one very tall room. Worth a limit before step 6.
-- A floor count from the map always wins, even when it is plainly wrong (a 41 m building said to have one floor).
 - Buildings with no data are mostly guessed to be 住宅楼 near towers, so pavilions in a park can come out as tall flats.
 - The list of saves reads every save whole, and leaving the game writes the whole save again. A place is about 1 MB as text. Fine for a few saves.
 - Without storage a new game cannot be started, because the place cannot be kept.

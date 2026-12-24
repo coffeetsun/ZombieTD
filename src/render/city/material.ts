@@ -144,6 +144,20 @@ const CUT_OUT = (Object.entries(DOOR_BOX) as [DoorId, { from: number; to: number
   .map(([id, { from, to, top }]) => `if (layer == ${tileIndex(id)}) { if (x >= ${glsl(from)} && x < ${glsl(to)} && 96.0 - f * 32.0 >= ${glsl(top)}) row = clamp(96.0 - f * 32.0, 0.5, 95.5); else layer = vTiles.w; }`)
   .join('\n      else ');
 
+/** Styles whose own door has two leaves. */
+const WIDE_DOORS = STYLES.filter(hasWideDoor).map((style) => `layer == ${tileIndex(`${style}-door`)}`).join(' || ');
+
+/**
+ * Holes where the leaves of a door are drawn apart. A shader that leaves spots out is slower on every wall it draws, so
+ * only blocks with such a building have it.
+ */
+const HOLES = `if (vOpen > 0.5) {
+    float up = 96.0 - f * 32.0;
+    bool wide = layer == ${tileIndex('front-glass-shut')} || layer == ${tileIndex('door-double')} || (${WIDE_DOORS});
+    if (layer == ${tileIndex('door-bay')}) { if (x >= 5.0 && x < 91.0 && up >= 7.0) discard; }
+    else if (up >= 29.0 && x >= (wide ? 19.0 : 34.0) && x < (wide ? 77.0 : 63.0)) discard;
+  }`;
+
 /** Whether a window has a light behind it, and what it looks like then. It asks for `layer`, `own`, `bay` and `storey`. */
 const LAMP_BEHIND = `bool shop = layer >= ${FIRST_FRONT} && layer <= ${LAST_FRONT};
   float share = shop ? min(1.0, uLit * 1.7) : uLit;
@@ -155,9 +169,6 @@ const LAMP_BEHIND = `bool shop = layer >= ${FIRST_FRONT} && layer <= ${LAST_FRON
     float open = min(surface.a * 2.0, 1.0) * step(surface.a, 0.6);
     shine += lamp * (surface.rgb * 1.3 + bright * 0.9 + 0.2) * open * mix(0.12, 0.95, uNight);
   }`;
-
-/** Styles whose own door has two leaves. */
-const WIDE_DOORS = STYLES.filter(hasWideDoor).map((style) => `layer == ${tileIndex(`${style}-door`)}`).join(' || ');
 
 /**
  * The same rule as \`spotOn\` in `src/sim/city/facades.ts`, then which window has a light behind it. Toward yards and
@@ -191,12 +202,7 @@ const WALL = `
     if (storey == 0 && above == 1 && vDoor != 255 && bay == vDoor) {
       layer = vMore.x;
       float x = vUvs.x * 32.0 - float(bay) * 96.0;
-      if (vOpen > 0.5) {
-        float up = 96.0 - f * 32.0;
-        bool wide = layer == ${tileIndex('front-glass-shut')} || layer == ${tileIndex('door-double')} || (${WIDE_DOORS});
-        if (layer == ${tileIndex('door-bay')}) { if (x >= 5.0 && x < 91.0 && up >= 7.0) discard; }
-        else if (up >= 29.0 && x >= (wide ? 19.0 : 34.0) && x < (wide ? 77.0 : 63.0)) discard;
-      }
+      //open
       ${CUT_OUT}
     } else if (storey == count - 1 && row < 8.0 && !shut) layer = vTiles.z;
     else if (shut || bay < 0 || bay >= bays || storey >= count) layer = vTiles.w;
@@ -216,10 +222,10 @@ const WALL = `
  * Walls, roofs and trims, which can be cut down. \`building\` has a place in \`levels\` that says how high the building
  * is drawn, and \`more.w\` says what a cut does to each corner.
  */
-export function buildingMaterial(radius: number, light: Light, levels: THREE.DataTexture, open: { value: Int32Array } = { value: new Int32Array(OPEN).fill(-1) }): THREE.MeshLambertMaterial {
-  const material = cityMaterial(radius, light, 'building', WALL, (shader) => {
+export function buildingMaterial(radius: number, light: Light, levels: THREE.DataTexture, open: { value: Int32Array } | null = null): THREE.MeshLambertMaterial {
+  const material = cityMaterial(radius, light, open ? 'building, open' : 'building', open ? WALL.replace('//open', HOLES) : WALL, (shader) => {
     shader.uniforms.uLevels = { value: levels };
-    shader.uniforms.uOpen = open;
+    if (open) shader.uniforms.uOpen = open;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -227,7 +233,7 @@ export function buildingMaterial(radius: number, light: Light, levels: THREE.Dat
         attribute vec4 walls;
         attribute float building;
         uniform highp sampler2D uLevels;
-        uniform int uOpen[${OPEN}];
+        ${open ? `uniform int uOpen[${OPEN}];` : ''}
         flat varying vec4 vWalls;
         flat varying float vLevel;
         flat varying float vInside;
@@ -242,7 +248,7 @@ export function buildingMaterial(radius: number, light: Light, levels: THREE.Dat
         float level = texelFetch(uLevels, ivec2(which % across, which / across), 0).r;
         vLevel = level;
         vOpen = 0.0;
-        for (int i = 0; i < ${OPEN}; i++) if (uOpen[i] == which) vOpen = 1.0;
+        ${open ? `for (int i = 0; i < ${OPEN}; i++) if (uOpen[i] == which) vOpen = 1.0;` : ''}
         if (level < -0.5) {
           // Somebody is inside: everything from this height up is gone, and what is lower stands as it is.
           float up = -level - 1.0;

@@ -146,7 +146,10 @@ export class Corridors {
     const [u0, v0, u1, v1] = g.box;
     const step = Math.max(1, Math.max(u1 - u0, v1 - v0) / 60);
     for (const [way, a, b] of [['u', v0, v1], ['v', u0, u1]] as const) {
-      for (let line = a + HALF + 0.1; line < b - HALF; line += step) for (const [from, to] of this.free(way, line)) tries.push({ way, line, from, to });
+      for (let line = a + HALF + 0.1; line < b - HALF; line += step) {
+        for (const [from, to] of this.free(way, line)) tries.push({ way, line, from, to });
+        if (tries.length % 12 === 11) yield { done: 0, total: MOST };
+      }
     }
     while (this.strips.length < MOST) {
       yield { done: this.strips.length, total: MOST };

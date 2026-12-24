@@ -251,6 +251,7 @@ export function* cutFloor(frame: Frame, storey: Storey, { lines, useAt, order }:
   const inner = edges.map((e) => ({ ...e, left: pieces[e.left] ? e.left : -1, right: pieces[e.right] ? e.right : -1, long: Math.hypot(e.bx - e.ax, e.bz - e.az) }));
   const shared = inner.filter((e) => e.left >= 0 && e.right >= 0);
   for (const e of shared) if (piece(e.left).use.name !== null && piece(e.left).use.name === piece(e.right).use.name) join(e.left, e.right);
+  let rounds = 0;
   /** Pieces that nobody can take. */
   const done = new Set<number>();
   // Pieces that are no rooms, the smallest first.
@@ -261,6 +262,7 @@ export function* cutFloor(frame: Frame, storey: Storey, { lines, useAt, order }:
       return use.core === undefined && (size < SMALLEST || wide < NARROW) && !done.has(i);
     }).sort((a, b) => (pieces[a] as Piece).size - (pieces[b] as Piece).size)[0];
     if (poor === undefined) break;
+    if (rounds++ % 8 === 7) yield STOP;
     const { wide } = pieces[poor] as Piece;
     const beside = new Map<number, number>();
     for (const e of shared) {
@@ -304,7 +306,7 @@ export function* cutFloor(frame: Frame, storey: Storey, { lines, useAt, order }:
       for (let k = 0; k < list.length; k++) {
         // Rooms that others lead on from come first in the list.
         list.splice(k, list.length - k, ...list.slice(k).sort((a, b) => rank(a) - rank(b)));
-        if (k % 8 === 7) yield STOP;
+        if (k % 3 === 2) yield STOP;
         const from = list[k] as number;
         for (const to of [...(make.beside.get(from)?.keys() ?? [])].sort((a, b) => rank(a) - rank(b) || a - b)) {
           if (reached.has(to)) continue;
@@ -329,6 +331,7 @@ export function* cutFloor(frame: Frame, storey: Storey, { lines, useAt, order }:
   doors = doors.map((d) => ({ ...d, a: roots.indexOf(d.a), b: roots.indexOf(d.b) }));
   yield STOP;
   const net = laid.join(faces.map((_, i) => (pieces[i] ? roots.indexOf(root(i)) : -1)));
+  yield STOP;
 
   const rooms = uses.map((use, id): Room => {
     const [ring, ...holes] = (net.faces[id] ?? []).map((r) => straighten(r));

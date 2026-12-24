@@ -210,13 +210,17 @@ export function* insideSteps(plan: FloorPlan, frame: Frame, storey: Storey, kind
   const leaves: Leaves[] = [];
   const looks = plan.rooms.map((r) => roomLook(kind, r.use, plan.floor));
 
-  for (const [i, room] of plan.rooms.entries()) floorOf(rooms.mesh, room, looks[i] as RoomLook, plan, frame, base + FLOOR + HAIR);
+  for (const [i, room] of plan.rooms.entries()) {
+    floorOf(rooms.mesh, room, looks[i] as RoomLook, plan, frame, base + FLOOR + HAIR);
+    if (i % 40 === 39) yield { done: 0, total: 1 };
+  }
   rooms.note();
   yield { done: 0, total: 1 };
 
   const joints = jointsOf(plan.walls);
+  yield { done: 0, total: 1 };
   for (const [n, w] of plan.walls.entries()) {
-    if (n % 25 === 24) yield { done: n, total: plan.walls.length };
+    if (n % 8 === 7) yield { done: n, total: plan.walls.length };
     const line = lineOf(w);
     if (line.long < 1e-3) continue;
     walls.push({ ax: w.ax, az: w.az, bx: w.bx, bz: w.bz, base, top, rooms: w.rooms });

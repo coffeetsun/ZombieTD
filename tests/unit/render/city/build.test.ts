@@ -30,8 +30,8 @@ const shown = (city: City): number => city.stats().chunksShown;
 test('one mesh for each chunk, and one for each kind of ground', async () => {
   const scene = new THREE.Scene();
   const city = await buildCity(scene, thirty(), 'high', quiet);
-  // Ground, streets, water, its mask, bridges, and two chunks with their trims and the shade along their feet; and the sky, and two kinds of rain.
-  expect(meshes(scene)).toHaveLength(14);
+  // Ground, streets, water, its mask, bridges, and two chunks with their trims and the shade along their feet; and the sky, two kinds of rain, and the empty one that keeps the shader for open doors ready.
+  expect(meshes(scene)).toHaveLength(15);
   expect(city.stats().chunks).toBe(2);
   expect([...city.ranges(0), ...city.ranges(1)]).toHaveLength(30);
 });
@@ -39,7 +39,7 @@ test('one mesh for each chunk, and one for each kind of ground', async () => {
 test('a place without water or bridges makes no empty meshes', async () => {
   const scene = new THREE.Scene();
   await buildCity(scene, town({ buildings: [solid('a', [square(0, 0, 9)])] }), 'high', quiet);
-  expect(meshes(scene)).toHaveLength(7);
+  expect(meshes(scene)).toHaveLength(8);
 });
 
 test('progress goes up to the end, and the work lets go in between', async () => {
@@ -108,7 +108,7 @@ test('walls and ground are not drawn by the same program', async () => {
   const scene = new THREE.Scene();
   await buildCity(scene, thirty(), 'high', quiet);
   const lit = new Set(meshes(scene).map((m) => m.material as THREE.Material).filter((m) => m instanceof THREE.MeshLambertMaterial));
-  expect(new Set([...lit].map((m) => m.customProgramCacheKey())).size).toBe(3);
+  expect(new Set([...lit].map((m) => m.customProgramCacheKey())).size).toBe(4);
 });
 
 test('a building in front of the person is cut, and each corner knows its building', async () => {
@@ -130,4 +130,23 @@ test('at every level the haze has closed before buildings are left out', async (
     expect((scene.fog as THREE.Fog).far, quality).toBeLessThanOrEqual((QUALITY[quality].draw + 14.5) * Math.cos(Math.atan(Math.tan(rad(20)) * 1.43)));
     expect((scene.fog as THREE.Fog).far).toBeGreaterThan((scene.fog as THREE.Fog).near);
   }
+});
+
+test('only the block of a building whose doors can open pays for the holes in its walls', async () => {
+  const scene = new THREE.Scene();
+  const city = await buildCity(scene, thirty(), 'high', quiet);
+  const holed = (): number => meshes(scene).filter((m) => (m.material as THREE.Material).customProgramCacheKey().includes('open') && m.geometry.getAttribute('position').count > 3).length;
+  expect(holed()).toBe(0);
+  city.setOpen([20]);
+  expect(holed()).toBe(1);
+  city.setOpen([0, 20]);
+  expect(holed()).toBe(2);
+  city.setOpen([]);
+  expect(holed()).toBe(0);
+});
+
+test('whatever gets a shader ready has normals, or walls that use it after would be striped with their own shadow', async () => {
+  const scene = new THREE.Scene();
+  await buildCity(scene, thirty(), 'high', quiet);
+  for (const m of meshes(scene).filter((m) => m.material instanceof THREE.MeshLambertMaterial)) expect(m.geometry.getAttribute('normal')).toBeDefined();
 });

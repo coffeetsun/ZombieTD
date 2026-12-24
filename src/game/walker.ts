@@ -4,7 +4,7 @@ import type { Spot } from '../sim/city/levels.ts';
 import { type DoorAt, findPath, type Path } from '../sim/city/path.ts';
 import { behindDoor, moveAbout, type Ways } from '../sim/building/house.ts';
 import { findRoute } from '../sim/building/route.ts';
-import { move, nearestFree, type WalkMap } from '../sim/city/walk.ts';
+import { isFree, move, nearestFree, type WalkMap } from '../sim/city/walk.ts';
 
 /** Metres from the person's middle to their side. */
 const PERSON = 0.3;
@@ -76,7 +76,9 @@ function* search(map: WalkMap, ways: Ways | undefined, from: Spot, target: Spot,
     const near = yield* findRoute(ways, from, { ...behindDoor(door, INDOORS / 2), level: 0, inside });
     if (near) return near;
   }
-  const to: Spot = door && !enter ? { ...outsideOf(door), level: 0 } : target;
+  // From inside, a spot in another building means its door, as it does from the street.
+  const there = !door && from.inside && !target.inside && target.level === 0 && !isFree(map, target.x, target.z, 0) ? (doorAt?.(target.x, target.z) ?? null) : door;
+  const to: Spot = there && !enter ? { ...outsideOf(there), level: 0 } : target;
   const route = ways ? yield* findRoute(ways, from, to) : null;
   return route ?? (yield* findPath(map, from, to, doorAt ? { doorAt } : {}));
 }

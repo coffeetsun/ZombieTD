@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { type Core, longOf, offBox, stairBox } from '../../sim/building/cores.ts';
 import { FOOT, type InsideMesh, type Part } from '../../sim/building/insideMesh.ts';
 import { contains } from '../../core/poly.ts';
-import { type City, geometryOf } from '../city/build.ts';
+import { type City, geometryOf, warmUp } from '../city/build.ts';
 import { buildingMaterial, roomMaterial } from '../city/material.ts';
 import { wallsToCut, WallLevels, WHOLE } from './cut.ts';
 import { DoorLeaves } from './doors.ts';
@@ -138,6 +138,7 @@ export class InsideView {
   private readonly views = new Map<FloorToDraw, FloorView>();
   private readonly scene: THREE.Scene;
   private readonly city: City;
+  private readonly kept: { dispose(): void }[];
   private entered = '';
   private open = '';
 
@@ -145,6 +146,16 @@ export class InsideView {
     this.scene = scene;
     this.city = city;
     scene.add(this.group);
+    // These stay for as long as the city does, or each shader would go with the last floor that wore it.
+    const none = new THREE.DataTexture(new Float32Array(ACROSS).fill(WHOLE), ACROSS, 1, THREE.RedFormat, THREE.FloatType);
+    none.needsUpdate = true;
+    this.kept = [none];
+    for (const what of ['rooms', 'stairs', 'leaves'] as const) {
+      const mesh = warmUp(roomMaterial(city.radius, city.light, none, what));
+      mesh.receiveShadow = false;
+      this.kept.push(mesh.geometry, mesh.material as THREE.Material);
+      this.group.add(mesh);
+    }
   }
 
   /** One frame: `floors` are all that there are. */
@@ -190,5 +201,6 @@ export class InsideView {
     this.scene.remove(this.group);
     for (const view of this.views.values()) view.dispose();
     this.views.clear();
+    for (const k of this.kept) k.dispose();
   }
 }

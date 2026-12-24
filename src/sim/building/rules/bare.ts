@@ -91,10 +91,11 @@ function* groundFloor(frame: Frame, storey: Storey, cores: readonly Core[]): Ste
   const units: Unit[] = [];
   const keep = frame.doors.filter((d) => d.kind !== 'shop').map((d) => boxAt(d, -d.width / 2 - 0.4, d.width / 2 + 0.4, -0.1, PASSAGE));
   const stairs = cores.flatMap((c) => [corners(c, [-1, -c.lane, longOf(c), c.lane], 1.2), ...(liftBox(c) ? [corners(c, [-1, ...(liftBox(c) as number[]).slice(1)] as [number, number, number, number], 1.2)] : [])]);
-  frame.doors.forEach((d, i) => {
-    if (d.kind !== 'shop') return;
+  for (const [i, d] of frame.doors.entries()) {
+    if (d.kind !== 'shop') continue;
+    if (i % 4 === 3) yield { done: 0, total: 1 };
     const g = storey.shapes.map(groundOf).find((o) => o.has(d.x - d.nx * 0.45, d.z - d.nz * 0.45));
-    if (!g) return;
+    if (!g) continue;
     // Halfway to the next door on either side, on the same wall.
     const side = (way: 1 | -1): number => {
       let near: number = UNIT.side;
@@ -116,7 +117,7 @@ function* groundFloor(frame: Frame, storey: Storey, cores: readonly Core[]): Ste
       const whole = boxAt(d, -left + 0.05, right - 0.05, 0, deep);
       return ![...keep, ...others, ...stairs, ...units.map((u) => u.corner)].some((o) => overlap(whole, o));
     };
-    for (let tries = 0; tries < 4; tries++) {
+    search: for (let tries = 0; tries < 4; tries++) {
       for (let deep = Math.max(UNIT.deep, Math.min(16, UNIT.least / (left + right) + 1)); deep >= UNIT.shallow; deep -= 0.5) {
         if (!fits(deep)) continue;
         // All the way to the back wall, or with room enough behind it to pass.
@@ -125,11 +126,11 @@ function* groundFloor(frame: Frame, storey: Storey, cores: readonly Core[]): Ste
         const real = !full ? deep : deep + behind <= UNIT.deep + PASSAGE && blind(g, d, left, right) ? deep + behind + 0.5 : deep - (PASSAGE - behind);
         if (real < UNIT.shallow || (left + right) * Math.min(real, deep + behind) < UNIT.least) continue;
         units.push({ corner: boxAt(d, -left, right, -1, real), name: `unit ${i}` });
-        return;
+        break search;
       }
       [left, right] = [Math.max(1.2, left * 0.75), Math.max(1.2, right * 0.75)];
     }
-  });
+  }
   const lines = units.flatMap(({ corner: c }) => c.map((p, i): Seg => [...p, ...(c[(i + 1) % 4] as [number, number])]));
   const useAt = (x: number, z: number) => {
     const unit = units.find((u) => contains([u.corner.flat()], x, z));

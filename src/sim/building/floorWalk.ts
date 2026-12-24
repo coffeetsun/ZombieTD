@@ -100,7 +100,11 @@ export function* walkSteps(plan: FloorPlan, frame: Frame): Steps<WalkMap> {
     }
   }
   const map = emptyMap(x0 - 2, z0 - 2, x1 + 2, z1 + 2, CELL);
-  for (const { ring, holes } of plan.rooms) fill(map, [ring, ...holes], (i) => (map.clear[i] = SEES));
+  yield STOP;
+  for (const [n, { ring, holes }] of plan.rooms.entries()) {
+    fill(map, [ring, ...holes], (i) => (map.clear[i] = SEES));
+    if (n % 40 === 39) yield STOP;
+  }
   yield STOP;
   // The ground before a door, in the open and in the thickness of the wall.
   for (const d of plan.doors) {
@@ -115,7 +119,7 @@ export function* walkSteps(plan: FloorPlan, frame: Frame): Steps<WalkMap> {
     });
   }
   for (const [n, w] of plan.walls.entries()) {
-    if (n % 40 === 39) yield STOP;
+    if (n % 20 === 19) yield STOP;
     const long = Math.hypot(w.bx - w.ax, w.bz - w.az);
     const [dx, dz] = [(w.bx - w.ax) / long, (w.bz - w.az) / long];
     // The room is left of the way from a to b, which is where `t` is less than 0.
@@ -137,6 +141,7 @@ export function* walkSteps(plan: FloorPlan, frame: Frame): Steps<WalkMap> {
     writeBox(map, x, z, Math.cos(c.turn), Math.sin(c.turn), longOf(c) - c.land, -c.lane - RAIL, c.lane + RAIL);
   }
   for (let i = 0; i < map.clear.length; i++) {
+    if (i % 400_000 === 399_999) yield STOP;
     const cm = map.clear[i] as number;
     if (cm > -SEES) map.clear[i] = Math.min(SEES, cm + SHOULDER * 100);
     map.blocked[i] = (map.clear[i] as number) >= 0 ? 0 : 1;
@@ -284,7 +289,7 @@ export function* reachSteps(plan: FloorPlan, frame: Frame): Steps<{ ok: boolean;
   const joined = least === undefined ? pieces : home;
   for (const p of pieces) if (!joined.has(p) && separate(plan, frame, p, joined, map)) joined.add(p);
   for (const { id, ring, holes } of plan.rooms) {
-    if (id % 40 === 39) yield STOP;
+    if (id % 12 === 11) yield STOP;
     const [most] = regionsIn(map, [ring, ...holes]);
     if (!most || !joined.has(most[0])) cutOff.add(id);
   }

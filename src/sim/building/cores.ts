@@ -349,6 +349,7 @@ class Mason {
     const { floor } = this.storeys[storey] as Storey;
     const others = this.on(storey, g);
     const all = spots.length > 0 ? spots : g.spots(150);
+    yield STOP;
     const [make] = this.makes;
     if (!make) return false;
     // Toward the middle of whatever is far from the stairs there are.
@@ -357,15 +358,16 @@ class Mason {
     const size = { ...make, ...(this.runs.get(make) as { run: number; climb: number }) };
     let best: { t: Tried; down: number; cost: number } | null = null;
     const step = Math.max(0.5, Math.sqrt(g.size) / 40);
-    const tries = [...spotsFor(g, size, make.lift ? [1, -1] : [0], step)].map((t) => {
+    const tries: { t: Tried; rough: number }[] = [];
+    for (const t of spotsFor(g, size, make.lift ? [1, -1] : [0], step)) {
       const [fx, fz] = at(t, -0.8, 0);
-      return { t, rough: Math.hypot(fx - goal[0], fz - goal[1]) };
-    });
+      if (tries.push({ t, rough: Math.hypot(fx - goal[0], fz - goal[1]) }) % 1500 === 0) yield STOP;
+    }
     tries.sort((a, b) => a.rough - b.rough);
     /** Looked at since one was found. */
     let since = 0;
     for (const [n, { t, rough }] of tries.entries()) {
-      if (n % 40 === 0) yield STOP;
+      if (n % 8 === 0) yield STOP;
       if (best && (rough - 6 >= best.cost || since++ > ENOUGH)) break;
       if (!fitsIn(g, t, APRON) || (floor === 0 && !this.clearOfDoors(t))) continue;
       const down = this.down(storey, t);
@@ -394,7 +396,7 @@ class Mason {
       const size = { ...make, ...(this.runs.get(make) as { run: number; climb: number }) };
       const found: { t: Tried; down: number; cost: number }[] = [];
       for (const t of spotsFor(g, size, make.lift ? [1, -1] : [0], g.size < 60 ? 0.25 : g.size < 200 ? 0.5 : 1)) {
-        if (n++ % 100 === 0) yield STOP;
+        if (n++ % 25 === 0) yield STOP;
         if (this.banned.some((c) => c.lane === t.lane && c.lift === t.lift && Math.abs(c.turn - t.turn) < 0.01 && Math.hypot(c.x - t.x, c.z - t.z) < 0.6)) continue;
         if (!fitsIn(g, t) || (floor === 0 && !this.clearOfDoors(t))) continue;
         const down = this.down(storey, t);
@@ -406,7 +408,10 @@ class Mason {
       }
       found.sort((a, b) => a.cost - b.cost);
       const sound = squaresOf(g);
-      for (const { t, down } of found.slice(0, 120)) {
+      // One that shuts nothing off, or hardly anything. In a narrow building that is at one of its ends.
+      const last = found.length > 240 ? found.filter((_, i) => i % Math.ceil(found.length / 120) === 0) : [];
+      let good: { t: Tried; down: number } | null = null;
+      for (const { t, down } of [...found.slice(0, 120), ...last]) {
         yield STOP;
         const low = this.storeys[storey - down] as Storey;
         const doors = low.floor <= 0 && floor >= 0 ? this.doors : [];
@@ -416,8 +421,14 @@ class Mason {
         const ground = doors.length > 0 && own && own.size <= SMALL * 3 ? squaresOf(own).around(t, this.doorsOn(own)) : here;
         if (!ground || !this.apart(storey, t, down)) continue;
         fallback ??= { t, down };
-        if (here.reached < 0.8 || here.left < 0.3 || ground.reached < 0.8 || ground.left < 0.3) continue;
-        this.keep(storey, t, down);
+        if (Math.min(here.left, ground.left) < 0.3 || Math.min(here.reached, ground.reached) < 0.8) continue;
+        good ??= { t, down };
+        if (Math.min(here.reached, ground.reached) < 0.96) continue;
+        good = { t, down };
+        break;
+      }
+      if (good) {
+        this.keep(storey, good.t, good.down);
         return true;
       }
     }

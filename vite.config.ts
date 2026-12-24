@@ -5,6 +5,7 @@ import { S } from './src/content/strings/zh.ts';
 import { recordedPlaces } from './tests/helpers/server.ts';
 
 const NIGHT = '#14161a';
+const EVERY_FLOOR = 'tests/unit/**/everyFloor.*.test.ts';
 
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(packageJson.version) },
@@ -35,5 +36,11 @@ export default defineConfig({
       },
     }),
   ],
-  test: { include: ['tests/unit/**/*.test.ts', 'tests/guards/**/*.test.ts'] },
+  test: {
+    // Planning every floor of every landmark keeps all cores busy, so it waits for the tests that have a time to keep.
+    projects: [
+      { extends: true, test: { name: 'quick', include: ['tests/unit/**/*.test.ts', 'tests/guards/**/*.test.ts'], exclude: [EVERY_FLOOR], sequence: { groupOrder: 0 } } },
+      { extends: true, test: { name: 'floors', include: [EVERY_FLOOR], sequence: { groupOrder: 1 } } },
+    ],
+  },
 });

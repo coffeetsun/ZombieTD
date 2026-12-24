@@ -94,6 +94,21 @@ export function geometryOf({ positions, normals, uvs, tiles, more, tints, facts,
   return geometry;
 }
 
+/**
+ * Draws nothing with a material, so that its shader is made while the place opens and not in the middle of play. It has
+ * normals like all that wear the material after it: three.js keeps the first shader, and one made without them does not
+ * hold shadows off the surface that throws them.
+ */
+export function warmUp(material: THREE.Material): THREE.Mesh {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
+  geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]), 3));
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.frustumCulled = false;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
 /** For each corner of a chunk, which building it belongs to. */
 function numbersOf({ positions, indexes }: MeshData, ranges: readonly BuildingRange[]): Float32Array {
   const numbers = new Float32Array(positions.length / 3);
@@ -105,6 +120,10 @@ function numbersOf({ positions, indexes }: MeshData, ranges: readonly BuildingRa
 
 class BuiltCity implements City {
   private readonly group = new THREE.Group();
+  private readonly walls: THREE.Material;
+  /** The same with holes for doors that can open. */
+  private readonly holed: THREE.Material;
+  private readonly chunkOf = new Map<number, number>();
   private readonly chunks: { mesh: THREE.Mesh; trim: THREE.Mesh | null; flat: THREE.Mesh[]; ranges: BuildingRange[]; box: [number, number, number, number] }[];
   private readonly sun = new THREE.DirectionalLight(0xffffff, 1);
   private readonly around = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
@@ -133,7 +152,9 @@ class BuiltCity implements City {
     this.addGround(place.radius, ground);
 
     this.cutaway = new Cutaway(place, chunks.flatMap((c) => c.ranges));
-    const walls = buildingMaterial(place.radius, this.light, this.cutaway.texture, this.open);
+    const walls = (this.walls = buildingMaterial(place.radius, this.light, this.cutaway.texture));
+    this.holed = buildingMaterial(place.radius, this.light, this.cutaway.texture, this.open);
+    chunks.forEach((c, n) => c.ranges.forEach((r) => this.chunkOf.set(r.building, n)));
     const feet = footMaterial();
     const shine = spillMaterial(this.light);
     this.chunks = chunks.map(({ mesh, trim, trimOf, shade, spill, ranges }) => {
@@ -166,6 +187,7 @@ class BuiltCity implements City {
       return { mesh: built, trim: more, flat, ranges, box };
     });
 
+    this.group.add(warmUp(this.holed));
     this.field = new PropField(props, place.radius, this.light, this.cutaway.texture);
     this.signs = new Signs(chunks.flatMap((c) => c.signs), place.radius, this.light, this.cutaway.texture);
     if (this.signs.mesh) this.group.add(this.signs.mesh);
@@ -247,6 +269,8 @@ class BuiltCity implements City {
   setOpen(buildings: readonly number[]): void {
     this.open.value.fill(-1);
     this.open.value.set(buildings.slice(0, OPEN));
+    const open = new Set(buildings.map((b) => this.chunkOf.get(b)));
+    this.chunks.forEach((c, n) => (c.mesh.material = open.has(n) ? this.holed : this.walls));
   }
 
   setBuried(buried: boolean): void {
@@ -362,7 +386,7 @@ class BuiltCity implements City {
     this.scene.remove(this.group);
     this.scene.fog = this.before.fog;
     this.scene.background = this.before.background;
-    const things = new Set<{ dispose(): void }>([this.sun, this.cutaway, this.landMap, this.field, this.signs, this.rain]);
+    const things = new Set<{ dispose(): void }>([this.sun, this.cutaway, this.walls, this.holed, this.landMap, this.field, this.signs, this.rain]);
     for (const child of this.group.children) {
       if (!(child instanceof THREE.Mesh)) continue;
       things.add(child.geometry as THREE.BufferGeometry);

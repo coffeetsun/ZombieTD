@@ -94,6 +94,22 @@ test('somebody who is sent there arrives, and comes out again by the nearest doo
   expect(Math.hypot(walk.at().x - 40, walk.at().z + 5)).toBeLessThan(1.5);
 });
 
+test('from a room to another building on the area map leads to its door', () => {
+  const { insides, walk, play } = world(block(9));
+  const core = runAll(insides.houseSteps(0))?.frame.cores[0];
+  if (!core) throw new Error('no core');
+  const [x, z] = headOf(core);
+  walk.put({ x, z, level: 0, inside: { building: 0, floor: 1, stair: null } });
+  const other = insides.doors.find((d) => d.building === 1 && d.kind === 'main');
+  if (!other) throw new Error('no door');
+  let reached = false;
+  walk.send({ x: 65, z: 65, level: 0 }, { doorAt: () => other, found: (p) => (reached = p.reached) });
+  play(60);
+  expect(reached).toBe(true);
+  expect(walk.at().inside ?? null).toBeNull();
+  expect(Math.hypot(walk.at().x - other.x, walk.at().z - other.z)).toBeLessThan(0.7);
+});
+
 test('at a door they go in when they are told to', () => {
   const { insides, walk, play } = world(block(9));
   const door = insides.doors.find((d) => d.building === 0 && d.kind === 'main');

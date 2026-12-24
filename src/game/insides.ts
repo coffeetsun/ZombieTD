@@ -130,6 +130,13 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
   };
 
   const drop = (at: Spot, needs: readonly { building: number; floor: number | null }[]): void => {
+    const [close, about] = [new Set<number>(), new Set<number>()];
+    if (!at.inside) {
+      for (const { door, off } of near(at.x, at.z, GONE)) {
+        about.add(door.building);
+        if (off < GROUND + 3) close.add(door.building);
+      }
+    }
     for (const [building, h] of held) {
       if (at.inside?.building === building) {
         const keep = needs.map((n) => n.floor as number);
@@ -139,11 +146,11 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
         continue;
       }
       const ground = needs.some((n) => n.building === building && n.floor === 0);
-      if (h && !ground && h.live.size > 0 && !near(at.x, at.z, GROUND + 3).some((d) => d.door.building === building)) {
+      if (h && !ground && h.live.size > 0 && !close.has(building)) {
         h.live.clear();
         list = null;
       } else if (h) for (const f of h.live.keys()) if (f !== 0) [list] = [null, h.live.delete(f)];
-      if (at.inside || !near(at.x, at.z, GONE).some((d) => d.door.building === building)) {
+      if (!about.has(building)) {
         held.delete(building);
         list = null;
       }
