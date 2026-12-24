@@ -1,9 +1,10 @@
 import { KIND_TABLE } from '../../content/kinds.ts';
+import { blend, type Colour, colourOf, shade } from '../../core/colour.ts';
 import { centroid } from '../../core/poly.ts';
 import { hash32 } from '../../core/rng.ts';
 import { runAll, type Steps } from '../../core/steps.ts';
 import type { Building, PlaceFile } from '../place/shape.ts';
-import { blend, type Colour, colourOf, fillRings, MeshBuilder, type MeshData, shade, soundRings } from './mesh.ts';
+import { fillRings, MeshBuilder, type MeshData, soundRings } from './mesh.ts';
 
 /** Where one building is in its chunk's mesh, and the box around it. */
 export interface BuildingRange {

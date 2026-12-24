@@ -1,7 +1,8 @@
+import { type Colour, colourOf } from '../../core/colour.ts';
 import { runAll, type Steps } from '../../core/steps.ts';
 import type { Ground, PlaceFile, Street } from '../place/shape.ts';
 import { deckLines, type DeckLine } from './bridges.ts';
-import { type Colour, colourOf, fillArea, MeshBuilder, type MeshData, soundRings } from './mesh.ts';
+import { fillArea, MeshBuilder, type MeshData, soundRings } from './mesh.ts';
 
 /**
  * Everything flat. The layers lie a few centimetres apart and cross each other at every junction, so they are meant
