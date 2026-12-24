@@ -4,7 +4,7 @@ A lone-survivor sandbox in the browser: the end of the world comes to a real pla
 
 ## Where things stand
 
-Part 1, step 1 (foundations) is built: an empty installable offline app with a title screen, versioned saves, a grey test scene, tests and kept pictures. There is no game in it yet. `docs/NEXT.md` says what comes next. The whole-game design and the part 1 design are approved; part 1's steps are being planned one at a time. A throwaway test lives on the branch `claude/spike-place` and at zombietd.vercel.app. Start here:
+Part 1, step 1 (foundations) is built: an empty installable offline app with a title screen, versioned saves, a grey test scene, tests and kept pictures. There is no game in it yet. `docs/NEXT.md` says what comes next. The whole-game design and the part 1 design are approved; part 1's steps are being planned one at a time. The game's code lives on `main`; step branches start from it and are merged back by the main session. The live build is at zombietd.vercel.app (the main session deploys it by hand). A throwaway test from before lives on the branch `claude/spike-place`. Start here:
 
 - `docs/superpowers/specs/2026-12-24-game-design.md`: the whole game. Read it before any work.
 - `docs/superpowers/specs/2026-12-24-part1-place-design.md`: part 1, the place. Its section 12 is the order of steps.

@@ -6,12 +6,11 @@
 
 ## Next
 
-- **Part 1, step 2: the place file** (part 1 design, sections 5, 6 and 12). It needs a plan from the main session. It gives `place` in the save a shape, so it raises `SAVE_VERSION` and adds a migration.
+- **Part 1, step 2: the place file** (part 1 design, sections 5, 6 and 12). Its plan is `docs/superpowers/plans/2026-12-24-part1-step2-place-file.md`. It gives `place` in the save a shape, so it raises `SAVE_VERSION` and adds a migration.
 
-## For the main session
+## For the owner, whenever they like
 
-- Make `main` from this branch, and point Vercel at the repository root and at `main`. `vercel.json` is ready.
-- Look at it on the owner's iPad: Safari, added to the home screen, and in flight mode. None of that can be checked from the cloud.
+- Look at step 1 on the iPad: Safari, added to the home screen, and in flight mode. None of that can be checked from the cloud.
 
 ## To know
 
