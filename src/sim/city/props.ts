@@ -7,6 +7,7 @@ import { type Around, lookAround } from './around.ts';
 import { crossingsOf, KERB, PAVEMENT_WIDTH } from './ground.ts';
 import { isRoad, junctionsOf } from './junctions.ts';
 import { landUse } from './landUse.ts';
+import { labelRegions } from './regions.ts';
 import { solidsOf } from './solids.ts';
 import { stairSpot } from './trim.ts';
 import { type Block, block, type WalkMap, walkSteps } from './walk.ts';
@@ -466,16 +467,13 @@ function boxOf(ring: readonly number[]): [number, number, number, number] {
   return box;
 }
 
-/** The person's own room, in centimetres from the middle of a square. */
-const PASSES = 30;
-
 /** Puts the things on the map, and takes away those that shut off a piece of ground that was open before. */
 function* keepOpen(map: WalkMap, all: readonly Prop[], total: number): Steps<Prop[]> {
   const bare = { clear: map.clear.slice(), blocked: map.blocked.slice() };
   // The queue is as large as the map, so there is one for every time it is needed.
   const queue = new Int32Array(map.clear.length);
   const open = ((): Uint8Array => {
-    const { region, largest } = regionsOf(map, queue);
+    const { region, largest } = labelRegions(map, queue);
     return Uint8Array.from(region, (id) => (id === largest ? 1 : 0));
   })();
   yield { done: total, total };
@@ -483,7 +481,7 @@ function* keepOpen(map: WalkMap, all: readonly Prop[], total: number): Steps<Pro
   for (let round = 0; round < 4; round++) {
     for (const p of props) if (p.blocks > 0 && p.y === 0) block(map, blockOf(p));
     yield { done: total, total };
-    const after = regionsOf(map, queue);
+    const after = labelRegions(map, queue);
     yield { done: total, total };
     const cells = SHUT_OFF / (map.cell * map.cell);
     const shut = new Set<number>();
@@ -506,31 +504,4 @@ function* keepOpen(map: WalkMap, all: readonly Prop[], total: number): Steps<Pro
   }
   for (const p of props) if (p.blocks > 0 && p.y === 0) block(map, blockOf(p));
   return props;
-}
-
-/** Which piece of open ground each square belongs to, -1 for none. */
-function regionsOf({ clear, width }: WalkMap, queue: Int32Array): { region: Int32Array; size: number[]; first: number[]; largest: number } {
-  const region = new Int32Array(clear.length).fill(-1);
-  const [size, first]: [number[], number[]] = [[], []];
-  let largest = 0;
-  for (let start = 0; start < clear.length; start++) {
-    if (region[start] !== -1 || (clear[start] as number) < PASSES) continue;
-    const id = size.length;
-    let tail = 1;
-    queue[0] = start;
-    region[start] = id;
-    for (let head = 0; head < tail; head++) {
-      const i = queue[head] as number;
-      for (let k = 0; k < 4; k++) {
-        const next = k === 0 ? i - 1 : k === 1 ? i + 1 : k === 2 ? i - width : i + width;
-        if (region[next] !== -1 || (clear[next] ?? -1) < PASSES) continue;
-        region[next] = id;
-        queue[tail++] = next;
-      }
-    }
-    size.push(tail);
-    first.push(start);
-    if (tail > (size[largest] as number)) largest = id;
-  }
-  return { region, size, first, largest };
 }

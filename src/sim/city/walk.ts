@@ -17,6 +17,8 @@ export interface WalkMap {
    * further than `SEES`. Read between the squares it follows walls at any angle, where squares alone would be steps.
    */
   clear: Int8Array;
+  /** Goes up with every change, so that whoever worked something out from the map knows to do it again. */
+  version: number;
 }
 
 export interface Spot {
@@ -39,7 +41,7 @@ export function* walkSteps(place: PlaceFile): Steps<WalkMap> {
   const { radius } = place;
   const width = Math.ceil((radius * 2) / CELL) + 2;
   const origin = (-width * CELL) / 2;
-  const map: WalkMap = { cell: CELL, originX: origin, originZ: origin, width, height: width, blocked: new Uint8Array(width * width), clear: new Int8Array(width * width).fill(SEES) };
+  const map: WalkMap = { cell: CELL, originX: origin, originZ: origin, width, height: width, blocked: new Uint8Array(width * width), clear: new Int8Array(width * width).fill(SEES), version: 0 };
   const total = place.buildings.length + place.streets.length;
   yield { done: 0, total };
 
@@ -141,6 +143,7 @@ export interface Block {
 
 /** Puts one more thing in the way. */
 export function block(map: WalkMap, { x, z, turn, halfLong, halfWide, round }: Block): void {
+  map.version++;
   const [c, s] = [Math.cos(turn), Math.sin(turn)];
   const reach = SEES / 100 + Math.hypot(halfLong, halfWide) + round;
   const from = (v: number, origin: number): number => Math.max(0, Math.floor((v - reach - origin) / CELL));
@@ -160,7 +163,26 @@ export function block(map: WalkMap, { x, z, turn, halfLong, halfWide, round }: B
   }
 }
 
-const indexAt = (map: WalkMap, x: number, z: number): number => {
+/** Opens a way along a line of spots, through whatever is there, but not where `keep` says no. Its middle can be walked on. */
+export function openWay(map: WalkMap, line: readonly Spot[], keep: (x: number, z: number) => boolean): void {
+  map.version++;
+  for (let n = 0; n < line.length; n++) {
+    const [a, b] = [line[n] as Spot, line[n + 1] ?? (line[n] as Spot)];
+    around(map, a.x, a.z, b.x, b.z, WAY, (i, off) => {
+      const cm = Math.floor((WAY - off) * 100);
+      if (off >= WAY || (map.blocked[i] === 0 && (map.clear[i] as number) >= cm)) return;
+      const [x, z] = [map.originX + ((i % map.width) + 0.5) * CELL, map.originZ + (Math.floor(i / map.width) + 0.5) * CELL];
+      if (!keep(x, z)) return;
+      map.blocked[i] = 0;
+      map.clear[i] = Math.max(map.clear[i] as number, cm);
+    });
+  }
+}
+
+/** Half the width of a way that is opened, in metres, with the room a person needs beside their middle. */
+const WAY = 0.75;
+
+export const indexAt = (map: WalkMap, x: number, z: number): number => {
   const [col, row] = [Math.floor((x - map.originX) / CELL), Math.floor((z - map.originZ) / CELL)];
   return col < 0 || row < 0 || col >= map.width || row >= map.height ? -1 : row * map.width + col;
 };
@@ -319,12 +341,12 @@ const ROOMY_SHARE = 0.2;
 
 const [UNKNOWN, SHUT, OPEN] = [0, 1, 2] as const;
 /** What has been found out about each square of a map, for one width of person. */
-const rooms = new WeakMap<WalkMap, { radius: number; known: Uint8Array }>();
+const rooms = new WeakMap<WalkMap, { radius: number; version: number; known: Uint8Array }>();
 
 function knownRooms(map: WalkMap, radius: number): Uint8Array {
   let found = rooms.get(map);
-  if (found?.radius !== radius) {
-    found = { radius, known: new Uint8Array(map.blocked.length) };
+  if (found?.radius !== radius || found.version !== map.version) {
+    found = { radius, version: map.version, known: new Uint8Array(map.blocked.length) };
     rooms.set(map, found);
   }
   return found.known;

@@ -1,0 +1,374 @@
+import type { Kind } from '../../content/kinds.ts';
+import { area, contains } from '../../core/poly.ts';
+import { createRng } from '../../core/rng.ts';
+import { runAll, type Steps } from '../../core/steps.ts';
+import { type Around, lookAround } from '../city/around.ts';
+import { BAY } from '../city/facades.ts';
+import { type Regions, regionsOf } from '../city/regions.ts';
+import { solidsOf } from '../city/solids.ts';
+import { indexAt, isFree, openWay, type WalkMap } from '../city/walk.ts';
+import type { Building, PlaceFile } from '../place/shape.ts';
+import { groundWalls, HEADROOM, spotAlong, type Wall } from './edges.ts';
+
+/**
+ * Where the doors of every building are. The insides are made from these, so once there are insides this rule must
+ * never change: a door that moved would open into a wall.
+ */
+export interface Door {
+  /** Index into the place's buildings. */
+  building: number;
+  /** The middle of the threshold, on the outline. */
+  x: number;
+  z: number;
+  /** The way out, one metre long. */
+  nx: number;
+  nz: number;
+  width: 0.9 | 1.8 | 3;
+  kind: 'main' | 'shop' | 'back' | 'bay';
+  /** Index into the place's points, for the door of a shop. */
+  shop: number | null;
+}
+
+/** Somebody at a door stands this far out from it, in metres. */
+const OUTSIDE = 0.6;
+export const outsideOf = ({ x, z, nx, nz }: Pick<Door, 'x' | 'z' | 'nx' | 'nz'>): { x: number; z: number } => ({ x: x + nx * OUTSIDE, z: z + nz * OUTSIDE });
+
+const PERSON = 0.3;
+/** The middle of a street is this near to a wall that faces it. */
+const FACES = 25;
+const WIDE: ReadonlySet<Kind> = new Set<Kind>(['mall', 'supermarket', 'hospital', 'school', 'office', 'hotel', 'station', 'public']);
+const LORRIES: ReadonlySet<Kind> = new Set<Kind>(['industrial', 'supermarket', 'mall']);
+/** Square metres: up to this there is one narrow door, from this a back door, from this a bay for lorries. */
+const [TINY, BACK, BAY_FROM] = [6, 150, 600];
+/** No side of a door is nearer to a corner than this. The main one keeps further away where it can. */
+const FROM_CORNER = 0.3;
+const MAIN_FROM_CORNER = 1;
+/** Nothing stands this near in front of a door. */
+const AHEAD = 1;
+/** Doors are looked for this far apart along a wall. */
+const TRY = 0.25;
+
+type Width = Door['width'];
+interface Found {
+  wall: number;
+  along: number;
+}
+
+const looks = new WeakMap<PlaceFile, Around>();
+const aroundOf = (place: PlaceFile): Around => {
+  const known = looks.get(place) ?? lookAround(place);
+  looks.set(place, known);
+  return known;
+};
+
+const footprint = (b: Building): number =>
+  Math.max(...solidsOf(b).filter((s) => s.base < HEADROOM).map((s) => Math.abs(area(s.rings[0] ?? []))), b.parts.length > 0 ? 0 : Math.abs(area(b.rings[0] ?? [])), 0);
+
+/** The doors of one building. The map is not changed: what is shut in gets a door all the same. */
+export function doorsOf(place: PlaceFile, building: number, seed: number, walk: WalkMap): Door[] {
+  const b = place.buildings[building] as Building;
+  const walls = groundWalls(b).filter((w) => w.long > 0);
+  if (walls.length === 0) return [];
+  return new Doorman(place, b, building, walls, walk).all(seed);
+}
+
+class Doorman {
+  private readonly place: PlaceFile;
+  private readonly b: Building;
+  private readonly building: number;
+  private readonly walls: Wall[];
+  private readonly map: WalkMap;
+  private readonly around: Around;
+  private readonly regions: Regions;
+  private readonly doors: Door[] = [];
+  /** Doors on each wall, by how far along it they are. The first one on a wall says where its bays are. */
+  private readonly on: { along: number; width: Width }[][];
+
+  constructor(place: PlaceFile, b: Building, building: number, walls: Wall[], map: WalkMap) {
+    this.place = place;
+    this.b = b;
+    this.building = building;
+    this.walls = walls;
+    this.map = map;
+    this.around = aroundOf(place);
+    this.regions = regionsOf(map);
+    this.on = walls.map(() => []);
+  }
+
+  all(seed: number): Door[] {
+    const { b, walls } = this;
+    const size = footprint(b);
+    const width: Width = size >= TINY && WIDE.has(b.kind) ? 1.8 : 0.9;
+    const middles = walls.map((w, wall) => this.best(wall, width, w.long / 2, true));
+    const faces = walls.map((w, wall) => {
+      const found = middles[wall];
+      if (!found) return false;
+      const { x, z, nx, nz } = spotAlong(w, found.along);
+      return this.around.facesStreet(x + nx * 0.05, z + nz * 0.05, nx, nz, FACES);
+    });
+    const front = this.longest((wall) => faces[wall] === true) ?? this.longest((wall) => middles[wall] !== null);
+    const main = front === null ? this.shutIn() : (middles[front] as Found);
+    this.put('main', main, front === null && (walls[main.wall] as Wall).long < 2.4 ? 0.9 : this.fitting(main, width));
+    if (size < TINY || front === null) return this.doors;
+
+    for (const shop of b.shops) this.shop(shop, faces);
+    const luck = createRng(seed).fork('doors', b.id);
+    if (size > BACK) {
+      const free = walls.flatMap((w, wall) => {
+        const found = wall === main.wall ? null : this.best(wall, 0.9, w.long * (0.25 + 0.5 * luck.next()), false);
+        return found ? [found] : [];
+      });
+      // One that looks at the street is the last choice.
+      const hidden = free.filter((f) => !faces[f.wall]);
+      const from = hidden.length > 0 ? hidden : free;
+      if (from.length > 0) this.put('back', luck.pick(from), 0.9);
+    }
+    if (size > BAY_FROM && LORRIES.has(b.kind)) {
+      const wall = this.longest((n) => !faces[n] && this.bay(n) !== null) ?? this.longest((n) => this.bay(n) !== null);
+      if (wall !== null) this.put('bay', this.bay(wall) as Found, 3);
+    }
+    return this.doors;
+  }
+
+  private bay(wall: number): Found | null {
+    return this.best(wall, 3, (this.walls[wall] as Wall).long / 2, false);
+  }
+
+  private longest(fits: (wall: number) => boolean): number | null {
+    let best: number | null = null;
+    this.walls.forEach((w, n) => {
+      if (fits(n) && (best === null || w.long > (this.walls[best] as Wall).long + 0.01)) best = n;
+    });
+    return best;
+  }
+
+  private put(kind: Door['kind'], { wall, along }: Found, width: Width, shop: number | null = null): void {
+    this.doors.push({ building: this.building, ...spotAlong(this.walls[wall] as Wall, along), width, kind, shop });
+    this.on[wall]?.push({ along, width });
+  }
+
+  /** On the wall toward the street that is nearest to the shop. Where there is no room it shares a door. */
+  private shop(shop: number, faces: readonly boolean[]): void {
+    const p = this.place.points[shop];
+    if (!p) return;
+    let best: { wall: number; along: number; off: number } | null = null;
+    this.walls.forEach(({ edges }, wall) => {
+      if (!faces[wall]) return;
+      for (const e of edges) {
+        const long = e.to - e.from;
+        const t = Math.max(0, Math.min(long, ((p.x - e.ax) * (e.bx - e.ax) + (p.z - e.az) * (e.bz - e.az)) / long));
+        const off = Math.hypot(e.ax + ((e.bx - e.ax) * t) / long - p.x, e.az + ((e.bz - e.az) * t) / long - p.z);
+        if (best === null || off < best.off - 0.01) best = { wall, along: e.from + t, off };
+      }
+    });
+    if (best === null) return;
+    const { wall, along } = best as Found;
+    const found = this.best(wall, 0.9, along, false);
+    if (found) this.put('shop', found, 0.9, shop);
+  }
+
+  /** A wide door only where there is room for one. */
+  private fitting(found: Found, width: Width): Width {
+    return width > 0.9 && !this.fits(found.wall, found.along, width, FROM_CORNER, true) && !this.fits(found.wall, found.along, width, FROM_CORNER, false) ? 0.9 : width;
+  }
+
+  /** The spot for a door nearest to `wish` on this wall, or null. Each try asks for less room, but never for less than there must be. */
+  private best(wall: number, width: Width, wish: number, main: boolean): Found | null {
+    const { long } = this.walls[wall] as Wall;
+    const anchor = this.on[wall]?.[0];
+    const step = anchor ? BAY : TRY;
+    const start = anchor ? anchor.along + Math.round((wish - anchor.along) / BAY) * BAY : wish;
+    const tries: [corner: number, straight: boolean, width: Width][] = [
+      ...(main ? ([[Math.max(FROM_CORNER, MAIN_FROM_CORNER - width / 2), true, width]] as [number, boolean, Width][]) : []),
+      [FROM_CORNER, true, width],
+      [FROM_CORNER, false, width],
+      ...(main && width > 0.9 ? ([[FROM_CORNER, true, 0.9], [FROM_CORNER, false, 0.9]] as [number, boolean, Width][]) : []),
+      // A wall hardly wider than a door has it in the middle.
+      ...(main ? ([[(long - 0.9) / 2 - 0.01, false, 0.9]] as [number, boolean, Width][]) : []),
+    ];
+    for (const [corner, straight, wide] of tries) {
+      if (long < wide + corner * 2) continue;
+      for (let k = 0; k * step <= long; k++) {
+        for (const along of k === 0 ? [start] : [start + k * step, start - k * step]) if (this.fits(wall, along, wide, corner, straight)) return { wall, along };
+      }
+    }
+    return null;
+  }
+
+  private fits(wall: number, along: number, width: number, corner: number, straight: boolean): boolean {
+    const w = this.walls[wall] as Wall;
+    const half = width / 2;
+    if (along - half < corner - 1e-6 || along + half > w.long - corner + 1e-6) return false;
+    if (straight && w.bends.some((at) => at > along - half && at < along + half)) return false;
+    if (this.on[wall]?.some((d) => Math.abs(d.along - along) < Math.max(2.5, (d.width + width) / 2))) return false;
+    const { x, z, nx, nz } = spotAlong(w, along);
+    if (this.doors.some((d) => Math.hypot(d.x - x, d.z - z) < (d.width + width) / 2 + 0.3)) return false;
+    for (const side of width > 0.9 ? [0, -half + PERSON, half - PERSON] : [0]) {
+      const out = { x: x + nx * OUTSIDE - nz * side, z: z + nz * OUTSIDE + nx * side };
+      if (!isFree(this.map, out.x, out.z, PERSON) || !this.regions.inLargest(out.x, out.z)) return false;
+      const [ax, az] = [x + nx * AHEAD - nz * side, z + nz * AHEAD + nx * side];
+      if (this.around.roofAt(ax, az, -1, HEADROOM) > 0 || this.map.blocked[indexAt(this.map, ax, az)] === WATER) return false;
+    }
+    return true;
+  }
+
+  /**
+   * For a building nobody can reach: the middle of the longest wall that looks at the most open ground, as long as the
+   * way out from there does not lead back through the building.
+   */
+  private shutIn(): Found {
+    const ways = wayOut(this.map);
+    const { radius } = this.place;
+    let first: Found | null = null;
+    for (const share of [0.5, 0.25, 0.75]) {
+      const spots = this.walls.map((w, wall) => {
+        const along = w.long * share;
+        const out = outsideOf(spotAlong(w, along));
+        const inside = this.inside(out.x, out.z);
+        const open = inside ? -1 : isFree(this.map, out.x, out.z, 0) ? this.regions.sizeAt(out.x, out.z) : 0;
+        return { wall, along, out, open, long: w.long, bad: (inside ? 4 : 0) + (Math.hypot(out.x, out.z) > radius - 1 ? 2 : 0) + (w.long < 1.5 ? 1 : 0) };
+      });
+      spots.sort((a, b) => a.bad - b.bad || b.open - a.open || b.long - a.long || a.wall - b.wall);
+      const found = spots.find((s) => s.bad < 2 && (share === 0.5 || s.long > 3) && !ways.from(s.out).some(({ x, z }) => this.inside(x, z)));
+      if (found) return found;
+      first ??= spots[0] ?? null;
+    }
+    return first as Found;
+  }
+
+  private inside(x: number, z: number): boolean {
+    return solidsOf(this.b).some((s) => s.base < HEADROOM && contains(s.rings, x, z));
+  }
+}
+
+const WATER = 2;
+
+/** Every building's doors. Where nobody could reach one, a way to it is opened on the map. */
+export function* doorSteps(place: PlaceFile, seed: number, walk: WalkMap): Steps<Door[]> {
+  const total = place.buildings.length;
+  const doors: Door[] = [];
+  for (let i = 0; i < total; i++) {
+    if (i % EACH_STEP === 0) yield { done: i, total };
+    doors.push(...doorsOf(place, i, seed, walk));
+  }
+  yield { done: total, total };
+  const regions = regionsOf(walk);
+  const opened = new Set<number>();
+  const lines = doors.flatMap((d) => {
+    const out = outsideOf(d);
+    if (isFree(walk, out.x, out.z, PERSON) && regions.inLargest(out.x, out.z)) return [];
+    const own = solidsOf(place.buildings[d.building] as Building).filter((s) => s.base < HEADROOM);
+    const outside = (x: number, z: number): boolean => !own.some((s) => contains(s.rings, x, z));
+    const ways = wayOut(walk);
+    return [{ outside, line: ways.from(out).every((s) => outside(s.x, s.z)) ? ways.from(out, opened) : wayAround(walk, out, outside) }];
+  });
+  for (const { outside, line } of lines) openWay(walk, line, outside);
+  waysOf.delete(walk);
+  return doors;
+}
+
+/** Buildings done between two stops. */
+const EACH_STEP = 25;
+
+export const allDoors = (place: PlaceFile, seed: number, walk: WalkMap): Door[] => runAll(doorSteps(place, seed, walk));
+
+/** What it costs to open a square, against 1 for one that is open: walls are gone around where that is possible. */
+const COST = [1, 14, 6, 40, 4, 4] as const;
+const SHUT = 4;
+
+interface Ways {
+  /** The way from here to the nearest ground from which everything else can be reached, through as little as possible. It ends early on squares that are `opened` already, and adds its own. */
+  from(at: { x: number; z: number }, opened?: Set<number>): { x: number; z: number }[];
+}
+
+const costOf = (map: WalkMap, i: number): number => {
+  const kind = map.blocked[i] as number;
+  return kind === 0 && (map.clear[i] as number) < 30 ? SHUT : (COST[kind] as number);
+};
+
+const middleOf = (map: WalkMap, i: number): { x: number; z: number } => ({ x: map.originX + ((i % map.width) + 0.5) * map.cell, z: map.originZ + (Math.floor(i / map.width) + 0.5) * map.cell });
+
+/** The same for one spot, and only through squares that `through` agrees to: for a building that stands in its own way. */
+function wayAround(map: WalkMap, from: { x: number; z: number }, through: (x: number, z: number) => boolean): { x: number; z: number }[] {
+  const regions = regionsOf(map);
+  const start = indexAt(map, from.x, from.z);
+  const best = new Map<number, { cost: number; before: number }>([[start, { cost: 0, before: -1 }]]);
+  // Costs are whole numbers, so a list of squares for each cost will do for a queue.
+  const lists: number[][] = [[start]];
+  for (let cost = 0; cost < lists.length; cost++) {
+    for (const i of lists[cost] ?? []) {
+      if (best.get(i)?.cost !== cost) continue;
+      if (regions.isLargest(i)) {
+        const line: { x: number; z: number }[] = [];
+        for (let at = i; at !== -1; at = best.get(at)?.before ?? -1) line.push(middleOf(map, at));
+        return [from, ...line.reverse()];
+      }
+      for (const next of [i - 1, i + 1, i - map.width, i + map.width]) {
+        const { x, z } = middleOf(map, next);
+        if (map.blocked[next] === undefined || !through(x, z)) continue;
+        const then = cost + costOf(map, next);
+        if (then >= (best.get(next)?.cost ?? Infinity)) continue;
+        best.set(next, { cost: then, before: i });
+        (lists[then] ??= []).push(next);
+      }
+    }
+  }
+  return [from];
+}
+
+const waysOf = new WeakMap<WalkMap, { version: number; ways: Ways }>();
+
+/** Grows from the open ground into what is shut, only as far as it is asked about. */
+function wayOut(map: WalkMap): Ways {
+  const found = waysOf.get(map);
+  if (found?.version === map.version) return found.ways;
+  const { width, clear, blocked } = map;
+  const regions = regionsOf(map);
+  const cost = new Uint16Array(clear.length).fill(0xffff);
+  /** One more than the way back to the open ground: 0 is where it begins. */
+  const back = new Uint8Array(clear.length);
+  const sides = [-1, 1, -width, width];
+  const lists: number[][] = [[]];
+  for (let i = width; i < clear.length - width; i++) {
+    if (!regions.isLargest(i)) continue;
+    cost[i] = 0;
+    if (sides.some((s) => !regions.isLargest(i + s))) lists[0]?.push(i);
+  }
+  let now = 0;
+  let at = 0;
+  const reach = (cell: number): void => {
+    for (; now < lists.length && (cost[cell] as number) >= now; now++, at = 0) {
+      const list = lists[now] ?? [];
+      for (; at < list.length; at++) {
+        const i = list[at] as number;
+        if (cost[i] !== now) continue;
+        for (let k = 0; k < 4; k++) {
+          const next = i + (sides[k] as number);
+          if (blocked[next] === undefined) continue;
+          const then = now + costOf(map, next);
+          if (then >= (cost[next] as number)) continue;
+          cost[next] = then;
+          back[next] = (k ^ 1) + 1;
+          (lists[then] ??= []).push(next);
+        }
+      }
+      lists[now] = [];
+    }
+  };
+  const ways: Ways = {
+    from(spot, opened) {
+      let i = indexAt(map, spot.x, spot.z);
+      const line = [spot];
+      if (i < 0) return line;
+      reach(i);
+      for (;;) {
+        line.push(middleOf(map, i));
+        if (back[i] === 0 || opened?.has(i)) return line;
+        opened?.add(i);
+        i += sides[(back[i] as number) - 1] as number;
+      }
+    },
+  };
+  waysOf.set(map, { version: map.version, ways });
+  return ways;
+}
