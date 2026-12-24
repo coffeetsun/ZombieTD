@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Three ways to see the street</title>
+<meta name="claude:search" content="Three rough sketches of the same zombie-survival street scene, drawn flat from above, tilted like an isometric game, and in 3D with pixel characters. Used to choose the camera view for a browser survival sandbox game. Dark page with three pictures and a short note under each.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Noto+Sans+SC:wght@400;500&display=swap">
+<style>
+/* Layout: one column, three wide pictures stacked, a short note under each. Single dark theme by choice. */
+:root{
+  --bg:#13161b; --panel:#1b1f26; --line:#2c323c; --ink:#e7e9ec; --dim:#9aa3af;
+  --accent:#e3a72f; --danger:#c8553d;
+  --display:"Barlow Condensed","Noto Sans SC",system-ui,sans-serif;
+  --body:"Noto Sans SC",system-ui,-apple-system,"Segoe UI",sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.55}
+main{max-width:1040px;margin:0 auto;padding:28px 16px 56px;display:flex;flex-direction:column;gap:28px}
+h1{font-family:var(--display);font-weight:600;font-size:34px;line-height:1.1;margin:0;text-wrap:balance}
+header p{margin:8px 0 0;color:var(--dim);max-width:65ch}
+figure{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+canvas{display:block;width:100%;height:auto;background:#0e1013}
+figcaption{padding:14px 18px 18px;display:flex;flex-direction:column;gap:8px}
+h2{font-family:var(--display);font-weight:600;font-size:24px;margin:0;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+h2 .tag{font-size:15px;font-weight:500;color:var(--bg);background:var(--accent);border-radius:4px;padding:1px 8px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:6px 24px}
+.cols p{margin:0;max-width:60ch}
+.cols b{font-weight:500;color:var(--accent)}
+.cols .cost b{color:var(--danger)}
+.pick{border:1px solid var(--accent);border-radius:10px;padding:16px 18px;background:var(--panel)}
+.pick h2{margin-bottom:6px}
+.pick p{margin:0;max-width:65ch}
+@media (max-width:640px){.cols{grid-template-columns:1fr}h1{font-size:28px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Three ways to see the street</h1>
+  <p>The same moment in all three: day 3, evening. You are outside your block, the 超市 across the road still has stock, and the street is filling up. These are rough sketches for the camera angle only. The art would be far better in the real game.</p>
+</header>
+
+<figure>
+  <canvas id="a" width="2000" height="1240" role="img" aria-label="The street drawn flat from straight above, like a map"></canvas>
+  <figcaption>
+    <h2>A. Flat, from straight above</h2>
+    <div class="cols">
+      <p><b>Good:</b> the real map drops straight in. Very clear on a touch screen. Roofs lift off when you walk inside. Quickest to build, and it runs on anything.</p>
+      <p class="cost"><b>Cost:</b> it reads like a map. Your 7th-floor flat and a ground-floor shop look the same height, so "my own block" is hard to recognise.</p>
+    </div>
+  </figcaption>
+</figure>
+
+<figure>
+  <canvas id="b" width="2000" height="1240" role="img" aria-label="The street drawn tilted at a fixed diagonal angle"></canvas>
+  <figcaption>
+    <h2>B. Tilted, fixed angle</h2>
+    <div class="cols">
+      <p><b>Good:</b> the classic look of the genre. Buildings have height and walls. Still drawn as flat pictures, so it is light to run.</p>
+      <p class="cost"><b>Cost:</b> the camera can never turn, so tall blocks hide the street behind them. Real streets run at every angle and fit this grid badly. It needs the most hand-drawn art.</p>
+    </div>
+  </figcaption>
+</figure>
+
+<figure>
+  <canvas id="c" width="2000" height="1240" role="img" aria-label="The street as a 3D scene seen from above and behind, with small pixel people"></canvas>
+  <figcaption>
+    <h2>C. 3D city, pixel people <span class="tag">my pick</span></h2>
+    <div class="cols">
+      <p><b>Good:</b> real building outlines rise to their real heights, so you recognise your own block. You can turn and zoom the camera. Living high up looks and feels different. Same approach as 江湖, already proven on your iPad.</p>
+      <p class="cost"><b>Cost:</b> the most work to build. Going indoors needs the floors above you to fade away. Needs care to stay smooth on ordinary iPads.</p>
+    </div>
+  </figcaption>
+</figure>
+
+<section class="pick">
+  <h2>Why C</h2>
+  <p>The hook is 末日 arriving at your own home. In C the map data becomes a city you recognise, and a flat on the 7th floor is plainly safer than a shop on the ground. A is the fallback if we want something playable sooner.</p>
+</section>
+</main>
+
+<script>
+// One scene, three projections. World units: x to the right, y away from the top edge, z up.
+const BUILD=[
+  {x:2, y:2, w:14,d:8,h:7,  c:[138,143,152], name:'你家 · 7楼', home:true},
+  {x:24,y:2, w:14,d:8,h:2,  c:[168,122,66],  name:'超市'},
+  {x:2, y:16,w:14,d:8,h:2,  c:[120,150,160], name:'诊所'},
+  {x:24,y:16,w:14,d:8,h:2.5,c:[142,130,116], name:'店屋'}
+];
+const ZOMBIES=[[20,13],[23.5,12],[26,14.2],[32.5,13],[20.5,19.5],[35,11.7],[7,14],[19.3,6]];
+const PLAYER=[13,12.3];
+const CAR={x:27.6,y:13.1,w:3.4,d:1.6,h:1.1};
+const BARR={x:7,y:10.25,w:4,d:.5,h:.9};
+const W=2000,H=1240;
+const rgb=(c,k=1)=>`rgb(${c.map(v=>Math.round(Math.min(255,v*k))).join(',')})`;
+
+function poly(g,pts,fill,stroke){g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath();if(fill){g.fillStyle=fill;g.fill()}if(stroke){g.strokeStyle=stroke;g.stroke()}}
+function hud(g){
+  g.font='500 34px "Barlow Condensed","Noto Sans SC",sans-serif';g.textBaseline='top';
+  g.fillStyle='rgba(10,12,15,.72)';g.fillRect(28,28,520,58);
+  g.fillStyle='#e7e9ec';g.fillText('末日 第3天 · 19:40',44,38);
+  g.fillStyle='#e3a72f';g.fillText('积分 1,280',370,38);
+}
+function label(g,t,x,y,warm){
+  g.font='500 30px "Noto Sans SC",sans-serif';g.textAlign='center';g.textBaseline='middle';
+  const w=g.measureText(t).width+24;g.fillStyle='rgba(10,12,15,.75)';g.fillRect(x-w/2,y-22,w,44);
+  g.fillStyle=warm?'#f3c665':'#e7e9ec';g.fillText(t,x,y+1);g.textAlign='left';
+}
+// Small pixel people for B and C.
+const SPR=['..hh..','.hhhh.','.ssss.','..ss..','.bbbb.','bbbbbb','bbbbbb','.pppp.','.p..p.','.p..p.'];
+function sprite(g,x,y,px,pal){
+  const w=SPR[0].length,h=SPR.length;
+  g.fillStyle='rgba(0,0,0,.35)';g.beginPath();g.ellipse(x,y,px*3.2,px*1.2,0,0,7);g.fill();
+  for(let r=0;r<h;r++)for(let c=0;c<w;c++){const k=SPR[r][c];if(k==='.')continue;g.fillStyle=pal[k];g.fillRect(Math.round(x+(c-w/2)*px),Math.round(y-(h-r)*px),Math.ceil(px),Math.ceil(px))}
+}
+const PAL_ME={h:'#2a2320',s:'#e8b995',b:'#e3a72f',p:'#39424f'};
+const PAL_Z={h:'#3b3f2d',s:'#8fa37c',b:'#6d4a44',p:'#3a3a3a'};
+
+/* ---------- A: flat ---------- */
+(function(){
+  const g=document.getElementById('a').getContext('2d');const s=46,ox=80,oy=22;
+  const P=(x,y)=>[ox+x*s,oy+y*s];const R=(x,y,w,d,f,st)=>{g.fillStyle=f;g.fillRect(ox+x*s,oy+y*s,w*s,d*s);if(st){g.strokeStyle=st;g.strokeRect(ox+x*s,oy+y*s,w*s,d*s)}};
+  g.fillStyle='#26301f';g.fillRect(0,0,W,H);
+  R(0,11,40,4,'#2c2e33');R(18,0,4,26,'#2c2e33');
+  g.strokeStyle='#6f6a4a';g.lineWidth=4;g.setLineDash([36,30]);
+  g.beginPath();g.moveTo(...P(0,13));g.lineTo(...P(18,13));g.moveTo(...P(22,13));g.lineTo(...P(40,13));g.moveTo(...P(20,0));g.lineTo(...P(20,11));g.moveTo(...P(20,15));g.lineTo(...P(20,26));g.stroke();g.setLineDash([]);
+  g.lineWidth=5;
+  for(const b of BUILD){
+    if(b.home){ // roof lifted: rooms inside
+      R(b.x,b.y,b.w,b.d,'#4a443c','#c9ccd1');
+      g.strokeStyle='#c9ccd1';g.beginPath();
+      g.moveTo(...P(8,2));g.lineTo(...P(8,6.5));g.moveTo(...P(8,8));g.lineTo(...P(8,10));
+      g.moveTo(...P(2,6));g.lineTo(...P(6,6));g.moveTo(...P(12,2));g.lineTo(...P(12,5));g.moveTo(...P(12,6.5));g.lineTo(...P(16,6.5));g.stroke();
+      R(2.6,2.6,2.4,1.6,'#7a6a55');R(13,3,2,3,'#5d6b78');R(9,7.6,2.6,1.6,'#6c5a3d');
+      for(const [cx,cy] of [[3.4,7.6],[4.6,7.6],[3.4,8.8],[4.6,8.8],[5.8,8.8]]) R(cx,cy,.9,.9,'#b08a4a','#3a2f1c');
+      label(g,'囤货',ox+4.6*s,oy+7*s,true);
+    } else R(b.x,b.y,b.w,b.d,rgb(b.c,.62),rgb(b.c,1));
+    label(g,b.name,ox+(b.x+b.w/2)*s,oy+(b.y+(b.home?1.1:b.d/2))*s,b.home);
+  }
+  R(BARR.x,BARR.y,BARR.w,BARR.d,'#8a6a3a','#d7b070');
+  R(CAR.x,CAR.y,CAR.w,CAR.d,'#7c3f37','#c0756a');
+  // what you can see
+  const [px,py]=P(...PLAYER);const gr=g.createRadialGradient(px,py,10,px,py,520);gr.addColorStop(0,'rgba(243,198,101,.34)');gr.addColorStop(1,'rgba(243,198,101,0)');
+  g.fillStyle=gr;g.beginPath();g.moveTo(px,py);g.arc(px,py,520,-.55,.6);g.closePath();g.fill();
+  for(const [zx,zy] of ZOMBIES){const [x,y]=P(zx,zy);g.fillStyle='#7f9a6c';g.strokeStyle='#1c2416';g.lineWidth=4;g.beginPath();g.arc(x,y,17,0,7);g.fill();g.stroke();g.fillStyle='#c8553d';g.fillRect(x-9,y-4,6,6);g.fillRect(x+3,y-4,6,6)}
+  g.fillStyle='#e3a72f';g.strokeStyle='#1a1408';g.lineWidth=5;g.beginPath();g.arc(px,py,19,0,7);g.fill();g.stroke();
+  g.beginPath();g.moveTo(px+19,py);g.lineTo(px+38,py+1);g.stroke();
+  label(g,'你',px,py-48,true);hud(g);
+})();
+
+/* ---------- shared box drawing for B and C ---------- */
+function windows(g,pr,a,b,h,c,lit){
+  const len=Math.hypot(b[0]-a[0],b[1]-a[1]),cols=Math.max(2,Math.round(len/2)),rows=Math.max(1,Math.floor(h));
+  for(let r=0;r<rows;r++)for(let i=0;i<cols;i++){
+    const u0=(i+.22)/cols,u1=(i+.78)/cols,z0=r*(h/rows)+.3*(h/rows),z1=r*(h/rows)+.78*(h/rows);
+    const q=(u,z)=>pr(a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,z);
+    const on=lit&&r===rows-1&&i===lit;
+    poly(g,[q(u0,z0),q(u1,z0),q(u1,z1),q(u0,z1)],on?'#f3c665':rgb(c,.28));
+  }
+}
+function box(g,pr,o,faces){ // faces: list of ['y+'|'x+'|'x-', shade]
+  const {x,y,w,d,h,c}=o,x1=x+w,y1=y+d;
+  for(const [f,k] of faces){
+    let a,b;if(f==='y+'){a=[x,y1];b=[x1,y1]}else if(f==='x+'){a=[x1,y1];b=[x1,y]}else{a=[x,y];b=[x,y1]}
+    poly(g,[pr(a[0],a[1],0),pr(b[0],b[1],0),pr(b[0],b[1],h),pr(a[0],a[1],h)],rgb(c,k));
+    if(o.name) windows(g,pr,a,b,h,c,o.home&&f==='y+'?2:0);
+  }
+  poly(g,[pr(x,y,h),pr(x1,y,h),pr(x1,y1,h),pr(x,y1,h)],rgb(c,o.name?.92:1));
+}
+
+/* ---------- B: tilted, fixed angle ---------- */
+(function(){
+  const g=document.getElementById('b').getContext('2d');const s=27,ox=1000-7*s*.87,oy=250;
+  const pr=(x,y,z=0)=>[ox+(x-y)*s*.87,oy+(x+y)*s*.5-z*s*.95];
+  const flat=(x,y,w,d,f)=>poly(g,[pr(x,y),pr(x+w,y),pr(x+w,y+d),pr(x,y+d)],f);
+  g.fillStyle='#0e1013';g.fillRect(0,0,W,H);
+  flat(0,0,40,26,'#26301f');flat(0,11,40,4,'#2c2e33');flat(18,0,4,26,'#2c2e33');
+  const items=[];
+  BUILD.forEach(b=>items.push({k:b.x+b.w+b.y+b.d,draw:()=>{box(g,pr,b,[['y+',.5],['x+',.7]]);const p=pr(b.x+b.w/2,b.y+b.d/2,b.h);label(g,b.name,p[0],p[1],b.home)}}));
+  items.push({k:CAR.x+CAR.y+3,draw:()=>box(g,pr,{...CAR,c:[150,70,60]},[['y+',.5],['x+',.7]])});
+  items.push({k:BARR.x+BARR.y+3,draw:()=>box(g,pr,{...BARR,c:[170,130,70]},[['y+',.5],['x+',.7]])});
+  ZOMBIES.forEach(([x,y])=>items.push({k:x+y,draw:()=>{const p=pr(x,y);sprite(g,p[0],p[1],5,PAL_Z)}}));
+  items.push({k:PLAYER[0]+PLAYER[1],draw:()=>{const p=pr(...PLAYER);sprite(g,p[0],p[1],5,PAL_ME);label(g,'你',p[0],p[1]-84,true)}});
+  // back buildings first, then things on the roads, then front buildings
+  items.sort((a,b)=>a.k-b.k).forEach(i=>i.draw());hud(g);
+})();
+
+/* ---------- C: 3D, pixel people ---------- */
+(function(){
+  const g=document.getElementById('c').getContext('2d');
+  const C=[20,47,30],T=[20,12,0];let f=[T[0]-C[0],T[1]-C[1],T[2]-C[2]];const n=Math.hypot(...f);f=f.map(v=>v/n);
+  const u=[0,f[2],-f[1]],F=1700;
+  const pr=(x,y,z=0)=>{const d=[x-C[0],y-C[1],z-C[2]];const zc=d[1]*f[1]+d[2]*f[2],yc=d[1]*u[1]+d[2]*u[2];return [W/2+F*d[0]/zc,H/2+50-F*yc/zc,F/zc]};
+  const flat=(x,y,w,d,fl)=>poly(g,[pr(x,y),pr(x+w,y),pr(x+w,y+d),pr(x,y+d)],fl);
+  g.fillStyle='#0b0d11';g.fillRect(0,0,W,H);
+  flat(-30,-14,100,60,'#1d2519');flat(0,0,40,26,'#28331f');flat(-30,11,100,4,'#2b2d32');flat(18,-14,4,60,'#2b2d32');
+  // far city, just shapes
+  for(let i=0;i<9;i++){const bx=-24+i*10.5,bh=3+((i*7)%5)*1.6;if(bx>14&&bx<24)continue;box(g,pr,{x:bx,y:-12,w:7,d:7,h:bh,c:[70,76,88]},[['y+',.55],[bx<20?'x+':'x-',.75]])}
+  const shadow=(o)=>poly(g,[pr(o.x,o.y+o.d),pr(o.x+o.w,o.y+o.d),pr(o.x+o.w+o.h*.5,o.y+o.d+o.h*.35),pr(o.x+o.h*.5,o.y+o.d+o.h*.35)],'rgba(0,0,0,.32)');
+  const faces=o=>[[o.x+o.w/2<20?'x+':'x-',.72],['y+',.52]];
+  const items=[];
+  BUILD.forEach(b=>items.push({k:b.y+b.d,draw:()=>{shadow(b);box(g,pr,b,faces(b));const p=pr(b.x+b.w/2,b.y+b.d/2,b.h);label(g,b.name,p[0],p[1],b.home)}}));
+  items.push({k:CAR.y+CAR.d,draw:()=>{shadow(CAR);box(g,pr,{...CAR,c:[150,70,60]},faces(CAR))}});
+  items.push({k:BARR.y+BARR.d+.1,draw:()=>box(g,pr,{...BARR,c:[170,130,70]},faces(BARR))});
+  ZOMBIES.forEach(([x,y])=>items.push({k:y,draw:()=>{const p=pr(x,y);sprite(g,p[0],p[1],p[2]/8.2,PAL_Z)}}));
+  items.push({k:PLAYER[1],draw:()=>{const p=pr(...PLAYER);const gr=g.createRadialGradient(p[0],p[1],4,p[0],p[1],230);gr.addColorStop(0,'rgba(243,198,101,.30)');gr.addColorStop(1,'rgba(243,198,101,0)');g.fillStyle=gr;g.beginPath();g.ellipse(p[0],p[1],230,120,0,0,7);g.fill();sprite(g,p[0],p[1],p[2]/8.2,PAL_ME);label(g,'你',p[0],p[1]-96,true)}});
+  items.sort((a,b)=>a.k-b.k).forEach(i=>i.draw());
+  // evening light: darker toward the far city and the edges
+  const v=g.createLinearGradient(0,0,0,H);v.addColorStop(0,'rgba(11,13,17,.72)');v.addColorStop(.28,'rgba(11,13,17,.05)');v.addColorStop(1,'rgba(30,18,10,.12)');g.fillStyle=v;g.fillRect(0,0,W,H);
+  hud(g);
+})();
+</script>
+</body>
+</html>
