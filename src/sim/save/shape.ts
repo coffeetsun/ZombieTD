@@ -1,15 +1,16 @@
 import { z } from 'zod';
+import { PlaceSchema } from '../place/shape.ts';
 
 /** Raise this with every change of shape, and add a migration in migrate.ts. */
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 export const SaveSchema = z.object({
   version: z.literal(SAVE_VERSION),
   id: z.string().min(1),
   name: z.string(),
   seed: z.number().int().min(0).max(0xffffffff),
-  /** The place file. Step 2 gives it a shape, with a migration. */
-  place: z.null(),
+  /** The place file. Null only in saves from before there were places. */
+  place: PlaceSchema.nullable(),
   /** How the player's person looks. Step 3. */
   person: z.null(),
   player: z.object({

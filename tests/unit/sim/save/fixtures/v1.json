@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "id": "3f9c0a7be1d24568a0c1d2e3f4051627",
+  "name": "第2个存档",
+  "seed": 2718281828,
+  "place": null,
+  "person": null,
+  "player": { "x": 0, "z": 0, "floor": 0, "building": null },
+  "clock": { "day": 1, "minute": 480 },
+  "floors": {},
+  "changes": {},
+  "playedSeconds": 754.2130000000001
+}

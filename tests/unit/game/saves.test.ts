@@ -56,7 +56,7 @@ test('export then import gives an equal save under the new id', async () => {
   const store = await openSaves(new IDBFactory());
   await store.write(saveA, 1);
   const text = await exported(store, 'a');
-  expect(JSON.parse(text)).toMatchObject({ game: 'moshi', version: 1 });
+  expect(JSON.parse(text)).toMatchObject({ game: 'moshi', version: 2 });
   expect(await store.importText(text, 'b', 2)).toEqual(ok({ ...saveA, id: 'b' }));
   expect(await store.load('b')).toEqual(ok({ ...saveA, id: 'b' }));
   expect(await store.load('a')).toEqual(ok(saveA));
@@ -88,7 +88,7 @@ test('import refuses what is not a whole save of this version or older, and chan
 test('an old export is brought up to date on import', async () => {
   const store = await openSaves(new IDBFactory());
   const r = await store.importText(JSON.stringify({ game: 'moshi', version: 0, save: v0Fixture }), 'b', 2);
-  expect(r).toEqual(ok({ ...v0Fixture, id: 'b', version: 1, floors: {}, playedSeconds: 0 }));
+  expect(r).toEqual(ok({ ...v0Fixture, id: 'b', version: 2, floors: {}, playedSeconds: 0 }));
 });
 
 test('loading an old save writes the new shape back and keeps its time', async () => {
@@ -97,7 +97,7 @@ test('loading an old save writes the new shape back and keeps its time', async (
   await putRaw(factory, { id: 'old', savedAt: 7, save: v0Fixture });
   expect((await listOf(store))[0]).toMatchObject({ id: 'old', day: 3, playedSeconds: 0, savedAt: 7 });
   expect((await store.load('old')).ok).toBe(true);
-  expect(JSON.parse(await exported(store, 'old'))).toMatchObject({ version: 1, save: { version: 1, floors: {} } });
+  expect(JSON.parse(await exported(store, 'old'))).toMatchObject({ version: 2, save: { version: 2, floors: {} } });
   expect((await listOf(store))[0]?.savedAt).toBe(7);
 });
 

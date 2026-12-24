@@ -11,6 +11,8 @@ interface Migration {
 
 const MIGRATIONS: readonly Migration[] = [
   { from: 0, run: (old) => ({ ...old, version: 1, floors: {}, playedSeconds: 0 }) },
+  // `place` was always null before it had a shape.
+  { from: 1, run: (old) => ({ ...old, version: 2 }) },
 ];
 
 /** Reads a save of this version or older. Never changes what it is given. */

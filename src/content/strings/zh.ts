@@ -36,6 +36,23 @@ export const S = {
   storageOff: '无法使用本机存储，进度将不会保存。请检查是否开启了无痕浏览。',
   noWebgl: '这台设备无法显示3D画面。请更新系统或浏览器后再试。',
 
+  kind_flats: '住宅楼',
+  kind_house: '独栋住宅',
+  kind_supermarket: '超市',
+  kind_shop: '小店',
+  kind_food: '餐饮',
+  kind_mall: '商场',
+  kind_hospital: '医院',
+  kind_school: '学校',
+  kind_office: '办公楼',
+  kind_police_fire: '警消',
+  kind_industrial: '工仓',
+  kind_hotel: '酒店',
+  kind_station: '车站',
+  kind_public: '公共',
+  kind_parking: '停车楼',
+  kind_misc: '杂项',
+
   version: '版本 {version}',
   credits: '© OpenStreetMap contributors, Overture Maps Foundation',
 } as const;
