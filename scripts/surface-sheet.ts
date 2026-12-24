@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import { drawSheet } from '../src/art/person/sheet.ts';
 import { drawTile, TILE } from '../src/art/surfaces/index.ts';
-import { GROUNDS, FRONTS, STYLES, type SurfaceId, WALL_PARTS } from '../src/content/surfaces.ts';
+import { FRONTS, GROUNDS, STYLES, type SurfaceId, THINGS, WALL_PARTS } from '../src/content/surfaces.ts';
 import { defaultLook } from '../src/sim/person/look.ts';
 
 /**
@@ -50,6 +50,14 @@ flat.forEach((id, n) => {
   for (const [dx, dy] of [[0, 0], [TILE, 0], [0, TILE], [TILE, TILE]] as const) ground.put(rgba, TILE, TILE, x + dx, y + dy);
 });
 ground.save('ground');
+
+const things = new Sheet(THINGS.length * STEP, TILE);
+THINGS.forEach((id, n) => {
+  const { rgba, glow } = drawTile(id);
+  if (id === 'leaf' || id === 'needle' || id === 'cards') glow.forEach((v, i) => (rgba[i * 4 + 3] = v));
+  things.put(rgba, TILE, TILE, n * STEP, 0);
+});
+things.save('things');
 
 const beside = new Sheet(5 * TILE, TILE * 2);
 (['front-awning-open', 'flats-tiled-door', 'house-siding-door', 'front-stall-shut', 'pencil-brick-door'] as const).forEach((id, n) => beside.put(drawTile(id).rgba, TILE, TILE, n * TILE, 0));

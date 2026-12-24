@@ -36,8 +36,8 @@ export const tiling = (ramp: RampName, base: number, w = 8, h = 4, odd = 0.1): P
       else if (luck > 1 - odd * 0.7) t.rect(x, y, w, h, [ramp, base + 1]);
     }
   }
-  for (let y = h - 1; y < TILE; y += h) for (let x = 0; x < TILE; x++) if ((x + y) % 3 !== 0) t.shift(x, y, -1);
-  for (let x = w - 1; x < TILE; x += w) for (let y = 0; y < TILE; y++) if (y % h !== h - 1 && y % 2 === 0) t.shift(x, y, -1);
+  for (let y = h - 1; y < TILE; y += h) for (let x = 0; x < TILE; x++) if ((x + y) % 4 < 2) t.shift(x, y, -1);
+  for (let x = w - 1; x < TILE; x += w) for (let y = 0; y < TILE; y++) if (y % h === 1) t.shift(x, y, -1);
 };
 
 export const bricks = (ramp: RampName = 'brick', base = 2): Paint => (t) => {

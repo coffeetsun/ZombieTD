@@ -1,0 +1,15 @@
+/** What stands in the streets and on the roofs. */
+export const PROP_KINDS = ['lamp', 'tree', 'bush', 'car', 'bin', 'bench', 'busStop', 'bicycle', 'hydrant', 'bollard', 'vending', 'tank', 'acUnit', 'vent', 'railing'] as const;
+export type PropKind = (typeof PROP_KINDS)[number];
+
+/** Body shapes of cars, in metres. Every car fits in 4.4 by 1.8. `hood` and `boot` are how long the parts before and behind the cabin are. */
+export const CAR_BODIES = [
+  { name: 'saloon', long: 4.4, wide: 1.78, high: 1.44, waist: 0.86, hood: 1.05, boot: 0.75, slope: 0.55, rear: 0.45 },
+  { name: 'hatchback', long: 3.9, wide: 1.72, high: 1.5, waist: 0.9, hood: 0.85, boot: 0.12, slope: 0.55, rear: 0.3 },
+  { name: 'boxy', long: 3.4, wide: 1.48, high: 1.72, waist: 0.92, hood: 0.5, boot: 0.04, slope: 0.28, rear: 0.08 },
+  { name: 'tall', long: 4.4, wide: 1.8, high: 1.7, waist: 1.02, hood: 0.95, boot: 0.15, slope: 0.5, rear: 0.25 },
+  { name: 'van', long: 4.4, wide: 1.72, high: 1.95, waist: 1.06, hood: 0.35, boot: 0.02, slope: 0.45, rear: 0.04 },
+  { name: 'estate', long: 4.4, wide: 1.76, high: 1.48, waist: 0.88, hood: 1.0, boot: 0.1, slope: 0.55, rear: 0.35 },
+] as const;
+
+export const CAR_COLOURS = ['#e6e4dc', '#c9cbcc', '#8b9094', '#4a4e55', '#2b2c32', '#8c3a37', '#3c4f78', '#5f7d92', '#5b6650', '#b9a584', '#6d4a3c', '#dcd3a8'] as const;

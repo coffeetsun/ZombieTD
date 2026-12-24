@@ -128,7 +128,13 @@ export class Cutaway {
   constructor(place: PlaceFile, ranges: readonly BuildingRange[]) {
     this.ranges = ranges;
     this.solids = place.buildings.map(solidsOf);
-    for (const r of ranges) this.tops.set(r.building, r.maxY);
+    for (const r of ranges) {
+      this.tops.set(r.building, r.maxY);
+      // Parapets and ridges hide people as well as walls do.
+      const solids = this.solids[r.building] ?? [];
+      const over = r.maxY - Math.max(...solids.map((s) => s.height));
+      if (over > 0) this.solids[r.building] = solids.map((s) => ({ ...s, height: s.height + over }));
+    }
     const rows = Math.max(1, Math.ceil(place.buildings.length / TEXTURE_WIDTH));
     this.levels = new Float32Array(TEXTURE_WIDTH * rows).fill(WHOLE);
     this.texture = new THREE.DataTexture(this.levels, TEXTURE_WIDTH, rows, THREE.RedFormat, THREE.FloatType);

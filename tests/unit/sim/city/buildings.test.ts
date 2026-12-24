@@ -72,7 +72,7 @@ test('ranges cover every index once, and say where each building is', () => {
     expect(next).toBe(mesh.indexes.length);
   }
   expect(seen.toSorted()).toEqual([0, 1, 2, 3]);
-  expect(chunks.flatMap((c) => c.ranges).find((r) => r.building === 1)).toMatchObject({ minY: 0, maxY: 30, box: [20, 0, 25, 5] });
+  expect(chunks.flatMap((c) => c.ranges).find((r) => r.building === 1)).toMatchObject({ minY: 0, maxY: 30.6, box: [20, 0, 25, 5] });
 });
 
 test('buildings go into chunks by where their middle is', () => {

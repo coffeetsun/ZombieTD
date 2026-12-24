@@ -8,6 +8,9 @@ import { type Sky, skyAt, sunAt } from '../../sim/world/sun.ts';
 import { QUALITY, type Quality } from '../quality.ts';
 import { FRAMES, type Pace, spread } from '../spread.ts';
 import { Cutaway } from './cutaway.ts';
+import type { Prop } from '../../sim/city/props.ts';
+import { PropField } from './props.ts';
+import { Signs } from './signs.ts';
 import { bridgeMaterial, buildingMaterial, createLight, footMaterial, groundMaterial, landTexture } from './material.ts';
 
 export interface City {
@@ -37,10 +40,10 @@ export async function buildCity(
   place: PlaceFile,
   quality: Quality,
   onProgress: (done: number, total: number) => void,
-  { seed = 1, pace = FRAMES }: { seed?: number; pace?: Pace } = {},
+  { seed = 1, pace = FRAMES, props = [] }: { seed?: number; pace?: Pace; props?: readonly Prop[] } = {},
 ): Promise<City> {
   const { ground, chunks } = await spread(citySteps(place, seed), onProgress, pace);
-  return new BuiltCity(scene, place, quality, ground, chunks);
+  return new BuiltCity(scene, place, quality, ground, chunks, props);
 }
 
 /** The ground first, then the buildings, counted as one piece of work. */
@@ -92,10 +95,12 @@ class BuiltCity implements City {
   private readonly before: Pick<THREE.Scene, 'fog' | 'background'>;
   private readonly scene: THREE.Scene;
   private readonly cutaway: Cutaway;
+  private readonly field: PropField;
+  private readonly signs: Signs;
   private readonly person = new THREE.Vector3();
   private quality: Quality;
 
-  constructor(scene: THREE.Scene, place: PlaceFile, quality: Quality, ground: GroundMeshes, chunks: Chunk[]) {
+  constructor(scene: THREE.Scene, place: PlaceFile, quality: Quality, ground: GroundMeshes, chunks: Chunk[], props: readonly Prop[]) {
     this.scene = scene;
     this.quality = quality;
     this.addGround(place.radius, ground);
@@ -131,7 +136,10 @@ class BuiltCity implements City {
       return { mesh: built, trim: more, foot, ranges, box };
     });
 
-    this.group.add(this.around, this.sun, this.sun.target);
+    this.field = new PropField(props, place.radius, this.light, this.cutaway.texture);
+    this.signs = new Signs(chunks.flatMap((c) => c.signs), place.radius, this.light, this.cutaway.texture);
+    if (this.signs.mesh) this.group.add(this.signs.mesh);
+    this.group.add(this.around, this.sun, this.sun.target, this.field.group);
     this.sun.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
     this.before = { fog: scene.fog, background: scene.background };
     scene.fog = this.fog;
@@ -182,6 +190,7 @@ class BuiltCity implements City {
 
   setQuality(quality: Quality): void {
     this.quality = quality;
+    this.field.setQuality(quality);
     this.shade();
   }
 
@@ -211,6 +220,7 @@ class BuiltCity implements City {
     this.light.uLit.value = sky.windowsLit;
     this.light.uNight.value = Math.max(0, Math.min(1, (0.2 - elevation) / 0.24));
     this.light.uWet.value = sky.wet;
+    this.field.setNight(this.light.uNight.value);
     this.shade();
   }
 
@@ -230,6 +240,8 @@ class BuiltCity implements City {
       if (foot) foot.visible = off < near * 1.5 && away < near * 1.5;
       if (trim) trim.visible = off < near && away < near * 1.5;
     }
+    this.field.update(x, z, away);
+    this.signs.update(x, z, away);
     this.placeSun(x, z, away);
   }
 
@@ -266,7 +278,7 @@ class BuiltCity implements City {
     this.scene.remove(this.group);
     this.scene.fog = this.before.fog;
     this.scene.background = this.before.background;
-    const things = new Set<{ dispose(): void }>([this.sun, this.cutaway, this.landMap]);
+    const things = new Set<{ dispose(): void }>([this.sun, this.cutaway, this.landMap, this.field, this.signs]);
     for (const child of this.group.children) {
       if (!(child instanceof THREE.Mesh)) continue;
       things.add(child.geometry as THREE.BufferGeometry);

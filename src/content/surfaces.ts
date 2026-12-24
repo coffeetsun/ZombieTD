@@ -75,13 +75,18 @@ export const GROUNDS = [
 ] as const;
 export type GroundId = (typeof GROUNDS)[number];
 
-export type SurfaceId = `${StyleId}-${WallPart}` | `${FrontId}-open` | `${FrontId}-shut` | GroundId;
+/** Pictures for the things in the streets. Each holds many small ones, or a shape with nothing around it. */
+export const THINGS = ['car', 'leaf', 'needle', 'bark', 'things', 'cards', 'blades'] as const;
+export type ThingId = (typeof THINGS)[number];
+
+export type SurfaceId = `${StyleId}-${WallPart}` | `${FrontId}-open` | `${FrontId}-shut` | GroundId | ThingId;
 
 /** Every tile, in the order of its layers. */
 export const SURFACES: readonly SurfaceId[] = [
   ...STYLES.flatMap((style) => WALL_PARTS.map((part): SurfaceId => `${style}-${part}`)),
   ...FRONTS.flatMap((front): SurfaceId[] => [`${front}-open`, `${front}-shut`]),
   ...GROUNDS,
+  ...THINGS,
 ];
 
 const LAYERS = new Map(SURFACES.map((id, i) => [id, i]));

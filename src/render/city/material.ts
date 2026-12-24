@@ -78,7 +78,8 @@ export function cityMaterial(radius: number, light: Light, name: string, pick: s
         vTint = pow(tints.rgb / 255.0, vec3(2.2));
         vUvs = uvs;
         //cut
-        vAt = transformed;`,
+        vAt = transformed;
+        //at`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -360,4 +361,96 @@ export function footMaterial(): THREE.ShaderMaterial {
         gl_FragColor = vec4(0.03, 0.03, 0.06, step_ * 0.5 * (1.0 - smoothstep(100.0, 260.0, vAway)));
       }`,
   });
+}
+
+/** Things in the streets, many at once. Paint takes the thing's own colour; glass, lamps and tyres keep theirs. */
+const THING = `
+  {
+    vec2 at = vUvs * 96.0;
+    surface = texelOf(at, dFdx(at), dFdy(at), float(vTiles.x));
+    if (vMore.z == ${SURFACE.cutout}) {
+      // Far away a leaf is smaller than a pixel, and a card of them is half there.
+      if (surface.a < 0.42) discard;
+    } else {
+      float own = smoothstep(0.02, 0.2, surface.a);
+      vPaintNow = mix(vPaintNow, vec3(1.0), own);
+      shine += surface.rgb * max(surface.a * 2.0 - 1.0, 0.0) * uNight * 1.5;
+    }
+    if (vMore.x == 1) surface.rgb *= vPaintNow;
+  }`;
+
+export function propMaterial(radius: number, light: Light, levels: THREE.DataTexture): THREE.MeshLambertMaterial {
+  const material = cityMaterial(radius, light, 'props', `vec3 vPaintNow = vPaint;\n${THING}`, (shader) => {
+    shader.uniforms.uLevels = { value: levels };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 paint;\nattribute float standsOn;\nuniform highp sampler2D uLevels;\nflat varying vec3 vPaint;')
+      .replace(
+        '//cut',
+        `vPaint = pow(paint.rgb / 255.0, vec3(2.2));
+        // What stands on the roof of a building that is cut down is gone with it.
+        if (standsOn > -0.5) {
+          int which = int(standsOn + 0.5);
+          int across = textureSize(uLevels, 0).x;
+          if (texelFetch(uLevels, ivec2(which % across, which / across), 0).r < 1e4) transformed = vec3(0.0, -500.0, 0.0);
+        }`,
+      )
+      .replace('//at', 'vAt = (instanceMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('//more', 'flat varying vec3 vPaint;')
+      // Leaves are lit by which way the crown faces, from both of their sides.
+      .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', `float faceDirection = gl_FrontFacing || vMore.z == ${SURFACE.cutout} ? 1.0 : - 1.0;`));
+  });
+  material.side = THREE.DoubleSide;
+  material.userData.tiles = tileStack();
+  return material;
+}
+
+/** The light of a street lamp on the ground: rings of warm light, seen only at night. */
+export function poolMaterial(light: Light): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { uNight: light.uNight },
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    vertexShader: `
+      varying vec2 vOff;
+      varying float vAway;
+      void main() {
+        vOff = position.xz / 6.5;
+        vec4 at = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        vAway = -at.z;
+        gl_Position = projectionMatrix * at;
+      }`,
+    fragmentShader: `
+      uniform float uNight;
+      varying vec2 vOff;
+      varying float vAway;
+      void main() {
+        vec2 texel = floor(vOff * 104.0) / 104.0;
+        float off = length(texel);
+        // Steps, with a checked edge between one and the next.
+        float checked = mod(floor(vOff.x * 104.0) + floor(vOff.y * 104.0), 2.0) * 0.5;
+        float level = max(0.0, floor((1.0 - off) * 7.0 + checked) / 7.0);
+        gl_FragColor = vec4(vec3(1.0, 0.66, 0.34) * level * level * 0.42 * uNight * (1.0 - smoothstep(140.0, 420.0, vAway)), 1.0);
+      }`,
+  });
+}
+
+/** The boards with names. They shine a little at night, and go with their building when it is cut down. */
+export function signMaterial(radius: number, light: Light, levels: THREE.DataTexture, names: THREE.Texture): THREE.MeshLambertMaterial {
+  const pick = `
+  surface = vec4(texture(uNames, vUvs).rgb, 0.0);
+  shine += surface.rgb * uNight * 0.85;`;
+  const material = cityMaterial(radius, light, 'signs', pick, (shader) => {
+    Object.assign(shader.uniforms, { uLevels: { value: levels }, uNames: { value: names } });
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float building;\nuniform highp sampler2D uLevels;').replace(
+      '//cut',
+      `int which = int(building + 0.5);
+        int across = textureSize(uLevels, 0).x;
+        if (texelFetch(uLevels, ivec2(which % across, which / across), 0).r < 1e4) transformed = vec3(0.0, -50.0, 0.0);`,
+    );
+    shader.fragmentShader = shader.fragmentShader.replace('//more', 'uniform sampler2D uNames;');
+  });
+  material.side = THREE.DoubleSide;
+  return material;
 }

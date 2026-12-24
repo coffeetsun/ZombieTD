@@ -91,3 +91,11 @@ test('a cut eases in and out over 0.15 s, down to one metre', () => {
   cutaway.update(CAMERA, PERSON, Infinity);
   expect(level()).toBe(1);
 });
+
+test('a person whom only the parapet hides is seen again', () => {
+  // The line to their feet goes 0.3 m over the roof, and through the wall around it.
+  const place = town({ buildings: [solid('a', [square(-3, 1, 6)], 1.2)] });
+  const cutaway = new Cutaway(place, [range(0, -3, 1, 6, 1.8)]);
+  cutaway.update({ x: 0, y: 11, z: 10 }, PERSON, Infinity);
+  expect(cutaway.levelOf(0)).toBeLessThan(1.3);
+});

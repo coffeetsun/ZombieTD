@@ -1,4 +1,5 @@
-import { FRONTS, type GroundId, STYLES, type SurfaceId, WALL_PARTS } from '../../content/surfaces.ts';
+import { FRONTS, type GroundId, STYLES, type SurfaceId, type ThingId, THINGS, WALL_PARTS } from '../../content/surfaces.ts';
+import { drawThing } from '../props/pictures.ts';
 import { drawGround } from './ground.ts';
 import { TILE, Tile } from './tile.ts';
 import { drawFront, drawWall } from './walls.ts';
@@ -9,7 +10,10 @@ export { TILE } from './tile.ts';
 export interface DrawnTile {
   size: 96;
   rgba: Uint8ClampedArray;
-  /** How much each texel lights up at night: up to 128 while its window is lit, more than that all night. */
+  /**
+   * How much each texel lights up at night: up to 128 while its window is lit, more than that all night. On pictures of
+   * things with nothing around them it is 0 where there is nothing.
+   */
   glow: Uint8ClampedArray;
 }
 
@@ -23,6 +27,7 @@ export function drawTile(id: SurfaceId): DrawnTile {
   const front = FRONTS.find((f) => f === head);
   if (style && part) drawWall(t, style, part);
   else if (front) drawFront(t, front, tail === 'open');
+  else if ((THINGS as readonly string[]).includes(id)) drawThing(t, id as ThingId);
   else drawGround(t, id as GroundId);
   return { size: TILE, rgba: t.rgba(), glow: t.glow };
 }

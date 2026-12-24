@@ -5,11 +5,11 @@ import { createRng, hash32 } from '../../core/rng.ts';
 import { runAll, type Steps } from '../../core/steps.ts';
 import type { Building, PlaceFile } from '../place/shape.ts';
 import { type Around, lookAround } from './around.ts';
-import { BAY, baysOf, frontOf, runsOf, type Storeys, storeysOf, styleOf, tintOf } from './facades.ts';
+import { BAY, baysOf, type Edge, frontOf, runsOf, type Storeys, storeysOf, styleOf, tintOf } from './facades.ts';
 import { CUT, fillRings, FLOOR, MeshBuilder, type MeshData, plain, SURFACE, soundRings } from './mesh.ts';
 import { type Gable, gablesOf, inset } from './roofs.ts';
 import { solidsOf } from './solids.ts';
-import { awning, balconies, gable, gableTrim, PARAPET, parapet, stairHead } from './trim.ts';
+import { awning, balconies, blades, gable, gableTrim, PARAPET, parapet, stairHead } from './trim.ts';
 
 export { solidsOf } from './solids.ts';
 
@@ -20,8 +20,24 @@ export interface BuildingRange {
   firstIndex: number;
   indexCount: number;
   minY: number;
+  /** The highest it is drawn: above the roof there is a parapet, or a ridge. */
   maxY: number;
   box: [minX: number, minZ: number, maxX: number, maxZ: number];
+}
+
+/** A board with a building's name, over the front of its shop. */
+export interface SignSpot {
+  building: number;
+  name: string;
+  /** The middle of its lower edge, a hand's width out from the wall. */
+  x: number;
+  y: number;
+  z: number;
+  /** The way it faces. */
+  nx: number;
+  nz: number;
+  /** The longest it may be, in metres. */
+  wide: number;
 }
 
 export interface Chunk {
@@ -35,6 +51,7 @@ export interface Chunk {
   trimOf: Float32Array;
   ranges: BuildingRange[];
   /** The darker ground along the foot of walls: strips from `dark` 1 at the wall to 0 further out. */
+  signs: SignSpot[];
   shade: { positions: Float32Array; dark: Float32Array; indexes: Uint32Array };
 }
 
@@ -73,7 +90,7 @@ function outlookOf(around: Around, building: number, ax: number, az: number, bx:
 
 /** Every building as a true-size solid with its surfaces, in square chunks by where its middle is. */
 export function* buildingSteps(place: PlaceFile, chunkSize: number, seed = 1): Steps<{ chunks: Chunk[] }> {
-  const open = new Map<string, { cx: number; cz: number; mesh: MeshBuilder; trim: MeshBuilder; trimOf: number[]; foot: Foot; ranges: BuildingRange[] }>();
+  const open = new Map<string, { cx: number; cz: number; mesh: MeshBuilder; trim: MeshBuilder; trimOf: number[]; foot: Foot; signs: SignSpot[]; ranges: BuildingRange[] }>();
   const total = place.buildings.length;
   yield { done: 0, total };
   const around = lookAround(place);
@@ -88,17 +105,17 @@ export function* buildingSteps(place: PlaceFile, chunkSize: number, seed = 1): S
 
     const middle = centroid(b.rings[0] ?? solids[0]?.rings[0] ?? []);
     const [cx, cz] = [Math.floor(middle.x / chunkSize), Math.floor(middle.z / chunkSize)];
-    const chunk = open.get(`${cx},${cz}`) ?? { cx, cz, mesh: new MeshBuilder(), trim: new MeshBuilder(), trimOf: [], foot: { positions: [], dark: [], indexes: [] }, ranges: [] };
+    const chunk = open.get(`${cx},${cz}`) ?? { cx, cz, mesh: new MeshBuilder(), trim: new MeshBuilder(), trimOf: [], foot: { positions: [], dark: [], indexes: [] }, signs: [], ranges: [] };
     open.set(`${cx},${cz}`, chunk);
     const { mesh, trim, trimOf } = chunk;
     const firstIndex = mesh.indexCount;
     const range: BuildingRange = { building: index, firstIndex, indexCount: 0, minY: Infinity, maxY: 0, box: [Infinity, Infinity, -Infinity, -Infinity] };
-    dress(b, index, solids, { mesh, trim }, around, seed);
+    const over = dress(b, index, solids, { mesh, trim, signs: chunk.signs }, around, seed);
     while (trimOf.length < trim.corners) trimOf.push(index);
     for (const { rings, base, height } of solids) {
       if (base === 0) for (const [r, ring] of rings.entries()) shadeFoot(chunk.foot, ring, r === 0 ? -SHADE : SHADE);
       range.minY = Math.min(range.minY, base);
-      range.maxY = Math.max(range.maxY, height);
+      range.maxY = Math.max(range.maxY, height + over);
       const outer = rings[0] as number[];
       for (let i = 0; i < outer.length; i += 2) {
         const [x, z] = [outer[i] as number, outer[i + 1] as number];
@@ -108,13 +125,14 @@ export function* buildingSteps(place: PlaceFile, chunkSize: number, seed = 1): S
     range.indexCount = mesh.indexCount - firstIndex;
     chunk.ranges.push(range);
   }
-  return { chunks: [...open.values()].map(({ cx, cz, mesh, trim, trimOf, foot, ranges }) => ({
+  return { chunks: [...open.values()].map(({ cx, cz, mesh, trim, trimOf, foot, signs, ranges }) => ({
     cx,
     cz,
     mesh: mesh.done(),
     trim: trim.done(),
     trimOf: Float32Array.from(trimOf),
     ranges,
+    signs,
     shade: { positions: Float32Array.from(foot.positions), dark: Float32Array.from(foot.dark), indexes: Uint32Array.from(foot.indexes) },
   })) };
 }
@@ -153,9 +171,17 @@ function lieOf(ring: readonly number[]): number {
   return turn;
 }
 
+/** Streets of small bars and shops one above the other: their signs stand out from the wall. */
+const BLADED: ReadonlySet<StyleId> = new Set<StyleId>(['pencil-tiled', 'pencil-panel', 'pencil-brick', 'office-banded']);
+
+function boardOn(e: Edge, out: readonly [number, number], first: number, building: number, name: string): SignSpot {
+  const [x, z] = [(e.ax + e.bx) / 2 + out[0] * 0.14, (e.az + e.bz) / 2 + out[1] * 0.14];
+  return { building, name, x, y: first >= 4 ? 3.08 : 2.84, z, nx: out[0], nz: out[1], wide: e.to - e.from };
+}
+
 const part = (style: StyleId, name: WallPart): number => tileIndex(`${style}-${name}`);
 
-function dress(b: Building, index: number, solids: readonly { rings: number[][]; base: number; height: number }[], to: { mesh: MeshBuilder; trim: MeshBuilder }, around: Around, seed: number): void {
+function dress(b: Building, index: number, solids: readonly { rings: number[][]; base: number; height: number }[], to: { mesh: MeshBuilder; trim: MeshBuilder; signs: SignSpot[] }, around: Around, seed: number): number {
   const { mesh, trim } = to;
   const style = styleOf(b, seed);
   const front = frontOf(b, seed);
@@ -166,13 +192,18 @@ function dress(b: Building, index: number, solids: readonly { rings: number[][];
   const roofTint = shade([255, 255, 255], 0.82 + 0.18 * luck.next());
   const lowest = Math.min(...solids.map((s) => s.base));
   const clear = (x: number, z: number): boolean => around.roofAt(x, z, index) === 0;
+  /** How far its roof goes on above the top of its walls. */
+  let over = 0;
   let tallest: (typeof solids)[number] | null = null;
+  /** The longest front with a shop in it. */
+  let board: SignSpot | null = null;
 
   for (const solid of solids) {
     const { rings, base, height } = solid;
     const storeys = storeysOf(b.floors, base, height);
     const gables = b.kind === 'house' && solids.length === 1 && rings.length === 1 && height <= HOUSE_HIGHEST ? gablesOf(rings[0] as number[]) : [];
     const flat = gables.length === 0;
+    over = Math.max(over, flat ? PARAPET : Math.max(...gables.map((g) => g.rise)));
     walls(rings, storeys, { base, top: height + (flat ? PARAPET : 0) });
     const triangles = fillRings(rings);
     const lie = lieOf(rings[0] as number[]);
@@ -198,6 +229,9 @@ function dress(b: Building, index: number, solids: readonly { rings: number[][];
   if (tallest && b.kind !== 'house' && tallest.height > 5 && Math.abs(area(tallest.rings[0] as number[])) > 70) {
     stairHead(trim, tallest.rings, tallest.height, lieOf(tallest.rings[0] as number[]), style, tint, luck.fork('stairs'));
   }
+
+  if (board) to.signs.push(board);
+  return over;
 
   function pitched(gables: readonly Gable[], eaves: number): void {
     const tile = tileIndex(luck.next() < 0.45 ? 'roof-tile-a' : 'roof-tile-b');
@@ -252,6 +286,8 @@ function dress(b: Building, index: number, solids: readonly { rings: number[][];
         else mesh.wall(e.bx, e.bz, e.ax, e.az, base, top, [to2, from]);
         if (!look.front || r > 0) return;
         if (style === 'flats-slab' && base === 0) balconies(trim, e, look.out, storeys, tint, clear);
+        if (shop && b.name && e.to - e.from > Math.max(2.4, board?.wide ?? 0)) board = boardOn(e, look.out, storeys.first, index, b.name);
+        if (shop && BLADED.has(style) && e.long > 4 && luck.next() < 0.7) blades(trim, e, look.out, storeys, top - PARAPET, luck.fork('blades', i), clear);
         if (shop) awning(trim, e, look.out, storeys, shop as FrontId, luck.fork('awning', e.run), clear);
       });
     });

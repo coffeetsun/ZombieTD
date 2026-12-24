@@ -24,7 +24,7 @@ export interface MeshData {
   indexes: Uint32Array;
 }
 
-export const SURFACE = { plain: 0, wall: 1, road: 2, field: 3, water: 4, land: 5 } as const;
+export const SURFACE = { plain: 0, wall: 1, road: 2, field: 3, water: 4, land: 5, cutout: 6 } as const;
 /**
  * What becomes of a corner when its building is cut down: it comes down to the cut, a roof becomes the floor inside,
  * it is gone, it goes down to the ground, or it comes down and shows the dark inside of the wall.
@@ -151,6 +151,12 @@ export class MeshBuilder {
   /** Changes what happens to a corner when its building is cut. */
   repaint(corner: number, { more }: Brush): void {
     this.more[corner * 4 + 3] = more[3];
+  }
+
+  /** Changes the way the light sees a corner. */
+  lean(corner: number, [x, y, z]: Point): void {
+    const long = Math.hypot(x, y, z) || 1;
+    this.normals.set([x / long, y / long, z / long], corner * 3);
   }
 
   private grow(): void {

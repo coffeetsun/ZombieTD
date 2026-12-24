@@ -10,7 +10,7 @@ export interface WalkMap {
   originZ: number;
   width: number;
   height: number;
-  /** What is at the middle of each square: 0 free, 1 building, 2 water, 3 past the edge of the place, 4 rails. */
+  /** What is at the middle of each square: 0 free, 1 building, 2 water, 3 past the edge of the place, 4 rails, 5 something in the street. */
   blocked: Uint8Array;
   /**
    * Centimetres from the middle of each square to the nearest thing that blocks, less than 0 inside it, and never
@@ -25,7 +25,7 @@ export interface Spot {
 }
 
 const CELL = 0.5;
-const [BUILDING, WATER, EDGE, RAIL] = [1, 2, 3, 4] as const;
+const [BUILDING, WATER, EDGE, RAIL, THING] = [1, 2, 3, 4, 5] as const;
 /** Centimetres. */
 const SEES = 100;
 /** A solid that begins this high leaves room to walk under. */
@@ -128,6 +128,37 @@ export function* walkSteps(place: PlaceFile): Steps<WalkMap> {
 }
 
 export const buildWalkMap = (place: PlaceFile): WalkMap => runAll(walkSteps(place));
+
+/** Something that stands on the ground: a box around a spot, turned, with round corners of `round` metres. */
+export interface Block {
+  x: number;
+  z: number;
+  turn: number;
+  halfLong: number;
+  halfWide: number;
+  round: number;
+}
+
+/** Puts one more thing in the way. */
+export function block(map: WalkMap, { x, z, turn, halfLong, halfWide, round }: Block): void {
+  const [c, s] = [Math.cos(turn), Math.sin(turn)];
+  const reach = SEES / 100 + Math.hypot(halfLong, halfWide) + round;
+  const from = (v: number, origin: number): number => Math.max(0, Math.floor((v - reach - origin) / CELL));
+  const to = (v: number, origin: number, size: number): number => Math.min(size - 1, Math.floor((v + reach - origin) / CELL));
+  for (let row = from(z, map.originZ); row <= to(z, map.originZ, map.height); row++) {
+    const dz = map.originZ + (row + 0.5) * CELL - z;
+    for (let col = from(x, map.originX); col <= to(x, map.originX, map.width); col++) {
+      const dx = map.originX + (col + 0.5) * CELL - x;
+      const [u, v] = [Math.abs(dx * c + dz * s) - halfLong, Math.abs(dz * c - dx * s) - halfWide];
+      const off = (u > 0 || v > 0 ? Math.hypot(Math.max(u, 0), Math.max(v, 0)) : Math.max(u, v)) - round;
+      if (off >= SEES / 100) continue;
+      const i = row * map.width + col;
+      const cm = Math.max(-SEES, Math.floor(off * 100));
+      if (cm < (map.clear[i] as number)) map.clear[i] = cm;
+      if (off < 0 && map.blocked[i] === 0) map.blocked[i] = THING;
+    }
+  }
+}
 
 const indexAt = (map: WalkMap, x: number, z: number): number => {
   const [col, row] = [Math.floor((x - map.originX) / CELL), Math.floor((z - map.originZ) / CELL)];

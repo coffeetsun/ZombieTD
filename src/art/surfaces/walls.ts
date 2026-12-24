@@ -514,7 +514,7 @@ const RECIPES: Record<StyleId, Recipe> = {
     top: ['wood', 1],
   },
   station: {
-    wall: panels('metal', 3, 48, 16),
+    wall: all(panels('metal', 3, 48, 16), (t) => t.rect(0, 84, TILE, 5, ['green', 1])),
     upper: (t) => {
       ribbonWindow(t, 'dark');
       t.rect(0, 84, TILE, 5, ['green', 1]);

@@ -7,7 +7,8 @@ import { createPerson, type PersonView } from '../render/person.ts';
 import type { Quality } from '../render/quality.ts';
 import { spread } from '../render/spread.ts';
 import type { Stage } from '../render/stage.ts';
-import { move, nearestFree, type Spot, type WalkMap, walkSteps } from '../sim/city/walk.ts';
+import { move, nearestFree, type Spot, type WalkMap } from '../sim/city/walk.ts';
+import { propSteps } from '../sim/city/props.ts';
 import type { Look } from '../sim/person/look.ts';
 import type { PlaceFile } from '../sim/place/shape.ts';
 import type { Save } from '../sim/save/shape.ts';
@@ -96,9 +97,9 @@ export async function openWorld(
   { place, look, start, quality, seed }: { place: PlaceFile; look: Look; start: Spot; quality: Quality; seed: number },
   onProgress: (share: number) => void,
 ): Promise<World> {
-  const map = await spread(walkSteps(place), (done, total) => onProgress((0.5 * done) / Math.max(1, total)));
+  const { props, map } = await spread(propSteps(place, seed), (done, total) => onProgress((0.5 * done) / Math.max(1, total)));
   const walk = createWalk(map, start);
-  const city = await buildCity(stage.scene, place, quality, (done, total) => onProgress(0.5 + (0.5 * done) / total), { seed });
+  const city = await buildCity(stage.scene, place, quality, (done, total) => onProgress(0.5 + (0.5 * done) / total), { seed, props });
   const person: PersonView = createPerson(stage.scene, look);
   view.setOrbit({ ...view.orbit(), target: walk.at() });
   const frame = (dt: number, way: { dx: number; dz: number }, settle = false): void => {

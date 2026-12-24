@@ -111,11 +111,42 @@ export function awning(mesh: MeshBuilder, e: Edge, out: readonly [number, number
   mesh.face([[b[0], high, b[1]], [c[0], low, c[1]], [c[0], low - lip, c[1]]], [e.bx - e.ax, 0, e.bz - e.az], (p) => [0.01, -p[1] / TILE_METRES]);
 }
 
-/** The little house over the stairs on a flat roof, with its door. */
-export function stairHead(mesh: MeshBuilder, rings: readonly number[][], roof: number, turn: number, style: StyleId, tint: Colour, luck: Rng): { x: number; z: number; half: number } | null {
+const BLADE_WIDE = 0.8;
+const BLADE_THICK = 0.22;
+
+/** Signs that stand out from a wall, one above the other, at one end of it. */
+export function blades(mesh: MeshBuilder, e: Edge, out: readonly [number, number], s: Storeys, top: number, luck: Rng, clear: (x: number, z: number) => boolean): void {
+  const size = e.to - e.from;
+  const from = Math.max(3.5, s.first + 0.2);
+  const count = Math.min(luck.int(1, 3), Math.floor((top - from - 0.3) / 3));
+  if (size < 3 || count < 1) return;
+  const at = luck.next() < 0.5 ? 0.45 : size - 0.45;
+  const [dx, dz] = [(e.bx - e.ax) / size, (e.bz - e.az) / size];
+  const [x, z] = [e.ax + dx * at, e.az + dz * at];
+  if (!clear(x + out[0] * 1.4, z + out[1] * 1.4)) return;
+  const half = BLADE_THICK / 2;
+  const spot = (off: number, side: number, y: number): Point => [x + out[0] * off + dx * side, y, z + out[1] * off + dz * side];
+  const [near, far] = [0.14, 0.14 + BLADE_WIDE];
+  // Seen from one side the picture begins at the wall, from the other at the street.
+  const facing = dx * -out[1] + dz * out[0] > 0 ? 1 : -1;
+  for (let n = 0; n < count; n++) {
+    const [low, high] = [from + n * 3.05, from + n * 3.05 + 3];
+    const look = luck.int(0, 2);
+    mesh.brush = plain(tileIndex('blades'), WHITE, CUT.gone);
+    for (const side of [1, -1]) {
+      const [a, b] = side * facing > 0 ? [far, near] : [near, far];
+      mesh.face([spot(a, half * side, high), spot(b, half * side, high), spot(b, half * side, low), spot(a, half * side, low)], [dx * side, 0, dz * side], (_, i) => [(look * 32 + (i === 1 || i === 2 ? 26 : 0)) / 96, i < 2 ? 0 : 1]);
+    }
+    mesh.brush = plain(tileIndex('render'), [70, 72, 80], CUT.gone);
+    mesh.face([spot(far, half, high), spot(far, -half, high), spot(far, -half, low), spot(far, half, low)], [out[0], 0, out[1]], () => [0.5, 0.5]);
+    mesh.face([spot(near, half, high), spot(near, -half, high), spot(far, -half, high), spot(far, half, high)], [0, 1, 0], () => [0.5, 0.5]);
+    for (const y of [low + 0.5, high - 0.5]) mesh.face([spot(0, 0.03, y), spot(near, 0.03, y), spot(near, -0.03, y), spot(0, -0.03, y)], [0, 1, 0], () => [0.5, 0.5]);
+  }
+}
+
+/** Where the stairs come out on a flat roof, or null when it is too narrow. `luck` is the same for whoever asks. */
+export function stairSpot(rings: readonly number[][], luck: Rng): { x: number; z: number } | null {
   const outer = rings[0] as number[];
-  const [w, d, h] = [3, 3.4, 2.5];
-  const [c, s] = [Math.cos(turn), Math.sin(turn)];
   let best: { x: number; z: number; room: number } | null = null;
   const box = [Infinity, Infinity, -Infinity, -Infinity] as [number, number, number, number];
   for (let i = 0; i < outer.length; i += 2) {
@@ -128,7 +159,15 @@ export function stairHead(mesh: MeshBuilder, rings: readonly number[][], roof: n
     const room = Math.min(...rings.map((ring) => distanceToRing(ring, x, z)));
     if (best === null || room > best.room) best = { x, z, room };
   }
-  if (best === null || best.room < 2.9) return null;
+  return best === null || best.room < 2.9 ? null : best;
+}
+
+/** The little house over the stairs on a flat roof, with its door. */
+export function stairHead(mesh: MeshBuilder, rings: readonly number[][], roof: number, turn: number, style: StyleId, tint: Colour, luck: Rng): void {
+  const [w, d, h] = [3, 3.4, 2.5];
+  const [c, s] = [Math.cos(turn), Math.sin(turn)];
+  const best = stairSpot(rings, luck);
+  if (best === null) return;
   const { x, z } = best;
   const at = (u: number, v: number): [number, number] => [x + u * c - v * s, z + u * s + v * c];
   const corners = [at(-w / 2, -d / 2), at(w / 2, -d / 2), at(w / 2, d / 2), at(-w / 2, d / 2)];
@@ -144,7 +183,6 @@ export function stairHead(mesh: MeshBuilder, rings: readonly number[][], roof: n
   });
   mesh.brush = plain(tileIndex('roof-slab'), shade(tint, 0.95), CUT.gone);
   mesh.face(corners.map(([px, pz]): Point => [px, roof + h, pz]), [0, 1, 0], (p) => [p[0] / TILE_METRES, p[2] / TILE_METRES]);
-  return { x, z, half: 2.3 };
 }
 
 const OVER = 0.3;

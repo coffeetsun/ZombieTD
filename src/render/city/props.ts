@@ -1,0 +1,202 @@
+import * as THREE from 'three';
+import { modelsOf } from '../../art/props/models.ts';
+import { CAR_COLOURS, PROP_KINDS, type PropKind } from '../../content/props.ts';
+import { type Colour, colourOf } from '../../core/colour.ts';
+import type { Prop } from '../../sim/city/props.ts';
+import type { MeshData } from '../../sim/city/mesh.ts';
+import type { Quality } from '../quality.ts';
+import type { Light } from './material.ts';
+import { poolMaterial, propMaterial } from './material.ts';
+
+/** How far each kind is drawn, in metres past the person, and how many of it at most. */
+interface Reach {
+  far: number;
+  most: number;
+  /** It is still drawn when the camera is far away, because it changes what the place looks like from above. */
+  above: boolean;
+  shadow: boolean;
+}
+const small = (far: number, most: number): Reach => ({ far, most, above: false, shadow: false });
+const REACH: Record<PropKind, Reach> = {
+  tree: { far: 420, most: 1100, above: true, shadow: true },
+  car: { far: 320, most: 500, above: true, shadow: true },
+  bush: { far: 110, most: 320, above: false, shadow: true },
+  lamp: { far: 260, most: 220, above: false, shadow: true },
+  tank: { far: 380, most: 200, above: true, shadow: true },
+  busStop: { far: 160, most: 20, above: false, shadow: true },
+  acUnit: small(150, 320),
+  vent: small(110, 200),
+  bin: small(80, 60),
+  bench: small(90, 60),
+  bicycle: small(80, 100),
+  hydrant: small(70, 40),
+  bollard: small(70, 60),
+  vending: { far: 130, most: 60, above: false, shadow: true },
+  railing: small(150, 200),
+};
+/** The share of those distances and counts at each level. */
+const SHARE: Record<Quality, number> = { high: 1, medium: 0.55, low: 0.3 };
+/** The things around the person are chosen again when they, or the camera's distance, have moved this far. */
+const MOVED = 12;
+/** Above this, in metres from camera to person, only what shows from above is drawn. */
+const ABOVE = 170;
+
+const GREENS: readonly Colour[] = [[255, 255, 255], [236, 244, 214], [220, 232, 226], [255, 238, 206], [206, 222, 200]];
+const MACHINES: readonly Colour[] = [[206, 84, 76], [236, 236, 232], [92, 122, 178]];
+const FRAMES: readonly Colour[] = [[200, 80, 72], [96, 130, 170], [230, 226, 214], [90, 92, 98], [120, 156, 128]];
+
+const paintOf = ({ kind, variant, x, z }: Prop): Colour => {
+  if (kind === 'car') return colourOf(CAR_COLOURS[Math.floor(variant / 6) % CAR_COLOURS.length] as string);
+  const pick = (list: readonly Colour[]): Colour => list[variant % list.length] as Colour;
+  if (kind === 'tree' || kind === 'bush') return GREENS[Math.abs(Math.round(x * 7 + z * 13)) % GREENS.length] as Colour;
+  return kind === 'vending' ? pick(MACHINES) : kind === 'bicycle' ? pick(FRAMES) : [255, 255, 255];
+};
+
+/** Trees come in two sizes, and no two are quite as tall. */
+const scaleOf = ({ kind, variant, x, z }: Prop): number => {
+  if (kind !== 'tree' && kind !== 'bush') return 1;
+  const own = 0.9 + ((Math.abs(Math.round(x * 31 + z * 17)) % 100) / 100) * 0.28;
+  return kind === 'bush' ? own : own * (variant >= 3 ? 0.82 : 1.22);
+};
+
+interface Model {
+  kind: PropKind;
+  mesh: THREE.InstancedMesh;
+  paint: THREE.InstancedBufferAttribute;
+  building: THREE.InstancedBufferAttribute;
+  props: Prop[];
+}
+
+/** Everything that stands in the streets and on roofs. Each model is drawn once for all of its kind that are near. */
+export class PropField {
+  readonly group = new THREE.Group();
+  private readonly models: Model[] = [];
+  private readonly pools: THREE.InstancedMesh | null = null;
+  private readonly lamps: Prop[];
+  private readonly things: { dispose(): void }[] = [];
+  private at = { x: Infinity, z: Infinity, away: 0 };
+  private quality: Quality = 'high';
+
+  constructor(props: readonly Prop[], radius: number, light: Light, levels: THREE.DataTexture) {
+    const material = propMaterial(radius, light, levels);
+    this.things.push(material);
+    for (const kind of PROP_KINDS) {
+      const own = props.filter((p) => p.kind === kind);
+      if (own.length === 0) continue;
+      const shapes = modelsOf(kind);
+      shapes.forEach((data, which) => {
+        const mine = own.filter((p) => p.variant % shapes.length === which);
+        if (mine.length > 0) this.models.push(this.model(kind, data, mine, material));
+      });
+    }
+    this.lamps = props.filter((p) => p.kind === 'lamp');
+    if (this.lamps.length > 0) {
+      const disc = new THREE.PlaneGeometry(13, 13).rotateX(-Math.PI / 2);
+      const glow = poolMaterial(light);
+      this.pools = new THREE.InstancedMesh(disc, glow, Math.min(this.lamps.length, REACH.lamp.most));
+      this.pools.frustumCulled = false;
+      this.pools.renderOrder = 1;
+      this.things.push(disc, glow, this.pools);
+      this.group.add(this.pools);
+    }
+  }
+
+  private model(kind: PropKind, data: MeshData, props: Prop[], material: THREE.Material): Model {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
+    geometry.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3));
+    geometry.setAttribute('uvs', new THREE.BufferAttribute(data.uvs, 2));
+    for (const name of ['tiles', 'more', 'tints', 'facts'] as const) geometry.setAttribute(name, new THREE.BufferAttribute(data[name], 4));
+    geometry.setIndex(new THREE.BufferAttribute(data.indexes, 1));
+    const count = Math.min(props.length, REACH[kind].most);
+    const paint = new THREE.InstancedBufferAttribute(new Uint8Array(count * 4), 4);
+    const building = new THREE.InstancedBufferAttribute(new Float32Array(count), 1);
+    geometry.setAttribute('paint', paint);
+    geometry.setAttribute('standsOn', building);
+    const mesh = new THREE.InstancedMesh(geometry, material, count);
+    mesh.name = kind;
+    // Those chosen are always around the person.
+    mesh.frustumCulled = false;
+    mesh.receiveShadow = true;
+    mesh.castShadow = REACH[kind].shadow;
+    if (kind === 'tree' || kind === 'bush') mesh.customDepthMaterial = this.leafShadow(material);
+    this.things.push(geometry, mesh);
+    this.group.add(mesh);
+    return { kind, mesh, paint, building, props };
+  }
+
+  private leaves: THREE.Material | null = null;
+
+  /** Leaves throw the shadow of leaves, and not of cards. */
+  private leafShadow(material: THREE.Material): THREE.Material {
+    if (this.leaves) return this.leaves;
+    const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
+    depth.onBeforeCompile = (shader) => {
+      const own = material.userData as { tiles?: THREE.Texture };
+      shader.uniforms.uTiles = { value: own.tiles };
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec4 tiles;\nattribute vec4 more;\nattribute vec2 uvs;\nvarying vec3 vPick;\nflat varying float vCut;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPick = vec3(uvs, tiles.x);\nvCut = more.z;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform mediump sampler2DArray uTiles;\nvarying vec3 vPick;\nflat varying float vCut;')
+        .replace('#include <map_fragment>', '#include <map_fragment>\nif (vCut > 5.5 && texture(uTiles, vec3(vPick.xy, floor(vPick.z + 0.5))).a < 0.4) discard;');
+    };
+    this.leaves = depth;
+    this.things.push(depth);
+    return depth;
+  }
+
+  setQuality(quality: Quality): void {
+    this.quality = quality;
+    this.at.x = Infinity;
+  }
+
+  /** Chooses what is drawn again when the person has gone some way. */
+  update(x: number, z: number, away: number): void {
+    if (Math.hypot(x - this.at.x, z - this.at.z) < MOVED && Math.abs(away - this.at.away) < 6 + this.at.away * 0.15) return;
+    this.at = { x, z, away };
+    const share = SHARE[this.quality];
+    const matrix = new THREE.Matrix4();
+    const place = (p: Prop, scale: number, y = p.y): THREE.Matrix4 => {
+      const [c, s] = [Math.cos(p.turn) * scale, Math.sin(p.turn) * scale];
+      return matrix.set(c, 0, -s, p.x, 0, scale, 0, y, s, 0, c, p.z, 0, 0, 0, 1);
+    };
+    for (const { kind, mesh, paint, building, props } of this.models) {
+      const { far, most, above } = REACH[kind];
+      const shown = above || away < ABOVE ? near(props, x, z, far * share + away * (above ? 1 : 0.4), Math.min(mesh.instanceMatrix.count, Math.ceil(most * share))) : [];
+      mesh.visible = shown.length > 0;
+      mesh.count = shown.length;
+      shown.forEach((p, i) => {
+        mesh.setMatrixAt(i, place(p, scaleOf(p)));
+        paint.setXYZ(i, ...paintOf(p));
+        building.setX(i, p.building ?? -1);
+      });
+      for (const attribute of [mesh.instanceMatrix, paint, building]) attribute.needsUpdate = true;
+    }
+    if (this.pools) {
+      const lit = near(this.lamps, x, z, 200 + away, this.pools.instanceMatrix.count);
+      lit.forEach((p, i) => {
+        const [c, s] = [Math.cos(p.turn), Math.sin(p.turn)];
+        this.pools?.setMatrixAt(i, matrix.makeTranslation(p.x + c * 1.5, 0.05, p.z + s * 1.5));
+      });
+      this.pools.count = lit.length;
+      this.pools.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  setNight(night: number): void {
+    if (this.pools) this.pools.visible = night > 0.02;
+  }
+
+  dispose(): void {
+    for (const thing of this.things) thing.dispose();
+  }
+}
+
+/** The nearest things within reach, at most so many. */
+function near(props: readonly Prop[], x: number, z: number, reach: number, most: number): Prop[] {
+  const inReach = props.filter((p) => Math.abs(p.x - x) < reach && Math.abs(p.z - z) < reach && Math.hypot(p.x - x, p.z - z) < reach);
+  if (inReach.length <= most) return inReach;
+  const off = new Map(inReach.map((p) => [p, (p.x - x) ** 2 + (p.z - z) ** 2]));
+  return inReach.sort((a, b) => (off.get(a) as number) - (off.get(b) as number)).slice(0, most);
+}
