@@ -100,6 +100,14 @@ The owner handed the how to Claude ("I trust your decision making").
 - **Setbacks (my call)**: a bad night costs supplies, a wall, an injury, a recruit. It does not end the save. What exactly happens when the player would die is settled in part 2's design.
 - **Time (owner: "40 minutes a day")**: real time, one game day is about 40 real minutes. **(my call)** A pause button, a speed-up for quiet stretches, and sleeping skips the night unless something attacks.
 
+## 6a. How people look
+
+- **The player makes their own person, and everyone looks different (owner, 24 Dec 2026: "I want survivor to look different too. So it is not a plain same look for everyone").** Every survivor, and **(my call)** every zombie, has their own look from a seed.
+- **Pixel people in the world**, drawn in layers by code: body, skin, face, hair, clothes, and what they carry and wear.
+- **Drawn portraits (owner, 24 Dec 2026).** "Everyone, or every important enough character gets a drawn portrait. A proper anime style drawn, else pixel art kinda boring." Layered like the pixel person for clothes, cosmetics and gear, with a detailed face built from features: "maybe 30 each features, like eyes, noses etc", so that the combinations run to hundreds of millions. The portrait changes when clothes and gear change.
+- **One description, two drawings (my call).** A person's look is stored once as a list of choices; the pixel person and the portrait are both drawn from it, so they always agree.
+- **Not designed yet.** Portraits need their own design before any part that shows them (the 系统's screens in part 3, talking to people in part 5). The open decision is where the drawn parts come from, since the game has no artist and must play with no internet: drawn by code, made ahead of time by an image model and checked in, or drawn by a person. The owner has the same open wish in 江湖, and one answer should serve both games.
+
 ## 7. The 系统
 
 - Wakes a few days before the end (owner: "few days before"). Only the player has it.

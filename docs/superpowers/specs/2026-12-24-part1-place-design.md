@@ -1,6 +1,6 @@
 # Part 1: the place
 
-Status: written on 24 Dec 2026 after the throwaway test (`spike/place/` on the branch `claude/spike-place`). Not yet approved. Lines marked **(owner)** are the owner's words or decisions. Lines marked **(my call)** were decided by Claude and are open to change. Lines marked **(test)** are what the throwaway test measured.
+Status: approved by the owner on 24 Dec 2026 ("Yes"), written after the throwaway test (`spike/place/` on the branch `claude/spike-place`). Lines marked **(owner)** are the owner's words or decisions. Lines marked **(my call)** were decided by Claude and are open to change. Lines marked **(test)** are what the throwaway test measured.
 
 Read the whole-game design first: `2026-12-24-game-design.md`. This document is part 1 of its section 13.
 
@@ -148,6 +148,7 @@ Rules for making it **(my call unless marked)**:
 - **The player makes their own (owner: "Create my own").** A short screen at new game: gender, build, skin, hair and its colour, face, top, bottom, shoes. It can be changed later from a mirror or wardrobe.
 - **Everyone looks different (owner: "I want survivor to look different too. So it is not a plain same look for everyone").** People are drawn in layers by code: body, skin, face, hair, clothes, and later what they carry and wear (backpack, weapon, armour, wounds, dirt). The same layers and a seed give every survivor of part 5 their own look, and **(my call)** every zombie too, since each was a person.
 - True scale, about 48 by 72 pixels, facings and a walk cycle as in the test. Step 3 builds the layers and a few choices for each; step 5 fills in the full set and the creation screen.
+- **One description, two drawings (owner, 24 Dec 2026).** The owner wants drawn anime-style portraits as well as pixel people (whole-game design, section 6a). So a person's look is stored once, as a list of choices (gender, build, skin, face shape, eyes, brows, nose, mouth, hair, marks, each piece of clothing and gear), and both the pixel person and the portrait are drawn from it. Part 1 builds that description with room for about 30 choices a feature, and draws the pixel person from it. The portrait itself waits for its own design.
 - Enough choices that a crowd does not show repeats: the bar is that twenty people side by side all read as different people.
 
 ## 9. Insides

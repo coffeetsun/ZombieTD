@@ -2,9 +2,10 @@
 
 A lone-survivor sandbox in the browser: the end of the world comes to a real place the player picks, and they 苟 through it with a 系统 on their side. A 3D city built from real map data, pixel people, every building enterable. The owner plays on an iPad. The repository is named `ZombieTD` from before the idea moved away from tower defence.
 
-Nothing is built yet. The whole-game design is approved; part 1 (the place) is being designed. Start here:
+Nothing is built yet (a throwaway test lives on the branch `claude/spike-place` and at zombietd.vercel.app). The whole-game design and the part 1 design are approved; part 1's steps are being planned one at a time. Start here:
 
 - `docs/superpowers/specs/2026-12-24-game-design.md`: the whole game. Read it before any work.
+- `docs/superpowers/specs/2026-12-24-part1-place-design.md`: part 1, the place. Its section 12 is the order of steps.
 - `docs/mockups/camera-views.html`: the three camera views the owner chose from (they chose C).
 - Designs go in `docs/superpowers/specs/`, plans in `docs/superpowers/plans/`.
 
@@ -13,6 +14,8 @@ Nothing is built yet. The whole-game design is approved; part 1 (the place) is b
 - **Original work only.** Project Zomboid and the 末日 web novels say what kind of game this is. Copy nothing of theirs: names, characters, story, maps, art, music, interface layouts, exact rules.
 - **The player controls one person, always.** Defences, gadgets and recruits are placed, bought or given orders.
 - **Every building can be entered.** No painted doors.
+- **True scale.** The person is 1.75 m beside real buildings; doors, furniture and cars are real size.
+- **Everyone looks different.** The player makes their own person; survivors and zombies each get their own look. Drawn anime-style portraits are wanted and not designed yet (whole-game design, section 6a).
 - **Rules apart from drawing.** What decides what happens runs with no screen and no browser APIs, from a seed, with no `Math.random()`.
 - **Content is data, words are in string tables.** The game is in 简体 Chinese; code and docs are in English.
 - **iPad first** (the owner's has an M5 chip). Touch works for everything.
