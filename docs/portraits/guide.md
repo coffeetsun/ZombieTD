@@ -15,6 +15,15 @@ Code does the rest, so do not ask the model for it:
 - **Skin colour, hair colour and eye colour** are changed by code. That is why the master has mid-tone skin, hair is always made light grey, and eyes are always made bright blue: they are colours the code can find and repaint.
 - **Cutting out** and transparent backgrounds are done by code. Never ask the model for a transparent background; ask for flat magenta.
 
+## Women first, three to one (owner, 24 Dec 2026)
+
+The owner wants far more female portraits than male: about three women for every man.
+
+- **In the game**: of the characters who get a drawn portrait, about three in four are women. The game's rules pick this from the seed.
+- **In the art**: the woman master gets the full lists first (about 30 of each part), and more hair and clothes than that if any part gets extra. The man master gets about 10 of each part.
+- **Order of work**: after the pilot holds together, the next picture is the woman master (`master-f.png`), then her full lists, then the man's shorter lists.
+- The women are drawn attractive, in the same grim modern-day style, and every one is clearly an adult. Portraits are head and shoulders in ordinary survivor clothes.
+
 ## What you need
 
 An image model that takes a picture in and gives an edited picture back, and that leaves the rest of the picture alone when asked. The chat-style ones that edit an uploaded image are the right kind. One that only makes new pictures from words will not work for steps 3 onward.

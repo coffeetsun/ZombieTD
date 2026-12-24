@@ -30,6 +30,16 @@ For each prompt in guide steps 3, 4 and 5:
 
 If a part still fails after four tries, skip it and note it.
 
+## Stage 3, after stage 2: the woman master, then stop
+
+The owner wants about three female portraits for every male one, so the woman master matters most.
+
+1. Give the image model `style.png` and the guide's step 2 prompt with `woman` chosen, changing "aged about 30" to "aged about 25 to 30" and adding one sentence at the end of the second paragraph: "An attractive face with soft, well-balanced features." Everything else in the prompt stays word for word: bald, plain features, blue eyes, beige skin, grey vest, magenta background.
+2. Check it as in stage 1: head straight and centred at the same size and place as `master.png`, truly bald, flat magenta to the edges, clearly an adult woman. Up to five tries.
+3. Save it as `art/portraits/raw/pilot/master-f.png`, commit, push, and **stop**. Tell the owner: "Woman master is pushed. Show it to the main Claude session."
+
+Make no female parts yet: the lists for them come after the master is approved.
+
 ## Finish
 
 Commit and push the pictures. Report to the owner in a short list: which files were made, which were skipped and why, and anything about the model's behaviour that made the job hard (for example "it redraws the mouth whenever the nose changes").
