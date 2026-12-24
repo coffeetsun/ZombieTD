@@ -1,0 +1,28 @@
+import { err, ok, type Result } from '../../core/result.ts';
+import { SAVE_VERSION, SaveSchema, type Save } from './shape.ts';
+
+export type SaveProblem = 'not-a-save' | 'damaged' | 'from-newer-version';
+
+interface Migration {
+  /** The version this one reads. It gives back the next version. */
+  from: number;
+  run(old: object): object;
+}
+
+const MIGRATIONS: readonly Migration[] = [
+  { from: 0, run: (old) => ({ ...old, version: 1, floors: {}, playedSeconds: 0 }) },
+];
+
+/** Reads a save of this version or older. Never changes what it is given. */
+export function parseSave(raw: unknown): Result<Save, SaveProblem> {
+  if (typeof raw !== 'object' || raw === null || !('version' in raw)) return err('not-a-save');
+  const { version } = raw;
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 0) return err('not-a-save');
+  if (version > SAVE_VERSION) return err('from-newer-version');
+  let current: object = raw;
+  for (const migration of MIGRATIONS) {
+    if (migration.from >= version) current = migration.run(current);
+  }
+  const parsed = SaveSchema.safeParse(current);
+  return parsed.success ? ok(parsed.data) : err('damaged');
+}

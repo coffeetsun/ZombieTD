@@ -1,0 +1,11 @@
+{
+  "version": 0,
+  "id": "old",
+  "name": "第1个存档",
+  "seed": 4042322161,
+  "place": null,
+  "person": null,
+  "player": { "x": 12.5, "z": -3, "floor": 0, "building": null },
+  "clock": { "day": 3, "minute": 615 },
+  "changes": {}
+}
