@@ -1,0 +1,88 @@
+import { expect, test, type Page } from '@playwright/test';
+import { S } from '../../src/content/strings/zh.ts';
+import { fakeMap, newGame, tap } from './map.ts';
+
+type Finger = { x: number; y: number; id: number };
+const person = (page: Page) => page.evaluate(() => window.__debug?.person() ?? { x: 0, z: 0 });
+const yaw = (page: Page) => page.evaluate(() => window.__debug?.orbit().yaw ?? 0);
+
+async function fingers(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: Finger[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  return { down: (...f: Finger[]) => send('touchStart', f), move: (...f: Finger[]) => send('touchMove', f), up: (...f: Finger[]) => send('touchEnd', f) };
+}
+
+async function play(page: Page): Promise<void> {
+  await fakeMap(page);
+  await page.goto('/?debug=1');
+  await newGame(page);
+  await expect.poll(() => page.evaluate(() => window.__debug?.person() !== null)).toBe(true);
+}
+
+test('a thumb in the corner walks, while another finger turns the camera', async ({ page }) => {
+  await play(page);
+  const touch = await fingers(page);
+  const [from, looked] = [await person(page), await yaw(page)];
+  const thumb = { x: 130, y: 650, id: 1 };
+  await touch.down(thumb);
+  await touch.move({ ...thumb, y: 600 });
+  await expect(page.locator('.stick.held')).toBeVisible();
+  await expect.poll(async () => Math.hypot((await person(page)).x - from.x, (await person(page)).z - from.z)).toBeGreaterThan(1);
+  expect(await yaw(page)).toBe(looked);
+  await touch.down({ ...thumb, y: 600 }, { x: 800, y: 400, id: 2 });
+  await touch.move({ ...thumb, y: 600 }, { x: 700, y: 400, id: 2 });
+  await expect.poll(() => yaw(page)).toBeGreaterThan(looked + 0.3);
+  await touch.up();
+  await expect(page.locator('.stick.held')).toHaveCount(0);
+  await page.waitForTimeout(200);
+  const rest = await person(page);
+  await page.waitForTimeout(300);
+  expect(await person(page)).toEqual(rest);
+});
+
+test('where they stand is kept, and the quality too', async ({ page }) => {
+  await play(page);
+  await page.keyboard.down('ArrowUp');
+  await expect.poll(async () => Math.hypot(...(Object.values(await person(page)) as [number, number]))).toBeGreaterThan(1);
+  await page.keyboard.up('ArrowUp');
+  await page.waitForTimeout(150);
+  const stood = await person(page);
+  const level = page.getByRole('button', { name: S.quality });
+  const before = await level.textContent();
+  await level.tap();
+  const after = await level.textContent();
+  expect(after).not.toBe(before);
+  await tap(page, S.backToTitle);
+  await page.getByRole('button', { name: S.continue }).waitFor();
+  expect(await page.evaluate(() => window.__debug?.person())).toBeNull();
+  await page.reload();
+  await tap(page, S.continue);
+  await expect(level).toHaveText(after ?? '');
+  const back = await person(page);
+  expect(back.x).toBeCloseTo(stood.x, 5);
+  expect(back.z).toBeCloseTo(stood.z, 5);
+});
+
+test('after a while in the background and a turn of the screen, all is as it was', async ({ page }) => {
+  await play(page);
+  const before = await person(page);
+  await page.keyboard.down('KeyW');
+  // The page is hidden with a key held, and comes back much later.
+  await page.evaluate(() => {
+    const set = (state: string): void => {
+      Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    set('hidden');
+    const until = performance.now() + 1500;
+    while (performance.now() < until);
+    set('visible');
+  });
+  await page.waitForTimeout(300);
+  const after = await person(page);
+  expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeLessThan(1);
+  await page.keyboard.up('KeyW');
+  await page.setViewportSize({ width: 834, height: 1194 });
+  await expect.poll(() => page.evaluate(() => document.querySelector('canvas')?.height)).toBe(1194);
+  expect(await page.evaluate(() => window.__debug?.stats().triangles)).toBeGreaterThan(1000);
+});

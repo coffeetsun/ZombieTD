@@ -47,16 +47,17 @@ function box(width: number, height: number, depth: number, x: number, z: number,
   return mesh;
 }
 
-/** A plain scene for judging scale: a marker as tall as a person, and boxes 3, 9 and 30 m tall. */
-export function buildGreyScene(scene: THREE.Scene): void {
+/** A plain scene for judging scale: a marker as tall as a person, and boxes 3, 9 and 30 m tall. It can be hidden. */
+export function buildGreyScene(scene: THREE.Scene): THREE.Object3D {
+  const group = new THREE.Group();
   scene.background = new THREE.Color(SKY);
-  scene.add(gridGround());
-  scene.add(box(0.5, 1.75, 0.3, 0, 0, 0xe6e6e6));
-  scene.add(box(4, 3, 4, -5, -3, 0x9a9da1));
-  scene.add(box(8, 9, 8, 7, -10, 0x8c8f94));
-  scene.add(box(12, 30, 12, -14, -24, 0x7e8287));
+  group.add(gridGround());
+  group.add(box(0.5, 1.75, 0.3, 0, 0, 0xe6e6e6));
+  group.add(box(4, 3, 4, -5, -3, 0x9a9da1));
+  group.add(box(8, 9, 8, 7, -10, 0x8c8f94));
+  group.add(box(12, 30, 12, -14, -24, 0x7e8287));
 
-  scene.add(new THREE.HemisphereLight(0xe8ecf0, 0x5a5c60, 1.6));
+  group.add(new THREE.HemisphereLight(0xe8ecf0, 0x5a5c60, 1.6));
   const sun = new THREE.DirectionalLight(0xffffff, 2.2);
   sun.position.set(30, 60, 25);
   sun.target.position.set(-4, 0, -12);
@@ -66,5 +67,7 @@ export function buildGreyScene(scene: THREE.Scene): void {
   sun.shadow.camera.right = sun.shadow.camera.top = 45;
   sun.shadow.camera.far = 160;
   sun.shadow.normalBias = 0.05;
-  scene.add(sun, sun.target);
+  group.add(sun, sun.target);
+  scene.add(group);
+  return group;
 }

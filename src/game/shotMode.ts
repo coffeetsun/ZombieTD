@@ -8,9 +8,14 @@ export interface Shot {
   distance: number;
   quality: Quality;
   ui: boolean;
+  /** A recorded landmark to stand in, or null for the grey scene. */
+  place: string | null;
+  /** Where in it to stand, in metres from its middle. */
+  x: number;
+  z: number;
 }
 
-/** Reads `?shot=1&yaw=&pitch=&distance=&quality=&ui=`. Angles in the address are in degrees. */
+/** Reads `?shot=1&yaw=&pitch=&distance=&quality=&ui=&place=&x=&z=`. Angles in the address are in degrees. */
 export function parseShot(search: string): Shot | null {
   const query = new URLSearchParams(search);
   if (query.get('shot') !== '1') return null;
@@ -27,5 +32,7 @@ export function parseShot(search: string): Shot | null {
     distance: number('distance', 1, DEFAULT_ORBIT.distance),
   });
   const quality = QUALITIES.find((q) => q === query.get('quality')) ?? 'high';
-  return { yaw, pitch, distance, quality, ui: query.get('ui') !== '0' };
+  const named = query.get('place') ?? '';
+  const place = /^[a-z-]+$/.test(named) ? named : null;
+  return { yaw, pitch, distance, quality, ui: query.get('ui') !== '0', place, x: number('x', 1, 0), z: number('z', 1, 0) };
 }

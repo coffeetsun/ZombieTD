@@ -1,19 +1,23 @@
 import { S } from '../content/strings/zh.ts';
 import { buildGreyScene } from '../render/greyScene.ts';
 import { attachOrbit, clampOrbit, DEFAULT_ORBIT, type Orbit } from '../render/orbit.ts';
+import { firstQuality, QUALITIES } from '../render/quality.ts';
 import { aimCamera, createStage, type Stage } from '../render/stage.ts';
+import { defaultLook } from '../sim/person/look.ts';
+import { type PlaceFile, PlaceSchema } from '../sim/place/shape.ts';
 import type { Save } from '../sim/save/shape.ts';
-import { showAreaMap } from '../ui/areaMap.ts';
-import { button, h } from '../ui/dom.ts';
 import { showNewGame } from '../ui/newGame.ts';
 import { fatal, notify } from '../ui/notice.ts';
+import type { Stick } from '../ui/stick.ts';
 import '../ui/style.css';
 import { showTitle } from '../ui/title.ts';
 import { installDebug } from './debug.ts';
 import { createMapSource } from './fetch/source.ts';
-import { createPlayClock } from './playClock.ts';
-import { openSaves, type SaveStore } from './saves.ts';
+import { openWorld, startPlay, type View, type World } from './play.ts';
+import { openSaves } from './saves.ts';
 import { parseShot } from './shotMode.ts';
+
+const QUALITY_SETTING = 'quality';
 
 function byId<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -21,35 +25,10 @@ function byId<T extends HTMLElement>(id: string): T {
   return el as T;
 }
 
-/** The game itself. For now that is the grey scene and a way back. */
-function play(stage: Stage, ui: HTMLElement, store: SaveStore, save: Save, leave: () => void): void {
-  const clock = createPlayClock(save.playedSeconds, performance.now());
-  const keep = async (): Promise<void> => {
-    const kept = await store.write({ ...save, playedSeconds: clock.seconds(performance.now()) }, Date.now());
-    // Without storage the title already says that nothing is kept.
-    if (!kept.ok && store.usable) notify(S.notSaved);
-  };
-  const onVisibility = (): void => {
-    if (document.visibilityState === 'visible') return clock.resume(performance.now());
-    clock.pause(performance.now());
-    void keep();
-  };
-  document.addEventListener('visibilitychange', onVisibility);
-
-  const back = button(S.backToTitle, () => {
-    back.disabled = true;
-    document.removeEventListener('visibilitychange', onVisibility);
-    void keep().then(leave);
-  });
-  const { place, player } = save;
-  // The map covers the whole screen, so the 3D picture behind it rests.
-  const map =
-    place &&
-    button(S.areaMap, () => {
-      stage.stop();
-      showAreaMap(ui, place, player, { close: () => stage.start() });
-    });
-  ui.replaceChildren(h('div', 'hud', back, map));
+/** A recorded landmark, which the development and preview servers answer with. It is not part of the game. */
+async function recorded(name: string): Promise<PlaceFile> {
+  const answer = await fetch(`/places/${name}.json`);
+  return PlaceSchema.parse(await answer.json());
 }
 
 async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Promise<void> {
@@ -59,24 +38,63 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
     orbit = clampOrbit(next);
     aimCamera(stage.camera, orbit);
   };
-  buildGreyScene(stage.scene);
+  const view: View = { orbit: () => orbit, setOrbit };
+  const grey = buildGreyScene(stage.scene);
   setOrbit(orbit);
-  installDebug(location.search, { stats: stage.stats, orbit: () => orbit, setOrbit });
+  let world: World | null = null;
+  let stick: Stick | null = null;
+  installDebug(location.search, {
+    stats: stage.stats,
+    orbit: () => orbit,
+    setOrbit,
+    person: () => world?.walk.at() ?? null,
+    walkTo: (x, z) => world?.walk.goTo(x, z),
+  });
 
   if (shot) {
     stage.setQuality(shot.quality);
+    if (shot.place !== null) {
+      grey.visible = false;
+      const place = await recorded(shot.place);
+      await openWorld(stage, view, { place, look: defaultLook(), start: shot, quality: shot.quality }, () => undefined);
+    }
   } else {
-    attachOrbit(canvas, () => orbit, setOrbit);
+    attachOrbit(canvas, () => orbit, setOrbit, (e) => stick?.takes(e) ?? false);
     stage.start();
   }
-  if (shot?.ui !== false) {
+  if (shot?.ui !== false && !shot?.place) {
     const store = await openSaves();
+    const chosen = await store.readSetting(QUALITY_SETTING);
+    let quality = QUALITIES.find((q) => q === chosen) ?? firstQuality(navigator.hardwareConcurrency);
     const seed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
     /** Choosing a place covers the whole screen, so the 3D picture behind it rests. */
     const wake = (): void => (shot ? undefined : stage.start());
     const start = (save: Save): void => {
-      wake();
-      play(stage, ui, store, save, toTitle);
+      grey.visible = save.place === null;
+      setOrbit(DEFAULT_ORBIT);
+      stage.setQuality(quality);
+      void startPlay({
+        stage,
+        view,
+        canvas,
+        ui,
+        store,
+        save,
+        quality,
+        setQuality(next) {
+          quality = next;
+          stage.setQuality(next);
+          void store.writeSetting(QUALITY_SETTING, next);
+        },
+        setStick: (next) => (stick = next),
+        setWorld: (next) => (world = next),
+        leave() {
+          grey.visible = true;
+          setOrbit(DEFAULT_ORBIT);
+          wake();
+          toTitle();
+        },
+      });
     };
     const cancel = (): void => {
       wake();

@@ -5,6 +5,10 @@ export interface Debug {
   stats(): ReturnType<Stage['stats']>;
   orbit(): Orbit;
   setOrbit(orbit: Orbit): void;
+  /** Where the person is. Null outside a game with a place. */
+  person(): { x: number; z: number } | null;
+  /** Sends the person straight there. */
+  walkTo(x: number, z: number): void;
 }
 
 declare global {

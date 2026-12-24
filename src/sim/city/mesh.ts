@@ -22,6 +22,12 @@ export const shade = ([r, g, b]: Colour, by: number): Colour => {
   return [channel(r), channel(g), channel(b)];
 };
 
+/** The first colour with this share of the second in it. */
+export const blend = (a: Colour, b: Colour, share: number): Colour => {
+  const channel = (i: 0 | 1 | 2): number => Math.round(a[i] + (b[i] - a[i]) * share);
+  return [channel(0), channel(1), channel(2)];
+};
+
 /** Smaller rings than this, in square metres, are not worth drawing. */
 const SMALLEST = 1;
 /** A flat shape whose triangles miss its area by more than this share came from a broken outline. */

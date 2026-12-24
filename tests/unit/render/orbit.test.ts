@@ -8,11 +8,11 @@ test('starts close, looking down at the person', () => {
 test('limits hold', () => {
   let o = DEFAULT_ORBIT;
   for (let i = 0; i < 1000; i++) o = orbitStep(o, { turn: 0, tilt: 1, zoom: 1 });
-  expect(o.pitch).toBeCloseTo(rad(80));
-  expect(o.distance).toBe(900);
+  expect(o.pitch).toBeCloseTo(rad(85));
+  expect(o.distance).toBe(1200);
   for (let i = 0; i < 1000; i++) o = orbitStep(o, { turn: 0, tilt: -1, zoom: -1 });
-  expect(o.pitch).toBeCloseTo(rad(15));
-  expect(o.distance).toBe(6);
+  expect(o.pitch).toBeCloseTo(rad(12));
+  expect(o.distance).toBe(4);
 });
 
 test('yaw wraps and stays finite', () => {
@@ -40,11 +40,11 @@ test('the camera sits at its distance from the target', () => {
 });
 
 /** An element that is only what attachOrbit needs, so gestures run with no screen. */
-function pad(): { fire(type: string, props?: object): Event; orbit(): Orbit; style: { touchAction?: string } } {
+function pad(skip?: (e: PointerEvent) => boolean): { fire(type: string, props?: object): Event; orbit(): Orbit; style: { touchAction?: string } } {
   const style: { touchAction?: string } = {};
   const el = Object.assign(new EventTarget(), { style, setPointerCapture: () => undefined });
   let orbit = DEFAULT_ORBIT;
-  attachOrbit(el as unknown as HTMLElement, () => orbit, (o) => (orbit = o));
+  attachOrbit(el as unknown as HTMLElement, () => orbit, (o) => (orbit = o), skip);
   return {
     style,
     orbit: () => orbit,
@@ -114,4 +114,15 @@ test('the right mouse button tilts, the wheel zooms', () => {
   expect(p.fire('contextmenu').defaultPrevented).toBe(true);
   expect(p.fire('wheel', { deltaY: 100, deltaMode: 0, ctrlKey: false }).defaultPrevented).toBe(true);
   expect(p.orbit().distance).toBeGreaterThan(14.5);
+});
+
+test('a finger that belongs to something else leaves the camera alone, and the other one turns it', () => {
+  const p = pad((e) => e.clientX < 200);
+  p.fire('pointerdown', finger(1, 100, 600));
+  p.fire('pointermove', finger(1, 150, 500));
+  expect(p.orbit()).toEqual(DEFAULT_ORBIT);
+  p.fire('pointerdown', finger(2, 700, 300));
+  p.fire('pointermove', finger(2, 600, 380));
+  expect(p.orbit().yaw).toBeGreaterThan(0.6);
+  expect(p.orbit()).toMatchObject({ pitch: rad(50), distance: 14.5 });
 });

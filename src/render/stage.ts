@@ -15,19 +15,22 @@ export interface Stage {
   frame(dt: number): void;
   start(): void;
   stop(): void;
-  stats(): { fps: number; calls: number; triangles: number };
+  /** Runs before each frame while the stage is going, `dt` seconds after the last. One at a time; null for none. */
+  onFrame(act: ((dt: number) => void) | null): void;
+  /** `script` is the milliseconds a frame takes to work out and hand over, not to paint. */
+  stats(): { fps: number; script: number; calls: number; triangles: number };
 }
 
-/** With this lens a 1.75 m person fills about a sixth of the screen's height at the default orbit. */
-export const LENS = 34;
+/** With this lens a 1.75 m person, drawn facing the camera, fills about a sixth of the screen's height at the default orbit. */
+export const LENS = 40;
 const FAR = 3000;
 
 export function createStage(canvas: HTMLCanvasElement, quality: Quality): Result<Stage, 'no-webgl2'> {
   let renderer: THREE.WebGLRenderer;
   try {
-    const context = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
+    const context = canvas.getContext('webgl2', { antialias: true, alpha: false, stencil: true, powerPreference: 'high-performance' });
     if (context === null) return err('no-webgl2');
-    renderer = new THREE.WebGLRenderer({ canvas, context });
+    renderer = new THREE.WebGLRenderer({ canvas, context, stencil: true });
   } catch {
     return err('no-webgl2');
   }
@@ -40,6 +43,8 @@ export function createStage(canvas: HTMLCanvasElement, quality: Quality): Result
   let loop: number | null = null;
   let last = 0;
   let fps = 0;
+  let script = 0;
+  let act: ((dt: number) => void) | null = null;
 
   const frame = (dt: number): void => {
     if (dt > 0) fps = fps === 0 ? 1 / dt : fps + (1 / dt - fps) * 0.05;
@@ -59,8 +64,12 @@ export function createStage(canvas: HTMLCanvasElement, quality: Quality): Result
 
   const tick = (now: number): void => {
     loop = requestAnimationFrame(tick);
-    frame((now - last) / 1000);
+    const began = performance.now();
+    const dt = Math.max(0, now - last) / 1000;
     last = now;
+    act?.(dt);
+    frame(dt);
+    script += (performance.now() - began - script) * 0.05;
   };
 
   window.addEventListener('resize', resize);
@@ -91,7 +100,10 @@ export function createStage(canvas: HTMLCanvasElement, quality: Quality): Result
       if (loop !== null) cancelAnimationFrame(loop);
       loop = null;
     },
-    stats: () => ({ fps, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }),
+    onFrame(next) {
+      act = next;
+    },
+    stats: () => ({ fps, script, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }),
   });
 }
 

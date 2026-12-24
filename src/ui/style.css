@@ -445,3 +445,48 @@ progress::-webkit-progress-value {
   top: max(16px, env(safe-area-inset-top));
   right: max(16px, env(safe-area-inset-right));
 }
+
+/* Where the thumb steers. It waits faintly in its corner, and comes to the thumb. */
+#ui > .stick {
+  pointer-events: none;
+}
+.stick {
+  position: absolute;
+  top: calc(100% - env(safe-area-inset-bottom) - 130px);
+  left: calc(env(safe-area-inset-left) + 130px);
+  display: none;
+  width: 128px;
+  height: 128px;
+  margin: -64px 0 0 -64px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  box-sizing: border-box;
+  opacity: 0.3;
+}
+.stick.held {
+  opacity: 0.55;
+}
+.stick .knob {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 48px;
+  height: 48px;
+  margin: -24px 0 0 -24px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+@media (any-pointer: coarse) {
+  .stick {
+    display: block;
+  }
+}
+
+.building {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  background: var(--night);
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+}

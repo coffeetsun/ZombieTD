@@ -3,7 +3,7 @@ import { centroid } from '../../core/poly.ts';
 import { hash32 } from '../../core/rng.ts';
 import { runAll, type Steps } from '../../core/steps.ts';
 import type { Building, PlaceFile } from '../place/shape.ts';
-import { type Colour, colourOf, fillRings, MeshBuilder, type MeshData, shade, soundRings } from './mesh.ts';
+import { blend, type Colour, colourOf, fillRings, MeshBuilder, type MeshData, shade, soundRings } from './mesh.ts';
 
 /** Where one building is in its chunk's mesh, and the box around it. */
 export interface BuildingRange {
@@ -28,6 +28,9 @@ export interface Chunk {
   ranges: BuildingRange[];
 }
 
+/** The flat map's colours are loud, to be told apart at a glance. A city of them needs this much grey. */
+const GREY: Colour = [150, 146, 138];
+const GREYED = 0.4;
 const WALL = 0.82;
 const ROOF = 1.12;
 const UNDERSIDE = 0.55;
@@ -57,7 +60,7 @@ export function* buildingSteps(place: PlaceFile, chunkSize: number): Steps<{ chu
     const chunk = open.get(`${cx},${cz}`) ?? { cx, cz, mesh: new MeshBuilder(), facts: [], ranges: [] };
     open.set(`${cx},${cz}`, chunk);
 
-    const own = shade(colourOf(KIND_TABLE[b.kind].colour), 1 + SPREAD * ((hash32(b.id) / 2 ** 31) - 1));
+    const own = shade(blend(colourOf(KIND_TABLE[b.kind].colour), GREY, GREYED), 1 + SPREAD * ((hash32(b.id) / 2 ** 31) - 1));
     const [wall, roof, underside]: Colour[] = [shade(own, WALL), shade(own, ROOF), shade(own, UNDERSIDE)] as const;
     const ground = b.floors[0] ?? b.height;
     const above = b.floors[1] ?? ground;

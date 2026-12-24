@@ -91,10 +91,11 @@ function layArea(to: Record<'ground' | 'streets' | 'water' | 'waterMask', MeshBu
   const sound = soundRings(rings);
   const triangles = sound && fillRings(sound);
   if (!sound || !triangles) return;
-  // Shapes were cut in a circle around the place. From that cut they go on, out into the haze.
+  // Shapes were cut in a circle around the place. From that cut, water and green go on, out into the haze.
   const onRim = (ax: number, az: number, bx: number, bz: number): boolean => Math.min(Math.hypot(ax, az), Math.hypot(bx, bz)) > radius * 0.999;
-  const lay = (mesh: MeshBuilder, y: number, colour: Colour): void => {
+  const lay = (mesh: MeshBuilder, y: number, colour: Colour, goesOn = true): void => {
     mesh.flat(sound, triangles, y, colour);
+    if (!goesOn) return;
     const out = (radius + SKIRT) / radius;
     const outer = sound[0] as number[];
     for (let i = 0; i < outer.length; i += 2) {
@@ -112,7 +113,7 @@ function layArea(to: Record<'ground' | 'streets' | 'water' | 'waterMask', MeshBu
     lay(to.waterMask, 0, COLOURS.water);
   } else if (cls === 'green') lay(to.ground, GREEN, COLOURS.green);
   // Railway land is as bare as a paved square.
-  else lay(to.streets, GREEN, cls === 'rail' ? COLOURS.railway : COLOURS.paved);
+  else lay(to.streets, GREEN, cls === 'rail' ? COLOURS.railway : COLOURS.paved, false);
 }
 
 /** A street's own line at one height, without repeated points. */

@@ -2,6 +2,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig } from 'vitest/config';
 import packageJson from './package.json' with { type: 'json' };
 import { S } from './src/content/strings/zh.ts';
+import { recordedPlaces } from './tests/helpers/server.ts';
 
 const NIGHT = '#14161a';
 
@@ -10,6 +11,7 @@ export default defineConfig({
   // three.js alone is over the default limit, and everything is kept on the device anyway.
   build: { target: 'es2023', chunkSizeWarningLimit: 1500 },
   plugins: [
+    recordedPlaces(),
     VitePWA({
       // A new version waits until the game is next started. It never changes the game mid-play.
       registerType: 'prompt',

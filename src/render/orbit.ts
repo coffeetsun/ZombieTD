@@ -10,7 +10,7 @@ export interface Orbit {
 export const rad = (degrees: number): number => (degrees * Math.PI) / 180;
 
 const TURN = Math.PI * 2;
-const LIMITS = { pitch: [rad(15), rad(80)], distance: [6, 900] } as const;
+const LIMITS = { pitch: [rad(12), rad(85)], distance: [4, 1200] } as const;
 /** The camera looks at the middle of the person, not at their feet. */
 const LOOK_HEIGHT = 0.9;
 
@@ -55,14 +55,18 @@ const WHEEL_PINCH = 0.01;
 /** Points for each line, for mice that report lines. */
 const LINE = 16;
 
-/** One finger or left drag turns; pinch or wheel zooms; two fingers up and down, or right drag, tilts. */
-export function attachOrbit(el: HTMLElement, get: () => Orbit, set: (o: Orbit) => void): void {
+/**
+ * One finger or left drag turns; pinch or wheel zooms; two fingers up and down, or right drag, tilts.
+ * Touches that `skip` says yes to belong to something else.
+ */
+export function attachOrbit(el: HTMLElement, get: () => Orbit, set: (o: Orbit) => void, skip: (e: PointerEvent) => boolean = () => false): void {
   const down = new Map<number, { x: number; y: number }>();
   const step = (turn: number, tilt: number, zoom: number): void => set(orbitStep(get(), { turn, tilt, zoom }));
 
   el.style.touchAction = 'none';
 
   el.addEventListener('pointerdown', (e) => {
+    if (skip(e)) return;
     down.set(e.pointerId, { x: e.clientX, y: e.clientY });
     el.setPointerCapture(e.pointerId);
   });
