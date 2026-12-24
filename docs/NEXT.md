@@ -10,7 +10,7 @@
 
 ## Next
 
-- **Part 1, step 4: the look outside** (part 1 design, sections 7 and 12): pixel surfaces, roofs, street detail, light, day and night, weather. It is the owner's checkpoint: they approve the look before more is built on it. Its plan is not written yet.
+- **Part 1, step 4: the look outside** (part 1 design, sections 7 and 12): pixel surfaces, roofs, street detail, light, day and night, weather. It is the owner's checkpoint: they approve the look before more is built on it. Its plan is `docs/superpowers/plans/2026-12-24-part1-step4-the-look.md`.
 
 ## Numbers from step 3
 
