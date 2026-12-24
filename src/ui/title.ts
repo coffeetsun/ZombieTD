@@ -1,9 +1,9 @@
 import { fill } from '../core/fill.ts';
 import { S } from '../content/strings/zh.ts';
 import type { SaveProblem } from '../sim/save/migrate.ts';
-import { newSave, type Save } from '../sim/save/shape.ts';
+import type { Save } from '../sim/save/shape.ts';
 import type { ListedSave, SaveStore } from '../sim/save/store.ts';
-import { button, h } from './dom.ts';
+import { button, h, randomId } from './dom.ts';
 import { notify } from './notice.ts';
 import { oneAtATime } from './once.ts';
 
@@ -51,9 +51,6 @@ const PROBLEMS: Record<SaveProblem | 'missing' | 'storage-failed', string> = {
   'storage-failed': S.notSaved,
 };
 
-const randomNumber = (): number => crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
-const randomId = (): string => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
-
 function download(name: string, text: string): void {
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
   const link = h('a', '');
@@ -64,8 +61,8 @@ function download(name: string, text: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-/** Shows the title. It settles when the screen is up, and calls `start` when a save is chosen. */
-export async function showTitle(root: HTMLElement, store: SaveStore, on: { start(save: Save): void }): Promise<void> {
+/** Shows the title. It settles when the screen is up. `start` gets the save that is chosen. */
+export async function showTitle(root: HTMLElement, store: SaveStore, on: { newGame(): void; start(save: Save): void }): Promise<void> {
   let listOpen = false;
   const failed = (): void => notify(S.actionFailed);
   const once = oneAtATime(failed);
@@ -84,14 +81,6 @@ export async function showTitle(root: HTMLElement, store: SaveStore, on: { start
       if (save.ok) on.start(save.value);
       else notify(save.error === 'storage-failed' ? S.readFailed : PROBLEMS[save.error]);
     });
-
-  const startNew = once(async () => {
-    const listed = await store.list();
-    const save = newSave(randomId(), newSaveName(listed.ok ? listed.value : []), randomNumber());
-    const written = await store.write(save, Date.now());
-    if (!written.ok) notify(store.usable ? S.notSaved : S.storageOff);
-    on.start(save);
-  });
 
   const importFile = (file: File) =>
     once(async () => {
@@ -174,7 +163,7 @@ export async function showTitle(root: HTMLElement, store: SaveStore, on: { start
           '',
           listed.ok ? null : button(S.retry, once(render)),
           newest === null ? null : button(S.continue, load(newest), 'primary'),
-          button(S.newGame, startNew, newest === null ? 'primary' : ''),
+          button(S.newGame, once(async () => on.newGame()), newest === null ? 'primary' : ''),
           rows.length === 0 ? null : savesButton,
           list,
           importButton(),

@@ -1,0 +1,184 @@
+import { type LatLon, toMetres } from '../core/geo.ts';
+import type { RawFeatures } from '../sim/place/raw.ts';
+import type { PlaceFile } from '../sim/place/shape.ts';
+import type { FetchProblem, FetchProgress, Found, SearchProblem, Theme } from '../sim/place/source.ts';
+
+/** The steps of choosing a place, with no screen and no network. */
+
+/** The pin may leave the middle of the small map by this many metres before another is read. */
+const PIN_ROOM = 600;
+
+interface Trail {
+  /** What was searched for last, and what came of it. */
+  query: string;
+  found: Found[];
+}
+
+export interface SmallMap {
+  centre: LatLon;
+  raw: RawFeatures;
+}
+
+interface OnMap extends Trail {
+  /** Where the pin is. */
+  centre: LatLon;
+  map: SmallMap | null;
+}
+
+export type SearchMessage = SearchProblem | 'too-few';
+
+interface Searching extends Trail {
+  busy: boolean;
+  message: SearchMessage | null;
+}
+
+export type NewGameState =
+  | (Searching & { at: 'search' })
+  | (Searching & { at: 'results' })
+  | (OnMap & { at: 'pin'; loading: boolean; message: FetchProblem | null })
+  | (OnMap & {
+      at: 'downloading';
+      /** What an earlier try brought. */
+      resume: Partial<RawFeatures>;
+      progress: Partial<Record<Theme, { done: number; total: number }>>;
+      bytes: number;
+    })
+  | (OnMap & { at: 'problem'; problem: FetchProblem; partial: Partial<RawFeatures> })
+  | (Trail & {
+      at: 'confirm';
+      place: PlaceFile;
+      seed: number;
+      colourBy: 'kind' | 'height';
+      saving: boolean;
+      message: 'not-kept' | null;
+    });
+
+export type NewGameEvent =
+  | { type: 'search'; query: string }
+  | { type: 'found'; found: Found[] }
+  | { type: 'searchFailed'; problem: SearchProblem }
+  | { type: 'pick'; found: Found }
+  | { type: 'map'; centre: LatLon; raw: RawFeatures }
+  | { type: 'mapFailed'; problem: FetchProblem }
+  | { type: 'move'; centre: LatLon }
+  | { type: 'here' }
+  | { type: 'progress'; progress: FetchProgress }
+  | { type: 'fetchFailed'; problem: FetchProblem; partial: Partial<RawFeatures> }
+  | { type: 'tooFew' }
+  | { type: 'made'; place: PlaceFile; seed: number }
+  | { type: 'retry' }
+  | { type: 'colour'; by: 'kind' | 'height' }
+  | { type: 'save' }
+  | { type: 'saveFailed' }
+  | { type: 'back' };
+
+export const FIRST: NewGameState = { at: 'search', query: '', found: [], busy: false, message: null };
+
+type In<At extends NewGameState['at']> = Extract<NewGameState, { at: At }>;
+
+const trailOf = ({ query, found }: Trail): Trail => ({ query, found });
+
+const isFar = (map: LatLon, pin: LatLon): boolean => {
+  const { x, z } = toMetres(map, pin);
+  return Math.hypot(x, z) > PIN_ROOM;
+};
+
+const searching = (s: In<'search' | 'results'>, event: NewGameEvent): NewGameState => {
+  switch (event.type) {
+    case 'search':
+      return s.busy ? s : { ...s, query: event.query, busy: true, message: null };
+    case 'found':
+      return s.busy ? { ...s, at: 'results', found: event.found, busy: false } : s;
+    case 'searchFailed':
+      return s.busy ? { ...s, busy: false, message: event.problem } : s;
+    case 'pick': {
+      const { found } = event;
+      if (s.at !== 'results' || found.tooLarge) return s;
+      return { at: 'pin', ...trailOf(s), centre: { lat: found.lat, lon: found.lon }, map: null, loading: true, message: null };
+    }
+    default:
+      return s;
+  }
+};
+
+const pinning = (s: In<'pin'>, event: NewGameEvent): NewGameState => {
+  switch (event.type) {
+    case 'map':
+      // The pin may have gone on while the map was on its way: then the next one is read.
+      return s.loading ? { ...s, map: { centre: event.centre, raw: event.raw }, loading: isFar(event.centre, s.centre) } : s;
+    case 'mapFailed':
+      return s.loading ? { ...s, loading: false, message: event.problem } : s;
+    case 'move': {
+      const far = s.map !== null && isFar(s.map.centre, event.centre);
+      return { ...s, centre: event.centre, ...(far && { loading: true, message: null }) };
+    }
+    case 'retry':
+      return s.loading || s.message === null ? s : { ...s, loading: true, message: null };
+    case 'here':
+      return { at: 'downloading', ...trailOf(s), centre: s.centre, map: s.map, resume: {}, progress: {}, bytes: 0 };
+    case 'back':
+      return { at: 'results', ...trailOf(s), busy: false, message: null };
+    default:
+      return s;
+  }
+};
+
+/** Back from the download to the pin. A small map that is missing or too far off is asked for again. */
+const toPin = (s: OnMap): NewGameState => {
+  const pin: NewGameState = { at: 'pin', ...trailOf(s), centre: s.centre, map: s.map, loading: s.map === null, message: null };
+  return pinning(pin, { type: 'move', centre: s.centre });
+};
+
+/** The next state. An event that makes no sense in this one gives back the same state. */
+export function step(s: NewGameState, event: NewGameEvent): NewGameState {
+  switch (s.at) {
+    case 'search':
+    case 'results':
+      return searching(s, event);
+    case 'pin':
+      return pinning(s, event);
+    case 'downloading':
+      switch (event.type) {
+        case 'progress': {
+          const { theme, done, total, bytes } = event.progress;
+          return { ...s, bytes, progress: { ...s.progress, [theme]: { done, total } } };
+        }
+        case 'fetchFailed':
+          return { at: 'problem', ...trailOf(s), centre: s.centre, map: s.map, problem: event.problem, partial: event.partial };
+        case 'tooFew':
+          return { at: 'search', ...trailOf(s), busy: false, message: 'too-few' };
+        case 'made':
+          return {
+            at: 'confirm',
+            ...trailOf(s),
+            place: event.place,
+            seed: event.seed,
+            colourBy: 'kind',
+            saving: false,
+            message: null,
+          };
+        case 'back':
+          return toPin(s);
+        default:
+          return s;
+      }
+    case 'problem':
+      if (event.type === 'retry') {
+        return { at: 'downloading', ...trailOf(s), centre: s.centre, map: s.map, resume: s.partial, progress: {}, bytes: 0 };
+      }
+      return event.type === 'back' ? toPin(s) : s;
+    case 'confirm':
+      switch (event.type) {
+        case 'colour':
+          return s.colourBy === event.by ? s : { ...s, colourBy: event.by };
+        case 'save':
+          return s.saving ? s : { ...s, saving: true, message: null };
+        case 'saveFailed':
+          return s.saving ? { ...s, saving: false, message: 'not-kept' } : s;
+        case 'back':
+          return s.saving ? s : { at: 'search', ...trailOf(s), busy: false, message: null };
+        default:
+          return s;
+      }
+  }
+}

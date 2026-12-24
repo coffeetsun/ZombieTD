@@ -10,7 +10,7 @@ import { type Standing, standAll } from './heights.ts';
 import { settleKinds } from './kindOf.ts';
 import { createNear } from './near.ts';
 import type { RawFeatures } from './raw.ts';
-import type { Building, Need, PlaceFile, PlacePoint } from './shape.ts';
+import type { Building, Ground, Need, PlaceFile, PlacePoint, Street } from './shape.ts';
 
 const FEWEST_BUILDINGS = 30;
 /** Shops the map is less sure of than this are dropped. */
@@ -235,6 +235,37 @@ function pointsOf(raw: RawFeatures, centre: LatLon, radius: number, drafts: read
   return points;
 }
 
+function streetsOf(raw: RawFeatures, centre: LatLon, radius: number): Street[] {
+  return raw.roads.flatMap((road) => {
+    const cls = streetClass(road.cls, road.subtype);
+    const line = simplify(flatten(centre, road.pts, false), FINE);
+    return lineInCircle(line, radius).map((pts) => ({
+      pts: pts.map(round),
+      cls,
+      width: round(road.width !== undefined && road.width > 0 ? Math.min(60, road.width) : WIDTH[cls]),
+      level: road.level === 'unknown' ? ('ground' as const) : road.level,
+    }));
+  });
+}
+
+/** Land and water. `onRoof` tells which pools to leave out. */
+function groundOf(raw: RawFeatures, centre: LatLon, radius: number, onRoof: (ring: readonly number[]) => boolean): Ground[] {
+  return raw.areas.flatMap((a) => {
+    const cls = groundClass(a.cls);
+    const rings = cls === null ? null : outline(centre, a.rings);
+    if (cls === null || rings === null || (cls === 'water' && onRoof(rings[0] ?? []))) return [];
+    const cut = rings.map((ring) => (clipToCircle(simplify(ring, FINE), radius)[0] ?? []).map(round));
+    const [outer, ...holes] = cut;
+    if (outer === undefined || outer.length < 6) return [];
+    return [{ cls, rings: [outer, ...holes.filter((h) => h.length >= 6)] }];
+  });
+}
+
+/** Streets, land and water alone, to choose a spot on before the rest is read. */
+export function sketchPlace(raw: RawFeatures, centre: LatLon, radius: number): Pick<PlaceFile, 'streets' | 'ground'> {
+  return { streets: streetsOf(raw, centre, radius), ground: groundOf(raw, centre, radius, () => false) };
+}
+
 /** Turns loose map features into the game's own description of the place. The same input and seed always give the same place. */
 export function makePlace(raw: RawFeatures, seed: number, centre: LatLon, radius: number): Result<PlaceFile, 'too-few-buildings'> {
   const drafts = draftAll(raw, centre, radius);
@@ -264,17 +295,6 @@ export function makePlace(raw: RawFeatures, seed: number, centre: LatLon, radius
     };
   });
 
-  const streets = raw.roads.flatMap((road) => {
-    const cls = streetClass(road.cls, road.subtype);
-    const line = simplify(flatten(centre, road.pts, false), FINE);
-    return lineInCircle(line, radius).map((pts) => ({
-      pts: pts.map(round),
-      cls,
-      width: round(road.width !== undefined && road.width > 0 ? Math.min(60, road.width) : WIDTH[cls]),
-      level: road.level === 'unknown' ? ('ground' as const) : road.level,
-    }));
-  });
-
   const roofs = createNear<Draft>(200);
   for (const d of drafts) roofs.add(d, d.x, d.z);
   const onRoof = (ring: readonly number[]): boolean => {
@@ -282,15 +302,15 @@ export function makePlace(raw: RawFeatures, seed: number, centre: LatLon, radius
     const { x, z } = centroid(ring);
     return roofs.within(x, z, 400).some((d) => d.pieces.some((piece) => contains(piece, x, z)));
   };
-  const ground = raw.areas.flatMap((a) => {
-    const cls = groundClass(a.cls);
-    const rings = cls === null ? null : outline(centre, a.rings);
-    if (cls === null || rings === null || (cls === 'water' && onRoof(rings[0] ?? []))) return [];
-    const cut = rings.map((ring) => (clipToCircle(simplify(ring, FINE), radius)[0] ?? []).map(round));
-    const [outer, ...holes] = cut;
-    if (outer === undefined || outer.length < 6) return [];
-    return [{ cls, rings: [outer, ...holes.filter((h) => h.length >= 6)] }];
-  });
 
-  return ok({ formatVersion: 1, centre, radius, source: { name: 'overture', release: raw.release }, buildings, streets, ground, points });
+  return ok({
+    formatVersion: 1,
+    centre: { lat: centre.lat, lon: centre.lon },
+    radius,
+    source: { name: 'overture', release: raw.release },
+    buildings,
+    streets: streetsOf(raw, centre, radius),
+    ground: groundOf(raw, centre, radius, onRoof),
+    points,
+  });
 }

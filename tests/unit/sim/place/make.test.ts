@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { makePlace } from '../../../../src/sim/place/make.ts';
+import { makePlace, sketchPlace } from '../../../../src/sim/place/make.ts';
 import type { RawFeatures } from '../../../../src/sim/place/raw.ts';
 import { type Building, type PlaceFile, PlaceSchema } from '../../../../src/sim/place/shape.ts';
 import { summarise } from '../../../../src/sim/place/summary.ts';
@@ -113,6 +113,14 @@ test('a missing height is guessed from neighbours of the same kind, in whole flo
     expect(b.height).toBeLessThanOrEqual(1.8 * 1.15 * 30);
     expect(b.height % 3).toBeCloseTo(0);
     expect(b.floors).toHaveLength(Math.round(b.height / 3));
+  }
+});
+
+test('a guess never makes a needle of a small building', () => {
+  const near = [0, 1, 2].map((i) => building(`n${i}`, i * 30, 0, 8, { height: 200, cls: 'apartments' }));
+  for (let seed = 1; seed <= 10; seed++) {
+    const b = find(town([...near, building('mine', 0, 40, 6, { cls: 'apartments' })], {}, seed), 'mine');
+    expect(b.height).toBeLessThanOrEqual(6 * 4 * 1.15 + 1.5);
   }
 });
 
@@ -302,4 +310,14 @@ test('every place made fits the shape, has at most two decimals, and floors that
   ];
   for (const n of numbers) expect(Number(n.toFixed(2))).toBe(n);
   for (const b of p.buildings) expect(sum(b.floors)).toBeCloseTo(b.height, 6);
+});
+
+test('a sketch has the streets and the land of the place it is for', () => {
+  const features = raw(houses(30), {
+    roads: [{ pts: ring([-900, 0], [900, 0]), cls: 'primary', level: 'ground' }],
+    areas: [{ rings: [box(0, 100, 40)], cls: 'water' }],
+  });
+  const { streets, ground } = make(features);
+  expect(sketchPlace(features, CENTRE, 800)).toEqual({ streets, ground });
+  expect(streets).toHaveLength(1);
 });

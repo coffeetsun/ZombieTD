@@ -1,17 +1,27 @@
 import { expect, test } from '@playwright/test';
 import { S } from '../../src/content/strings/zh.ts';
+import { newSave } from '../../src/sim/save/shape.ts';
+import { fakeMap, newGame, tap, toConfirm } from './map.ts';
 
-test('without storage the title says so and the game still starts', async ({ page }) => {
+const SAVE_FILE = {
+  name: 'save.json',
+  mimeType: 'application/json',
+  buffer: Buffer.from(JSON.stringify({ game: 'moshi', version: 2, save: newSave('x', 'from a file', 5) })),
+};
+
+test('without storage the title says so, and a place that cannot be kept is not started', async ({ page }) => {
   await page.addInitScript(() => {
     IDBFactory.prototype.open = () => {
       throw new Error('denied');
     };
   });
+  await fakeMap(page);
   await page.goto('/');
   await expect(page.getByText(S.storageOff)).toBeVisible();
   await expect(page).toHaveScreenshot('title-no-storage.png');
-  await page.getByRole('button', { name: S.newGame }).tap();
-  await expect(page.getByRole('button', { name: S.backToTitle })).toBeVisible();
+  await toConfirm(page);
+  await tap(page, S.start);
+  await expect(page.getByText(S.notKept)).toBeVisible();
 });
 
 test('a device that cannot draw gets a message, not a blank page', async ({ page }) => {
@@ -23,8 +33,9 @@ test('a device that cannot draw gets a message, not a blank page', async ({ page
 });
 
 test('saves that cannot be read are said so, and trying again brings them back', async ({ page }) => {
+  await fakeMap(page);
   await page.goto('/');
-  await page.getByRole('button', { name: S.newGame }).tap();
+  await newGame(page);
   await page.evaluate(() => {
     const real = IDBObjectStore.prototype.getAll;
     IDBObjectStore.prototype.getAll = function () {
@@ -47,9 +58,10 @@ test('storage that stops answering gives a message, and the title still works', 
     IDBDatabase.prototype.transaction = () =>
       ({ objectStore: () => ({ put: request, get: request, getAll: request }), abort() {} }) as unknown as IDBTransaction;
   });
-  await page.getByRole('button', { name: S.newGame }).tap();
+  await page.locator('input[type=file]').setInputFiles(SAVE_FILE);
   await expect(page.getByText(S.notSaved)).toBeVisible();
-  await expect(page.getByRole('button', { name: S.backToTitle })).toBeVisible();
+  await tap(page, S.newGame);
+  await expect(page.getByRole('heading', { name: S.searchTitle })).toBeVisible();
 });
 
 test('an error inside a button is shown, and the next tap works', async ({ page }) => {
@@ -61,8 +73,8 @@ test('an error inside a button is shown, and the next tap works', async ({ page 
       throw new Error('broken');
     };
   });
-  await page.getByRole('button', { name: S.newGame }).tap();
+  await page.locator('input[type=file]').setInputFiles(SAVE_FILE);
   await expect(page.getByText(S.actionFailed)).toBeVisible();
-  await page.getByRole('button', { name: S.newGame }).tap();
-  await expect(page.getByRole('button', { name: S.backToTitle })).toBeVisible();
+  await tap(page, S.newGame);
+  await expect(page.getByRole('heading', { name: S.searchTitle })).toBeVisible();
 });

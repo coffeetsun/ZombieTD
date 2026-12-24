@@ -63,11 +63,15 @@ export interface Neighbour {
   height: number;
 }
 
+/** A guess is never taller than this many times the building is wide. */
+const SLENDEREST = 4;
+
 /** The middle height of these neighbours, nudged by footprint: a large one in a tall district is tall. */
 export function fromNeighbours(area: number, neighbours: readonly Neighbour[]): number | null {
   if (neighbours.length < ENOUGH_NEIGHBOURS) return null;
   const usual = median(neighbours.map((n) => n.area));
-  return median(neighbours.map((n) => n.height)) * clamp(Math.sqrt(area / usual), 0.6, 1.8);
+  const height = median(neighbours.map((n) => n.height)) * clamp(Math.sqrt(area / usual), 0.6, 1.8);
+  return Math.min(height, SLENDEREST * Math.sqrt(area));
 }
 
 /** Heights and floors for every building, in order. Every draft must have its kind. */

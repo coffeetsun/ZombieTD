@@ -17,8 +17,9 @@ test('opens and plays with no internet', async ({ page, context, baseURL }) => {
   await page.reload();
 
   await expect(page.getByRole('heading', { name: S.title })).toBeVisible();
+  // Choosing a place opens, though a search would need the internet.
   await page.getByRole('button', { name: S.newGame }).tap();
-  await expect(page.getByRole('button', { name: S.backToTitle })).toBeVisible();
+  await expect(page.getByRole('heading', { name: S.searchTitle })).toBeVisible();
   // The address with a question mark opens too.
   await page.goto('/?debug=1');
   await expect(page.getByRole('heading', { name: S.title })).toBeVisible();

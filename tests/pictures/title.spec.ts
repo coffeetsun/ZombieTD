@@ -2,13 +2,14 @@ import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { S } from '../../src/content/strings/zh.ts';
 import { newSave } from '../../src/sim/save/shape.ts';
+import { fakeMap, newGame, tap } from './map.ts';
 
-const tap = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).tap();
 const rows = (page: Page) => page.locator('.saves li');
 
 /** Starts a new game and comes back to the title. */
 async function playOnce(page: Page): Promise<void> {
-  await tap(page, S.newGame);
+  await fakeMap(page);
+  await newGame(page);
   await tap(page, S.backToTitle);
   await expect(page.getByRole('button', { name: S.continue })).toBeVisible();
 }
@@ -65,9 +66,9 @@ test('a save comes in from a file, a cut one does not, and deleting asks first',
 });
 
 test('a finger turns the camera in the game', async ({ page }) => {
+  await fakeMap(page);
   await page.goto('/?debug=1');
-  await tap(page, S.newGame);
-  await expect(page.getByRole('button', { name: S.backToTitle })).toBeVisible();
+  await newGame(page);
   const yaw = () => page.evaluate(() => window.__debug?.orbit().yaw);
   const before = await yaw();
   const touch = await page.context().newCDPSession(page);

@@ -4,10 +4,12 @@ import { attachOrbit, clampOrbit, DEFAULT_ORBIT, type Orbit } from '../render/or
 import { aimCamera, createStage, type Stage } from '../render/stage.ts';
 import type { Save } from '../sim/save/shape.ts';
 import { button, h } from '../ui/dom.ts';
+import { showNewGame } from '../ui/newGame.ts';
 import { fatal, notify } from '../ui/notice.ts';
 import '../ui/style.css';
 import { showTitle } from '../ui/title.ts';
 import { installDebug } from './debug.ts';
+import { createMapSource } from './fetch/source.ts';
 import { createPlayClock } from './playClock.ts';
 import { openSaves, type SaveStore } from './saves.ts';
 import { parseShot } from './shotMode.ts';
@@ -60,8 +62,23 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
   }
   if (shot?.ui !== false) {
     const store = await openSaves();
-    const title = (): Promise<void> => showTitle(ui, store, { start: (save) => play(ui, store, save, () => void title()) });
-    await title();
+    const seed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
+    /** Choosing a place covers the whole screen, so the 3D picture behind it rests. */
+    const wake = (): void => (shot ? undefined : stage.start());
+    const start = (save: Save): void => {
+      wake();
+      play(ui, store, save, toTitle);
+    };
+    const cancel = (): void => {
+      wake();
+      toTitle();
+    };
+    const newGame = (): void => {
+      stage.stop();
+      showNewGame(ui, { map: createMapSource(), store, now: () => Date.now(), seed }, { start, cancel });
+    };
+    const toTitle = (): void => void showTitle(ui, store, { start, newGame }).catch(() => notify(S.actionFailed));
+    await showTitle(ui, store, { start, newGame });
   }
   if (shot) {
     stage.frame(0);
