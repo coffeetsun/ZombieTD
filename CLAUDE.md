@@ -2,12 +2,36 @@
 
 A lone-survivor sandbox in the browser: the end of the world comes to a real place the player picks, and they 苟 through it with a 系统 on their side. A 3D city built from real map data, pixel people, every building enterable. The owner plays on an iPad. The repository is named `ZombieTD` from before the idea moved away from tower defence.
 
-Nothing is built yet (a throwaway test lives on the branch `claude/spike-place` and at zombietd.vercel.app). The whole-game design and the part 1 design are approved; part 1's steps are being planned one at a time. Start here:
+## Where things stand
+
+Part 1, step 1 (foundations) is built: an empty installable offline app with a title screen, versioned saves, a grey test scene, tests and kept pictures. There is no game in it yet. `docs/NEXT.md` says what comes next. The whole-game design and the part 1 design are approved; part 1's steps are being planned one at a time. A throwaway test lives on the branch `claude/spike-place` and at zombietd.vercel.app. Start here:
 
 - `docs/superpowers/specs/2026-12-24-game-design.md`: the whole game. Read it before any work.
 - `docs/superpowers/specs/2026-12-24-part1-place-design.md`: part 1, the place. Its section 12 is the order of steps.
 - `docs/mockups/camera-views.html`: the three camera views the owner chose from (they chose C).
 - Designs go in `docs/superpowers/specs/`, plans in `docs/superpowers/plans/`.
+
+## Commands
+
+Node 22. `npm install` first.
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | the game while working on it |
+| `npm run build`, `npm run preview` | the built game in `dist/`, and serving it |
+| `npm run check` | types, string tables, and the guards (layers, pure rules, no Chinese outside the tables) |
+| `npm test` | every Vitest test, guards included |
+| `npm run pictures` | builds, then compares the kept pictures and runs the offline and storage tests in Chromium |
+| `npm run pictures:update` | makes the kept pictures again. Look at each one before committing it |
+| `npm run icons` | draws the app icons into `public/icons/` |
+
+Addresses for looking: `?shot=1&yaw=&pitch=&distance=&quality=high|medium|low&ui=0|1` draws one still frame (angles in degrees, distance in metres) and sets `data-ready="1"` on the body. `?debug=1` adds `window.__debug` with `stats()`, `orbit()` and `setOrbit()`.
+
+## Layers
+
+`src/` has seven layers that import only leftward: `core` (maths, seed), `content` (tables and strings), `sim` (rules and the save's shape), `art`, `render` (three.js), `ui`, `game` (the entry, storage). Imports name the `.ts` file. `core` and `sim` use no browser APIs, clock or `Math.random`. Tests in `tests/guards/` hold all of this.
+
+A change to the save's shape means: raise `SAVE_VERSION` in `src/sim/save/shape.ts`, add a migration in `migrate.ts`, and keep a fixture of the old shape.
 
 ## Rules that do not bend
 
