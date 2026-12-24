@@ -1,0 +1,13 @@
+{
+  "name": "spike-place",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host"
+  },
+  "dependencies": { "three": "0.188.0" },
+  "devDependencies": { "@types/three": "0.188.0", "typescript": "7.1.2", "vite": "8.4.6" }
+}
