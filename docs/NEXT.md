@@ -8,7 +8,7 @@
 
 ## Next
 
-- **Part 1, step 3: the city as shapes** (part 1 design, sections 7, 8 and 12). It needs a plan from the main session first. It reads only the place file.
+- **Part 1, step 3: the city as shapes** (part 1 design, sections 7, 8 and 12). Its plan is `docs/superpowers/plans/2026-12-24-part1-step3-city-shapes.md`. It reads only the place file.
 
 ## For the owner, whenever they like
 
