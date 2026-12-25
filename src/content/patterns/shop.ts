@@ -178,7 +178,7 @@ function manicure(n: number): Part[] {
 }
 /** A desk with somebody's chair behind it and two before it. */
 function advice(): Part[] {
-  return [{ piece: 'desk-office', u: 0, v: 1.35, turn: 2 }, may({ piece: 'chair-office', u: 0, v: 0.5, turn: 0 }), may({ piece: 'computer', u: 0.3, v: 1.35, turn: 2, y: 0.74 }), may({ piece: 'chair-pad', u: -0.35, v: 2, turn: 2 }), may({ piece: 'chair-pad', u: 0.35, v: 2, turn: 2 })];
+  return [{ piece: 'desk-office', u: 0, v: 1.35, turn: 2 }, may({ piece: 'chair-office', u: 0.24, v: 0.7, turn: 0 }), may({ piece: 'computer', u: 0.3, v: 1.35, turn: 2, y: 0.74 }), may({ piece: 'chair-pad', u: -0.35, v: 2, turn: 2 }), may({ piece: 'chair-pad', u: 0.35, v: 2, turn: 2 })];
 }
 /** Treadmills side by side, their heads to the wall. */
 function treads(most: number): Part[][] {

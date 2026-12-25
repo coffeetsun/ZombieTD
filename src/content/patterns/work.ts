@@ -3,18 +3,18 @@ import { back, counters, g, may, maybe, one, type Part, type Pattern, type Role,
 
 /** Offices and practices, and the rooms behind shops where nobody buys anything. */
 
-/** A desk with a chair and what one works at. */
-const place = (chair: PieceId = 'chair-office'): Part[] => [{ piece: 'desk-office', u: 0, v: 0.35, turn: 0 }, may({ piece: 'computer', u: 0.12, v: 0.22, turn: 0, y: 0.74 }), may({ piece: chair, u: 0.1, v: 1, turn: 2 })];
+/** A desk with a chair and what one works at. The chair stands a little aside, so that somebody else gets to the drawers. */
+const place = (chair: PieceId = 'chair-office'): Part[] => [{ piece: 'desk-office', u: 0, v: 0.35, turn: 0 }, may({ piece: 'computer', u: 0.12, v: 0.22, turn: 0, y: 0.74 }), may({ piece: chair, u: 0.24, v: 1, turn: 2 })];
 /** Four desks together, two against two, with a screen between them. */
 const four: Part[] = [-0.704, 0.704].flatMap((u): Part[] => [
   { piece: 'desk-office', u, v: 0.38, turn: 0 }, { piece: 'desk-office', u, v: -0.38, turn: 2 },
   may({ piece: 'computer', u: u + 0.1, v: 0.24, turn: 0, y: 0.74 }), may({ piece: 'computer', u: u - 0.1, v: -0.24, turn: 2, y: 0.74 }),
-  may({ piece: 'chair-office', u: u + 0.1, v: 1.03, turn: 2 }), may({ piece: 'chair-office', u: u - 0.1, v: -1.03, turn: 0 }),
+  may({ piece: 'chair-office', u: u + 0.24, v: 1.03, turn: 2 }), may({ piece: 'chair-office', u: u - 0.24, v: -1.03, turn: 0 }),
 ]);
-const pair: Part[] = [{ piece: 'desk-office', u: 0, v: 0.38, turn: 0 }, { piece: 'desk-office', u: 0, v: -0.38, turn: 2 }, may({ piece: 'computer', u: 0.1, v: 0.24, turn: 0, y: 0.74 }), may({ piece: 'computer', u: -0.1, v: -0.24, turn: 2, y: 0.74 }), may({ piece: 'chair-office', u: 0.1, v: 1.03, turn: 2 }), may({ piece: 'chair-office', u: -0.1, v: -1.03, turn: 0 })];
+const pair: Part[] = [{ piece: 'desk-office', u: 0, v: 0.38, turn: 0 }, { piece: 'desk-office', u: 0, v: -0.38, turn: 2 }, may({ piece: 'computer', u: 0.1, v: 0.24, turn: 0, y: 0.74 }), may({ piece: 'computer', u: -0.1, v: -0.24, turn: 2, y: 0.74 }), may({ piece: 'chair-office', u: 0.24, v: 1.03, turn: 2 }), may({ piece: 'chair-office', u: -0.24, v: -1.03, turn: 0 })];
 const reception = (n: number, behind: PieceId | null = null): Part[][] => counters('desk-front', n, { ...(behind ? { back: [behind] } : {}), gap: 1 });
 /** A doctor's desk at the wall with a chair for whoever comes. */
-const doctor: Part[] = [{ piece: 'desk-office', u: 0, v: 0.35, turn: 0 }, may({ piece: 'computer', u: 0.2, v: 0.22, turn: 0, y: 0.74 }), may({ piece: 'chair-office', u: 0.15, v: 1, turn: 2 }), may({ piece: 'chair-pad', u: -1.02, v: 0.5, turn: 3 })];
+const doctor: Part[] = [{ piece: 'desk-office', u: 0, v: 0.35, turn: 0 }, may({ piece: 'computer', u: 0.2, v: 0.22, turn: 0, y: 0.74 }), may({ piece: 'chair-office', u: 0.24, v: 1, turn: 2 }), may({ piece: 'chair-pad', u: -1.02, v: 0.5, turn: 3 })];
 const couch: Part[] = [{ piece: 'couch', u: 0, v: 0.34, turn: 1 }];
 
 export const WORK_PATTERNS: Partial<Record<Role, readonly Pattern[]>> = {

@@ -180,7 +180,7 @@ function* street(frame: Frame, storey: Storey, rng: Rng, all: Trade | null): Ste
 }
 
 /** Lines drawn on a little at both ends, so that what lies between them and a wall is a piece by itself and joins nothing. */
-const drawnOn = (lines: readonly Seg[]): Seg[] => lines.flatMap(([ax, az, bx, bz]): Seg[] => {
+export const drawnOn = (lines: readonly Seg[]): Seg[] => lines.flatMap(([ax, az, bx, bz]): Seg[] => {
   const long = Math.hypot(bx - ax, bz - az);
   if (long < 0.3) return [[ax, az, bx, bz]];
   const [dx, dz] = [((bx - ax) / long) * PASS, ((bz - az) / long) * PASS];
@@ -299,7 +299,7 @@ const touches = (g: Ground, [ax, az, bx, bz]: Seg): boolean => {
  * A floor by whose each part is. Each region hangs together and holds its seed. What is cut off from its own goes to
  * the neighbour with which it shares the most wall; what touches nobody is left.
  */
-function regions(shape: Shape, lines: readonly Seg[], nameAt: (x: number, z: number) => number, seeds: readonly (readonly [number, number])[]): { regions: (Shape | null)[]; left: Shape[] } {
+export function regions(shape: Shape, lines: readonly Seg[], nameAt: (x: number, z: number) => number, seeds: readonly (readonly [number, number])[]): { regions: (Shape | null)[]; left: Shape[] } {
   const laid = layOut([...segsOf(shape), ...lines]);
   const g = groundOf(shape);
   const names = laid.faces.map((f) => {
@@ -389,6 +389,51 @@ const LARGE = 150;
 /** What a floor is that nobody rents. */
 const EMPTY = ['office', 'office', 'home', 'home', 'store'] as const;
 
+/** A floor that several share: the blocks between its landing or its corridors, and whether each has a way in. */
+export interface Divided {
+  blocks: Block[];
+  /** What belongs to everybody. */
+  shared(x: number, z: number): boolean;
+  lines: Seg[];
+  /** From where one comes into a block. */
+  isWay(x: number, z: number): boolean;
+  turn: number;
+}
+
+/** Lays a landing by the stairs, or corridors on a floor larger than `from`, and cuts what is left into so many pieces with a way in. */
+export function* divide(shape: Shape, own: readonly Core[], wanted: number, rng: Rng, { from = CORRIDORS_FROM, reach = 13, most = 6 }: { from?: number; reach?: number; most?: number } = {}): Steps<Divided | null> {
+  const g = groundOf(shape);
+  let best: Divided | null = null;
+  // A landing by the stairs, the same with a way along one side of them, or corridors.
+  const tries: ('landing' | 'near' | 'far' | 'corridors')[] = g.size > from || own.length > 1 ? ['corridors'] : ['landing', 'near', 'far', 'corridors'];
+  for (const how of tries) {
+    const walks = how === 'corridors' ? new Corridors(shape, own, { reach, most }) : null;
+    if (walks) yield* walks.grow(true);
+    const landings = own.flatMap((c) => {
+      const lift = liftBox(c);
+      const [v0, v1] = [Math.min(-c.lane, lift?.[1] ?? 0) - INNER / 2, Math.max(c.lane, lift?.[3] ?? 0) + INNER / 2];
+      const before = corners(c, [-LANDING, v0, -INNER / 2, v1]);
+      if (how === 'landing') return [before];
+      const box = how === 'near' ? ([-LANDING, v0 - PASSAGE, longOf(c), v0] as const) : ([-LANDING, v1, longOf(c), v1 + PASSAGE] as const);
+      return [before, corners(c, [...box])];
+    });
+    const shared = (x: number, z: number): boolean => own.some((c) => c.open && offBox(c, wellOf(c), x, z) < INNER / 2) || (walks ? walks.has(x, z) : landings.some((l) => inBox(l, x, z)));
+    const lines = [...coreLines(own), ...own.filter((c) => c.open).flatMap((c) => around(corners(c, wellOf(c), INNER / 2))), ...(walks ? walks.boxesOf() : landings).flatMap(around)];
+    const isWay = (x: number, z: number): boolean => (coreUse(own, x, z) === null ? shared(x, z) : own.some((c) => {
+      const [u, v] = within(c, x, z);
+      return !c.open && u < c.land + 0.1 && u > -INNER && Math.abs(v) < c.lane + INNER;
+    }));
+    const turn = walks?.ground.turn ?? (own[0] ? (((own[0].turn % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2)) : g.turn);
+    const free = regions(shape, drawnOn(lines), (x, z) => (coreUse(own, x, z) !== null || shared(x, z) ? -1 : 0), []).left;
+    yield STOP;
+    const blocks = yield* share(free.map((s): Block => ({ shape: s, plot: new Plot(s, turn, isWay, [], true) })), wanted, rng.fork('share', how));
+    const good = blocks.filter((b) => hasWay(b));
+    if (best === null || good.length > best.blocks.filter((b) => hasWay(b)).length) best = { blocks, shared, lines, isWay, turn };
+    if (good.length >= wanted) break;
+  }
+  return best;
+}
+
 function* above(frame: Frame, storey: Storey, rng: Rng): Steps<Scheme> {
   const cores = coresOn(frame, storey.floor);
   const scheme: Scheme = { lines: [], units: [], shared: () => null, rest: [] };
@@ -405,34 +450,7 @@ function* above(frame: Frame, storey: Storey, rng: Rng): Steps<Scheme> {
     // The largest piece of a floor has the most of them.
     const mine = tenants.splice(0, n === shapes.length - 1 ? tenants.length : Math.max(1, Math.round((tenants.length * g.size) / storey.area)));
     const wanted = Math.max(1, mine.length);
-    let best: { blocks: Block[]; shared(x: number, z: number): boolean; lines: Seg[]; isWay(x: number, z: number): boolean; turn: number } | null = null;
-    // A landing by the stairs, the same with a way along one side of them, or corridors.
-    const tries: ('landing' | 'near' | 'far' | 'corridors')[] = g.size > CORRIDORS_FROM || own.length > 1 ? ['corridors'] : ['landing', 'near', 'far', 'corridors'];
-    for (const how of tries) {
-      const walks = how === 'corridors' ? new Corridors(shape, own, { reach: 13, most: 6 }) : null;
-      if (walks) yield* walks.grow(true);
-      const landings = own.flatMap((c) => {
-        const lift = liftBox(c);
-        const [v0, v1] = [Math.min(-c.lane, lift?.[1] ?? 0) - INNER / 2, Math.max(c.lane, lift?.[3] ?? 0) + INNER / 2];
-        const before = corners(c, [-LANDING, v0, -INNER / 2, v1]);
-        if (how === 'landing') return [before];
-        const box = how === 'near' ? ([-LANDING, v0 - PASSAGE, longOf(c), v0] as const) : ([-LANDING, v1, longOf(c), v1 + PASSAGE] as const);
-        return [before, corners(c, [...box])];
-      });
-      const shared = (x: number, z: number): boolean => own.some((c) => c.open && offBox(c, wellOf(c), x, z) < INNER / 2) || (walks ? walks.has(x, z) : landings.some((l) => inBox(l, x, z)));
-      const lines = [...coreLines(own), ...own.filter((c) => c.open).flatMap((c) => around(corners(c, wellOf(c), INNER / 2))), ...(walks ? walks.boxesOf() : landings).flatMap(around)];
-      const isWay = (x: number, z: number): boolean => (coreUse(own, x, z) === null ? shared(x, z) : own.some((c) => {
-        const [u, v] = within(c, x, z);
-        return !c.open && u < c.land + 0.1 && u > -INNER && Math.abs(v) < c.lane + INNER;
-      }));
-      const turn = walks?.ground.turn ?? (own[0] ? (((own[0].turn % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2)) : g.turn);
-      const free = regions(shape, drawnOn(lines), (x, z) => (coreUse(own, x, z) !== null || shared(x, z) ? -1 : 0), []).left;
-      yield STOP;
-      const blocks = yield* share(free.map((s): Block => ({ shape: s, plot: new Plot(s, turn, isWay, [], true) })), wanted, rng.fork('share', how));
-      const good = blocks.filter((b) => hasWay(b));
-      if (best === null || good.length > best.blocks.filter((b) => hasWay(b)).length) best = { blocks, shared, lines, isWay, turn };
-      if (good.length >= wanted) break;
-    }
+    const best = yield* divide(shape, own, wanted, rng);
     if (!best) continue;
     const { blocks, shared, lines, isWay, turn } = best;
     ways.push({ ground: g, at: shared });
@@ -456,7 +474,7 @@ function* above(frame: Frame, storey: Storey, rng: Rng): Steps<Scheme> {
   return scheme;
 }
 
-interface Block {
+export interface Block {
   shape: Shape;
   plot: Plot;
   /** Whether somebody can come into it: worked out when it is first asked. */
@@ -464,7 +482,7 @@ interface Block {
 }
 
 /** Whether there is a wall towards the landing long enough for a door, with room to stand behind it. */
-function hasWay(b: Block): boolean {
+export function hasWay(b: Block): boolean {
   if (b.way !== undefined) return b.way;
   b.way = b.plot.way >= FRONT - 0.25;
   if (b.way && b.plot.size < 130) {

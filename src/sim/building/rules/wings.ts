@@ -44,6 +44,8 @@ export interface HallWish {
   deep: readonly [least: number, most: number];
   /** Square metres that are enough. */
   size: number;
+  /** It is there even where a corridor runs right behind the door: that begins at its other side then. */
+  always?: true;
 }
 
 export interface Wing {
@@ -84,8 +86,9 @@ export function* wing(frame: Frame, storey: Storey, { rule, programme, wide, rea
   const ground = storey.floor === 0;
   const boxes = ground && rented.size > 0 ? yield* unitSteps(frame, storey, cores, { only: (i) => rented.has(i) }) : [];
   const units = yield* fitUnits(frame, storey, boxes, rng.fork('units'));
-  const halls: { use: HallUse; box: [number, number][] }[] = [];
-  for (const wish of ground ? wishes.filter((w) => w.use === 'engines' || w.use === 'gear-hall') : []) {
+  /** `over`: it lies over a corridor. */
+  const halls: { use: HallUse; box: [number, number][]; over?: boolean }[] = [];
+  for (const wish of ground ? wishes.filter(behindBay) : []) {
     const box = hallOf(wish, frame, storey, cores, boxes.map((u) => u.corner), () => false);
     if (box) halls.push({ use: wish.use, box });
   }
@@ -107,10 +110,14 @@ export function* wing(frame: Frame, storey: Storey, { rule, programme, wide, rea
     // A small piece of floor beside a hall opens into the hall.
     if (own.length > 0 || g.size > 70) yield* walks.grow(true);
     const paths = ground ? yield* entrances(frame, g, own, walks) : [];
-    const wish = ground ? wishes.find((w) => (w.use === 'reception' || w.use === 'front-desk') && g.has(w.door.x - w.door.nx * 0.45, w.door.z - w.door.nz * 0.45)) : undefined;
-    const box = wish && hallOf(wish, frame, { ...storey, shapes: [rest] }, own, [], (x, z) => walks.has(x, z));
+    const wish = ground ? wishes.find((w) => !behindBay(w) && g.has(w.door.x - w.door.nx * 0.45, w.door.z - w.door.nz * 0.45)) : undefined;
+    const beside = wish && hallOf(wish, frame, { ...storey, shapes: [rest] }, own, [], (x, z) => walks.has(x, z));
+    const across = wish?.always && (!beside || boxSize(beside) < wish.wide[0] * wish.deep[0]) ? hallOf(wish, frame, { ...storey, shapes: [rest] }, own, [], () => false) : null;
+    const box = across ?? beside;
     walked.push(walks);
-    if (wish && box) halls.push({ use: wish.use, box });
+    if (wish && box) halls.push({ use: wish.use, box, ...(across ? { over: true } : {}) });
+    // Where nothing larger fits, the way in is what there is of it.
+    else if (wish?.always) halls.push(...paths.filter((h) => h.use === 'lobby').map((h) => ({ use: wish.use, box: h.box, over: true })));
     // With a corridor right behind the door it is one of the rooms beside it.
     else if (wish) lacking.push(wish.use as WingUse);
     const wells = own.filter((c) => c.open);
@@ -151,6 +158,8 @@ export function* wing(frame: Frame, storey: Storey, { rule, programme, wide, rea
   const useAt = (x: number, z: number): Use => {
     const unit = units.at(x, z);
     if (unit) return unit;
+    const over = halls.find((h) => h.over && inBox(h.box, x, z));
+    if (over) return { use: over.use, name: over.use, keep: true };
     if (walked.some((w) => w.has(x, z))) return { use: 'corridor', name: 'corridor', keep: true };
     const hall = halls.find((h) => inBox(h.box, x, z));
     if (hall) return { use: hall.use, name: hall.use, keep: true };
@@ -280,6 +289,9 @@ function hallOf({ door: d, wide, deep, size }: HallWish, frame: Frame, storey: S
   const [a, b, c] = [beside((t, more) => spot(left - more, far * t)), beside((t, more) => spot(right + more, far * t)), beside((t, more) => spot(left + (right - left) * t, far + more))];
   return boxAt(d, left - a, right + b, -1, far + c);
 }
+/** What lies behind a bay comes first, and the corridors go round it. */
+const behindBay = (w: HallWish): boolean => w.use === 'engines' || w.use === 'gear-hall';
+const boxSize = ([a, b, c]: readonly [number, number][]): number => (a && b && c ? Math.hypot(b[0] - a[0], b[1] - a[1]) * Math.hypot(c[0] - b[0], c[1] - b[1]) : 0);
 /** Metres. */
 const NEAR = 2.2;
 

@@ -82,9 +82,9 @@ describe('a floor as mesh', () => {
           }
         }
       }
-      // Over it the wall goes on.
+      // Over it the wall goes on: a wide way is higher than a door.
       const [x, z] = [d.x + d.nx * (d.outer === null ? 0.075 : -0.3), d.z + d.nz * (d.outer === null ? 0.075 : -0.3)];
-      expect(covers(made.rooms.mesh, x, storey.base + 2.5, z)).toBe(true);
+      expect(covers(made.rooms.mesh, x, storey.base + (d.width > 2 ? storey.height - 0.2 : 2.5), z)).toBe(true);
     }
   });
 

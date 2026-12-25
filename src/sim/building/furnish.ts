@@ -1,5 +1,6 @@
 import { type Is, type Piece, type PieceId, pieceOf, stops } from '../../content/furniture.ts';
-import { ABOUT, type At, EXTRAS, type Group, KITCHENS_IN, NEEDS, ON_TOP, ON_WALLS, ON_WORKTOPS, type Part, type Pattern, PATTERNS, type Role, type Rows, STOCK_OF, TIGHT, ZONES } from '../../content/patterns.ts';
+import { DESK_LIGHT, DESKS, firmOfRoom } from '../../content/firms.ts';
+import { ABOUT, type At, EXTRAS, type Group, KITCHENS_IN, NEEDS, OFFICE_FULL, ON_TOP, ON_WALLS, ON_WORKTOPS, type Part, type Pattern, PATTERNS, type Role, type Rows, STOCK_OF, TIGHT, ZONES } from '../../content/patterns.ts';
 import { COMMON, SHARED } from '../../content/homes.ts';
 import { LOTS } from '../../content/pieces/shelves.ts';
 import type { Trade } from '../../content/trades.ts';
@@ -16,7 +17,7 @@ import type { FloorPlan, Room } from './plan.ts';
 import { shopsOn } from './shop.ts';
 import { lets } from './tenants.ts';
 import { type Glass, windowsOf } from './windows.ts';
-import { wingOn } from './wing.ts';
+import { peopleIn, wingOn } from './wing.ts';
 
 export type { Placed } from './fit.ts';
 
@@ -48,6 +49,8 @@ interface Work {
   at: number;
   trade: Trade | null;
   part: HallPart | null;
+  /** The floor's box for first aid hangs here. */
+  aid: boolean;
   /** The box around it. */
   box: readonly [x0: number, z0: number, x1: number, z1: number];
   /** Once somebody has begun: whoever comes next goes on with the same steps. */
@@ -168,7 +171,7 @@ export function* fillingOf(plan: FloorPlan, frame: Frame, seed: number): Steps<F
   const glass = lived || let_ || wing || shops.length > 0 ? windowsOf(frame, plan) : [];
   const luck = createRng(seed).fork('furniture', frame.id, plan.floor);
   const leaves = isLarge(plan);
-  const begin = ({ room, role, people, at, trade, part }: Work): RoomJob => new RoomJob(plan, frame, room, role, people, bare, glass, part ? luck.fork('room', room.id, part.nth) : luck.fork('room', room.id), luck.fork('order', role), at, trade, part, leaves);
+  const begin = ({ room, role, people, at, trade, part, aid }: Work): RoomJob => new RoomJob(plan, frame, room, role, people, bare, glass, part ? luck.fork('room', room.id, part.nth) : luck.fork('room', room.id), luck.fork('order', role), at, trade, part, leaves, aid);
   if (!lived && !let_ && !wing && shops.length === 0) return new Filling(plan, frame, bare, map, list, [], begin);
   yield STOP;
   const homes = lived || plan.rule === 'shops' ? livingOn(plan, frame, seed) : [];
@@ -176,7 +179,7 @@ export function* fillingOf(plan: FloorPlan, frame: Frame, seed: number): Steps<F
   const add = (room: Room, role: Role, people: Household, at: number, trade: Trade | null = null): void => {
     if (!PATTERNS[role]) return;
     const parts = room.area > HALL_FROM ? partsOf(room, plan) : [null];
-    for (const part of parts) list.push({ room, role, people, at: at + (part?.nth ?? 0) * 2, trade, part, box: boxAround(part ? cornersOfPart(part).flat() : room.ring), steps: null, job: null, ready: null, done: false });
+    for (const part of parts) list.push({ room, role, people, at: at + (part?.nth ?? 0) * 2, trade, part, aid: wing?.aid === room.id && (part?.front ?? true), box: boxAround(part ? cornersOfPart(part).flat() : room.ring), steps: null, job: null, ready: null, done: false });
   };
   const done = new Set<number>();
   for (const shop of shops) {
@@ -194,7 +197,8 @@ export function* fillingOf(plan: FloorPlan, frame: Frame, seed: number): Steps<F
       done.add(id);
       const nth = count.get(role) ?? 0;
       count.set(role, nth + 1);
-      add(plan.rooms[id] as Room, role, wing.people, (nth + wing.people.wall) * 2, wing.trade);
+      const people = peopleIn(wing, id);
+      add(plan.rooms[id] as Room, role, people, (nth + people.wall) * 2, wing.trade);
     }
   }
   for (const living of homes) {
@@ -237,7 +241,7 @@ const SHOPS_FULL: Partial<Record<Role, number>> = {
   'front-desk': 0.2, interview: 0.24, records: 0.4, mess: 0.3, bunks: 0.36, gear: 0.4, workshop: 0.38, showers: 0.3, engines: 0.42, 'gear-hall': 0.24,
 };
 /** Square metres of furniture for each of floor that a room is filled up to. */
-const FULL: Partial<Record<Role, number>> = { living: 0.3, open: 0.28, studio: 0.32, bedsit: 0.3, bedroom: 0.33, child: 0.33, kitchen: 0.36, dining: 0.3, study: 0.3, utility: 0.35, cellar: 0.16, store: 0.22, landing: 0.1, entry: 0.12, bath: 0.42, lobby: 0.1, residents: 0.18, washing: 0.3, lockers: 0.4, plant: 0.2, cycles: 0.4, ...SHOPS_FULL };
+const FULL: Partial<Record<Role, number>> = { living: 0.3, open: 0.28, studio: 0.32, bedsit: 0.3, bedroom: 0.33, child: 0.33, kitchen: 0.36, dining: 0.3, study: 0.3, utility: 0.35, cellar: 0.16, store: 0.22, landing: 0.1, entry: 0.12, bath: 0.42, lobby: 0.1, residents: 0.18, washing: 0.3, lockers: 0.4, plant: 0.2, cycles: 0.4, ...SHOPS_FULL, ...OFFICE_FULL };
 
 /** From this many square metres on there is space for one thing more. */
 const ROOMY: Partial<Record<Role, number>> = { living: 21, open: 27, studio: 27, bedroom: 16, child: 13, dining: 17, study: 14, store: 22 };
@@ -263,12 +267,14 @@ class RoomJob {
   private readonly part: HallPart | null;
   /** Square metres. */
   private readonly area: number;
+  private readonly aid: boolean;
 
-  constructor(plan: FloorPlan, frame: Frame, room: Room, role: Role, people: Household, map: WalkMap, glass: readonly Glass[], rng: Rng, order: Rng, at: number, trade: Trade | null, part: HallPart | null, leaves: boolean) {
+  constructor(plan: FloorPlan, frame: Frame, room: Room, role: Role, people: Household, map: WalkMap, glass: readonly Glass[], rng: Rng, order: Rng, at: number, trade: Trade | null, part: HallPart | null, leaves: boolean, aid: boolean) {
+    this.aid = aid;
     [this.plan, this.room, this.role, this.people, this.rng, this.order, this.at, this.trade] = [plan, room, role, people, rng, order, at, trade];
     this.tall = frame.storeys.find((s) => s.floor === plan.floor)?.height ?? 3;
     this.part = part;
-    this.fit = new Fit(plan, room, map, coresOn(frame, plan.floor), glass, this.tall, { part, leaves });
+    this.fit = new Fit(plan, room, map, coresOn(frame, plan.floor), glass, this.tall, { part, leaves, ...(firmOfRoom(role) ? { near: { pieces: DESKS, metres: DESK_LIGHT } } : {}) });
     this.area = this.fit.area;
     this.empty = this.fit.snapshot();
   }
@@ -320,6 +326,7 @@ class RoomJob {
     this.last = null;
     for (const group of groups) {
       if (!this.once && atFront(group)) continue;
+      if (group.unless && this.has(group.unless)) continue;
       yield STOP;
       if (this.group(group)) count++;
       else if (!group.may) {
@@ -338,9 +345,11 @@ class RoomJob {
         count += Math.min(1, put);
       }
     } else for (const more of rows === undefined ? [] : isList(rows) ? rows : [rows]) count += Math.min(3, yield* this.fit.rows(more, this.rng, this.finish));
-    // As many again as there is space for, by turns. In a hall the rows have filled it.
-    for (let i = 0, gone = 0; fill && area < FILL_TO && gone < fill.length && i < 40; i++) {
+    // As many again as there is space for, by turns. In a hall the rows have filled it, but on a floor of desks there are dark corners for other things.
+    const firm = firmOfRoom(this.role) !== null;
+    for (let i = 0, gone = 0; fill && area < (firm ? HALL_FROM : FILL_TO) && gone < fill.length && i < 40; i++) {
       yield STOP;
+      if (firm && this.filled() >= (FULL[this.role] ?? 1)) break;
       if (!this.place('middle', fill[i % fill.length] as readonly Part[])) gone++;
       else gone = 0;
     }
@@ -539,6 +548,7 @@ class RoomJob {
     const walls = [...(ON_WALLS[role] ?? [])];
     const many = Math.min(walls.length, Math.round(this.area / 9) + (people.wealth > 0 ? 1 : 0) + (rng.next() < 0.4 ? 1 : 0));
     const first = rng.int(0, Math.max(0, walls.length - 1));
+    if (this.aid) this.place('blank', this.alone('first-aid'), 1, true);
     for (let i = 0; i < many; i++) this.hang(walls[(first + i) % walls.length] as PieceId);
     if (role === 'bath' || role === 'wc' || role === 'toilet') {
       for (const basin of fit.standing.filter((s) => s.piece.is === 'sink')) this.over('mirror', basin.placed);

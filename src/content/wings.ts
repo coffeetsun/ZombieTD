@@ -63,6 +63,28 @@ export const WING_ROOMS = {
   showers: room(5, 24, 1.9, { light: 'dark' }),
   /** To train in, or to learn to walk again. */
   exercise: room(24, 90, 3.6),
+  // Firms: what one comes into, and the rooms beside it.
+  'floor-open': room(12, 2000, 3),
+  'floor-studio': room(12, 2000, 3),
+  'floor-tech': room(12, 2000, 3),
+  'floor-calls': room(12, 2000, 3),
+  'hall-cells': room(5, 600, 1.4),
+  'hall-legal': room(5, 600, 1.4),
+  'hall-board': room(5, 600, 1.4),
+  'to-let': room(8, 5000, 2),
+  cell: room(7.5, 17, 2.3, { light: 'glass' }),
+  partner: room(12, 32, 3, { light: 'glass' }),
+  manager: room(9, 26, 2.6, { light: 'glass' }),
+  boardroom: room(26, 90, 4, { light: 'glass' }),
+  pantry: room(5.5, 30, 2),
+  print: room(4.5, 18, 1.8, { light: 'dark' }),
+  archive: room(4.5, 40, 1.8, { light: 'dark' }),
+  servers: room(4.5, 24, 1.8, { light: 'dark' }),
+  // What all firms of a building share.
+  'post-room': room(8, 40, 2.4, { light: 'dark', near: 'door' }),
+  guard: room(6, 18, 2.1, { near: 'door' }),
+  plant: room(10, 90, 2.6, { light: 'dark' }),
+  cycles: room(12, 90, 2.8, { near: 'stairs' }),
   // Either.
   toilet: { ...back(toilet, { light: 'dark' }), size: [2.8, 15], across: 1.5 },
   changing: { ...back(changing, { light: 'dark' }), size: [8, 48] },
@@ -72,8 +94,8 @@ export const WING_ROOMS = {
 } as const satisfies Record<string, WingRoom>;
 export type WingUse = keyof typeof WING_ROOMS;
 /** The room behind the main door, and halls behind bays. */
-export type HallUse = 'reception' | 'front-desk' | 'engines' | 'gear-hall';
-export const HALL_USES: readonly HallUse[] = ['reception', 'front-desk', 'engines', 'gear-hall'];
+export type HallUse = 'reception' | 'front-desk' | 'engines' | 'gear-hall' | 'office-lobby';
+export const HALL_USES: readonly HallUse[] = ['reception', 'front-desk', 'engines', 'gear-hall', 'office-lobby'];
 export const wingRoom = (use: string): WingRoom | undefined => (WING_ROOMS as Readonly<Record<string, WingRoom>>)[use];
 
 /** What a floor is made of. */
@@ -120,6 +142,12 @@ export const FIRE_FLOORS = {
   first: programme(['bunks', 'mess', 'showers', 'toilet', 'bunks', 'changing', 'bureau'], ['bunks', 'showers', 'toilet'], { bunks: 2, bureau: 1.4, exercise: 1, meeting: 0.8, staffroom: 0.6, stock: 0.6 }, [3.4, 6.6], [2.4, 4.8], DRILL),
   above: programme(['bureau', 'meeting', 'toilet', 'staffroom'], ['bureau', 'toilet'], { bureau: 3, bunks: 1, exercise: 0.8, meeting: 1, stock: 0.7 }, [3.4, 6.6], [2.4, 4.8], DRILL),
   below: programme(['stock', 'changing'], ['stock'], { stock: 3, workshop: 1 }, [3.4, 7], [3.4, 7], DRILL),
+} as const satisfies Record<string, Programme>;
+
+const DEEP_OFFICE: Programme['vast'] = ['staffroom', 'archive', 'meeting'];
+export const OFFICE_FLOORS = {
+  ground: programme(['guard', 'post-room', 'toilet', 'toilet', 'meeting', 'plant'], ['toilet', 'meeting', 'bureau', 'archive', 'staffroom'], { bureau: 4, meeting: 1.4, archive: 1.2, stock: 0.5, staffroom: 0.7, pantry: 0.5, cycles: 0.4, plant: 0.3 }, [3.4, 7], [2.6, 5.4], DEEP_OFFICE),
+  below: programme(['plant', 'stock', 'cycles', 'changing', 'plant'], ['stock', 'plant', 'archive'], { stock: 3, archive: 1.4, plant: 0.6, cycles: 0.4 }, [4, 8], [4, 8], DEEP_OFFICE),
 } as const satisfies Record<string, Programme>;
 
 /** What lies behind another room, with no way in but through it. What is not here has a store. */

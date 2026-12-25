@@ -42,6 +42,18 @@ export function tenantsOf(place: PlaceFile, building: number, seed: number, door
   });
   // Shops and food first: they want to be where people pass.
   const order = [...waiting].map(tenant).map((t) => ({ t, up: TRADE_FACTS[t.trade].up + luck.fork(t.point ?? 0).next() * 0.9 })).sort((p, q) => p.up - q.up || (p.t.point as number) - (q.t.point as number)).map((o) => o.t);
+  if (b.kind === 'office') {
+    // A doctor or a salon has a door on some floor. The offices are firms of the building's own.
+    const above = storeys.filter((s) => s.floor > 0);
+    const some = order.filter((t) => t.trade !== 'office');
+    const each = Math.max(1, Math.ceil(some.length / Math.max(1, above.length)));
+    for (const s of above) {
+      const own = some.splice(0, Math.min(each, 1 + Math.floor(s.area / 200)));
+      if (own.length > 0) out.floors.set(s.floor, own);
+    }
+    out.left.push(...[...some, ...order.filter((t) => t.trade === 'office')].map((t) => t.point as number));
+    return out;
+  }
   if (!LETS.has(b.kind)) {
     out.left.push(...order.map((t) => t.point as number));
     return out;

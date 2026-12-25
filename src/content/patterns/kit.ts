@@ -1,4 +1,4 @@
-import { pieceOf, type PieceId } from '../furniture.ts';
+import { type Is, pieceOf, type PieceId } from '../furniture.ts';
 import type { Trade } from '../trades.ts';
 import type { BackUse } from '../units.ts';
 import type { HallUse, WingUse } from '../wings.ts';
@@ -13,7 +13,7 @@ export type Role =
   | 'living' | 'open' | 'studio' | 'bedsit' | 'bedroom' | 'child' | 'kitchen' | 'bath' | 'wc' | 'dining' | 'study' | 'utility'
   | 'closet' | 'entry' | 'landing' | 'balcony' | 'cellar' | 'corridor' | 'lobby' | 'store'
   | 'washing' | 'cycles' | 'lockers' | 'plant' | 'residents' | 'refuse' | 'passage'
-  | 'hallway'
+  | 'hallway' | 'landing-work' | 'meeting-room'
   | Trade | BackUse | WingUse | HallUse;
 
 /**
@@ -41,6 +41,8 @@ export interface Group {
   ways: readonly (readonly Part[])[];
   /** The pattern is as good without it. */
   may?: boolean;
+  /** Only where none of these stands yet: what a room makes do with that is too narrow for its pattern. */
+  unless?: Is;
 }
 
 /** Rows of the same things in the open floor, straight and side by side, with a way around each end of every one. */
@@ -151,6 +153,9 @@ export const under = (parts: readonly Part[], over: PieceId = 'wall-cupboard'): 
 
 export const g = (at: At, ...ways: (readonly Part[])[]): Group => ({ at, ways });
 export const maybe = (at: At, ...ways: (readonly Part[])[]): Group => ({ at, ways, may: true });
+
+/** Something else where the sets before it left the room without it. */
+export const instead = (at: At, unless: Is, ...ways: (readonly Part[])[]): Group => ({ at, ways, may: true, unless });
 
 /** Two of a thing back to back, for a row in the open. */
 export const back = (id: PieceId): Part[] => [{ piece: id, u: 0, v: deep(id) / 2 + 0.01, turn: 0 }, { piece: id, u: 0, v: -deep(id) / 2 - 0.01, turn: 2 }];

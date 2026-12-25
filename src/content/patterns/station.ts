@@ -3,7 +3,7 @@ import { back, booths, counters, deep, g, may, maybe, one, type Part, type Patte
 
 /** Police and fire stations. */
 
-const place = (on: PieceId = 'computer'): Part[] => [{ piece: 'desk-office', u: 0, v: 0.35, turn: 0 }, may({ piece: on, u: 0.12, v: 0.22, turn: 0, y: 0.74 }), may({ piece: 'chair-office', u: 0.1, v: 1, turn: 2 })];
+const place = (on: PieceId = 'computer'): Part[] => [{ piece: 'desk-office', u: 0, v: 0.35, turn: 0 }, may({ piece: on, u: 0.12, v: 0.22, turn: 0, y: 0.74 }), may({ piece: 'chair-office', u: 0.24, v: 1, turn: 2 })];
 /** Cells side by side: a bunk and a toilet behind bars, with the door slid open before them. */
 export function cells(most: number, bunk: PieceId = 'bunk-cell'): Part[][] {
   const [each, long] = [2.26, wide('wall-cell')];

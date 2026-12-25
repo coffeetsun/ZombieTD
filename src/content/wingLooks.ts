@@ -1,7 +1,11 @@
+import type { FirmType } from './firms.ts';
 import type { RoomLook } from './insides.ts';
 import type { InsideFloor, InsideWall } from './surfaces.ts';
 
-/** What the rooms of hospitals and stations wear: one of each list for a floor, so that one knows where one is. */
+/** Large houses with a purpose. */
+export type HouseKind = 'hospital' | 'station' | 'office';
+
+/** What the rooms of such a house wear: one of each list for a floor, so that one knows where one is. */
 interface WingLook {
   walls: readonly InsideWall[];
   floors: readonly InsideFloor[];
@@ -43,6 +47,29 @@ const STATION: Readonly<Record<string, WingLook>> = {
   exercise: looks(['red', 'block', 'blue'], ['rubber', 'boards']),
   meeting: looks(['plaster', 'blue', 'slats'], ['carpet', 'lino']),
 };
+const OFFICE: Readonly<Record<string, WingLook>> = {
+  'office-lobby': looks(['white', 'slats', 'dark', 'teal'], ['polished', 'terrazzo', 'dark-tiles', 'white']),
+  'landing-work': looks(['white', 'paint', 'plaster', 'blue'], ['carpet', 'terrazzo', 'lino', 'tile']),
+  'meeting-room': looks(['white', 'slats', 'blue', 'teal'], ['carpet', 'boards-pale', 'carpet-sand']),
+  office: looks(['white', 'plaster', 'green', 'blue'], ['carpet', 'lino', 'carpet-sand']),
+  guard: looks(['plaster', 'blue'], ['lino', 'concrete']),
+  'post-room': looks(['plaster', 'yellow'], ['lino', 'concrete']),
+  archive: looks(['plaster', 'block'], ['lino', 'concrete']),
+  pantry: looks(['yellow', 'kitchen', 'green'], ['check', 'lino', 'tile']),
+};
+/** What tells one firm from the next: its walls and its floor, everywhere but where they would get wet. */
+const FIRM: Readonly<Record<FirmType, WingLook>> = {
+  open: looks(['white', 'blue', 'paint'], ['carpet', 'carpet', 'lino']),
+  cells: looks(['plaster', 'green', 'stripes'], ['carpet-sand', 'lino-brown', 'carpet-sand']),
+  studio: looks(['brick', 'white', 'block'], ['boards-pale', 'polished', 'concrete']),
+  calls: looks(['yellow', 'paint', 'rose'], ['carpet-sand', 'lino', 'rubber']),
+  legal: looks(['board', 'dark', 'navy'], ['parquet', 'carpet-red', 'boards-dark']),
+  tech: looks(['teal', 'white', 'red'], ['rubber', 'boards-pale', 'carpet']),
+  board: looks(['slats', 'navy', 'dark'], ['carpet-red', 'parquet', 'carpet']),
+  empty: looks(['plaster', 'block', 'white'], ['concrete', 'lino', 'concrete']),
+};
+/** These rooms of a firm look like a room of their kind anywhere. */
+const PLAINLY: ReadonlySet<string> = new Set(['toilet', 'pantry', 'servers', 'print', 'archive', 'stock']);
 const EITHER: Readonly<Record<string, WingLook>> = {
   toilet: looks(['tiles', 'tiles-green', 'tiles-blue'], ['tile', 'small-tiles', 'check']),
   'ward-bath': looks(['tiles', 'tiles-blue', 'tiles-green'], ['small-tiles', 'tile']),
@@ -55,14 +82,23 @@ const EITHER: Readonly<Record<string, WingLook>> = {
   'back-office': looks(['plaster', 'white', 'green'], ['lino', 'carpet']),
   consult: looks(['white', 'blue', 'green', 'pink'], ['lino', 'boards-pale', 'white']),
   treat: looks(['white', 'tiles-green', 'tiles'], ['white', 'tile', 'lino']),
+  servers: looks(['white', 'steel', 'block'], ['white', 'rubber']),
+  print: looks(['white', 'plaster'], ['lino', 'carpet']),
   // Below ground.
   washhouse: looks(['tiles', 'tiles-blue'], ['concrete', 'tile']),
   mortuary: looks(['tiles', 'tiles-green'], ['tile', 'small-tiles']),
 };
 
+const LOOKS: Readonly<Record<HouseKind, Readonly<Record<string, WingLook>>>> = { hospital: HOSPITAL, station: STATION, office: OFFICE };
 const from = <T>(list: readonly T[], i: number): T => list[i % list.length] as T;
 /** `turn` is the same for all rooms of a kind on a floor. Null for what has no look of its own. */
-export function wingLook(role: string, station: boolean, turn: number): RoomLook | null {
-  const own = (station ? STATION : HOSPITAL)[role] ?? EITHER[role];
+export function wingLook(role: string, house: HouseKind, turn: number): RoomLook | null {
+  const own = LOOKS[house][role] ?? EITHER[role];
   return own ? { wall: from(own.walls, turn), floor: from(own.floors, turn) } : null;
+}
+/** Of a firm's rooms, small ones have a wall of their own now and then. */
+export function firmLook(type: FirmType, role: string, { wall, floor }: { wall: number; floor: number }, room: number): RoomLook | null {
+  if (PLAINLY.has(role)) return wingLook(role, 'office', wall);
+  const { walls, floors } = FIRM[type];
+  return { wall: from(walls, role === 'cell' || role === 'manager' || role === 'meeting-room' ? wall + (room % 3 === 0 ? 1 : 0) : wall), floor: from(floors, floor) };
 }

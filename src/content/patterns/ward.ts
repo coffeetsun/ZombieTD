@@ -26,7 +26,7 @@ function beds(most: number, { bed = 'bed-ward', other = bed, curtain = 'curtain-
 }
 const desk = (n: number, behind: PieceId | null = null): Part[][] => counters('desk-front', n, { ...(behind ? { back: [behind] } : {}), gap: 1 });
 const seats: Part[] = [{ piece: 'chairs-row', u: 0, v: -0.31, turn: 2 }, { piece: 'chairs-row', u: 0, v: 0.31, turn: 0 }];
-const place: Part[] = [{ piece: 'desk-office', u: 0, v: 0.35, turn: 0 }, may({ piece: 'computer', u: 0.12, v: 0.22, turn: 0, y: 0.74 }), may({ piece: 'chair-office', u: 0.1, v: 1, turn: 2 })];
+const place: Part[] = [{ piece: 'desk-office', u: 0, v: 0.35, turn: 0 }, may({ piece: 'computer', u: 0.12, v: 0.22, turn: 0, y: 0.74 }), may({ piece: 'chair-office', u: 0.24, v: 1, turn: 2 })];
 /** The table under its lamp, with those things around it that keep somebody alive. */
 const operating = (...around: Part[]): Part[] => [{ piece: 'table-theatre', u: 0, v: 0, turn: 0 }, may({ piece: 'lamp-theatre', u: 0, v: -0.1, turn: 1 }), ...around];
 const asleep: Part[] = [{ piece: 'table-steel-long', u: 0, v: 0, turn: 0 }];
