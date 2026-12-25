@@ -5,11 +5,11 @@ const CLOTHS = ['blue 2', 'green 1', 'tile 3', 'plaster 2'] as const;
 const ENAMEL = ['paint 2', 'metal 3', 'tile 3'] as const;
 const STEEL = ['metal 3', 'metal 2'] as const;
 export const WARD_PIECES = {
-  'bed-ward': piece('bed', 0.98, 2.12, 1.06, 'own', CLOTHS, { stand: 'any' }),
+  'bed-ward': piece('bed', 0.98, 2.12, 1.06, 'room', CLOTHS, { stand: 'any' }),
   /** Its head is raised, and somebody got up in a hurry. */
-  'bed-ward-up': piece('bed', 0.98, 2.12, 1.3, 'own', CLOTHS, { stand: 'any' }),
+  'bed-ward-up': piece('bed', 0.98, 2.12, 1.3, 'room', CLOTHS, { stand: 'any' }),
   /** Made of nothing but its frame and a bare mattress. */
-  'bed-ward-bare': piece('bed', 0.98, 2.12, 0.98, 'own', ['blue 2', 'tile 2'], { stand: 'any' }),
+  'bed-ward-bare': piece('bed', 0.98, 2.12, 0.98, 'room', CLOTHS, { stand: 'any' }),
   'cot-ward': piece('bed', 0.72, 1.3, 1.18, 'own', ['yellow 1', 'blue 2', 'green 1'], { stand: 'any' }),
   stretcher: piece('bed', 0.64, 1.95, 0.98, 'own', ['blue 1', 'green 1', 'asphalt 2'], { stand: 'any' }),
   'locker-bed': store(0.46, 0.45, 0.84, 'own', ENAMEL, { goods: 'medicine', top: 0.84 }),
@@ -18,9 +18,9 @@ export const WARD_PIECES = {
   'drip-stand': piece('decor', 0.42, 0.42, 1.92, 'own', STEEL),
   'monitor-stand': piece('screen', 0.44, 0.46, 1.42, 'own', ['paint 2', 'metal 3']),
   /** Drawn along a bed, from a rail under the ceiling. */
-  'curtain-ward': piece('decor', 1.9, 0.12, 1.85, 'own', CLOTHS, { hangs: 0.4, hung: true }),
-  'curtain-drawn': piece('decor', 0.42, 0.16, 1.85, 'own', CLOTHS, { hangs: 0.4, hung: true }),
-  'screen-fold': piece('wall', 1.5, 0.36, 1.72, 'own', CLOTHS),
+  'curtain-ward': piece('decor', 1.9, 0.12, 1.85, 'room', CLOTHS, { hangs: 0.4, hung: true }),
+  'curtain-drawn': piece('decor', 0.42, 0.16, 1.85, 'room', CLOTHS, { hangs: 0.4, hung: true }),
+  'screen-fold': piece('wall', 1.5, 0.36, 1.72, 'room', CLOTHS),
   wheelchair: piece('seat', 0.64, 0.96, 0.92, 'own', ['asphalt 1', 'blue 1', 'red 0']),
   walker: piece('decor', 0.58, 0.48, 0.88, 'own', STEEL),
   'cart-red': store(0.62, 0.46, 1.06, 'own', ['red 1', 'blue 1'], { goods: 'medicine' }),

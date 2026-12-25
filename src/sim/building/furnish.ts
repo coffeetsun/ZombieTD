@@ -253,6 +253,7 @@ class RoomJob {
   private readonly finish = (piece: Piece): number => {
     const n = piece.finishes.length;
     const { people, rng } = this;
+    if (piece.wears === 'room') return (people.cloth + this.room.id) % n;
     if (piece.wears === 'own') return this.trade === null ? rng.int(0, n - 1) : this.scheme(piece, n);
     // Now and then something came from somewhere else, and rooms differ in their cloth.
     const odd = rng.next() < (people.tidy === 0 ? 0.3 : 0.1) ? 1 : 0;

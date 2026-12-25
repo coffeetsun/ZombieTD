@@ -28,9 +28,9 @@ export const STATION_PIECES = {
   'flag-pole': piece('decor', 0.4, 0.4, 1.95, 'own', ['blue 1', 'green 1', 'red 1']),
   'bike-police': piece('decor', 1.65, 0.5, 1.02, 'own', ['paint 2', 'blue 1']),
 
-  'engine-fire': piece('engine', 2.45, 7.7, 3.05, 'own', ENGINE, { holds: true, goods: 'tools', stand: 'any' }),
-  'engine-short': piece('engine', 2.2, 5.9, 2.72, 'own', ENGINE, { holds: true, goods: 'tools', stand: 'any' }),
-  'engine-small': piece('engine', 1.72, 4.3, 2.12, 'own', ENGINE, { holds: true, goods: 'tools', stand: 'any' }),
+  'engine-fire': piece('engine', 2.45, 7.7, 3.05, 'own', ENGINE, { holds: true, goods: 'tools', stand: 'any', show: true }),
+  'engine-short': piece('engine', 2.2, 5.9, 2.72, 'own', ENGINE, { holds: true, goods: 'tools', stand: 'any', show: true }),
+  'engine-small': piece('engine', 1.72, 4.3, 2.12, 'own', ENGINE, { holds: true, goods: 'tools', stand: 'any', show: true }),
   'rack-gear': store(1.5, 0.55, 2.02, 'own', ['red 1', 'metal 2', 'metal 1'], { goods: 'clothes' }),
   'rack-hoses': store(1.25, 0.55, 1.85, 'own', ['red 1', 'metal 2', 'yellow 1'], { goods: 'tools' }),
   'rack-air': store(1.1, 0.46, 1.12, 'own', ['metal 2', 'red 1'], { goods: 'tools' }),

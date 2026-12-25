@@ -6,8 +6,8 @@ import type { Goods } from '../goods.ts';
  */
 export type Is = 'bed' | 'storage' | 'seat' | 'table' | 'cooker' | 'fridge' | 'sink' | 'toilet' | 'bath' | 'screen' | 'light' | 'decor' | 'till' | 'counter' | 'machine' | 'engine' | 'wall';
 
-/** What a home chooses its colours for, so that its things go together. `own` is chosen piece by piece. */
-export type Wears = 'wood' | 'cloth' | 'paint' | 'own';
+/** What a home chooses its colours for, so that its things go together. `own` is chosen piece by piece, and `room` is one for all such things in a room. */
+export type Wears = 'wood' | 'cloth' | 'paint' | 'room' | 'own';
 
 export interface Piece {
   size: readonly [wide: number, deep: number, high: number];

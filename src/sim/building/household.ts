@@ -100,12 +100,15 @@ export function rolesOf(plan: FloorPlan, { home, people }: Living): Map<number, 
 /** Whether somebody lives on a floor: in blocks of flats and houses, and over shops. */
 export const hasHomes = (plan: FloorPlan, frame: Frame): boolean => frame.rule === 'flats' || frame.rule === 'house' || plan.rule === 'shops';
 
+/** What is no bare cellar though it is below ground. */
+const TILED: ReadonlySet<Role> = new Set<Role>(['mortuary', 'washhouse', 'changing', 'toilet']);
+
 /** What the walls and the floor of each room of a floor wear. */
 export function looksOf(plan: FloorPlan, frame: Frame, seed: number, kind: Kind): RoomLook[] {
   const out = plan.rooms.map((r) => roomLook(kind, r.use, plan.floor));
   for (const { rooms, trade, people } of shopsOn(plan, frame, seed)) if (plan.floor >= 0) for (const [id, role] of rooms) out[id] = shopLook(role, trade, people);
   const wing = wingOn(plan, frame, seed);
-  if (wing && plan.floor >= 0) for (const [id, role] of wing.rooms) out[id] = lookOfWing(wing, role, id) ?? (out[id] as RoomLook);
+  if (wing) for (const [id, role] of wing.rooms) if (plan.floor >= 0 || TILED.has(role)) out[id] = lookOfWing(wing, role, id) ?? (out[id] as RoomLook);
   if (!hasHomes(plan, frame)) return out;
   for (const { home, people } of livingOn(plan, frame, seed)) {
     let beds = 0;

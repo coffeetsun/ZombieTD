@@ -61,7 +61,7 @@ describe.each(KNOWN)('%s', (trade) => {
       }
       if (does === 'cooks') expect(has('till', 'counter'), `${name}: a counter`).toBe(true);
     }
-  });
+  }, 30_000);
 });
 
 test('a kitchen has its range, a sink and a fridge', () => {

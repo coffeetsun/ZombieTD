@@ -36,7 +36,7 @@ export const WING_ROOMS = {
   xray: room(16, 44, 3.4, { light: 'dark', door: BED }),
   consult: back(consult, { light: 'glass' }),
   treat: back(treat, { door: BED }),
-  ward: room(16, 72, 2.9, { light: 'glass', door: BED }),
+  ward: room(16, 54, 2.9, { light: 'glass', door: BED }),
   /** The bathroom of one ward. */
   'ward-bath': room(3.2, 7, 1.6),
   nurses: room(8, 28, 2.4, { near: 'stairs', open: true }),
@@ -94,7 +94,7 @@ export const AGAIN = 900;
 
 export const HOSPITAL_FLOORS = {
   ground: programme(['emergency', 'xray', 'dispensary', 'waiting', 'consult', 'consult', 'consult', 'toilet', 'toilet', 'treat'], ['consult', 'waiting', 'toilet', 'treat', 'xray', 'staffroom'], { consult: 4, treat: 1, meeting: 0.7, waiting: 1, stock: 1, staffroom: 0.6, changing: 0.5, toilet: 0.5 }, [3, 6], [2.8, 5.6]),
-  wards: programme(['nurses', 'medicines', 'linen', 'wash', 'ward', 'ward', 'ward', 'ward', 'staffroom'], ['nurses', 'wash', 'linen', 'medicines'], { ward: 9, consult: 0.4, exercise: 0.4, stock: 0.9, treat: 0.8, wash: 0.8, meeting: 0.3, staffroom: 0.5, linen: 0.5 }, [3.4, 6.8], [2.4, 4.6]),
+  wards: programme(['nurses', 'medicines', 'linen', 'wash', 'ward', 'ward', 'ward', 'ward', 'staffroom'], ['nurses', 'wash', 'linen', 'medicines'], { ward: 9, consult: 0.4, exercise: 0.4, stock: 0.9, treat: 0.8, wash: 0.8, meeting: 0.3, staffroom: 0.5, linen: 0.5 }, [3.4, 6.2], [2.4, 4.6]),
   theatres: programme(['theatre', 'recovery', 'theatre', 'laboratory', 'nurses', 'changing', 'medicines', 'stock', 'toilet'], ['theatre', 'recovery', 'laboratory', 'changing'], { stock: 0.9, theatre: 0.5, medicines: 0.4, linen: 0.4, laboratory: 1, staffroom: 0.8, meeting: 0.8, consult: 1, recovery: 0.6, changing: 0.6, toilet: 0.4 }, [3.8, 7.6], [4.6, 7.4]),
   /** Patients come here for a day. */
   practices: programme(['waiting', 'consult', 'consult', 'consult', 'consult', 'treat', 'toilet', 'toilet', 'xray', 'laboratory'], ['waiting', 'treat', 'toilet', 'consult', 'consult'], { consult: 6, treat: 1.6, exercise: 0.7, stock: 0.8, meeting: 0.8, waiting: 0.7, toilet: 0.4, staffroom: 0.5 }, [3, 5.2], [2.8, 5]),

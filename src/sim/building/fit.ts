@@ -455,7 +455,7 @@ export class Fit {
     if (q.y1 > this.tall - CEILING) return false;
     if (!this.ground.has(q.x, q.z) || this.walls.some((w) => meet(w, q))) return false;
     if (!flat && this.doorZones.some((d) => q.y0 < d.y1 && meet(d, q, 0.01))) return false;
-    if (!flat && !piece.drape && !piece.show && !(piece.is === 'bed' || piece.is === 'seat') && this.glass.some((g) => q.y1 > Math.max(SILL, g.low) + 0.005 && q.y0 < g.y1 && meet(g, q, 0.02))) return false;
+    if (!flat && !piece.drape && !piece.show && !(piece.is === 'bed' || piece.is === 'seat') && this.glass.some((g) => q.y1 > Math.max(SILL, g.low) + 0.005 && q.y0 < g.y1 && meet(g, q))) return false;
     for (const o of this.standing) {
       // Rugs lie under everything but each other.
       if (flat || o.piece.flat ? flat && o.piece.flat && q.y1 < 0.05 === o.quad.y1 < 0.05 && meet(o.quad, q) : over(o.quad, q) && meet(o.quad, q)) return false;
