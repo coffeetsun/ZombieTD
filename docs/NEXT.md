@@ -23,7 +23,7 @@
 ## Next
 
 - **The owner looks at steps 5 to 8a on the iPad** (lists below).
-- **Part 1, step 8b: insides for offices, schools, hotels and malls.** It needs a plan. `rules/wings.ts` was made so that such buildings need only a programme of rooms, furniture and looks. Industry, stations, public buildings, car parks and the rest are 8c.
+- **Part 1, step 8b: insides for offices, schools, hotels and malls.** Plan: `docs/superpowers/plans/2026-12-25-part1-step8b-offices-schools-hotels-malls.md`. It starts after the fixes from the review are merged. `rules/wings.ts` was made so that such buildings need only a programme of rooms, furniture and looks. Industry, stations, public buildings, car parks and the rest are 8c.
 
 ## Numbers from the fixes after 8a
 
