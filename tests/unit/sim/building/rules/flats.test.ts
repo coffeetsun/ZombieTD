@@ -1,3 +1,4 @@
+import { isTrade } from '../../../../../src/content/units.ts';
 import { describe, expect, test } from 'vitest';
 import { COMMON } from '../../../../../src/content/homes.ts';
 import { homesOf } from '../../../../../src/sim/building/home.ts';
@@ -90,7 +91,7 @@ test('a ground floor with shops keeps their units and has a lobby behind the mai
   const frame = made(block([square(-20, 0, 40, 18)]), 1, [[-14, 1], [-8, 1], [8, 1], [15, 1]]);
   const plan = planned(frame, 0);
   expect(planFlaws(plan, frame)).toEqual([]);
-  expect(plan.rooms.filter((r) => r.use === 'unit')).toHaveLength(4);
+  expect(plan.rooms.filter((r) => isTrade(r.use))).toHaveLength(4);
   const main = plan.doors.find((d) => d.outer !== null && frame.doors[d.outer]?.kind === 'main');
   expect(plan.rooms[main?.a ?? -1]?.use).toBe('lobby');
 });

@@ -84,7 +84,7 @@ test('each shop has a unit of its own behind its door, and a way into the buildi
   const shops = frame.doors.flatMap((d, i) => (d.kind === 'shop' ? [i] : []));
   expect(shops.length).toBe(4);
   const units = shops.map((i) => plan.rooms[plan.doors.find((d) => d.outer === i)?.a ?? -1]);
-  expect(units.map((u) => u?.use)).toEqual(['unit', 'unit', 'unit', 'unit']);
+  expect(units.map((u) => u?.use)).toEqual(shops.map((i) => frame.tenants.doors.get(i)?.trade));
   expect(new Set(units.map((u) => u?.id)).size).toBe(4);
   for (const u of units) {
     expect(u?.area).toBeGreaterThanOrEqual(12);
