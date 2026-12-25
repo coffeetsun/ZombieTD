@@ -94,6 +94,7 @@ A change to the save's shape means: raise `SAVE_VERSION` in `src/sim/save/shape.
 - **The main session is the command centre.** It designs, plans, keeps these documents current, and starts other sessions. It does not build steps.
 - **Every other session runs on Opus 5.6 (the owner asked, 24 Dec 2026).**
 - **Effort (the owner, 25 Dec 2026):** for a demanding or important step the main session may set the session's effort to high or extra-high itself. Max needs the owner's yes.
+- **Keep Vercel deploys few (the owner, 25 Dec 2026).** The free plan allows 100 a day over all their projects, and they will not pay for more. Pushing deploys nothing (`git.deploymentEnabled` is off in `vercel.json`; leave it off). The main session deploys `main` by hand once when a step is merged and checked, never for docs or plans. Step sessions never deploy.
 - **Never start a session without the owner's yes.** Say what it is for and ask, each time.
 - One session per step of a plan. At the end, say what is finished and what the next session is for.
 - Keep this file and the docs current, so a fresh session needs no retelling.
