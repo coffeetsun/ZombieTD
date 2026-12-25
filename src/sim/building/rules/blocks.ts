@@ -161,12 +161,12 @@ export function* sidePassages(d: Door, g: Ground, cores: readonly Core[], half: 
   return found.sort((a, b) => a.cost - b.cost).map((f) => f.boxes);
 }
 
-/** From each door of the ground floor to the nearest corridor or stair: a lobby behind the main one, passages behind others. */
-export function* entrances(frame: Frame, g: Ground, cores: readonly Core[], ways: Corridors | null, { half: wide = null, only = () => true }: { half?: number | null; only?: (d: Door) => boolean } = {}): Steps<Hall[]> {
+/** From each door of the ground floor to the nearest corridor or stair, or to a corridor alone: a lobby behind the main one, passages behind others. */
+export function* entrances(frame: Frame, g: Ground, cores: readonly Core[], ways: Corridors | null, { half: wide = null, only = () => true, stairs = true }: { half?: number | null; only?: (d: Door) => boolean; stairs?: boolean } = {}): Steps<Hall[]> {
   const out: Hall[] = [];
-  const before = cores.filter((c) => !c.open).map((c) => ({ c, goal: at(c, -APRON / 2, 0) }));
+  const before = cores.filter((c) => stairs && !c.open).map((c) => ({ c, goal: at(c, -APRON / 2, 0) }));
   const goals: [number, number][] = [
-    ...cores.filter((c) => c.open).map((c) => at(c, -WELL / 2, 0)),
+    ...cores.filter((c) => stairs && c.open).map((c) => at(c, -WELL / 2, 0)),
     ...before.map((b) => b.goal),
     ...(ways?.strips ?? []).flatMap(({ way, line, from, to }) => Array.from({ length: Math.max(2, Math.ceil((to - from) / 1.5)) }, (_, i, n = Math.max(2, Math.ceil((to - from) / 1.5))) => {
       const v = from + 0.8 + ((to - from - 1.6) * i) / (n - 1);

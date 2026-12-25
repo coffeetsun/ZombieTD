@@ -9,6 +9,7 @@ export const TRADES = [
   'salon', 'laundry', 'bank', 'gym', 'post',
   'restaurant', 'noodles', 'cafe', 'bar', 'fast_food', 'bakery',
   'clinic', 'hospital', 'police', 'fire', 'office',
+  'department',
 ] as const;
 export type Trade = (typeof TRADES)[number];
 
@@ -53,4 +54,6 @@ export const TRADE_FACTS: Readonly<Record<Trade, TradeFacts>> = {
   police: trade('works', 0, 'weapons', 'records'),
   fire: trade('works', 0, 'tools', 'clothes'),
   office: trade('works', 2, 'records'),
+  /** A whole floor of clothes, scent and things for the home: the large shop at the end of a mall. */
+  department: trade('sells', 1, 'clothes', 'home'),
 };

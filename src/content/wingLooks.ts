@@ -3,7 +3,7 @@ import type { RoomLook } from './insides.ts';
 import type { InsideFloor, InsideWall } from './surfaces.ts';
 
 /** Large houses with a purpose. */
-export type HouseKind = 'hospital' | 'station' | 'office' | 'school' | 'hotel';
+export type HouseKind = 'hospital' | 'station' | 'office' | 'school' | 'hotel' | 'mall';
 
 /** What the rooms of such a house wear: one of each list for a floor, so that one knows where one is. */
 interface WingLook {
@@ -97,6 +97,15 @@ const HOTEL: Readonly<Record<string, WingLook>> = {
   boardroom: looks(['slats', 'dark', 'navy'], ['parquet', 'carpet-red']),
   pantry: looks(['white', 'kitchen'], ['tile', 'check']),
 };
+/** One floor and one wall from the first storey to the last: the shops are what differs. */
+const MALL: Readonly<Record<string, WingLook>> = {
+  concourse: looks(['white', 'plaster', 'slats', 'dark'], ['polished', 'terrazzo', 'white', 'hex']),
+  'food-court': looks(['slats', 'yellow', 'green', 'brick'], ['terrazzo', 'check', 'red-tiles', 'dark-tiles']),
+  stall: looks(['tiles', 'red', 'kitchen', 'dark', 'yellow', 'tiles-green'], ['red-tiles', 'tile', 'dark-tiles']),
+  service: looks(['block', 'plaster'], ['concrete', 'lino']),
+  guard: looks(['plaster', 'blue'], ['lino', 'concrete']),
+  office: looks(['white', 'plaster', 'green'], ['carpet', 'lino']),
+};
 /** The rooms of guests: old and plain, for people on business, or grand. */
 const GUESTS: readonly { rooms: WingLook; ways: WingLook; halls: WingLook }[] = [
   { rooms: looks(['flowers', 'stripes', 'paper', 'plaster'], ['boards', 'carpet-sand', 'lino-brown', 'boards-dark']), ways: looks(['stripes', 'plaster', 'paper'], ['carpet-red', 'lino-brown', 'carpet-sand']), halls: looks(['board', 'plaster', 'paper'], ['check', 'boards-dark', 'tile']) },
@@ -137,7 +146,7 @@ const EITHER: Readonly<Record<string, WingLook>> = {
   mortuary: looks(['tiles', 'tiles-green'], ['tile', 'small-tiles']),
 };
 
-const LOOKS: Readonly<Record<HouseKind, Readonly<Record<string, WingLook>>>> = { hospital: HOSPITAL, station: STATION, office: OFFICE, school: SCHOOL, hotel: HOTEL };
+const LOOKS: Readonly<Record<HouseKind, Readonly<Record<string, WingLook>>>> = { hospital: HOSPITAL, station: STATION, office: OFFICE, school: SCHOOL, hotel: HOTEL, mall: MALL };
 const from = <T>(list: readonly T[], i: number): T => list[i % list.length] as T;
 /** `turn` is the same for all rooms of a kind on a floor. Null for what has no look of its own. */
 export function wingLook(role: string, house: HouseKind, turn: number): RoomLook | null {

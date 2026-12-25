@@ -137,6 +137,8 @@ export const INNER_DOORS: Readonly<Record<string, InnerDoorFacts>> = {
   'hotel-bar': door(3, 0.4, 'dark', 'glass'),
   'restaurant-hall': door(3, 0.3, 'glass'),
   'pool-hall': door(4, 0.6, 'glass'),
+  // Malls.
+  service: door(4, 0.6, 'steel', 'swing'),
   // Until a kind has rooms of its own.
   room: door(3, 0.5, 'wood', 'white'),
 };

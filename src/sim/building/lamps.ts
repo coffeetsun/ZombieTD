@@ -11,6 +11,8 @@ const WAKES: Readonly<Record<string, false>> = { ward: false, 'ward-bath': false
 
 /** Offices and schools are dark but for whoever comes in, and whoever watches. */
 const WATCHES: ReadonlySet<string> = new Set(['office-lobby', 'guard']);
+/** A mall is dark when it is shut, but for its concourses and whoever watches it. */
+const SHUT: ReadonlySet<string> = new Set(['corridor', 'guard']);
 /** In a hotel somebody comes home late: its lobby and its corridors never go dark. */
 const LATE: ReadonlySet<string> = new Set(['hotel-lobby', 'corridor', 'nook', 'hotel-bar']);
 
@@ -22,7 +24,7 @@ export function litOf(plan: FloorPlan, frame: Frame, seed: number): number[] {
   const wing = wingOn(plan, frame, seed);
   for (const id of wing?.rooms.keys() ?? []) {
     const use = plan.rooms[id]?.use ?? '';
-    if (wing?.house === 'hotel' ? LATE.has(use) : wing?.house === 'office' || wing?.house === 'school' ? WATCHES.has(use) : (WAKES[use] ?? true)) always.add(id);
+    if (wing?.house === 'hotel' ? LATE.has(use) : wing?.house === 'mall' ? SHUT.has(use) : wing?.house === 'office' || wing?.house === 'school' ? WATCHES.has(use) : (WAKES[use] ?? true)) always.add(id);
   }
   return lampsOf(plan, windowsOf(frame, plan), [...homesOf(plan, frame), ...(wing?.house === 'hotel' ? roomsOf(plan).map((r) => ({ rooms: [r.room, r.bath] })) : []), ...[...shops, ...(wing?.firms ?? [])].map((s) => ({ rooms: [...s.rooms.keys()] }))], always);
 }

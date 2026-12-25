@@ -34,6 +34,8 @@ export const OPEN = 1.5;
 export const WIDE_OPEN = 1.75;
 /** Tried on the way there: so near to each other that nothing fits between two of them. */
 const STEPS = [0.12, 0.24, 0.36, 0.48, 0.6, 0.72, 0.84, 0.96, 1.08, 1.2, 1.32, 1.42, OPEN] as const;
+/** No leaf is wider, in metres. */
+const WIDEST = 1.3;
 /** Half as thick as a leaf is with a finger's room around it. */
 const THICK = 0.04;
 
@@ -96,7 +98,8 @@ export function* leafSteps(plan: FloorPlan, frame: Frame, seed: number, placed: 
     taken.push({ x: d.x, z: d.z, boxes: swept(d, d.nx * way, d.nz * way) });
   }
   for (const [door, d] of plan.doors.entries()) {
-    if (d.outer !== null || fronts.has(d)) continue;
+    // A shop of a mall stands open.
+    if (d.outer !== null || fronts.has(d) || d.width > WIDEST) continue;
     const [a, b] = [plan.rooms[d.a]?.use ?? '', plan.rooms[d.b]?.use ?? ''];
     const facts = doorOf(a, b);
     if (!facts) continue;

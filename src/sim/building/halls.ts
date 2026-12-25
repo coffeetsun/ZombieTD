@@ -44,14 +44,22 @@ export function partsOf(room: Room, plan: FloorPlan): HallPart[] {
   const [wide, deep] = [(u1 - u0) / across, (v1 - v0) / along];
   const [fu, fv] = at ? [Math.min(across - 1, Math.max(0, Math.floor((at[0] - u0) / wide))), Math.min(along - 1, Math.max(0, Math.floor((at[1] - v0) / deep)))] : [0, 0];
   const out: HallPart[] = [];
+  // Of a hall that goes round corners some have no floor at all.
+  const isThere = (i: number, j: number): boolean => {
+    const n = 12;
+    for (let k = 0; k < n * n; k++) if (g.has(...g.fromOwn(u0 + (i + ((k % n) + 0.5) / n) * wide, v0 + (j + (Math.floor(k / n) + 0.5) / n) * deep))) return true;
+    return false;
+  };
   for (let j = 0; j < along; j++) for (let i = 0; i < across; i++) {
+    const front = i === fu && j === fv;
+    if (!front && !isThere(i, j)) continue;
     out.push({
       nth: j * across + i,
       turn: g.turn,
       box: [u0 + i * wide, v0 + j * deep, u0 + (i + 1) * wide, v0 + (j + 1) * deep],
       lanes: [i > 0, j > 0, i + 1 < across, j + 1 < along],
       lead,
-      front: i === fu && j === fv,
+      front,
     });
   }
   return out;

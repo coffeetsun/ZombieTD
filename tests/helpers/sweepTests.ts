@@ -22,6 +22,16 @@ export function sweepTests(name: Landmark, group: 'homes' | 'others' | 'rest', p
       expect(all().stores).toEqual([]);
     }, 240_000);
 
+    test('every shop of a mall is on a concourse, and concourses lead to its stairs', () => {
+      const { shops, away, floors: of, apart } = all().malls;
+      if (of > 0) expect(shops / of).toBeGreaterThan(5);
+      // Only on a ground floor, where it has the street before it.
+      expect(away.every((a) => a.split(':')[0]?.endsWith('/0')), away.join('\n')).toBe(true);
+      expect(away.length).toBeLessThanOrEqual(Math.max(1, shops * 0.005));
+      // A ring that bends, or a building two streets long, is too much for straight ones.
+      expect(apart.length, apart.join()).toBeLessThanOrEqual(Math.max(3, of * 0.2));
+    }, 240_000);
+
     if (group !== 'rest' && SAMPLES[name][group]) test('its rooms are furnished, and one can walk in them', () => {
       const { wrong, lack, rooms, floors } = all().furnished;
       expect(floors).toBeGreaterThan(5);

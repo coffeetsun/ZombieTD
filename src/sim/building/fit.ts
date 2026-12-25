@@ -158,6 +158,8 @@ export interface Snapshot {
   stands: readonly Quad[];
   clear: Int16Array;
 }
+/** Metres before a wall at least to whoever comes in at the door that it looks at. */
+const ACROSS = 2.2;
 
 export class Fit {
   readonly room: Room;
@@ -655,6 +657,10 @@ export class Fit {
           const [dx, dz] = [o.x - from.x, o.z - from.z];
           const [ahead, aside] = [dx * from.nx + dz * from.nz, Math.abs(dz * from.nx - dx * from.nz)];
           more += (f.nx * from.nx + f.nz * from.nz < -0.7 ? 0 : 3) + aside * 1.5 + (ahead < 1.6 ? 4 : Math.max(0, ahead - 5) * 0.4);
+        }
+        if (place === 'across' && door) {
+          const [dx, dz] = [door.x - o.x, door.z - o.z];
+          more += (dx * f.nx + dz * f.nz > ACROSS ? 0 : 8) + Math.abs(dz * f.nx - dx * f.nz) * 0.4;
         }
         if (place === 'door' && door) more += Math.hypot(o.x - door.x, o.z - door.z);
         out.push({ o, cost: cost + more + rng.next() * 0.9 });

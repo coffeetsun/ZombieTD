@@ -110,8 +110,12 @@ export class Plot {
       const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
       for (const ring of shape) {
         for (let i = 0; i < ring.length; i += 2) {
-          const [p, q] = [(ring[i] as number) * c + (ring[i + 1] as number) * s, (ring[i + 1] as number) * c - (ring[i] as number) * s];
-          [box[0], box[1], box[2], box[3]] = [Math.min(box[0], p), Math.min(box[1], q), Math.max(box[2], p), Math.max(box[3], q)];
+          const p = (ring[i] as number) * c + (ring[i + 1] as number) * s;
+          const q = (ring[i + 1] as number) * c - (ring[i] as number) * s;
+          box[0] = Math.min(box[0], p);
+          box[1] = Math.min(box[1], q);
+          box[2] = Math.max(box[2], p);
+          box[3] = Math.max(box[3], q);
         }
       }
       // The longest straight stretch along which one can come in from less `q` to more.
@@ -126,8 +130,10 @@ export class Plot {
           if (!outside || !here || !isWay(p * c - q * s, p * s + q * c)) continue;
           const row = Math.round((q - box[1]) / step);
           const had = runs.get(row);
-          if (had && p - had[2] < step * 1.5) [had[1], had[2]] = [p + step / 2, p];
-          else {
+          if (had && p - had[2] < step * 1.5) {
+            had[1] = p + step / 2;
+            had[2] = p;
+          } else {
             if (had) done.push([box[1] + row * step, had[0], had[1]]);
             runs.set(row, [p - step / 2, p + step / 2, p]);
           }
@@ -151,8 +157,11 @@ export class Plot {
     this.spare = { grown: new Uint8Array(this.base.length), runs: new Runs(this.base.length) };
     for (let r = 0; r < this.rows; r++) {
       for (let k = 0; k < this.cols; k++) {
-        const spot = this.fromOwn((k - 0.5) * this.cell, (r - 0.5) * this.cell);
-        this.base[r * this.cols + k] = g.has(...spot) && !solid(...spot) ? 0 : isWay?.(...spot) ? WAY : OUT;
+        const u = (k - 0.5) * this.cell + this.x0;
+        const v = (r - 0.5) * this.cell + this.z0;
+        const x = u * this.c - v * this.s;
+        const z = u * this.s + v * this.c;
+        this.base[r * this.cols + k] = g.has(x, z) && !solid(x, z) ? 0 : isWay?.(x, z) ? WAY : OUT;
       }
     }
     for (let i = 0; i < this.base.length; i++) {

@@ -1,6 +1,6 @@
 import { type Is, type Piece, type PieceId, pieceOf, stops } from '../../content/furniture.ts';
 import { DESK_LIGHT, DESKS, firmOfRoom } from '../../content/firms.ts';
-import { ABOUT, type At, EXTRAS, type Group, HOTEL_FULL, KITCHENS_IN, NEEDS, OFFICE_FULL, ON_TOP, ON_WALLS, ON_WORKTOPS, type Part, type Pattern, PATTERNS, type Role, type Rows, SCHOOL_FULL, STOCK_OF, TIGHT, ZONES } from '../../content/patterns.ts';
+import { ABOUT, type At, EXTRAS, type Group, HOTEL_FULL, KITCHENS_IN, NEEDS, MALL_FULL, OFFICE_FULL, ON_TOP, ON_WALLS, ON_WORKTOPS, type Part, type Pattern, PATTERNS, type Role, type Rows, SCHOOL_FULL, STOCK_OF, TIGHT, ZONES } from '../../content/patterns.ts';
 import { COMMON, SHARED } from '../../content/homes.ts';
 import { LOTS } from '../../content/pieces/shelves.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
@@ -241,13 +241,13 @@ const SHOPS_FULL: Partial<Record<Role, number>> = {
   'front-desk': 0.2, interview: 0.24, records: 0.4, mess: 0.3, bunks: 0.36, gear: 0.4, workshop: 0.38, showers: 0.3, engines: 0.42, 'gear-hall': 0.24,
 };
 /** Square metres of furniture for each of floor that a room is filled up to. */
-const FULL: Partial<Record<Role, number>> = { living: 0.3, open: 0.28, studio: 0.32, bedsit: 0.3, bedroom: 0.33, child: 0.33, kitchen: 0.36, dining: 0.3, study: 0.3, utility: 0.35, cellar: 0.16, store: 0.22, landing: 0.1, entry: 0.12, bath: 0.42, lobby: 0.1, residents: 0.18, washing: 0.3, lockers: 0.4, plant: 0.2, cycles: 0.4, ...SHOPS_FULL, ...OFFICE_FULL, ...SCHOOL_FULL, ...HOTEL_FULL };
+const FULL: Partial<Record<Role, number>> = { living: 0.3, open: 0.28, studio: 0.32, bedsit: 0.3, bedroom: 0.33, child: 0.33, kitchen: 0.36, dining: 0.3, study: 0.3, utility: 0.35, cellar: 0.16, store: 0.22, landing: 0.1, entry: 0.12, bath: 0.42, lobby: 0.1, residents: 0.18, washing: 0.3, lockers: 0.4, plant: 0.2, cycles: 0.4, ...SHOPS_FULL, ...OFFICE_FULL, ...SCHOOL_FULL, ...HOTEL_FULL, ...MALL_FULL };
 
 /** From this many square metres on there is space for one thing more. */
 const ROOMY: Partial<Record<Role, number>> = { living: 21, open: 27, studio: 27, bedroom: 16, child: 13, dining: 17, study: 14, store: 22 };
 
 /** Halls with islands of things all over them, for as long as there is not enough. */
-const SPREADS: ReadonlySet<Role> = new Set<Role>(['hotel-lobby', 'restaurant-hall', 'function', 'lounge', 'breakfast', 'library', 'office-lobby']);
+const SPREADS: ReadonlySet<Role> = new Set<Role>(['hotel-lobby', 'restaurant-hall', 'function', 'lounge', 'breakfast', 'library', 'office-lobby', 'food-court', 'department']);
 
 class RoomJob {
   readonly fit: Fit;

@@ -106,9 +106,11 @@ const TILED: ReadonlySet<Role> = new Set<Role>(['mortuary', 'washhouse', 'changi
 /** What the walls and the floor of each room of a floor wear. */
 export function looksOf(plan: FloorPlan, frame: Frame, seed: number, kind: Kind): RoomLook[] {
   const out = plan.rooms.map((r) => roomLook(kind, r.use, plan.floor));
-  for (const { rooms, trade, people } of shopsOn(plan, frame, seed)) if (plan.floor >= 0) for (const [id, role] of rooms) out[id] = shopLook(role, trade, people);
+  // Under a mall there are shops like everywhere in it.
+  const cellar = plan.floor < 0 && plan.rule !== 'mall';
+  for (const { rooms, trade, people } of shopsOn(plan, frame, seed)) if (!cellar) for (const [id, role] of rooms) out[id] = shopLook(role, trade, people);
   const wing = wingOn(plan, frame, seed);
-  if (wing) for (const [id, role] of wing.rooms) if (plan.floor >= 0 || TILED.has(role)) out[id] = lookOfWing(wing, role, id) ?? (out[id] as RoomLook);
+  if (wing) for (const [id, role] of wing.rooms) if (!cellar || TILED.has(role)) out[id] = lookOfWing(wing, role, id) ?? (out[id] as RoomLook);
   if (!hasHomes(plan, frame)) return out;
   for (const { home, people } of livingOn(plan, frame, seed)) {
     let beds = 0;

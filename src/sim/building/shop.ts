@@ -1,5 +1,6 @@
 import type { RoomLook } from '../../content/insides.ts';
 import { BACK_LOOKS, TRADE_LOOKS } from '../../content/tradeLooks.ts';
+import { MALL_FLOORS } from '../../content/mall.ts';
 import type { Role } from '../../content/patterns.ts';
 import { TRADE_FACTS, type Trade } from '../../content/trades.ts';
 import { backOf, type BackUse, isTrade } from '../../content/units.ts';
@@ -27,6 +28,8 @@ const known = new WeakMap<FloorPlan, Shop[]>();
 const AS: Partial<Record<Trade, Role>> = { hospital: 'clinic', fire: 'office' };
 /** In a room of a floor that an older version made: smaller ones are no shop. */
 const SHOP_FROM = 9;
+/** The same in a mall, whose bare rooms were everything at once. */
+const KEPT_SHOP = 14;
 
 /** The shops of a floor. Those beside each other are one place apart in every list, so that no two are alike. */
 export function shopsOn(plan: FloorPlan, frame: Frame, seed: number): Shop[] {
@@ -41,7 +44,8 @@ export function shopsOn(plan: FloorPlan, frame: Frame, seed: number): Shop[] {
     else if (room.use === 'unit') {
       const door = plan.doors.find((d) => d.a === room.id && d.outer !== null && frame.tenants.doors.has(d.outer));
       fronts.push({ room, trade: frame.tenants.doors.get(door?.outer ?? -1)?.trade ?? 'gifts' });
-    } else if (room.use === 'room' && plan.rule === 'bare' && lets(frame.kind) && plan.floor > 0) fronts.push({ room, trade: room.area < SHOP_FROM ? 'office' : (upstairs.shift()?.trade ?? 'office') });
+    } else if (room.use === 'room' && plan.rule === 'bare' && frame.kind === 'mall' && room.area > KEPT_SHOP) fronts.push({ room, trade: luck.fork('kept', room.id).pick(MALL_FLOORS[plan.floor < 0 ? 'below' : 'dress']) });
+    else if (room.use === 'room' && plan.rule === 'bare' && lets(frame.kind) && plan.floor > 0) fronts.push({ room, trade: room.area < SHOP_FROM ? 'office' : (upstairs.shift()?.trade ?? 'office') });
   }
   const [c, s] = lieOfRooms(plan);
   const along = (r: Room): number => {

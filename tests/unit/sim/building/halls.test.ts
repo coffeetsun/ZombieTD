@@ -4,7 +4,9 @@ import { pieceOf, stops } from '../../../../src/content/furniture.ts';
 import { type Frame, frameOf } from '../../../../src/sim/building/frame.ts';
 import { fillingOf, furnishing, type Placed } from '../../../../src/sim/building/furnish.ts';
 import { leavesIn } from '../../../../src/sim/building/leaves.ts';
+import { partsOf } from '../../../../src/sim/building/halls.ts';
 import type { FloorPlan } from '../../../../src/sim/building/plan.ts';
+import { groundOf } from '../../../../src/sim/building/room.ts';
 import { planFloor } from '../../../../src/sim/building/rules/index.ts';
 import type { PlacePoint } from '../../../../src/sim/place/shape.ts';
 import { doorsOn } from '../../../helpers/city.ts';
@@ -92,4 +94,20 @@ test('on a large floor doors are hung before there is furniture, and nothing is 
   const before = leavesIn(plan, large, 1, []);
   expect(before.length).toBeGreaterThan(2);
   expect(leavesIn(plan, large, 1, placed)).toEqual(before);
+});
+
+test('a hall that goes round corners has no part without floor', () => {
+  // A concourse of eight metres round two sides of a floor that lies aslant.
+  const [c, s] = [Math.cos(0.5), Math.sin(0.5)];
+  const ring = [0, 0, 90, 0, 90, 8, 8, 8, 8, 90, 0, 90].flatMap((_, i, all) => (i % 2 === 0 ? [(all[i] as number) * c - (all[i + 1] as number) * s, (all[i] as number) * s + (all[i + 1] as number) * c] : []));
+  const room = { id: 0, use: 'corridor', ring, holes: [], area: 1376, core: null };
+  const parts = partsOf(room, { ...plan, rooms: [room], doors: [] });
+  const g = groundOf([ring]);
+  for (const p of parts) {
+    const [u0, v0, u1, v1] = p.box;
+    const on = Array.from({ length: 400 }, (_, i): [number, number] => [u0 + ((i % 20) + 0.5) * ((u1 - u0) / 20), v0 + (Math.floor(i / 20) + 0.5) * ((v1 - v0) / 20)]);
+    expect(on.some(([u, v]) => g.has(u * Math.cos(p.turn) - v * Math.sin(p.turn), u * Math.sin(p.turn) + v * Math.cos(p.turn))), `part ${p.nth}`).toBe(true);
+  }
+  expect(parts.length).toBeGreaterThan(8);
+  expect(parts.filter((p) => p.front).length).toBe(1);
 });

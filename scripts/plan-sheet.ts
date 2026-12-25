@@ -35,6 +35,7 @@ export const COLOURS: Record<string, [number, number, number]> = {
   classroom: [235, 215, 130], 'class-small': [225, 205, 120], playroom: [250, 190, 120], nap: [150, 170, 230], 'toilet-low': [96, 214, 214], science: [110, 190, 210], prep: [80, 140, 160], art: [235, 140, 170], music: [180, 140, 220], library: [190, 150, 100], computers: [120, 150, 210], lecture: [215, 170, 90], seminar: [205, 210, 140], head: [150, 170, 230], caretaker: [90, 110, 160], 'sick-room': [240, 150, 150], 'desk-hall': [250, 225, 150],
   'school-hall': [250, 225, 150], 'sports-hall': [230, 150, 70], assembly: [220, 120, 90], canteen: [240, 130, 110],
   function: [200, 130, 170],   'room-single': [170, 200, 235], 'room-double': [130, 176, 226], 'room-twin': [150, 160, 226], 'room-family': [110, 140, 210], suite: [225, 180, 90], 'hotel-bath': [96, 214, 214], lounge: [160, 210, 140], nook: [170, 230, 250], luggage: [190, 150, 100], breakfast: [240, 178, 96], 'hotel-bar': [150, 80, 60],
+  department: [245, 175, 215], 'food-court': [245, 190, 110], stall: [225, 80, 60], service: [95, 95, 84],
   'hotel-lobby': [250, 225, 150], 'restaurant-hall': [230, 120, 80], 'pool-hall': [90, 170, 220],
   pantry: [240, 130, 110], print: [150, 210, 130], archive: [170, 155, 115], servers: [70, 90, 130], 'office-lobby': [250, 225, 150], 'post-room': [200, 170, 120], guard: [90, 110, 160],
 };

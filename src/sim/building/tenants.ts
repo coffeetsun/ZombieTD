@@ -1,3 +1,4 @@
+import { SHOPS_TO } from '../../content/mall.ts';
 import { TRADE_FACTS, type Trade } from '../../content/trades.ts';
 import { createRng } from '../../core/rng.ts';
 import type { Building, PlaceFile } from '../place/shape.ts';
@@ -24,6 +25,8 @@ export interface Tenants {
 
 /** So many tenants share a floor of this many square metres. */
 const ON_FLOOR = [[150, 4], [80, 3], [45, 2], [0, 1]] as const;
+/** The same in a mall, whose concourses take a good part of it. */
+const EACH_IN_MALL = 190;
 /** Buildings that let all their floors. In others only the ground floor's units are let. */
 const LETS: ReadonlySet<Building['kind']> = new Set<Building['kind']>(['shop', 'food', 'supermarket']);
 export const lets = (kind: Building['kind']): boolean => LETS.has(kind);
@@ -52,6 +55,29 @@ export function tenantsOf(place: PlaceFile, building: number, seed: number, door
       if (own.length > 0) out.floors.set(s.floor, own);
     }
     out.left.push(...[...some, ...order.filter((t) => t.trade === 'office')].map((t) => t.point as number));
+    return out;
+  }
+  if (b.kind === 'mall') {
+    // Over all its floors of shops, as many on each as it has room for beside those with doors of their own; offices over them.
+    const works = (t: Tenant): boolean => TRADE_FACTS[t.trade].does === 'works';
+    const shops = storeys.filter((s) => s.floor <= SHOPS_TO).map((s) => ({ s, room: Math.max(0, Math.floor(s.area / EACH_IN_MALL) - (s.floor === 0 ? out.doors.size : 0)) }));
+    const tower = storeys.filter((s) => s.floor > SHOPS_TO);
+    const above = tower.length > 0 ? order.filter(works) : [];
+    const list = tower.length > 0 ? order.filter((t) => !works(t)) : order;
+    const room = shops.reduce((n, o) => n + o.room, 0);
+    let [seen, given] = [0, 0];
+    for (const { s, room: own } of shops) {
+      seen += own;
+      const to = Math.min(list.length, Math.round((Math.min(list.length, room) * seen) / Math.max(1, room)));
+      if (to > given) out.floors.set(s.floor, list.slice(given, to));
+      given = to;
+    }
+    tower.forEach((s, i) => {
+      const own = above.filter((_, k) => k % tower.length === i).slice(0, 3);
+      if (own.length > 0) out.floors.set(s.floor, own);
+    });
+    const housed = new Set([...out.floors.values()].flat());
+    out.left.push(...order.filter((t) => !housed.has(t)).map((t) => t.point as number));
     return out;
   }
   if (!LETS.has(b.kind)) {

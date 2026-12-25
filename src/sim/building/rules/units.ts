@@ -32,23 +32,33 @@ export interface Fitted {
   rects: Rect[];
 }
 
+/** What a unit has of its own where the house has the rest: which rooms lie behind it, and how large its stock is at most. */
+export interface Own {
+  backs?: readonly BackUse[];
+  stock?: number;
+  /** Ways to cut it that are tried, where the usual number is not enough. */
+  tries?: number;
+}
+
 /** Cuts one unit. `isWay` says from where people come in. What stands at one of the `open` spots is in the room for customers: they pass there. */
-export function* fitOut(shape: Shape, trade: Trade, turn: number, isWay: (x: number, z: number) => boolean, rng: Rng, open: readonly (readonly [number, number])[] = []): Steps<Fitted> {
+export function* fitOut(shape: Shape, trade: Trade, turn: number, isWay: (x: number, z: number) => boolean, rng: Rng, open: readonly (readonly [number, number])[] = [], own: Own = {}): Steps<Fitted> {
   const size = sizeOf(shape);
   const plot = new Plot(shape, turn, isWay, [], size > COARSE_FROM);
   const whole: Rect[] = [{ room: FRONT, use: trade, box: [-FAR, -FAR, FAR * 5, FAR * 5], entry: true }];
   const out: Fitted = { trade, ground: groundOf(shape), plot, rects: whole };
-  const wanted = backsOf(trade, size);
+  const wanted = own.backs ?? backsOf(trade, size);
+  // One that lies round a stair hangs together no better than it does with nothing in it.
+  const bends = own.tries ? (plot.measure(whole).loose[0] as number) + 2 : 0;
   // With fewer rooms where not all of them fit.
   for (let n = wanted.length; n > 0; n--) {
     const uses = wanted.slice(0, n);
     let best: { rects: Rect[]; cost: number } | null = null;
-    const tries = manyRooms(trade) ? TRIES * 3 : TRIES;
+    const tries = own.tries ?? (manyRooms(trade) ? TRIES * 3 : TRIES);
     for (let i = 0; i < tries; i++) {
       if (i % 6 === 5) yield STOP;
-      const rects = [...(whole as Rect[]), ...behind(plot, trade, uses, 1 + (i / tries) * 0.8, rng)];
+      const rects = [...(whole as Rect[]), ...behind(plot, trade, uses, 1 + (i / tries) * 0.8, rng, own.stock)];
       const m = plot.measure(rects);
-      const cost = judge(m, trade, uses) + rng.next() * 0.5;
+      const cost = judge(m, trade, uses, own.stock, bends) + rng.next() * 0.5;
       if (cost < WRONG && plot.cutOff(m, 0) < 1 && open.every((o) => plot.roomAt(m, ...o) <= 0) && (best === null || cost < best.cost)) best = { rects, cost };
     }
     if (best) return { ...out, rects: best.rects };
@@ -59,17 +69,17 @@ export function* fitOut(shape: Shape, trade: Trade, turn: number, isWay: (x: num
 const WRONG = 100;
 
 type Box = [number, number, number, number];
-/** A clinic and a police post are mostly the rooms behind their first one. */
-const manyRooms = (trade: Trade): boolean => trade === 'hospital' || trade === 'police';
+/** A clinic and a police post are mostly the rooms behind their first one, and a department store has them at more than one of its sides. */
+const manyRooms = (trade: Trade): boolean => trade === 'hospital' || trade === 'police' || trade === 'department';
 const roomFor = (use: BackUse, many: boolean): BackRoom => (many && use === 'toilet' ? SMALL_TOILET : BACK_ROOMS[use]);
 /** So many rooms are not all along one side. */
 const MANY = 4;
 /** Boxes for the rooms behind, in a strip along the back, down one side, or in a corner. */
-function behind(plot: Plot, trade: Trade, uses: readonly BackUse[], more: number, rng: Rng): Rect[] {
+function behind(plot: Plot, trade: Trade, uses: readonly BackUse[], more: number, rng: Rng, stock = Infinity): Rect[] {
   const { wide, deep, step } = plot;
   const many = manyRooms(trade);
   const least = uses.reduce((s, u) => s + roomFor(u, many).size[0] * 1.15, 0);
-  const most = uses.reduce((s, u) => s + BACK_ROOMS[u].size[1], 0);
+  const most = uses.reduce((s, u) => s + (u === 'stock' ? Math.min(stock * 0.9, BACK_ROOMS[u].size[1]) : BACK_ROOMS[u].size[1]), 0);
   const area = Math.min(most, Math.max(least, plot.size * BEHIND[TRADE_FACTS[trade].does] * (0.8 + 0.45 * rng.next())) * more);
   const luck = rng.next();
   const left = rng.next() < 0.5;
@@ -138,19 +148,19 @@ export function along(plot: Plot, box: readonly [number, number, number, number]
 }
 
 /** What is wrong with a way of cutting a unit, or how far it is from a good one. */
-export function judge(m: Measured, trade: Trade, uses: readonly BackUse[]): number {
+export function judge(m: Measured, trade: Trade, uses: readonly BackUse[], stock = Infinity, bends = 0): number {
   const { rooms, size, square, loose, front, filled, shared } = m;
   const n = rooms.length;
   if (n !== uses.length + 1) return WRONG;
   const whole = size.reduce((s, v) => s + v, 0);
   const own = size[0] as number;
-  if (own < whole * (manyRooms(trade) ? 0.36 : 0.5) || (front[0] as number) < DOOR_RUN - 0.4 || (loose[0] as number) > Math.max(1.5, whole * 0.02)) return WRONG;
+  if (own < whole * (manyRooms(trade) ? 0.36 : 0.5) || (front[0] as number) < DOOR_RUN - 0.4 || (loose[0] as number) > Math.max(1.5, whole * 0.02, bends)) return WRONG;
   let cost = Math.max(0, 0.75 - (filled[0] as number)) * 4 + Math.max(0, 0.55 - (square[0] as number) / Math.sqrt(own)) * 6;
   for (let i = 1; i < n; i++) {
     const use = rooms[i]?.use as BackUse;
     const { size: [least, most], across } = roomFor(use, manyRooms(trade));
     const s = size[i] as number;
-    if (s < least || (square[i] as number) < across - 0.12 || (loose[i] as number) > 1.2) return WRONG;
+    if (s < least || (square[i] as number) < across - 0.12 || (loose[i] as number) > 1.2 || (use === 'stock' && s > stock)) return WRONG;
     if (s > most) cost += ((s - most) / most) * 3;
     cost += Math.max(0, 0.6 - (square[i] as number) / Math.sqrt(s)) * 3;
   }

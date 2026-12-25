@@ -26,6 +26,9 @@ const back = ({ size: [least, most], across }: { size: readonly [number, number]
 const BED = 1.2;
 
 export const WING_ROOMS = {
+  // Malls: a stall of the food court, and the way that goods come.
+  stall: room(8, 32, 2.4),
+  service: room(5, 200, 1.2),
   // Mostly halls of their own, laid out before anything else.
   reception: room(20, 90, 3.4, { near: 'door', open: true }),
   'front-desk': room(9, 44, 2.5, { near: 'door', open: true }),
@@ -128,7 +131,7 @@ export const WING_ROOMS = {
 } as const satisfies Record<string, WingRoom>;
 export type WingUse = keyof typeof WING_ROOMS;
 /** The room behind the main door, and halls behind bays. */
-export const HALL_USES = ['reception', 'front-desk', 'engines', 'gear-hall', 'office-lobby', 'school-hall', 'sports-hall', 'assembly', 'canteen', 'hotel-lobby', 'restaurant-hall', 'pool-hall'] as const;
+export const HALL_USES = ['reception', 'front-desk', 'engines', 'gear-hall', 'office-lobby', 'school-hall', 'sports-hall', 'assembly', 'canteen', 'hotel-lobby', 'restaurant-hall', 'pool-hall', 'food-court'] as const;
 export type HallUse = (typeof HALL_USES)[number];
 export const wingRoom = (use: string): WingRoom | undefined => (WING_ROOMS as Readonly<Record<string, WingRoom>>)[use];
 

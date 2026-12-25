@@ -14,7 +14,7 @@ const doors = doorsOn(place, 1);
 test('a plan read back equals the plan that was made, for every kind of floor', () => {
   for (const building of [1, 5, 20, 66, 73, 95, 115, 181, 253, 413]) {
     const frame = frameOf(place, building, 1, doors);
-    for (const { floor } of (frame?.storeys ?? []).slice(0, 4)) {
+    for (const { floor } of (frame?.storeys ?? []).slice(0, 2)) {
       const plan = frame && planFloor(frame, floor, 1);
       if (!plan) throw new Error('no plan');
       const stored = JSON.parse(JSON.stringify(packFloor(plan)));

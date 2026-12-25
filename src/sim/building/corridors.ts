@@ -35,9 +35,11 @@ export class Corridors {
   private readonly wide: number;
   private readonly half: number;
 
-  /** `most` is how many there may be. */
-  constructor(shape: Shape, cores: readonly Core[], { reach = REACH, most = MOST, wide = WIDE }: { reach?: number; most?: number; wide?: number } = {}) {
-    [this.reach, this.most, this.wide, this.half] = [reach, most, wide, wide / 2];
+  private readonly apart: number;
+
+  /** `most` is how many there may be, and `apart` how many metres lie between two that run side by side. With `past` false none is laid for the sake of a stair. */
+  constructor(shape: Shape, cores: readonly Core[], { reach = REACH, most = MOST, wide = WIDE, apart = 1.5, past = true }: { reach?: number; most?: number; wide?: number; apart?: number; past?: boolean } = {}) {
+    [this.reach, this.most, this.wide, this.half, this.apart] = [reach, most, wide, wide / 2, apart];
     this.cores = cores;
     const quarter = Math.PI / 2;
     const [first] = cores;
@@ -49,7 +51,7 @@ export class Corridors {
       const [us, vs] = [own.map((p) => p[0]), own.map((p) => p[1])];
       return [[Math.min(...us), Math.min(...vs), Math.max(...us), Math.max(...vs)] as [number, number, number, number]];
     }));
-    for (const c of cores) {
+    if (past) for (const c of cores) {
       const [u, v] = g.toOwn(...at(c, -INNER / 2 - this.half, 0));
       const along = Math.abs(Math.cos(c.turn - g.turn)) > 0.5 ? 'v' : 'u';
       this.add(along, u, v);
@@ -186,7 +188,7 @@ export class Corridors {
       for (const s of tries) {
         const met = new Set(this.strips.flatMap((o, i) => (this.meet(s, o) ? [group[i] as number] : [])));
         if (this.strips.length > 0 && met.size === 0) continue;
-        if (this.strips.some((o) => o.way === s.way && Math.abs(o.line - s.line) < this.wide + 1.5 && o.from < s.to && o.to > s.from)) continue;
+        if (this.strips.some((o) => o.way === s.way && Math.abs(o.line - s.line) < this.wide + this.apart && o.from < s.to && o.to > s.from)) continue;
         const near = left.reduce((n, p) => n + (this.near(s, ...p) ? 1 : 0), 0) * share;
         const joins = apart > 1 && met.size > 1;
         if (near < WORTH && !joins) continue;
@@ -258,6 +260,12 @@ export class Corridors {
       }
     }
     if (best) this.strips.push(best);
+  }
+
+  /** How much of the floor is near one of them, from 0 to 1. */
+  share(): number {
+    const spots = this.ground.spots(200).map((p) => this.ground.toOwn(...p));
+    return spots.filter((p) => this.strips.some((s) => this.near(s, ...p))).length / Math.max(1, spots.length);
   }
 
   /** Whether a spot is on a corridor. */

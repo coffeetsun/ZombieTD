@@ -13,14 +13,14 @@ export type Role =
   | 'living' | 'open' | 'studio' | 'bedsit' | 'bedroom' | 'child' | 'kitchen' | 'bath' | 'wc' | 'dining' | 'study' | 'utility'
   | 'closet' | 'entry' | 'landing' | 'balcony' | 'cellar' | 'corridor' | 'lobby' | 'store'
   | 'washing' | 'cycles' | 'lockers' | 'plant' | 'residents' | 'refuse' | 'passage'
-  | 'hallway' | 'landing-work' | 'meeting-room' | 'school-way' | 'hotel-way'
+  | 'hallway' | 'landing-work' | 'meeting-room' | 'school-way' | 'hotel-way' | 'concourse'
   | Trade | BackUse | WingUse | HallUse;
 
 /**
  * Where a set goes: along any wall, into a corner, along a wall without glass, before glass, at the end that has the most of the room before it (`end`: there or nowhere), against the wall that
- * the set before it looks at, beside a door, free in the middle, or behind the door that vehicles come in by.
+ * the set before it looks at, beside a door, `across` the room from the door, free in the middle, or behind the door that vehicles come in by.
  */
-export type At = 'wall' | 'corner' | 'blank' | 'glass' | 'head' | 'end' | 'facing' | 'door' | 'middle' | 'bay';
+export type At = 'wall' | 'corner' | 'blank' | 'glass' | 'head' | 'end' | 'facing' | 'door' | 'across' | 'middle' | 'bay';
 
 /** One piece of a set. `u` goes along the wall and `v` away from it, to the middle of the piece. */
 export interface Part {
