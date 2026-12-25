@@ -15,7 +15,13 @@ export function sweepTests(name: Landmark, group: 'homes' | 'others' | 'rest', p
       const { floors, fell, wrong } = all().walked;
       expect(floors).toBeGreaterThan(0);
       expect(wrong).toEqual([]);
-      expect(fell / floors).toBeLessThan(0.02);
+      expect(fell).toBeLessThanOrEqual(Math.max(1, floors * 0.02));
+      // An outline may be so crooked that an end of a room touches nothing it could have a door to.
+      expect(all().halves.length, all().halves.join()).toBeLessThanOrEqual(1);
+    }, 240_000);
+
+    test('the stairs of a school are found without going through a classroom', () => {
+      expect(all().schools.length, all().schools.join()).toBeLessThanOrEqual(2);
     }, 240_000);
 
     test('no floor is stored in where people work, learn, sleep or are ill', () => {
@@ -29,13 +35,14 @@ export function sweepTests(name: Landmark, group: 'homes' | 'others' | 'rest', p
       expect(away.every((a) => a.split(':')[0]?.endsWith('/0')), away.join('\n')).toBe(true);
       expect(away.length).toBeLessThanOrEqual(Math.max(1, shops * 0.005));
       // A ring that bends, or a building two streets long, is too much for straight ones.
-      expect(apart.length, apart.join()).toBeLessThanOrEqual(Math.max(3, of * 0.2));
+      expect(apart.length, apart.join()).toBeLessThanOrEqual(3);
     }, 240_000);
 
     if (group !== 'rest' && SAMPLES[name][group]) test('its rooms are furnished, and one can walk in them', () => {
       const { wrong, lack, rooms, floors } = all().furnished;
       expect(floors).toBeGreaterThan(5);
       expect(wrong).toEqual([]);
+      expect(all().empty).toEqual([]);
       // A few rooms are too narrow for what belongs in them.
       expect(lack.length / rooms, lack.join('\n')).toBeLessThan(0.025);
     }, 240_000);

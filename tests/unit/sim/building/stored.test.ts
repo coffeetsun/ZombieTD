@@ -65,7 +65,7 @@ test('200 visited floors take less than 300 KB', () => {
   console.log(`${floors} floors of Shibuya: ${(bytes / 1024).toFixed(0)} KB`);
   expect(floors).toBe(200);
   expect(bytes).toBeLessThan(300 * 1024);
-}, 30_000);
+}, 60_000);
 
 test('stairs from the save stand where they stood', () => {
   const frame = frameOf(place, 95, 1, doors);

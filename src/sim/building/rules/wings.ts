@@ -17,6 +17,7 @@ import { around, entrances, inBox, pieces, wellOf } from './blocks.ts';
 import { boxAt, linesOf } from './boxes.ts';
 import { panesFor } from './flats.ts';
 import { type LargeWish, largeRoom } from './large.ts';
+import { linked } from './link.ts';
 import { fitUnits, unitLeads } from './units.ts';
 
 /**
@@ -119,8 +120,10 @@ export function* wing(frame: Frame, storey: Storey, { rule, programme, wide, rea
     if (own.length > 0 || g.size > 70) yield* walks.grow(true);
     for (const h of cut) if (large.some((w) => w.use === h.use)) walks.touch(h.box);
     const paths = ground ? yield* entrances(frame, g, own, walks) : [];
+    const [wells, others] = [own.filter((c) => c.open), own.filter((c) => !c.open)];
+    const links = walks.strips.length > 0 ? yield* linked(others, g, own, (x, z) => walks.has(x, z) || paths.some((h) => inBox(h.box, x, z)) || halls.some((h) => inBox(h.box, x, z))) : [];
     const wish = ground ? wishes.find((w) => !behindBay(w) && g.has(w.door.x - w.door.nx * 0.45, w.door.z - w.door.nz * 0.45)) : undefined;
-    const beside = wish && (yield* hallOf(wish, frame, { ...storey, shapes: [rest] }, own, [], (x, z) => walks.has(x, z)));
+    const beside = wish && (yield* hallOf(wish, frame, { ...storey, shapes: [rest] }, own, [], (x, z) => walks.has(x, z) || links.some((b) => inBox(b, x, z))));
     const across = wish?.always && (!beside || boxSize(beside) < wish.wide[0] * wish.deep[0]) ? yield* hallOf(wish, frame, { ...storey, shapes: [rest] }, own, [], () => false) : null;
     const box = across ?? beside;
     walked.push(walks);
@@ -129,10 +132,9 @@ export function* wing(frame: Frame, storey: Storey, { rule, programme, wide, rea
     else if (wish?.always) halls.push(...paths.filter((h) => h.use === 'lobby').map((h) => ({ use: wish.use, box: h.box, over: true })));
     // With a corridor right behind the door it is one of the rooms beside it.
     else if (wish) lacking.push(wish.use as WingUse);
-    const wells = own.filter((c) => c.open);
-    const isWay = (x: number, z: number): boolean => walks.has(x, z) || paths.some((h) => inBox(h.box, x, z)) || wells.some((c) => offBox(c, wellOf(c), x, z) < INNER / 2);
+    const isWay = (x: number, z: number): boolean => walks.has(x, z) || paths.some((h) => inBox(h.box, x, z)) || links.some((b) => inBox(b, x, z)) || wells.some((c) => offBox(c, wellOf(c), x, z) < INNER / 2);
     ways.push({ ground: g, at: isWay });
-    const drawn = [...walks.boxesOf().flatMap(around), ...paths.flatMap((h) => around(h.box)), ...(box ? around(box) : [])];
+    const drawn = [...[...walks.boxesOf(), ...links].flatMap(around), ...paths.flatMap((h) => around(h.box)), ...(box ? around(box) : [])];
     lines.push(...drawn);
     yield STOP;
     const open = (x: number, z: number): boolean => coreUse(own, x, z) !== null || isWay(x, z) || (box ? inBox(box, x, z) : false);

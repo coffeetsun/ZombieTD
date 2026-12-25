@@ -160,6 +160,8 @@ export interface Snapshot {
 }
 /** Metres: nobody asks how much further away something is than this. */
 const SEEN = 9;
+/** Metres around a thing within which every square is asked whether it is the nearest. */
+const SURE = 1;
 /** Metres before a wall at least to whoever comes in at the door that it looks at. */
 const ACROSS = 2.2;
 
@@ -864,7 +866,8 @@ export class Fit {
       for (const k of this.cells) if ((k % this.wide) % 2 === Math.floor(k / this.wide) % 2) see(k, this.x0 + ((k % this.wide) + 0.5) * this.cell, this.z0 + (Math.floor(k / this.wide) + 0.5) * this.cell);
     };
     if (!this.off) {
-      const fixed = new Float64Array(this.wide * this.high);
+      // Outside the room nothing is ever nearer: its walls are.
+      const fixed = new Float64Array(this.wide * this.high).fill(-Infinity);
       // Of a long hall this is one part: most of its walls are nowhere near.
       const [x1, z1] = [this.x0 + this.wide * this.cell, this.z0 + this.high * this.cell];
       const near = [...this.walls, ...this.doorZones, ...this.lanes].filter((q) => {
@@ -881,9 +884,37 @@ export class Fit {
       known.length = 0;
     }
     const more = standing.slice(known.length).filter((o) => stops(o.piece, o.quad.y0)).map((o) => o.quad);
-    if (more.length > 0) each((k, x, z) => (all[k] = away(more, x, z, all[k] as number)));
+    for (const q of more) this.nearer(all, q);
     known.push(...standing.slice(known.length));
     return all;
+  }
+
+  /** Takes one more thing into account, in rings around it: where a whole ring is nearer to something else, so is all beyond it. */
+  private nearer(all: Float64Array, q: Quad): void {
+    const { wide, high, cell, x0, z0 } = this;
+    const [mi, mj] = [Math.floor((q.x - x0) / cell), Math.floor((q.z - z0) / cell)];
+    const own = Math.ceil((Math.hypot(q.hd, q.hw) + SURE) / cell);
+    const last = own + Math.ceil(SEEN / cell);
+    for (let r = 0; r <= last; r++) {
+      let nearer = false;
+      for (let j = Math.max(0, mj - r); j <= Math.min(high - 1, mj + r); j++) {
+        const step = j === mj - r || j === mj + r ? 1 : Math.max(1, r * 2);
+        for (let i = mi - r; i <= mi + r; i += step) {
+          if (i < 0 || i >= wide || i % 2 !== j % 2) continue;
+          const k = j * wide + i;
+          const was = all[k] as number;
+          const px = x0 + (i + 0.5) * cell - q.x;
+          const pz = z0 + (j + 0.5) * cell - q.z;
+          const ou = Math.abs(px * q.c + pz * q.s) - q.hd;
+          const ov = Math.abs(pz * q.c - px * q.s) - q.hw;
+          const off = ou > 0 && ov > 0 ? Math.hypot(ou, ov) : Math.max(ou, ov);
+          if (off >= was) continue;
+          all[k] = off;
+          nearer = true;
+        }
+      }
+      if (!nearer && r > own) return;
+    }
   }
 
   atDoor(x: number, z: number): boolean {

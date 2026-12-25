@@ -260,9 +260,10 @@ function regionNear(map: WalkMap, chart: Chart, x: number, z: number): number {
  * which rooms there may be one.
  */
 export function* mend(plan: FloorPlan, frame: Frame, allowed: (a: number, b: number) => boolean = () => true): Steps<FloorPlan> {
-  const near = new Set([...reaches(plan, frame).cutOff, ...plan.rooms.filter((r) => r.use === 'core').map((r) => r.id)]);
-  const map = floorWalk(plan, frame);
-  const chart = chartOf(map);
+  const { cutOff, halves } = yield* reachSteps(plan, frame);
+  const near = new Set([...cutOff, ...halves, ...plan.rooms.filter((r) => r.use === 'core').map((r) => r.id)]);
+  const map = yield* walkSteps(plan, frame);
+  const chart = yield* chartSteps(map);
   const groups = new Map<number, number>();
   const find = (i: number): number => {
     const up = groups.get(i) ?? i;
@@ -282,25 +283,40 @@ export function* mend(plan: FloorPlan, frame: Frame, allowed: (a: number, b: num
   return more.length > 0 ? { ...plan, doors: [...plan.doors, ...more] } : plan;
 }
 
-/** The squares of a room by which region of the floor they belong to: the largest region first. */
-function regionsIn(map: WalkMap, rings: readonly number[][]): [region: number, squares: number][] {
+/** The squares of a room by which region of the floor they belong to: the largest region first. `among` says which squares count. */
+function regionsIn(map: WalkMap, rings: readonly number[][], among: Reach['reached'] = () => true): [region: number, squares: number][] {
   const chart = chartOf(map);
   const count = new Map<number, number>();
   // One square in three tells enough.
   fill(map, rings, (i) => {
     if (i % 3 !== 0) return;
     const region = chart.regionAt(i, 0);
-    if (region >= 0) count.set(region, (count.get(region) ?? 0) + 1);
+    if (region >= 0 && among(i)) count.set(region, (count.get(region) ?? 0) + 1);
   });
   return [...count].sort((a, b) => b[1] - a[1] || a[0] - b[0]);
 }
 
+/** What can be walked to on a floor. */
+export interface Reach {
+  /** Whether every room can. */
+  ok: boolean;
+  /** The rooms that cannot. */
+  cutOff: number[];
+  /** Rooms that can, but not all of them: a neck too narrow to pass, or a stair, shuts off an end that is worth a door. */
+  halves: number[];
+  /** Whether a square of the walk map can. */
+  reached: (i: number) => boolean;
+}
+/** Square metres that are worth a door. */
+const HALF = 6;
+
 /**
  * Whether every room of a floor can be walked to. A floor begins at its stairs, and the ground floor at its doors as
- * well: they meet in the street. `furnished` is its walk map with what stands in the rooms, when that is to be asked.
+ * well: they meet in the street. `furnished` is its walk map with what stands in the rooms, when that is to be asked,
+ * and what could be reached without that: only there it can be in the way.
  */
-export function* reachSteps(plan: FloorPlan, frame: Frame, furnished?: WalkMap): Steps<{ ok: boolean; cutOff: number[] }> {
-  const map = furnished ?? (yield* walkSteps(plan, frame));
+export function* reachSteps(plan: FloorPlan, frame: Frame, furnished?: { map: WalkMap; bare: Reach }): Steps<Reach> {
+  const map = furnished?.map ?? (yield* walkSteps(plan, frame));
   const chart = yield* chartSteps(map);
   yield STOP;
   const near = (x: number, z: number): number => regionNear(map, chart, x, z);
@@ -310,6 +326,7 @@ export function* reachSteps(plan: FloorPlan, frame: Frame, furnished?: WalkMap):
     return { room: plan.rooms.find((r) => r.core === core && r.use === 'core')?.id ?? 0, region: near(...at(c, c.land * 0.45, 0)) };
   });
   const cutOff = new Set<number>();
+  const halves: number[] = [];
   // Everybody can go around by the street, so one door that leads on is enough.
   const home = new Set<number>([...outer, ...stairs.slice(0, outer.length > 0 ? 0 : 1)].map((s) => s.region));
   home.delete(-1);
@@ -325,14 +342,16 @@ export function* reachSteps(plan: FloorPlan, frame: Frame, furnished?: WalkMap):
   for (const p of pieces) if (!joined.has(p) && separate(plan, frame, p, joined, map)) joined.add(p);
   for (const { id, ring, holes } of plan.rooms) {
     if (id % 12 === 11) yield STOP;
-    const [most] = regionsIn(map, [ring, ...holes]);
-    if (!most || !joined.has(most[0])) cutOff.add(id);
+    const found = regionsIn(map, [ring, ...holes], furnished && !furnished.bare.cutOff.includes(id) ? furnished.bare.reached : undefined);
+    if (!found[0] || !joined.has(found[0][0])) cutOff.add(id);
+    // One square in three was counted.
+    if (found.some(([region, n]) => !joined.has(region) && n * 3 * map.cell ** 2 > HALF)) halves.push(id);
   }
   for (const [i, s] of stairs.entries()) if (s.region >= 0 && !joined.has(s.region)) cutOff.add(stairs[i]?.room ?? 0);
-  return { ok: cutOff.size === 0, cutOff: [...cutOff].sort((a, b) => a - b) };
+  return { ok: cutOff.size === 0, cutOff: [...cutOff].sort((a, b) => a - b), halves: halves.filter((id) => !cutOff.has(id)), reached: (i) => joined.has(chart.regionAt(i, 0)) };
 }
 
-export const reaches = (plan: FloorPlan, frame: Frame): { ok: boolean; cutOff: number[] } => runAll(reachSteps(plan, frame));
+export const reaches = (plan: FloorPlan, frame: Frame): Reach => runAll(reachSteps(plan, frame));
 
 /** Whether a region lies on a piece of floor that touches none of those reached. */
 function separate(plan: FloorPlan, _frame: Frame, region: number, joined: ReadonlySet<number>, map: WalkMap): boolean {

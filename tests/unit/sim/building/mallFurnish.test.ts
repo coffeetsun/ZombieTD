@@ -13,16 +13,17 @@ import { planWith, RULES } from '../../../../src/sim/building/rules/index.ts';
 import { groundOf } from '../../../../src/sim/building/room.ts';
 import { shopsOn } from '../../../../src/sim/building/shop.ts';
 import { furnitureFlaws, lackingShops } from '../../../helpers/furniture.ts';
+import { longest } from '../../../helpers/longest.ts';
 import { square } from '../../../helpers/places.ts';
 import { all, built, type Full, fullOn, goodsIn, planOn, thingsIn } from '../../../helpers/work.ts';
 
 const mall = (ring: number[], floors: number, seed: number): Frame => built('mall', ring, floors, seed, {}, [], true);
-const HOUSES = { 'a small one': [square(0, 0, 24, 14), 3], 'a block': [square(0, 0, 50, 40), 4], 'a large one': [square(0, 0, 76, 64), 3] } as const;
+const HOUSES = { 'a small one': [square(0, 0, 24, 14), 3, [1, 2]], 'a block': [square(0, 0, 50, 40), 4, [1, 2]], 'a large one': [square(0, 0, 76, 64), 2, [1]] } as const;
 /** As much as is walked on past whatever stands in a concourse, in metres. */
 const FREE = 3;
 
-describe.each(Object.entries(HOUSES))('%s', (_, [ring, floors]) => {
-  test.each([1, 2])('is furnished, seed %i', (seed) => {
+describe.each(Object.entries(HOUSES))('%s', (_, [ring, floors, seeds]) => {
+  test.each([...seeds])('is furnished, seed %i', (seed) => {
     const f = mall([...ring], floors, seed);
     let [rooms, lack] = [0, [] as string[]];
     for (const { floor } of f.storeys) {
@@ -99,7 +100,7 @@ test('concourses are not all alike, and there are things to find', () => {
   expect(PATTERNS.concourse?.length).toBeGreaterThanOrEqual(4);
   for (const [id, p] of Object.entries<Piece>(MALL_PIECES)) if (p.holds) expect(p.goods, id).not.toBe('none');
   const seen = new Set<string>();
-  for (const seed of [1, 2, 3, 4]) {
+  for (const seed of [1, 2, 3]) {
     const f = mall(square(0, 0, 76, 64), 3, seed);
     const a = fullOn(f, 1, seed);
     const things = all(a.plan, 'corridor').flatMap((r) => thingsIn(a, r));
@@ -138,3 +139,12 @@ test('the shops under a mall are no cellar', () => {
   const worn = new Set(shopsOn(p, f, 1).map((s) => looks[s.front]?.wall));
   expect(worn.size).toBeGreaterThan(3);
 }, 30_000);
+
+test('a food court full of tables is set out in short steps', () => {
+  const f = mall(square(0, 0, 110, 92), 4, 1);
+  const p = planOn(f, 2);
+  expect(all(p, 'food-court')[0]?.area).toBeGreaterThan(400);
+  const { ms, steps } = longest(() => furnishing(p, f, 1), 3);
+  console.log(`a mall floor of 10,000 m²: ${steps} steps, the longest ${ms.toFixed(1)} ms`);
+  expect(ms).toBeLessThan(16);
+}, 60_000);

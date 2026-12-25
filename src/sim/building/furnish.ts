@@ -128,9 +128,9 @@ export class Filling {
   *close(): Steps<Furnished> {
     const { plan, frame, patterns } = this;
     const out: Furnished = { placed: this.placed, patterns, map: this.map };
-    const bare = new Set((yield* reachSteps(plan, frame)).cutOff);
+    const bare = yield* reachSteps(plan, frame);
     for (let tries = 0; ; tries++) {
-      const cut = (yield* reachSteps(plan, frame, out.map)).cutOff.filter((id) => !bare.has(id));
+      const cut = (yield* reachSteps(plan, frame, { map: out.map, bare })).cutOff.filter((id) => !bare.cutOff.includes(id));
       if (cut.length === 0) return out;
       const near = new Set(tries === 0 ? cut : plan.doors.flatMap((d) => (cut.includes(d.a) || cut.includes(d.b) ? [d.a, d.b] : [])));
       out.placed = tries > 1 ? [] : out.placed.filter((p) => !near.has(p.room));
