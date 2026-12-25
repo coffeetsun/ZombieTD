@@ -31,6 +31,10 @@ export interface Piece {
   small?: boolean;
   /** It hangs before glass, as only curtains do. */
   drape?: boolean;
+  /** It is meant to be seen from the street, and stands behind the glass of a shop. */
+  show?: boolean;
+  /** It hangs from the ceiling and needs no wall. */
+  hung?: boolean;
 }
 
 export const WOOD = ['wood 2', 'wood 1', 'plaster 2', 'earth 3'] as const;
@@ -40,6 +44,6 @@ export const PALE = ['paint 2', 'tile 3', 'plaster 3'] as const;
 export const STEEL = ['metal 3', 'metal 1'] as const;
 export const BRIGHT = ['red 1', 'blue 2', 'yellow 1', 'green 1'] as const;
 
-type More = Partial<Pick<Piece, 'goods' | 'stand' | 'holds' | 'hangs' | 'top' | 'flat' | 'small' | 'drape'>>;
+type More = Partial<Pick<Piece, 'goods' | 'stand' | 'holds' | 'hangs' | 'top' | 'flat' | 'small' | 'drape' | 'show' | 'hung'>>;
 export const piece = (is: Is, wide: number, deep: number, high: number, wears: Wears, finishes: readonly string[], more: More = {}): Piece => ({ size: [wide, deep, high], is, holds: false, goods: more.holds ? 'home' : 'none', stand: null, wears, finishes, ...more });
 export const store = (wide: number, deep: number, high: number, wears: Wears, finishes: readonly string[], more: More = {}): Piece => piece('storage', wide, deep, high, wears, finishes, { holds: true, stand: 'front', ...more });

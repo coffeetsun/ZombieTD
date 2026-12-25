@@ -1,3 +1,5 @@
+import { type Trade, TRADES } from './trades.ts';
+
 /**
  * Doors between the rooms of a floor. Which rooms have one, how it looks and how often it is shut. Between living
  * rooms, kitchens and halls the way stands open.
@@ -16,6 +18,13 @@ export interface InnerDoorFacts {
 const door = (rank: number, shut: number, ...looks: LeafLook[]): InnerDoorFacts => ({ rank, shut, looks });
 const HOME: readonly LeafLook[] = ['wood', 'white', 'dark', 'white', 'wood'];
 
+const SHOP_DOORS: Partial<Record<Trade, InnerDoorFacts>> = {
+  bar: door(2, 0.7, 'dark', 'wood'),
+  office: door(2, 0.6, 'glass', 'white', 'wood'),
+  salon: door(2, 0.4, 'glass', 'white'),
+  clinic: door(2, 0.5, 'glass', 'white'),
+};
+
 export const INNER_DOORS: Readonly<Record<string, InnerDoorFacts>> = {
   // Homes.
   bath: door(9, 0.8, ...HOME),
@@ -33,6 +42,18 @@ export const INNER_DOORS: Readonly<Record<string, InnerDoorFacts>> = {
   cycles: door(7, 0.7, 'steel'),
   washing: door(6, 0.4, 'glass'),
   residents: door(6, 0.3, 'glass'),
+  // Shops: the way in from a landing, and what lies behind.
+  ...Object.fromEntries(TRADES.map((t) => [t, SHOP_DOORS[t] ?? door(2, 0.35, 'glass', 'wood', 'glass', 'dark')])),
+  toilet: door(9, 0.9, 'white', 'wood', 'dark'),
+  galley: door(5, 0.5, 'swing'),
+  cold: door(8, 1, 'steel'),
+  stock: door(6, 0.5, 'strips', 'swing', 'steel'),
+  'back-office': door(7, 0.6, 'wood', 'white'),
+  staffroom: door(6, 0.5, 'white', 'wood'),
+  changing: door(6, 0.7, 'white', 'dark'),
+  meeting: door(4, 0.35, 'glass', 'glass', 'wood'),
+  consult: door(6, 0.6, 'white', 'wood'),
+  treat: door(7, 0.5, 'white', 'glass'),
   // Until a kind has rooms of its own.
   room: door(3, 0.5, 'wood', 'white'),
 };

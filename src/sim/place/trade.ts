@@ -1,4 +1,5 @@
 import type { Trade } from '../../content/trades.ts';
+import { area } from '../../core/poly.ts';
 import { createRng } from '../../core/rng.ts';
 import type { Building, PlaceFile, PlacePoint } from './shape.ts';
 
@@ -31,14 +32,17 @@ export function tradeOf(point: PlacePoint, seed: number, building: Pick<Building
   return 'office';
 }
 
+/** Square metres from which on a shop is one of those that fill a hall. */
+const HALL = 900;
+const LARGE: readonly Trade[] = ['homeware', 'homeware', 'clothes', 'hardware', 'hardware', 'electronics', 'grocery', 'sports', 'second_hand'];
 /** What a shop or an eating place is that nobody has a point for: a trade from the seed. */
-export function tradeOfKind(b: Pick<Building, 'id' | 'kind' | 'kindFrom'>, seed: number): Trade {
+export function tradeOfKind(b: Pick<Building, 'id' | 'kind' | 'kindFrom' | 'rings'>, seed: number): Trade {
   const luck = createRng(seed).fork('trade', b.id);
   if (b.kind === 'supermarket') return 'grocery';
   if (b.kind === 'hospital') return 'hospital';
   if (b.kind === 'food') return luck.pick(EATING);
   // One that was made a shop because the place had no medicine is its pharmacy.
-  if (b.kind === 'shop') return b.kindFrom === 'essential' ? 'pharmacy' : luck.pick(ANY);
+  if (b.kind === 'shop') return b.kindFrom === 'essential' ? 'pharmacy' : luck.pick(b.rings[0] && Math.abs(area(b.rings[0])) > HALL ? LARGE : ANY);
   return 'office';
 }
 

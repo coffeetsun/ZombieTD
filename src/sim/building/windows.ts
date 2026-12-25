@@ -155,11 +155,13 @@ export function paneLuck(x: number, y: number, z: number): number {
   return (h & 0xffff) / 65536;
 }
 
+/** As soon as any light of the city is on. */
+const ALWAYS = 0.004;
 /**
  * For each room the share of windows in the city that has to be lit for its own to be: the same rule as outside, so a
- * lit pane has a lamp behind it. A room with no glass goes by its home.
+ * lit pane has a lamp behind it. A room with no glass goes by its home. Rooms in `always` are lit all night.
  */
-export function lampsOf(plan: FloorPlan, glass: readonly Glass[], homes: readonly { rooms: readonly number[] }[]): number[] {
+export function lampsOf(plan: FloorPlan, glass: readonly Glass[], homes: readonly { rooms: readonly number[] }[], always: ReadonlySet<number> = new Set()): number[] {
   const out = plan.rooms.map(() => 1);
   // Behind a balcony there is no pane of the outside: that room goes by its home.
   for (const g of glass) if (g.own >= 0) out[g.room] = Math.min(out[g.room] as number, paneLuck(Math.round(g.own) + 7, g.bay, g.storey));
@@ -167,5 +169,6 @@ export function lampsOf(plan: FloorPlan, glass: readonly Glass[], homes: readonl
     const least = Math.min(...rooms.map((r) => out[r] as number));
     for (const r of rooms) if (!glass.some((g) => g.room === r && g.own >= 0)) out[r] = least;
   }
+  for (const r of always) out[r] = ALWAYS;
   return out;
 }

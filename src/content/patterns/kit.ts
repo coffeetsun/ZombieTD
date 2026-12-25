@@ -1,4 +1,6 @@
 import { pieceOf, type PieceId } from '../furniture.ts';
+import type { Trade } from '../trades.ts';
+import type { BackUse } from '../units.ts';
 
 /**
  * How rooms are furnished, as data: a pattern is a short list of sets, and a set is a few pieces that stand together,
@@ -9,7 +11,8 @@ import { pieceOf, type PieceId } from '../furniture.ts';
 export type Role =
   | 'living' | 'open' | 'studio' | 'bedsit' | 'bedroom' | 'child' | 'kitchen' | 'bath' | 'wc' | 'dining' | 'study' | 'utility'
   | 'closet' | 'entry' | 'landing' | 'balcony' | 'cellar' | 'corridor' | 'lobby' | 'store'
-  | 'washing' | 'cycles' | 'lockers' | 'plant' | 'residents' | 'refuse';
+  | 'washing' | 'cycles' | 'lockers' | 'plant' | 'residents' | 'refuse' | 'passage'
+  | Trade | BackUse;
 
 /**
  * Where a set goes: along any wall, into a corner, along a wall without glass, before glass, against the wall that
@@ -50,7 +53,11 @@ export interface Rows {
   front?: number;
   /** After so many metres a row is broken by a way through. */
   gap?: number;
+  /** Rows at most, and units at most in all of them. */
   most?: number;
+  only?: number;
+  /** Hangs over both ends of every row and says which it is. */
+  sign?: PieceId;
   /** Whether rows lead away from the door, lie across the way in, or go along the room. */
   lie?: 'in' | 'across' | 'long';
 }
@@ -59,8 +66,10 @@ export type Who = 'one' | 'couple' | 'family' | 'old' | 'sharers';
 export interface Pattern {
   name: string;
   groups: readonly Group[];
-  /** They come after everything else, in what is left of the middle. */
-  rows?: Rows;
+  /** They come after everything else, in what is left of the middle: one kind of rows after the other. */
+  rows?: Rows | readonly Rows[];
+  /** Sets for whatever space is left after that, by turns, wherever there is the most of it. */
+  fill?: readonly (readonly Part[])[];
   /** Square metres of rooms that it is for. */
   size?: readonly [from: number, to: number];
   /** Only for these people. */
@@ -146,3 +155,101 @@ export const back = (id: PieceId): Part[] => [{ piece: id, u: 0, v: deep(id) / 2
 export const single = (id: PieceId): Part[] => [{ piece: id, u: 0, v: 0, turn: 0 }];
 /** As many as fit side by side. */
 export const run = (id: PieceId, most: number): Part[][] => Array.from({ length: most }, (_, i) => row(...Array.from({ length: most - i }, () => id)));
+
+/** A set around its own middle, for a row in the open. */
+export function centred(parts: readonly Part[]): Part[] {
+  const ends = parts.flatMap((p) => {
+    const half = (p.turn % 2 === 1 ? wide(p.piece) : deep(p.piece)) / 2;
+    return [p.v - half, p.v + half];
+  });
+  const middle = (Math.min(...ends) + Math.max(...ends)) / 2;
+  return parts.map((p) => ({ ...p, v: p.v - middle }));
+}
+/** Different things side by side along a wall, as many as fit. The first are the most important. */
+export const mixed = (...ids: PieceId[]): Part[][] => Array.from({ length: ids.length }, (_, i) => row(...ids.slice(0, ids.length - i)));
+
+interface Counter {
+  /** What stands at the wall behind whoever works there, repeated along it. */
+  back?: readonly PieceId[];
+  /** Metres for them to stand in. */
+  gap?: number;
+  /** Two of these before each counter. */
+  seat?: PieceId;
+  /** On the counters, one for each, by turns. */
+  on?: readonly PieceId[];
+  /** On the wall over what stands there. */
+  over?: readonly PieceId[];
+  /** Another counter at the end, for paying. */
+  end?: PieceId;
+}
+/** Counters side by side with somebody's place behind them: `n` of them, or fewer. */
+export function counters(counter: PieceId, most: number, { back: backs = [], gap = 0.95, seat, on = [], over = [], end }: Counter = {}): Part[][] {
+  return Array.from({ length: most }, (_, less) => {
+    const n = most - less;
+    const all = [...Array.from({ length: n }, () => counter), ...(end ? [end] : [])];
+    const long = all.reduce((s, id) => s + wide(id) + 0.004, 0);
+    const behind = Math.max(0, ...backs.map(deep));
+    const v = behind + gap + deep(counter) / 2;
+    const out: Part[] = [];
+    let u = -long / 2;
+    for (const [i, id] of all.entries()) {
+      const middle = u + wide(id) / 2;
+      out.push({ piece: id, u: middle, v, turn: 0 });
+      const top = pieceOf(id).top;
+      const lies = on[i % Math.max(1, on.length)];
+      if (lies && top !== undefined && id === counter) out.push(may({ piece: lies, u: middle, v, turn: 2, y: top }));
+      if (seat && id === counter) for (const side of [-1, 1]) out.push(may({ piece: seat, u: middle + side * wide(id) * 0.25, v: v + deep(id) / 2 + deep(seat) / 2 + 0.05, turn: 2 }));
+      u += wide(id) + 0.004;
+    }
+    let at = -long / 2;
+    for (let i = 0; backs.length > 0 && at + wide(backs[i % backs.length] as PieceId) <= long / 2 + 0.05; i++) {
+      const id = backs[i % backs.length] as PieceId;
+      out.push(may({ piece: id, u: at + wide(id) / 2, v: deep(id) / 2, turn: 0 }));
+      at += wide(id) + 0.004;
+    }
+    at = -long / 2 + 0.05;
+    for (let i = 0; over.length > 0 && at + wide(over[i % over.length] as PieceId) <= long / 2 + 0.3; i++) {
+      const id = over[i % over.length] as PieceId;
+      out.push(may({ piece: id, u: at + wide(id) / 2, v: deep(id) / 2, turn: 0 }));
+      at += wide(id) + 0.12;
+    }
+    return out;
+  });
+}
+
+/** Tables between benches that stand out from the wall, as many as fit. */
+export const booths = (most: number, on: PieceId | null = 'condiments'): Part[][] => Array.from({ length: most }, (_, less) => {
+  const n = most - less;
+  const each = deep('table-dine') + deep('booth') * 2 + 0.12;
+  return Array.from({ length: n }, (_, i): Part[] => {
+    const u = (i - (n - 1) / 2) * (each + 0.03);
+    const off = deep('table-dine') / 2 + deep('booth') / 2 + 0.05;
+    return [
+      { piece: 'table-dine', u, v: 0.66, turn: 1 },
+      { piece: 'booth', u: u - off, v: 0.66, turn: 3 },
+      { piece: 'booth', u: u + off, v: 0.66, turn: 1 },
+      ...(on ? [may({ piece: on, u, v: 0.3, turn: 0, y: pieceOf('table-dine').top ?? 0.74 })] : []),
+      may({ piece: 'lamp-shade', u, v: 0.66, turn: 0 }),
+    ];
+  }).flat();
+});
+/** One long bench along the wall, small tables before it and a chair across from each. */
+export const banquette = (most: number, chair: PieceId, tableOf: PieceId = 'table-two'): Part[][] => Array.from({ length: most }, (_, less) => {
+  const n = most - less;
+  const each = wide('booth') + 0.004;
+  return Array.from({ length: n }, (_, i): Part[] => {
+    const u = (i - (n - 1) / 2) * each;
+    const v = deep('booth') + deep(tableOf) / 2 + 0.03;
+    return [{ piece: 'booth', u, v: deep('booth') / 2, turn: 0 }, { piece: tableOf, u, v, turn: 0 }, may({ piece: chair, u, v: v + deep(tableOf) / 2 + deep(chair) / 2 + 0.03, turn: 2 })];
+  }).flat();
+});
+/** Rows of things that stand back to back. */
+export const backs = (ids: readonly PieceId[], more: Partial<Rows> = {}): Rows => ({ units: ids.map(back), aisle: 1.1, end: 1, ...more });
+/** Rows of tables with what stands around them, and more of them wherever one fits. */
+export const tables = (sets: readonly (readonly Part[])[], more: Partial<Rows> = {}): Required<Pick<Pattern, 'rows' | 'fill'>> => ({ rows: { units: sets.map(centred), aisle: 0.75, end: 0.7, lie: 'long', ...more }, fill: sets.map(centred) });
+/** A table to eat at, with a lamp over it. */
+export const laid = (tableOf: PieceId, chair: PieceId, sides: readonly [number, number, number, number], lamp: PieceId | null = null): Part[] => {
+  const set = table(tableOf, chair, sides);
+  const own = set[0] as Part;
+  return lamp ? [...set, may({ piece: lamp, u: own.u, v: own.v, turn: 0 })] : set;
+};

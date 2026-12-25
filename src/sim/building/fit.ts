@@ -92,6 +92,47 @@ export interface Origin {
   nz: number;
 }
 
+/** A stretch of a row: how far across the room it lies, where it begins and how many units it has. */
+interface Run {
+  t: number;
+  from: number;
+  count: number;
+}
+/** So many rows side by side that together have the most in them. */
+function longest(runs: readonly Run[], most: number): { runs: Run[]; count: number } {
+  const lines = [...Map.groupBy(runs, (r) => r.t).values()];
+  const sum = (list: readonly Run[]): number => list.reduce((s, r) => s + r.count, 0);
+  let best: Run[] = [];
+  for (let i = 0; i < Math.max(1, lines.length - most + 1); i++) {
+    const own = lines.slice(i, i + most).flat();
+    if (sum(own) > sum(best)) best = own;
+  }
+  return { runs: best, count: sum(best) };
+}
+
+/** Boxes by where they are, for asking many times what lies near a spot. */
+class Buckets {
+  private static readonly CELL = 2;
+  private readonly cells = new Map<number, Quad[]>();
+  constructor(quads: readonly Quad[]) {
+    for (const q of quads) this.each(q, (key) => {
+      const list = this.cells.get(key);
+      if (list) list.push(q);
+      else this.cells.set(key, [q]);
+      return false;
+    });
+  }
+  private each(q: Quad, see: (key: number) => boolean): boolean {
+    const [ex, ez] = [Math.abs(q.c) * q.hd + Math.abs(q.s) * q.hw, Math.abs(q.s) * q.hd + Math.abs(q.c) * q.hw];
+    const at = (v: number): number => Math.floor(v / Buckets.CELL);
+    for (let c = at(q.x - ex); c <= at(q.x + ex); c++) for (let r = at(q.z - ez); r <= at(q.z + ez); r++) if (see(c * 100_003 + r)) return true;
+    return false;
+  }
+  meets(q: Quad): boolean {
+    return this.each(q, (key) => this.cells.get(key)?.some((o) => meet(o, q, 0)) ?? false);
+  }
+}
+
 interface Standing {
   placed: Placed;
   piece: Piece;
@@ -409,7 +450,7 @@ export class Fit {
     if (q.y1 > this.tall - CEILING) return false;
     if (!this.ground.has(q.x, q.z) || this.walls.some((w) => meet(w, q))) return false;
     if (!flat && this.doorZones.some((d) => q.y0 < d.y1 && meet(d, q, 0.01))) return false;
-    if (!flat && !piece.drape && !(piece.is === 'bed' || piece.is === 'seat') && this.glass.some((g) => q.y1 > Math.max(SILL, g.low) + 0.005 && q.y0 < g.y1 && meet(g, q, 0.02))) return false;
+    if (!flat && !piece.drape && !piece.show && !(piece.is === 'bed' || piece.is === 'seat') && this.glass.some((g) => q.y1 > Math.max(SILL, g.low) + 0.005 && q.y0 < g.y1 && meet(g, q, 0.02))) return false;
     for (const o of this.standing) {
       // Rugs lie under everything but each other.
       if (flat || o.piece.flat ? flat && o.piece.flat && q.y1 < 0.05 === o.quad.y1 < 0.05 && meet(o.quad, q) : over(o.quad, q) && meet(o.quad, q)) return false;
@@ -540,7 +581,7 @@ export class Fit {
    * Fills the open floor with rows. Every row lies along the walls of the room, whole aisles from the next and from
    * everything else, and one that shuts a way is taken out again. Gives back how many units stand.
    */
-  *rows({ units, aisle, end = aisle, front = 0, gap = 11, most = Infinity, lie = 'in' }: Rows, rng: Rng, finish: (piece: Piece) => number): Steps<number> {
+  *rows({ units, aisle, end = aisle, front = 0, gap = 11, most = Infinity, lie = 'in', sign, only = Infinity }: Rows, rng: Rng, finish: (piece: Piece) => number): Steps<number> {
     const { ground: g } = this;
     let [half, deep] = [0, 0];
     for (const p of units.flat()) {
@@ -556,7 +597,7 @@ export class Fit {
     const wish = lie === 'long' || !door ? (u1 - u0 >= v1 - v0 ? 0 : 1) : lie === 'in' ? inward : 1 - inward;
     const spot = (way: 0 | 1, s: number, t: number): [number, number] => g.fromOwn(...(way === 0 ? ([s, t] as const) : ([t, s] as const)));
     const turn = (way: 0 | 1): number => g.turn + (way === 0 ? 0 : Math.PI / 2);
-    const near = this.standing.filter((o) => stops(o.piece, o.quad.y0));
+    const inWay = new Buckets([...this.walls, ...this.standing.filter((o) => stops(o.piece, o.quad.y0)).map((o) => o.quad)]);
     /** Whether a slice of a row could be here with its aisles on both sides. */
     const clear = (way: 0 | 1, s: number, t: number): boolean => {
       const [x, z] = spot(way, s, t);
@@ -564,13 +605,8 @@ export class Fit {
       if (front > 0 && door && (x - door.x) * door.c + (z - door.z) * door.s + door.hd < front) return false;
       const [c, k] = [Math.cos(turn(way)), Math.sin(turn(way))];
       const q: Quad = { x, z, c: -k, s: c, hw: 0.06, hd: deep + aisle - 0.06, y0: 0, y1: 2 };
-      return !this.walls.some((w) => meet(w, q, 0)) && !near.some((o) => meet(o.quad, q, 0)) && !this.doorZones.some((d) => meet(d, { ...q, hd: deep + 0.35 }, 0));
+      return !inWay.meets(q) && !this.doorZones.some((d) => meet(d, { ...q, hd: deep + 0.35 }, 0));
     };
-    interface Run {
-      t: number;
-      from: number;
-      count: number;
-    }
     const lay = (way: 0 | 1, phase: number): { runs: Run[]; count: number } => {
       const [s0, s1, t0, t1] = way === 0 ? [u0, u1, v0, v1] : [v0, v1, u0, u1];
       const runs: Run[] = [];
@@ -602,7 +638,8 @@ export class Fit {
     for (const way of [wish, 1 - wish] as (0 | 1)[]) {
       for (let phase = 0; phase < deep * 2 + aisle; phase += 0.24) {
         yield { done: 0, total: 1 };
-        const { runs, count } = lay(way, phase);
+        const all = lay(way, phase);
+        const { runs, count } = most === Infinity ? all : longest(all.runs, most);
         const worth = count * (way === wish ? 1.5 : 1) - runs.length * 0.05;
         if (count > 0 && (best === null || worth > best.worth + 1e-6)) best = { way, runs, worth };
       }
@@ -610,27 +647,41 @@ export class Fit {
     if (!best) return 0;
     const { way, runs } = best;
     const [nx, nz] = [-Math.sin(turn(way)), Math.cos(turn(way))];
-    let stand = 0;
-    let row = 0;
-    for (const { t, from, count } of runs) {
-      if (row >= most) break;
-      const before = this.snapshot();
-      let [put, kind, left] = [0, rng.int(0, units.length - 1), rng.int(2, 4)];
-      for (let k = 0; k < count; k++) {
-        // The same goods for a few metres, then the next.
-        if (left-- <= 0) [kind, left] = [kind + 1, rng.int(1, 3)];
-        const [x, z] = spot(way, from + (k + 0.5) * wide, t);
-        if (this.put(units[kind % units.length] as readonly Part[], { x, z, nx, nz }, 1, finish, true, false)) put++;
-      }
-      yield { done: 0, total: 1 };
-      if (put === 0) continue;
-      if (!this.walks()) this.restore(before);
-      else {
+    // All of them first, and one after the other only if together they shut a way.
+    const before = this.snapshot();
+    for (const all of [true, false]) {
+      let stand = 0;
+      let row = 0;
+      const luck = rng.fork('rows', Number(all));
+      for (const { t, from, count: whole } of runs) {
+        const count = Math.min(whole, only - stand);
+        if (count < 1) break;
+        const start = all ? before : this.snapshot();
+        let [put, kind, left] = [0, luck.int(0, units.length - 1), luck.int(2, 4)];
+        for (let k = 0; k < count; k++) {
+          // The same goods for a few metres, then the next.
+          if (left-- <= 0) [kind, left] = [kind + 1, luck.int(1, 3)];
+          const [x, z] = spot(way, from + (k + 0.5) * wide, t);
+          if (this.put(units[kind % units.length] as readonly Part[], { x, z, nx, nz }, 1, finish, true, false)) put++;
+        }
+        yield { done: 0, total: 1 };
+        if (put === 0) continue;
+        if (!all && !this.walks()) {
+          this.restore(start);
+          continue;
+        }
         stand += put;
         row++;
+        // One board over each end, across the row.
+        if (sign) for (const [s, out] of [[from + 0.5, -1], [from + count * wide - 0.5, 1]] as const) {
+          const [x, z] = spot(way, s, t);
+          this.put([{ piece: sign, u: 0, v: 0, turn: 0 }], { x, z, nx: Math.cos(turn(way)) * out, nz: Math.sin(turn(way)) * out }, 1, () => (row - 1) % 9, true, false);
+        }
       }
+      if (!all || this.walks()) return stand;
+      this.restore(before);
     }
-    return stand;
+    return 0;
   }
 
   /** Spots in the open, those with the most space around them first, lying as the walls do. */

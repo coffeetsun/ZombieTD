@@ -1,6 +1,10 @@
 import { BLOCK_PIECES } from './pieces/block.ts';
 import { HOME_PIECES } from './pieces/home.ts';
+import { FOOD_PIECES } from './pieces/food.ts';
 import type { Piece } from './pieces/kit.ts';
+import { SHELVES } from './pieces/shelves.ts';
+import { SHOP_PIECES } from './pieces/shop.ts';
+import { WORK_PIECES } from './pieces/work.ts';
 
 export type { Is, Piece, Wears } from './pieces/kit.ts';
 
@@ -8,6 +12,10 @@ export type { Is, Piece, Wears } from './pieces/kit.ts';
 export const FURNITURE = {
   ...HOME_PIECES,
   ...BLOCK_PIECES,
+  ...SHELVES,
+  ...SHOP_PIECES,
+  ...FOOD_PIECES,
+  ...WORK_PIECES,
 } as const satisfies Record<string, Piece>;
 
 

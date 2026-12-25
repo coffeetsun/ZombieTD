@@ -8,8 +8,7 @@ import type { Core } from '../sim/building/cores.ts';
 import { type InsideMesh, insideSteps, type Part } from '../sim/building/insideMesh.ts';
 import { stairsMesh } from '../sim/building/stairsMesh.ts';
 import type { Placed } from '../sim/building/furnish.ts';
-import { homesOf } from '../sim/building/home.ts';
-import { lampsOf, windowsOf } from '../sim/building/windows.ts';
+import { litOf } from '../sim/building/lamps.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import type { WalkMap } from '../sim/city/walk.ts';
 import type { PlaceFile } from '../sim/place/shape.ts';
@@ -113,7 +112,7 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     if (!plan || !storey) return;
     const kind = place.buildings[building]?.kind ?? 'misc';
     const mesh = yield* insideSteps(plan, h.house.frame, storey, kind, seed, h.house.things(floor));
-    h.live.set(floor, { building, floor, base: storey.base, top: storey.base + storey.height, mesh, stairs: stairsMesh(h.house.frame, storey), cores: h.house.frame.cores, things: h.house.things(floor), lamps: lampsOf(plan, windowsOf(h.house.frame, plan), homesOf(plan, h.house.frame)) });
+    h.live.set(floor, { building, floor, base: storey.base, top: storey.base + storey.height, mesh, stairs: stairsMesh(h.house.frame, storey), cores: h.house.frame.cores, things: h.house.things(floor), lamps: litOf(plan, h.house.frame, seed) });
     list = null;
   }
 

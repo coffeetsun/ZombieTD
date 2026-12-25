@@ -2,11 +2,13 @@ import { THING_TILES, type ThingTile } from '../../content/surfaces.ts';
 import { TILE, type Tile } from '../surfaces/tile.ts';
 import { BLOCK_PICTURES } from './pictures/block.ts';
 import { DOOR_PICTURES } from './pictures/doors.ts';
+import { GOODS_PICTURES } from './pictures/goods.ts';
 import { HOME_PICTURES } from './pictures/home.ts';
 import { Pen, type Picture } from './pictures/kit.ts';
+import { SHOP_PICTURES } from './pictures/shop.ts';
 
 /** The faces of all furniture. They are drawn in `src/art/furniture/pictures/`, one file for each subject, and packed into tiles by size here. */
-const PICTURES = { ...HOME_PICTURES, ...BLOCK_PICTURES, ...DOOR_PICTURES } satisfies Record<string, Picture>;
+const PICTURES = { ...HOME_PICTURES, ...BLOCK_PICTURES, ...DOOR_PICTURES, ...GOODS_PICTURES, ...SHOP_PICTURES } satisfies Record<string, Picture>;
 
 export type PictureId = keyof typeof PICTURES;
 export type Region = readonly [x: number, y: number, w: number, h: number];

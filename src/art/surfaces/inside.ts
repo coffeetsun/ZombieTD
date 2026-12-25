@@ -78,6 +78,26 @@ const painted = (ramp: 'paint', base: number): Paint => (t) => {
   t.wear(9, -1, [0, 24, TILE, 68], 3);
 };
 
+/** One strong colour with a little life in it, over a board along the foot. */
+const coloured = (ink: Ink, light: Ink, foot: Ink): Paint => (t) => {
+  t.fill(ink);
+  for (let i = 0; i < 14; i++) t.rect(t.rng.int(0, TILE - 10), t.rng.int(26, TILE - 8), t.rng.int(4, 12), 1, light);
+  t.wear(8, -1, [0, 40, TILE, 50], 4);
+  skirting(t, foot, 4);
+};
+
+/** Square slabs with a shine on their upper edge, a few of them darker. */
+const slabs = (each: number, ink: Ink, dark: Ink, line: Ink): Paint => (t) => {
+  for (let y = 0; y < TILE; y += each) for (let x = 0; x < TILE; x += each) {
+    t.rect(x, y, each, each, t.rng.next() < 0.2 ? dark : ink);
+    t.rect(x + 2, y + 2, Math.max(2, each >> 2), 1, lighterOf(ink));
+    t.rect(x, y + each - 1, each, 1, line);
+    t.rect(x + each - 1, y, 1, each, line);
+  }
+  t.wear(18, -1, undefined, 4);
+};
+const lighterOf = ([ramp, at]: Ink): Ink => [ramp, at + 1];
+
 const PAINTS: Record<Exclude<InsideId, ThingTile>, Paint> = {
   'wall-plaster': (t) => {
     painted('paint', 1)(t);
@@ -122,6 +142,88 @@ const PAINTS: Record<Exclude<InsideId, ThingTile>, Paint> = {
     stone('concrete', 3, 16, 8)(t);
     scuffs(t, 20);
     t.rect(0, TILE - 2, TILE, 2, ['concrete', 1]);
+  },
+  // What shops choose from: one strong colour, brick, slats of wood, and the tiles and steel of kitchens and cold rooms.
+  'wall-dark': coloured(['asphalt', 1], ['asphalt', 2], ['ink', 0]),
+  'wall-red': coloured(['red', 0], ['red', 1], ['wood', 0]),
+  'wall-teal': coloured(['green', 0], ['green', 1], ['wood', 0]),
+  'wall-yellow': coloured(['warmLight', 2], ['warmLight', 3], ['wood', 1]),
+  'wall-navy': coloured(['blue', 0], ['blue', 1], ['ink', 0]),
+  'wall-pink': coloured(['plaster', 3], ['paint', 2], ['brick', 3]),
+  'wall-brick': (t) => {
+    t.fill(['brick', 1]);
+    for (let y = 0; y < TILE; y += 4) {
+      for (let x = (y / 4) % 2 === 0 ? 0 : -4; x < TILE; x += 8) {
+        const luck = t.rng.next();
+        t.rect(x, y, 7, 3, ['brick', luck < 0.15 ? 1 : luck < 0.75 ? 2 : 3]);
+      }
+    }
+    t.wear(24, -1, [0, 24, TILE, 72], 4);
+    t.rect(0, TILE - 2, TILE, 2, ['ink', 0]);
+  },
+  'wall-slats': (t) => {
+    t.fill(['wood', 1]);
+    for (let x = 0; x < TILE; x += 6) {
+      t.rect(x, 0, 4, TILE, ['wood', 2]);
+      t.rect(x, 0, 1, TILE, ['earth', 3]);
+      t.rect(x + 4, 0, 2, TILE, ['wood', 0]);
+    }
+    skirting(t, ['wood', 0], 4);
+  },
+  'wall-kitchen': (t) => {
+    t.fill(['paint', 2]);
+    for (let y = 0; y < TILE; y += 8) {
+      t.rect(0, y + 7, TILE, 1, ['paint', 0]);
+      for (let x = (y / 8) % 2 === 0 ? 0 : 8; x < TILE; x += 16) t.rect(x, y, 1, 7, ['paint', 0]);
+    }
+    t.wear(20, -1, [0, 50, TILE, 44], 5);
+    t.rect(0, TILE - 5, TILE, 5, ['metal', 1]);
+  },
+  'wall-steel': (t) => {
+    t.fill(['metal', 3]);
+    for (let x = 0; x < TILE; x += 32) {
+      t.rect(x, 0, 1, TILE, ['metal', 1]);
+      t.rect(x + 1, 0, 1, TILE, ['paint', 1]);
+    }
+    t.wear(16, -1, [0, 30, TILE, 60], 7);
+    t.rect(0, TILE - 6, TILE, 6, ['metal', 1]);
+  },
+  'floor-white': slabs(32, ['paint', 2], ['paint', 1], ['paint', 0]),
+  'floor-dark-tiles': slabs(24, ['asphalt', 2], ['asphalt', 1], ['ink', 0]),
+  'floor-red-tiles': slabs(12, ['brick', 2], ['brick', 1], ['earth', 1]),
+  'floor-terrazzo': (t) => {
+    t.fill(['paint', 1]);
+    const chips: readonly Ink[] = [['paint', 0], ['earth', 3], ['tile', 2], ['brick', 3], ['paint', 2]];
+    for (let i = 0; i < 520; i++) t.rect(t.rng.int(0, TILE - 1), t.rng.int(0, TILE - 1), t.rng.int(1, 2), 1, chips[t.rng.int(0, chips.length - 1)] as Ink);
+    t.rect(0, 0, TILE, 1, ['metal', 3]);
+    t.rect(0, 0, 1, TILE, ['metal', 3]);
+  },
+  'floor-polished': (t) => {
+    t.fill(['concrete', 3]);
+    t.wear(70, 1, undefined, 9);
+    t.wear(40, -1, undefined, 7);
+    t.rect(0, 0, TILE, 1, ['concrete', 2]);
+    t.rect(0, 0, 1, TILE, ['concrete', 2]);
+  },
+  'floor-rubber': (t) => {
+    t.fill(['asphalt', 1]);
+    for (let i = 0; i < 260; i++) t.dot(t.rng.int(0, TILE - 1), t.rng.int(0, TILE - 1), t.rng.next() < 0.7 ? ['asphalt', 3] : ['blue', 2]);
+    for (let y = 0; y < TILE; y += 32) t.rect(0, y, TILE, 1, ['asphalt', 0]);
+    for (let x = 0; x < TILE; x += 32) t.rect(x, 0, 1, TILE, ['asphalt', 0]);
+  },
+  // Small six-sided tiles, now and then a dark one.
+  'floor-hex': (t) => {
+    t.fill(['paint', 0]);
+    for (let y = 0, row = 0; y < TILE; y += 6, row++) {
+      for (let x = row % 2 === 0 ? 0 : -4; x < TILE; x += 8) {
+        const ink: Ink = (row % 4 === 0 && ((x / 8) | 0) % 4 === 1) ? ['asphalt', 1] : ['paint', 2];
+        t.rect(x + 2, y, 4, 1, ink);
+        t.rect(x + 1, y + 1, 6, 1, ink);
+        t.rect(x, y + 2, 7, 2, ink);
+        t.rect(x + 1, y + 4, 6, 1, ink);
+      }
+    }
+    t.wear(26, -1, undefined, 3);
   },
   'floor-concrete': (t) => {
     t.fill(['concrete', 2]);
