@@ -11,7 +11,7 @@ import { Plot, type Rect } from '../plot.ts';
 import { groundOf } from '../room.ts';
 import type { Storey } from '../storeys.ts';
 import { bare } from './bare.ts';
-import { flats, panesFor } from './flats.ts';
+import { cameOut, flats, panesFor } from './flats.ts';
 import { roomy, type Search, search, share, type Wanted } from './freeCut.ts';
 import { type Draft, judge, type Verdict } from './judge.ts';
 
@@ -63,7 +63,7 @@ export function* cutHouse(frame: Frame, storey: Storey, rng: Rng, whole: Rng): S
   if (frame.cores.some((c) => !c.open)) return { plan: yield* flats(frame, storey, rng, whole), way: 'tower' };
   if (storey.floor === 0 && frame.doors.some((d) => d.kind === 'shop')) return { plan: yield* bare(frame, storey, rng), way: 'shop' };
   const luck = whole.fork('floor', storey.floor);
-  const parts: { plot: Plot; ground: ReturnType<typeof groundOf>; drafts: Draft[]; at: number }[] = [];
+  const parts: { plot: Plot; ground: ReturnType<typeof groundOf>; drafts: Draft[]; at: number; own: Core[]; doors: Door[] }[] = [];
   for (const [i, shape] of storey.shapes.entries()) {
     const g = groundOf(shape);
     const own = cores.filter((c) => g.has(...at(c, c.land / 2, 0)));
@@ -71,7 +71,7 @@ export function* cutHouse(frame: Frame, storey: Storey, rng: Rng, whole: Rng): S
     const doors = storey.floor === 0 ? frame.doors.filter((d) => g.has(d.x - d.nx * 0.45, d.z - d.nz * 0.45)) : [];
     yield STOP;
     const drafts = yield* cutPart(plot, storey, frame.storeys.some((s) => s.floor > 0), own, doors, luck.fork(i));
-    parts.push({ plot, ground: g, drafts, at: 0 });
+    parts.push({ plot, ground: g, drafts, at: 0, own, doors });
   }
   const rectsOf = (p: (typeof parts)[number]): readonly Rect[] => (p.drafts[p.at] as Draft).rects;
   const useAt = (x: number, z: number): Use => {
@@ -83,20 +83,29 @@ export function* cutHouse(frame: Frame, storey: Storey, rng: Rng, whole: Rng): S
   const leads = (from: Use, to: Use): number | null => LEADS[from.use]?.[to.use] ?? null;
   // Walls can come out a little off from how they were drawn. The first whose rooms all came out is taken, or the one that lost the least.
   let best: { plan: FloorPlan; way: string; lost: number } | null = null;
+  let rounds = 0;
   for (;;) {
     const lines: Seg[] = parts.flatMap((p) => p.plot.lines(rectsOf(p)));
     const plan = yield* cutFloor(frame, storey, { lines, useAt, order: ['landing'], leads }, 'house', HOUSE);
     const now = parts.map((p) => p.drafts[p.at] as Draft);
     const wanted = now.flatMap((d) => [...new Map(d.rects.map((r) => [r.room, r.use])).values()]);
     // One room instead of a home is the last thing to give in to.
-    const lost = lostOf(wanted, plan.rooms.map((r) => r.use)) + (now.some((d) => d.way === ONE) ? 50 : 0);
+    const lost = lostOf(wanted, plan.rooms.map(cameOut)) + (now.some((d) => d.way === ONE) ? 50 : 0);
     if (!best || lost < best.lost) best = { plan, way: now.map((d) => d.way).join(', '), lost };
-    if (best.lost === 0 || !parts.some((p) => p.at + 1 < p.drafts.length)) return best;
-    for (const p of parts) p.at = Math.min(p.at + 1, p.drafts.length - 1);
+    if (best.lost === 0) return best;
+    if (parts.some((p) => p.at + 1 < p.drafts.length)) {
+      for (const p of parts) p.at = Math.min(p.at + 1, p.drafts.length - 1);
+      continue;
+    }
+    // None came out well: other ones, a few times.
+    if (best.lost < BAD || ++rounds > 2) return best;
+    for (const [i, p] of parts.entries()) [p.drafts, p.at] = [yield* cutPart(p.plot, storey, frame.storeys.some((s) => s.floor > 0), p.own, p.doors, luck.fork(i, rounds)), 0];
   }
 }
 
 const ONE = 'one room';
+/** From here on something a home needs is missing, or a strip of floor is left over. */
+const BAD = 15;
 const NEEDED: ReadonlySet<string> = new Set(['living', 'open', 'kitchen', 'bath', 'bedroom']);
 /** How much a floor lacks of the rooms it was drawn with. */
 function lostOf(wanted: readonly string[], found: readonly string[]): number {
@@ -105,7 +114,8 @@ function lostOf(wanted: readonly string[], found: readonly string[]): number {
   for (const use of new Set([...wanted, ...found])) {
     const [a, b] = [count(wanted, use), count(found, use)];
     if (a === b) continue;
-    lost += b === 0 && NEEDED.has(use) ? 100 : use === 'closet' ? 1 : Math.abs(a - b) * 3;
+    // A strip cut off from its room comes out as one room more.
+    lost += use === 'slit' || (b > a && use !== 'closet') ? (b - a) * 20 : b === 0 && NEEDED.has(use) ? 100 : use === 'closet' ? 1 : Math.abs(a - b) * 3;
   }
   return lost;
 }
@@ -161,7 +171,7 @@ function* cutPart(plot: Plot, storey: Storey, stairs: boolean, cores: readonly C
     const verdict = (m: ReturnType<Plot['measure']>): Verdict => {
       const begins = starts.map((s) => plot.roomAt(m, ...s)).filter((i) => i >= 0);
       const needs: string[][] = ground ? [way.kitchen ? ['kitchen'] : ['open'], ...(stairs ? [] : [['bath'], ['bedroom']])] : [[way.hall === 'in' ? 'bedsit' : 'bedroom']];
-      const out = judge(m, { dark: !light, begins, needs, suite: !ground, snug: few ? 0.45 : 0.12, wide: few ? 3 : free > 90 ? 1.5 : 1.15 });
+      const out = judge(m, { dark: !light, begins, needs, suite: !ground, snug: few ? (heat > 20 ? 0.45 : 0.2) : 0.12, wide: few ? 3 : free > 90 ? 1.5 : 1.15 });
       const wrong = (flaw: string, cost: number): void => {
         out.flaw ??= flaw;
         out.cost += cost;
@@ -185,7 +195,7 @@ function* cutPart(plot: Plot, storey: Storey, stairs: boolean, cores: readonly C
     const order = few ? (free < 55 && cores.length > 0 ? [SMALL, SMALL, SMALL, SMALL] : ways.filter((w) => !w.kitchen).flatMap((w) => [w, w, w])) : [...ways, ...(ways.length < 4 ? [...ways, ...ways] : [])];
     for (let tries = 0; order.length > 0 && new Set(found.map((f) => f.way)).size < (tries < 3 ? 2 : 1) && tries < (few ? 9 : 6); tries++) {
       const [way] = order.splice(rng.int(0, order.length - 1), 1) as [Way];
-      yield* consider(way, light, strict, few, tries % 2 === 0 ? 2 : 14);
+      yield* consider(way, light, strict, few, tries > 5 ? 21 : tries % 2 === 0 ? 2 : 14);
       yield STOP;
     }
     if (found.length > 0) break;

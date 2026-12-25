@@ -147,8 +147,12 @@ const MUST: Record<string, readonly (readonly string[])[]> = {
   bath: [['toilet'], ['sink']],
   wc: [['toilet']],
 };
+/** The rooms that lack something they are for. */
 export function lacking(plan: FloorPlan, placed: readonly Placed[]): string[] {
-  return plan.rooms.flatMap((r) => (MUST[r.use] ?? []).flatMap((any) => (placed.some((p) => p.room === r.id && any.includes(pieceOf(p.piece).is)) ? [] : [`floor ${plan.floor}, room ${r.id}: a ${r.use} of ${r.area.toFixed(1)} m² has no ${any}`])));
+  return plan.rooms.flatMap((r) => {
+    const gone = (MUST[r.use] ?? []).filter((any) => !placed.some((p) => p.room === r.id && any.includes(pieceOf(p.piece).is)));
+    return gone.length > 0 ? [`floor ${plan.floor}, room ${r.id}: a ${r.use} of ${r.area.toFixed(1)} m² has no ${gone.join(', ')}`] : [];
+  });
 }
 export const COUNT = Object.keys(FURNITURE).length;
 

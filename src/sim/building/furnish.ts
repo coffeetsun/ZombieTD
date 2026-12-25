@@ -394,7 +394,7 @@ function numbers(plan: FloorPlan, homes: readonly { number: string | null; door:
     const outside = rooms.includes(door.a) ? door.b : door.a;
     const way = outside === door.b ? 1 : -1;
     const [nx, nz] = [door.nx * way, door.nz * way];
-    // To the right of who stands before it, or to the left where there is no wall.
+    // To the right of who stands before it, to the left where there is no wall, or over the door.
     const [rx, rz] = [nz, -nx];
     const wide = number.length * 0.11;
     const holds = (side: 1 | -1): boolean => {
@@ -409,11 +409,10 @@ function numbers(plan: FloorPlan, homes: readonly { number: string | null; door:
       });
     };
     const side = holds(1) ? 1 : holds(-1) ? -1 : 0;
-    if (side === 0) continue;
     [...number].forEach((figure, i) => {
       const t = side * (door.width / 2 + 0.12 + wide / 2) + (i - (number.length - 1) / 2) * 0.11;
       const { hangs = 1.5, size } = pieceOf('figure');
-      out.push({ piece: 'figure', x: door.x + rx * t + nx * (0.075 + size[1] / 2), z: door.z + rz * t + nz * (0.075 + size[1] / 2), y: hangs, turn: Math.atan2(nz, nx), finish: Number(figure), room: outside });
+      out.push({ piece: 'figure', x: door.x + rx * t + nx * (0.075 + size[1] / 2), z: door.z + rz * t + nz * (0.075 + size[1] / 2), y: side === 0 ? 2.16 : hangs, turn: Math.atan2(nz, nx), finish: Number(figure), room: outside });
     });
   }
   return out;

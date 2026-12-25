@@ -7,7 +7,7 @@ import { at, type Box, type Core, corners, INNER, liftBox, longOf, offBox, stair
 import { Corridors } from '../corridors.ts';
 import { clipLine, coreLines, coresOn, coreUse, cutFloor, type Use } from '../cut.ts';
 import type { Frame } from '../frame.ts';
-import type { FloorPlan } from '../plan.ts';
+import type { FloorPlan, Room } from '../plan.ts';
 import { type Pane, Plot, type Rect } from '../plot.ts';
 import { Ground, groundOf } from '../room.ts';
 import type { Storey } from '../storeys.ts';
@@ -106,10 +106,7 @@ function* fromScheme(frame: Frame, storey: Storey, { lines, flats: homes, shared
     for (const r of plan.rooms) {
       const spot = SHARED.has(r.use) ? null : spotIn([r.ring, ...r.holes]);
       if (!spot) continue;
-      const [u0, v0, u1, v1] = groundOf([r.ring, ...r.holes]).box;
-      // One that came out as a slit counts as something else.
-      const slit = Math.min(u1 - u0, v1 - v0) < (HOME_ROOMS[r.use]?.across ?? 0) - 0.35;
-      found[homes.findIndex((f) => f.ground.has(spot.x, spot.z))]?.push(slit ? 'slit' : r.use);
+      found[homes.findIndex((f) => f.ground.has(spot.x, spot.z))]?.push(cameOut(r));
     }
     let again = false;
     homes.forEach((f, i) => {
@@ -120,6 +117,12 @@ function* fromScheme(frame: Frame, storey: Storey, { lines, flats: homes, shared
     });
     if (!again) return plan;
   }
+}
+
+/** What a room is for as it came out. One that is a slit counts as something else. */
+export function cameOut(r: Room): string {
+  const [u0, v0, u1, v1] = groundOf([r.ring, ...r.holes]).box;
+  return Math.min(u1 - u0, v1 - v0) < (HOME_ROOMS[r.use]?.across ?? 0) - 0.35 ? 'slit' : r.use;
 }
 
 /** Which doors there are on a floor of flats: one from what is shared into each, and none from one into another. */

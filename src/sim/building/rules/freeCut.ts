@@ -253,6 +253,8 @@ export function* search(plot: Plot, rng: Rng, { rooms, halls, finish = (r) => r,
   const good: { rects: Rect[]; cost: number }[] = best.verdict.flaw === null ? [{ rects: best.rects, cost: best.verdict.cost }] : [];
   for (let i = 1; i < steps; i++) {
     if (i % 16 === 0) yield { done: i, total: steps };
+    // Some beginnings lead nowhere. Another one is the better use of the time.
+    if (i === 130 && best.verdict.flaw !== null && best.verdict.cost > 40) break;
     let tree = copyOf(now.tree);
     let { hall } = now;
     const luck = rng.next();
