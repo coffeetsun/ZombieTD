@@ -13,7 +13,7 @@ const [FINE, COARSE] = [0.2, 0.25];
 const LARGE = 2500;
 const STAIR_CELL = 0.125;
 /** Between walls people turn a shoulder: they come this much nearer than outside. */
-const SHOULDER = 0.07;
+export const SHOULDER = 0.07;
 /** Centimetres. */
 const SEES = 100;
 /** In a doorway people turn a shoulder: it is walked through as if it were this much wider. */
@@ -152,6 +152,28 @@ export function* walkSteps(plan: FloorPlan, frame: Frame): Steps<WalkMap> {
 
 export const floorWalk = (plan: FloorPlan, frame: Frame): WalkMap => runAll(walkSteps(plan, frame));
 
+/** The walk map of a floor with things in its way. Boxes come by their middle, the way their front looks and half their size. */
+export function walkAround(bare: WalkMap, things: readonly { x: number; z: number; c: number; s: number; hw: number; hd: number }[]): WalkMap {
+  const map: WalkMap = { ...bare, clear: bare.clear.slice(), blocked: bare.blocked.slice() };
+  const { cell, originX, originZ, width, height, clear, blocked } = map;
+  const reach = SEES / 100;
+  for (const q of things) {
+    const [ex, ez] = [Math.abs(q.c) * q.hd + Math.abs(q.s) * q.hw + reach, Math.abs(q.s) * q.hd + Math.abs(q.c) * q.hw + reach];
+    for (let r = Math.max(0, Math.floor((q.z - ez - originZ) / cell)); r <= Math.min(height - 1, Math.floor((q.z + ez - originZ) / cell)); r++) {
+      for (let c = Math.max(0, Math.floor((q.x - ex - originX) / cell)); c <= Math.min(width - 1, Math.floor((q.x + ex - originX) / cell)); c++) {
+        const [px, pz] = [originX + (c + 0.5) * cell - q.x, originZ + (r + 0.5) * cell - q.z];
+        const [ou, ov] = [Math.abs(px * q.c + pz * q.s) - q.hd, Math.abs(pz * q.c - px * q.s) - q.hw];
+        const cm = Math.max(-SEES, Math.floor(((ou > 0 && ov > 0 ? Math.sqrt(ou * ou + ov * ov) : Math.max(ou, ov)) + SHOULDER) * 100));
+        const i = r * width + c;
+        if (cm >= (clear[i] as number)) continue;
+        clear[i] = cm;
+        if (cm < 0) blocked[i] = 1;
+      }
+    }
+  }
+  return map;
+}
+
 function writeDisc(map: WalkMap, x: number, z: number, round: number): void {
   const reach = round + SEES / 100;
   const { cell, originX, originZ, width, height, clear } = map;
@@ -266,10 +288,10 @@ function regionsIn(map: WalkMap, rings: readonly number[][]): [region: number, s
 
 /**
  * Whether every room of a floor can be walked to. A floor begins at its stairs, and the ground floor at its doors as
- * well: they meet in the street.
+ * well: they meet in the street. `furnished` is its walk map with what stands in the rooms, when that is to be asked.
  */
-export function* reachSteps(plan: FloorPlan, frame: Frame): Steps<{ ok: boolean; cutOff: number[] }> {
-  const map = yield* walkSteps(plan, frame);
+export function* reachSteps(plan: FloorPlan, frame: Frame, furnished?: WalkMap): Steps<{ ok: boolean; cutOff: number[] }> {
+  const map = furnished ?? (yield* walkSteps(plan, frame));
   const chart = yield* chartSteps(map);
   yield STOP;
   const near = (x: number, z: number): number => regionNear(map, chart, x, z);

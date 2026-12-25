@@ -1,4 +1,4 @@
-import { LEADS, SHARED } from '../../../content/homes.ts';
+import { HOME_ROOMS, LEADS, SHARED } from '../../../content/homes.ts';
 import { layOut, type Seg, type Shape, segsOf, sizeOf, spotIn } from '../../../core/planar.ts';
 import { contains } from '../../../core/poly.ts';
 import type { Rng } from '../../../core/rng.ts';
@@ -105,7 +105,11 @@ function* fromScheme(frame: Frame, storey: Storey, { lines, flats: homes, shared
     const found = homes.map(() => [] as string[]);
     for (const r of plan.rooms) {
       const spot = SHARED.has(r.use) ? null : spotIn([r.ring, ...r.holes]);
-      if (spot) found[homes.findIndex((f) => f.ground.has(spot.x, spot.z))]?.push(r.use);
+      if (!spot) continue;
+      const [u0, v0, u1, v1] = groundOf([r.ring, ...r.holes]).box;
+      // One that came out as a slit counts as something else.
+      const slit = Math.min(u1 - u0, v1 - v0) < (HOME_ROOMS[r.use]?.across ?? 0) - 0.35;
+      found[homes.findIndex((f) => f.ground.has(spot.x, spot.z))]?.push(slit ? 'slit' : r.use);
     }
     let again = false;
     homes.forEach((f, i) => {
