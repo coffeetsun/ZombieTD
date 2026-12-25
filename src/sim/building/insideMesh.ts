@@ -144,7 +144,7 @@ export function* insideSteps(plan: FloorPlan, frame: Frame, storey: Storey, kind
   const leaves: Leaves[] = [];
   const looks = looksOf(plan, frame, seed, kind);
   // Every flat has a door to the corridor, and it is shut.
-  const fronts = new Set(homesOf(plan, frame).flatMap((h) => (h.door ? [h.door] : [])));
+  const fronts = new Set((frame.rule === 'flats' ? homesOf(plan, frame) : []).flatMap((h) => (h.door ? [h.door] : [])));
 
   for (const [i, room] of plan.rooms.entries()) {
     floorOf(rooms.mesh, room, looks[i] as RoomLook, plan, frame, base + FLOOR + HAIR);

@@ -32,7 +32,8 @@ test('inside: half way up a stair', async ({ page }) => {
   await open(page, `${HOUSE}&floor=0&x=98&z=-162&distance=9&yaw=200`);
   const at = await page.evaluate(() => {
     window.__debug?.walkInto(44, 1, 97, -162);
-    window.__debug?.play(6);
+    // Until they are past the middle of it.
+    for (let i = 0; i < 40 && window.__debug?.floor() === 0; i++) window.__debug.play(0.4);
     return [window.__debug?.person(), window.__debug?.floor()] as const;
   });
   // Past the middle the storey above is the one that is seen.
