@@ -1,5 +1,11 @@
 import type { PieceId } from '../furniture.ts';
-import { back, g, may, maybe, one, type Pattern, type Role, row, run, single, sitting, table, with_, working } from './kit.ts';
+import { back, centred, g, may, maybe, one, type Pattern, type Role, row, run, single, sitting, table, with_, working } from './kit.ts';
+
+/** What a large common room is full of: somewhere to sit, to eat, to play. */
+const CORNER = centred(sitting('sofa-two', 'table-round-low', ['side-table', null], 'rug'));
+const PLAY = centred(table('table-four', 'chair', [2, 2, 0, 0]));
+const ROUND = centred(table('table-round', 'chair-soft', [1, 1, 1, 1]));
+const SOFAS = centred([...sitting('sofa-three', 'table-coffee', [], 'rug'), may({ piece: 'armchair', u: 1.3, v: 1.6, turn: 1 })]);
 
 /** Rooms that everybody in a block shares. */
 export const BLOCK_PATTERNS: Partial<Record<Role, readonly Pattern[]>> = {
@@ -22,10 +28,10 @@ export const BLOCK_PATTERNS: Partial<Record<Role, readonly Pattern[]>> = {
     { name: 'electricity', groups: [g('blank', ...run('switch-board', 5)), maybe('blank', ...run('switch-board', 3)), maybe('corner', one('extinguisher')), maybe('blank', one('pump')), maybe('blank', one('pipes'))], rows: { units: [back('switch-board')], aisle: 1.4 } },
   ],
   residents: [
-    { name: 'table tennis', size: [30, 999], groups: [g('middle', single('table-tennis')), maybe('blank', sitting('sofa-three', 'table-coffee', ['plant-tall', null])), maybe('corner', one('drinks-machine')), maybe('blank', row('bookcase', 'bookcase?')), maybe('blank', one('notice'))] },
-    { name: 'long tables', groups: [g('blank', row('bookcase-low', 'bookcase-low?'), one('cabinet')), maybe('corner', one('chairs-stacked')), maybe('corner', one('television')), maybe('blank', one('notice')), maybe('corner', one('drinks-machine'))], rows: { units: [table('table-six', 'chair', [2, 2, 0, 0]).map((p) => ({ ...p, v: p.v - 0.9 }))], aisle: 1, end: 0.9 } },
-    { name: 'to keep fit', groups: [g('blank', row('exercise-bike', 'exercise-bike', 'exercise-bike?')), maybe('blank', one('bench')), maybe('blank', row('sofa-two', 'plant-tall?')), maybe('corner', one('television')), maybe('blank', one('shelf-metal'))], rows: { units: [single('exercise-bike')], aisle: 1.3, most: 2 } },
-    { name: 'a room to read in', groups: [g('blank', row('bookcase', 'bookcase', 'bookcase?')), g('blank', sitting('sofa-three', 'table-coffee', ['lamp-floor', 'plant-tall']), sitting('sofa-two', 'table-round-low')), maybe('blank', sitting('sofa-two', 'table-round-low', ['side-table', null], 'rug-round')), maybe('wall', working('desk', 'chair')), maybe('corner', one('piano'))] },
+    { name: 'table tennis', size: [30, 999], groups: [g('middle', single('table-tennis')), maybe('blank', sitting('sofa-three', 'table-coffee', ['plant-tall', null])), maybe('corner', one('drinks-machine')), maybe('blank', row('bookcase', 'bookcase?')), maybe('blank', one('notice'))], fill: [SOFAS, PLAY, single('table-tennis'), ROUND, single('pool-table')] },
+    { name: 'long tables', groups: [g('blank', row('bookcase-low', 'bookcase-low?'), one('cabinet')), maybe('corner', one('chairs-stacked')), maybe('corner', one('television')), maybe('blank', one('notice')), maybe('corner', one('drinks-machine'))], rows: { units: [centred(table('table-six', 'chair', [3, 3, 0, 0]))], aisle: 0.95, end: 0.9, most: 4 }, fill: [CORNER, SOFAS, single('table-tennis')] },
+    { name: 'to keep fit', groups: [g('blank', row('exercise-bike', 'exercise-bike', 'exercise-bike?')), maybe('blank', one('bench')), maybe('blank', row('sofa-two', 'plant-tall?')), maybe('corner', one('television')), maybe('blank', one('shelf-metal'))], rows: { units: [single('exercise-bike')], aisle: 1.3, most: 2 }, fill: [single('mat-gym'), single('bench-press'), CORNER, single('table-tennis')] },
+    { name: 'a room to read in', groups: [g('blank', row('bookcase', 'bookcase', 'bookcase?')), g('blank', sitting('sofa-three', 'table-coffee', ['lamp-floor', 'plant-tall']), sitting('sofa-two', 'table-round-low')), maybe('blank', sitting('sofa-two', 'table-round-low', ['side-table', null], 'rug-round')), maybe('wall', working('desk', 'chair')), maybe('corner', one('piano'))], fill: [CORNER, ROUND, single('bookcase-low'), SOFAS, centred(back('bookcase'))] },
   ],
   refuse: [
     { name: 'large bins', groups: [g('blank', ...run('bin-large', 3)), maybe('blank', one('bins-sorted')), maybe('corner', one('boxes')), maybe('blank', one('mop'))] },

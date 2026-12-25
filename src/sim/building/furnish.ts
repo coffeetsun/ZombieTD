@@ -119,7 +119,7 @@ const SHOPS_FULL: Partial<Record<Role, number>> = {
   'front-desk': 0.2, interview: 0.24, records: 0.4, mess: 0.3, bunks: 0.36, gear: 0.4, workshop: 0.38, showers: 0.3, engines: 0.42, 'gear-hall': 0.24,
 };
 /** Square metres of furniture for each of floor that a room is filled up to. */
-const FULL: Partial<Record<Role, number>> = { living: 0.3, open: 0.28, studio: 0.32, bedsit: 0.3, bedroom: 0.33, child: 0.33, kitchen: 0.36, dining: 0.3, study: 0.3, utility: 0.35, cellar: 0.16, store: 0.22, landing: 0.1, entry: 0.12, bath: 0.42, lobby: 0.1, ...SHOPS_FULL };
+const FULL: Partial<Record<Role, number>> = { living: 0.3, open: 0.28, studio: 0.32, bedsit: 0.3, bedroom: 0.33, child: 0.33, kitchen: 0.36, dining: 0.3, study: 0.3, utility: 0.35, cellar: 0.16, store: 0.22, landing: 0.1, entry: 0.12, bath: 0.42, lobby: 0.1, residents: 0.18, washing: 0.3, lockers: 0.4, plant: 0.2, cycles: 0.4, ...SHOPS_FULL };
 
 /** From this many square metres on there is space for one thing more. */
 const ROOMY: Partial<Record<Role, number>> = { living: 21, open: 27, studio: 27, bedroom: 16, child: 13, dining: 17, study: 14, store: 22 };
