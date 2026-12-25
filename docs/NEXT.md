@@ -14,10 +14,37 @@
 
 - **Part 1, step 6: the frame for insides.** Branch `claude/part1-step6-insides-frame`. Every building can be entered. A tap on a building walks to its door, and a second one goes in; the thumb does the same. Inside, a tap walks there, a tap on a stair climbs it, one on the street walks out by the nearest door. From five floors up there are lifts: stand in one and choose a floor. Some large blocks, offices and malls have a basement. Walls in the way are cut down, windows are where they are outside, and doors swing open. Rooms are bare. Visited floors are kept in the save (version 4).
 
+- **Part 1, step 7: insides for homes.** Branch `claude/part1-step7-homes`. Blocks of flats have corridors, flats with numbers beside their doors, and lobbies with letter boxes; flats are cut in a dozen ways, houses in ten. 142 kinds of furniture and small things are fitted to every room by pattern, by who lives there, how tidy they are and how old the building is. Balconies are open to the air. Lamps are lit at night where the windows are. Floors in older saves stay as they were and are furnished. Twelve pictures: `docs/look/homes.html`.
+
 ## Next
 
-- **The owner looks at steps 5 and 6 on the iPad** (lists below).
-- **Part 1, step 7: insides for homes**, flat blocks and houses with their rooms and furniture. Its plan is `docs/superpowers/plans/2026-12-25-part1-step7-homes.md`. It adds rules beside `src/sim/building/rules/bare.ts` and does not touch the frame.
+- **The owner looks at steps 5 to 7 on the iPad** (lists below).
+- **Part 1, step 8a: insides for shops and food.** It needs a plan first. `CLAUDE.md` says how a kind gets its rooms and its furniture. Shop units on the ground floor of blocks are still bare and wait for it.
+
+## Numbers from step 7
+
+In the cloud with one processor for each landmark, which is slower than the iPad. A sample of floors of flats and houses.
+
+| | Marina Bay Sands | Shibuya | Sapporo | Levittown |
+|---|---|---|---|---|
+| Floors looked at, and fallen back | 148, 0 | 316, 0 | 189, 0 | 60, 0 |
+| By rule: flats, house, bare | 100, 48, 0 | 314, 0, 2 | 175, 9, 5 | 0, 60, 0 |
+| Homes, and things in each | 187, 61 | 639, 74 | 824, 75 | 60, 119 |
+| Plan: half under, mean, worst | 21, 135, 2,398 ms | 6, 61, 1,522 ms | 12, 114, 1,401 ms | 406, 456, 1,429 ms |
+| Furniture: half under, mean, worst | 12, 33, 939 ms | 14, 31, 374 ms | 21, 65, 509 ms | 14, 20, 113 ms |
+| Plan, furniture and mesh: half under | 41 ms | 34 ms | 70 ms | 431 ms |
+
+An ordinary floor of a block is under the 50 ms that the plan asked for, except the first floor of each outline, where the flats are cut: later floors use the same cut. **Houses are not**: finding a good cut takes about 0.4 s. All of it is spread over frames, 4 ms of each, and the longest single step of furnishing is 24 ms.
+
+Of twenty flats side by side in the largest block of Shibuya, Sapporo and Marina Bay Sands, all twenty differ in plan and patterns, and no two have the same things in the same colours. About one room in a hundred has no space for its bed, toilet or cooker, all in crooked outlines.
+
+| Inside | High: triangles / calls / script | Medium: triangles / calls / script |
+|---|---|---|
+| A corridor in Shibuya | 132,276 / 87 / 3.8 ms | 67,976 / 60 / 1.7 ms |
+| The largest block of Sapporo | 137,463 / 84 / 2.1 ms | 69,663 / 60 / 1.6 ms |
+| The same from 60 m | 160,811 / 111 / 2.9 ms | 85,133 / 84 / 2.3 ms |
+| A flat at Marina Bay Sands | 130,765 / 76 / 2.2 ms | 89,879 / 52 / 2.2 ms |
+| A block among 6,000 buildings | 268,408 / 93 / 2.6 ms | 156,843 / 65 / 1.9 ms |
 
 ## Numbers from step 6
 
@@ -62,6 +89,7 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 
 ## For the owner, whenever they like
 
+- **Step 7:** open `docs/look/homes.html`, then on the iPad walk into a house, and up a block into five or six flats on one floor. Do they feel like different people's homes? Is there too much in them, or too little? Is anything in the way when you walk? Does a house open quickly enough after the first tap?
 - **Step 6, on the iPad:** is going in by a second tap what you expect? Is it always clear where you are, on the stairs too? Does it stay smooth when you come near many doors, or climb a tower? Are the lift's buttons easy to hit? Is the camera inside close enough, or too close?
 - **Step 5, on the iPad:** does a tap ever turn the camera, or a drag ever walk? Is walking to a far spot smooth? Do the doors read as doors? Is 随机 fun, and is anything missing from the person's lists?
 - On the iPad, in Safari: 新游戏, search for your own neighbourhood, and see whether the kinds and heights look right. Then try it from the home screen and in flight mode. None of that can be checked from the cloud.
@@ -70,6 +98,8 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 
 ## To know
 
+- **What looks weakest in homes:** the middle of a very deep block has no windows, so it is storage, and there can be a lot of it. Some large rooms in very large houses are half empty. Doors between rooms are open frames; only front doors have a leaf. Curtains hang on one side where the wall is short.
+- Nothing in homes can be opened, taken or used yet, and nobody is at home.
 - The lens is 40 degrees (`LENS` in `src/render/stage.ts`), so that the person, who is drawn leaning back to face the camera, fills a sixth of the screen's height at the default view.
 - A new version of the app waits until the game is fully closed and opened again.
 

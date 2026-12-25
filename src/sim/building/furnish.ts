@@ -114,13 +114,13 @@ class RoomJob {
     const list = role === 'bedsit' ? PATTERNS.studio : PATTERNS[role];
     this.name = [this.name, yield* this.pattern(list, role)].filter((n) => n !== '').join(' + ');
     yield STOP;
-    this.needs();
+    yield* this.needs();
     yield STOP;
     yield* this.zones();
     if (role === 'corridor') this.mats();
     yield* this.extras();
     yield STOP;
-    this.finishing();
+    yield* this.finishing();
   }
 
   /** One of a list of patterns: the first, in this home's own order, that all goes in. */
@@ -135,21 +135,22 @@ class RoomJob {
     let best: { name: string; pattern: Pattern; count: number } | null = null;
     for (let i = 0; i < Math.min(5, fits.length); i++) {
       const pattern = fits[(this.at + i + this.rng.int(0, 1)) % fits.length] as Pattern;
-      const { missed, count } = this.lay(pattern, false);
+      const { missed, count } = yield* this.lay(pattern, false);
       if (missed === 0) return pattern.name;
       if (!best || count > best.count) best = { name: pattern.name, pattern, count };
       this.fit.restore(start);
       yield STOP;
     }
     if (!best) return '';
-    this.lay(best.pattern, true);
+    yield* this.lay(best.pattern, true);
     return best.name;
   }
 
-  private lay({ groups }: Pattern, anyway: boolean): { missed: number; count: number } {
+  private *lay({ groups }: Pattern, anyway: boolean): Steps<{ missed: number; count: number }> {
     let [missed, count] = [0, 0];
     this.last = null;
     for (const group of groups) {
+      yield STOP;
       if (this.group(group)) count++;
       else if (!group.may) {
         missed++;
@@ -204,7 +205,7 @@ class RoomJob {
   }
 
   /** What such a room cannot be without. Where the pattern left no space for it, this comes first and the pattern goes. */
-  private needs(): void {
+  private *needs(): Steps<void> {
     const lists = NEEDS[this.role] ?? [];
     // The first of them is what the room is for.
     const lacks = (): number => lists.reduce((s, list, i) => s + (this.has(pieceOf(list[0] as PieceId).is) ? 0 : i === 0 ? 1.5 : 1), 0);
@@ -217,6 +218,7 @@ class RoomJob {
         const { is } = pieceOf(list[0] as PieceId);
         if (this.has(is)) continue;
         for (const id of tries < 5 ? list : list.toReversed()) {
+          yield STOP;
           if (this.place('corner', this.alone(id), 1, true) || (is === 'bed' && this.place('corner', this.alone(id, true), 1, true))) break;
         }
       }
@@ -240,7 +242,7 @@ class RoomJob {
     for (const pattern of list) {
       if (left <= 0) return;
       const before = this.fit.snapshot();
-      if (this.lay(pattern, false).missed > 0) this.fit.restore(before);
+      if ((yield* this.lay(pattern, false)).missed > 0) this.fit.restore(before);
       else {
         if (!this.name.endsWith(pattern.name)) this.name += ` + ${pattern.name}`;
         left--;
@@ -268,7 +270,7 @@ class RoomJob {
   }
 
   /** Curtains, pictures, small things on tables and things left on the floor. */
-  private finishing(): void {
+  private *finishing(): Steps<void> {
     const { fit, rng, role, people } = this;
     if (LIVED.has(role) && this.plan.floor >= 0) {
       for (const f of fit.faces) {
@@ -302,6 +304,7 @@ class RoomJob {
         if (id) this.setOn(id, placed, piece, slots === 1 ? 0 : ((i + 0.5) / slots - 0.5) * piece.size[0]);
       }
     }
+    yield STOP;
     const walls = [...(ON_WALLS[role] ?? [])];
     const many = Math.min(walls.length, Math.round(this.room.area / 9) + (people.wealth > 0 ? 1 : 0) + (rng.next() < 0.4 ? 1 : 0));
     const first = rng.int(0, Math.max(0, walls.length - 1));
@@ -315,6 +318,7 @@ class RoomJob {
     }
     if (role === 'bedroom' && !fit.standing.some((s) => s.placed.piece.startsWith('rug')) && rng.next() < 0.6) this.before('rug-long', fit.standing.find((s) => s.piece.is === 'bed')?.placed ?? null, true);
     if (role === 'entry' || role === 'landing') this.mats(false);
+    yield STOP;
     const about = shuffled(rng, ABOUT[role] ?? []);
     const lies = people.tidy === 2 ? (rng.next() < 0.3 ? 1 : 0) : people.tidy === 1 ? rng.int(1, 2) : rng.int(3, 5);
     for (const id of about.slice(0, this.room.area < 5 ? Math.min(1, lies) : lies)) {

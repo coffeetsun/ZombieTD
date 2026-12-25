@@ -53,6 +53,9 @@ export const quadOf = (p: Pick<Placed, 'x' | 'z' | 'y' | 'turn'>, { size: [w, d,
 /** Whether two boxes lie over each other, seen from above, by more than `slack`. */
 export function meet(a: Quad, b: Quad, slack = TOUCH): boolean {
   const [dx, dz] = [b.x - a.x, b.z - a.z];
+  // Most are nowhere near each other.
+  const reach = a.hw + a.hd + b.hw + b.hd;
+  if (dx > reach || dx < -reach || dz > reach || dz < -reach) return false;
   const [cc, cs] = [Math.abs(a.c * b.c + a.s * b.s), Math.abs(a.c * b.s - a.s * b.c)];
   // Along the front of each, and across it.
   if (Math.abs(dx * a.c + dz * a.s) >= a.hd + b.hd * cc + b.hw * cs - slack) return false;
