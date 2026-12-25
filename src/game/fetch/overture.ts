@@ -341,12 +341,13 @@ export async function fetchPlace(
     try {
       // `waiting` shrinks as themes arrive, and what has arrived stays, even if the next release has to finish the rest.
       for (let theme = waiting[0]; theme !== undefined; theme = waiting[0]) {
-        const tiles = await readTheme(release, theme).catch((error: unknown) => {
+        try {
+          partial = { release, ...addTheme(theme, await readTheme(release, theme), partial, centre, radius * REACH) };
+        } catch (error) {
           // It came, and it is nonsense: the next try must ask for it anew.
           if (!(error instanceof Gone || error instanceof Offline)) fetcher.forget?.(fileOf(release, theme));
           throw error;
-        });
-        partial = { release, ...addTheme(theme, tiles, partial, centre, radius * REACH) };
+        }
         waiting.shift();
       }
       return ok({ release, buildings: [], roads: [], areas: [], points: [], ...partial });

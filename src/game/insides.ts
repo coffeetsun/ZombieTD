@@ -120,6 +120,8 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     if (!plan || !storey) return;
     const kind = place.buildings[building]?.kind ?? 'misc';
     const mesh = yield* insideSteps(plan, h.house.frame, storey, kind, seed, h.house.things(floor));
+    // While this waited somebody went away, and the plan was let go of. It begins again.
+    if (h.house.known(floor) !== plan) return;
     h.live.set(floor, { building, floor, base: storey.base, top: storey.base + storey.height, mesh, stairs: stairsMesh(h.house.frame, storey), cores: h.house.frame.cores, things: h.house.things(floor), lamps: litOf(plan, h.house.frame, seed) });
     list = null;
   }

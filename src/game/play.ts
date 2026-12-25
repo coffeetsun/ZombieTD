@@ -307,7 +307,8 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     const player = at && place ? playerAt(at, place) : save.player;
     const kept = await store.write({ ...save, ...world?.insides.visited(), person: look, player, clock: world ? { ...world.time.clock() } : save.clock, playedSeconds: clock.seconds(performance.now()) }, Date.now());
     // Without storage the title already says that nothing is kept.
-    if (kept.ok || !store.usable) return;
+    // By the time a slow write comes back there may be another game.
+    if (kept.ok || !store.usable || left) return;
     if (kept.error === 'changed-elsewhere') lost();
     else notify(S.notSaved);
   };
@@ -346,6 +347,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   };
   /** Another tab goes on with this save. */
   const lost = (): void => {
+    if (left) return;
     halt();
     leave(S.takenOver);
   };

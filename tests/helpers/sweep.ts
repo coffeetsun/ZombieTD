@@ -59,11 +59,12 @@ function checksOf(name: Landmark): { furnish: Set<number>; block: Set<number> } 
 export function sweep(name: Landmark, group: Group, part = 0, parts = 1): Swept {
   const { buildings } = placeOf(name);
   const { furnish, block } = checksOf(name);
-  const groupOf = (i: number): Group => (furnish.has(i) || block.has(i) ? (isHome(buildings[i] as Building) ? 'homes' : 'others') : 'rest');
+  // All houses are in one group, and in its first part: what is asked of them is asked of all of them together.
+  const isHouse = (i: number): boolean => buildings[i]?.kind === 'house';
+  const groupOf = (i: number): Group => (furnish.has(i) || block.has(i) || (isHouse(i) && SAMPLES[name].homes) ? (isHome(buildings[i] as Building) ? 'homes' : 'others') : 'rest');
   const out: Swept = { walked: noFloors(), furnished: noFurniture(), blocks: noBlocks(), houses: { count: 0, awkward: [] } };
   const own = buildings.flatMap((_, i) => (groupOf(i) === group ? [i] : []));
-  // The houses stay together: what is asked of them is asked of all of them.
-  const [houses, larger] = [true, false].map((is) => own.filter((i) => (buildings[i]?.kind === 'house') === is)) as [number[], number[]];
+  const [houses, larger] = [true, false].map((is) => own.filter((i) => isHouse(i) === is)) as [number[], number[]];
   [...(part === 0 ? houses : []), ...larger.filter((_, n) => n % parts === part)].forEach((i) => {
     const frame = frameIn(name, i);
     if (!frame) return;

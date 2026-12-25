@@ -241,3 +241,26 @@ test('the floor behind the door that somebody stands at comes first, and gets mo
   for (let i = 0; !ground(0) && i < 5000; i++) frame(first.x + 4, first.z - 4);
   expect(ground(0)).toBe(true);
 });
+
+test('a floor that was left while it was being made is whole when somebody comes back to it', () => {
+  const place = town({ radius: 120, buildings: [block(36)], streets: [street([-100, -8, 100, -8])] });
+  const { map, doors } = propsAndMap(place, 1);
+  // One step of the work in each frame.
+  let ms = 0;
+  const insides = createInsides(place, map, doors, 1, undefined, () => (ms += 100));
+  const core = runAll(insides.houseSteps(0))?.frame.cores[0];
+  if (!core) throw new Error('no stairs');
+  const [x, z] = headOf(core);
+  const on = (floor: number): Spot => ({ x, z, level: 0, inside: { building: 0, floor, stair: null } });
+  const isThere = (floor: number): boolean => insides.floors().some((f) => f.floor === floor);
+  let left = 0;
+  // Its plan is made and its walls are not: just then they ride away.
+  while (insides.house(0)?.known(5) === undefined && left++ < 20_000) insides.update(on(4));
+  expect(isThere(5)).toBe(false);
+  for (let i = 0; i < 40; i++) insides.update(on(10));
+  for (let i = 0; !isThere(5) && i < 20_000; i++) insides.update(on(4));
+  const live = insides.floors().find((f) => f.floor === 5);
+  expect(live?.things.length).toBeGreaterThan(50);
+  expect(insides.house(0)?.known(5)).toBeDefined();
+  expect(insides.house(0)?.mapOf({ building: 0, floor: 5, stair: null })).not.toBeNull();
+}, 30_000);

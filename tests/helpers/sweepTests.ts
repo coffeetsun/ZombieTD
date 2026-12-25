@@ -27,9 +27,10 @@ export function sweepTests(name: Landmark, group: 'homes' | 'others' | 'rest', p
     }, 240_000);
 
     const most = AWKWARD[name];
-    if (group === 'rest' && part === 0 && most !== undefined) test('its houses are houses', () => {
+    if (group === 'homes' && part === 0 && most !== undefined) test('its houses are houses', () => {
       const { count, awkward } = all().houses;
-      expect(awkward.length / Math.max(1, count), awkward.join('\n')).toBeLessThan(most);
+      expect(count).toBeGreaterThan(3);
+      expect(awkward.length / count, awkward.join('\n')).toBeLessThan(most);
     }, 240_000);
 
     if (group === 'homes' && SAMPLES[name].blocks) test('its blocks of flats are lived in, not stored in', () => {
