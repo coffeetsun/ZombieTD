@@ -224,8 +224,11 @@ function regionNear(map: WalkMap, chart: Chart, x: number, z: number): number {
   return best;
 }
 
-/** Puts in more doors where a stair in the middle of a room cuts one part of it off from another. */
-export function* mend(plan: FloorPlan, frame: Frame): Steps<FloorPlan> {
+/**
+ * Puts in more doors where a stair in the middle of a room cuts one part of it off from another. `allowed` says between
+ * which rooms there may be one.
+ */
+export function* mend(plan: FloorPlan, frame: Frame, allowed: (a: number, b: number) => boolean = () => true): Steps<FloorPlan> {
   const near = new Set([...reaches(plan, frame).cutOff, ...plan.rooms.filter((r) => r.use === 'core').map((r) => r.id)]);
   const map = floorWalk(plan, frame);
   const chart = chartOf(map);
@@ -238,6 +241,7 @@ export function* mend(plan: FloorPlan, frame: Frame): Steps<FloorPlan> {
   let n = 0;
   for (const d of moreDoors(plan, frame, near)) {
     if (n++ % 50 === 49) yield STOP;
+    if (!allowed(d.a, d.b)) continue;
     if ([...plan.doors, ...more].some((o) => Math.hypot(o.x - d.x, o.z - d.z) < d.width / 2 + o.width / 2 + 0.3)) continue;
     const [a, b] = [regionNear(map, chart, d.x - d.nx * 0.6, d.z - d.nz * 0.6), regionNear(map, chart, d.x + d.nx * 0.6, d.z + d.nz * 0.6)];
     if (a < 0 || b < 0 || find(a) === find(b)) continue;

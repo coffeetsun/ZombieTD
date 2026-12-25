@@ -95,7 +95,7 @@ test('each shop has a unit of its own behind its door, and a way into the buildi
 });
 
 /** Four walls around a room that has no door, in the middle of a box. */
-const sealed: FloorRule = function* (frame, storey, rng): Steps<FloorPlan> {
+const sealed: FloorRule = function* (frame, storey, rng, _whole): Steps<FloorPlan> {
   const plan = yield* bare(frame, storey, rng);
   return { ...plan, doors: plan.doors.filter((d) => d.outer !== null || (plan.rooms[d.a]?.use !== 'room' && plan.rooms[d.b]?.use !== 'room')) };
 };
@@ -104,7 +104,7 @@ test('a room with no door is found', () => {
   const frame = made(solid('a', SHAPES.box as number[][], 12));
   const storey = frame.storeys[1];
   if (!storey) throw new Error('no storey');
-  const { ok, cutOff } = reaches(runAll(sealed(frame, storey, createRng(1))), frame);
+  const { ok, cutOff } = reaches(runAll(sealed(frame, storey, createRng(1), createRng(1))), frame);
   expect(ok).toBe(false);
   expect(cutOff.length).toBeGreaterThan(3);
 });

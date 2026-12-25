@@ -1,4 +1,5 @@
 import type { Kind } from './kinds.ts';
+import { SHARED } from './homes.ts';
 import type { InsideFloor, InsideWall } from './surfaces.ts';
 
 /** What the walls and floor of a room wear. Until there is furniture this is all that tells one place from another. */
@@ -42,5 +43,5 @@ const STAIRS = look('wall-block', 'floor-concrete');
 export function roomLook(kind: Kind, use: string, floor: number): RoomLook {
   if (use === 'core' || floor < 0) return STAIRS;
   const { room, shared, unit } = INSIDE_LOOKS[kind];
-  return use === 'unit' ? unit : use === 'room' ? room : shared;
+  return use === 'unit' ? unit : SHARED.has(use) ? shared : room;
 }

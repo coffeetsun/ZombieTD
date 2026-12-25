@@ -1,13 +1,14 @@
 import type { Shape } from '../../core/planar.ts';
 import { sizeOf } from '../../core/planar.ts';
 import { runAll, type Steps } from '../../core/steps.ts';
+import { type Balcony, type FacadePiece, facadeOf } from '../city/buildings.ts';
 import type { Building, PlaceFile } from '../place/shape.ts';
 import { at, type Core, placeCores, SMALL } from './cores.ts';
 import type { Door } from './doors.ts';
 import { groundOf } from './room.ts';
 import { reaches } from './floorWalk.ts';
 import { openFloor, ruleFor } from './rules/index.ts';
-import { type Storey, storeysIn } from './storeys.ts';
+import { type Storey, storeyAt, storeysIn } from './storeys.ts';
 
 export type { Core } from './cores.ts';
 export type { Storey } from './storeys.ts';
@@ -25,6 +26,9 @@ export interface Frame {
   rule: string;
   /** Pieces that no stair fits into, by floor. From outside they are there; inside they are shut. */
   shut: { floor: number; shape: Shape }[];
+  /** What its walls show to the street: where the windows are, and the balconies. */
+  pieces: readonly FacadePiece[];
+  balconies: readonly Balcony[];
 }
 
 /**
@@ -32,6 +36,13 @@ export interface Frame {
  * has something too small or too broken to be drawn. `kept` are its stairs from the save, for one that was visited.
  */
 export function* frameSteps(place: PlaceFile, building: number, seed: number, doors: readonly Door[], kept?: readonly Core[]): Steps<Frame | null> {
+  const frame = yield* bareFrame(place, building, seed, doors, kept);
+  if (!frame) return null;
+  yield { done: 0, total: 1 };
+  return { ...frame, ...facadeOf(place, building, seed, doors) };
+}
+
+function* bareFrame(place: PlaceFile, building: number, seed: number, doors: readonly Door[], kept?: readonly Core[]): Steps<Frame | null> {
   const b = place.buildings[building] as Building;
   const own = doors.filter((d) => d.building === building);
   const all = storeysIn(b, seed);
@@ -106,9 +117,9 @@ function reachedFrom(b: Building, building: number, all: readonly Storey[], own:
     const piece = pieceAt(c.from, c);
     return piece !== undefined && has(c.from, piece);
   });
-  return { building, id: b.id, storeys, cores: used.map((c, id) => ({ ...c, id })), doors: [...own], rule: ruleFor(b.kind), shut };
+  return { building, id: b.id, storeys, cores: used.map((c, id) => ({ ...c, id })), doors: [...own], rule: ruleFor(b.kind), shut, pieces: [], balconies: [] };
 }
 
-export const storeyOf = (frame: Frame, floor: number): Storey | undefined => frame.storeys.find((s) => s.floor === floor);
+export const storeyOf = (frame: Frame, floor: number): Storey | undefined => storeyAt(frame.storeys, floor);
 
 export const frameOf = (place: PlaceFile, building: number, seed: number, doors: readonly Door[], kept?: readonly Core[]): Frame | null => runAll(frameSteps(place, building, seed, doors, kept));

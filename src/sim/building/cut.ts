@@ -1,4 +1,5 @@
 import { layOut, type NetEdge, type Seg, type Shape, segsOf, sizeOf, spotIn, straighten, widthOf } from '../../core/planar.ts';
+import { contains } from '../../core/poly.ts';
 import type { Steps } from '../../core/steps.ts';
 import { at, type Core, corners, INNER, liftBox, longOf, offBox, OUTER, stairBox, within } from './cores.ts';
 import type { Frame } from './frame.ts';
@@ -17,6 +18,11 @@ export interface Cut {
   useAt(x: number, z: number): Use;
   /** Rooms of this use are joined to the others last. A door leads there from whatever is named first. */
   order: readonly string[];
+  /**
+   * For floors of homes: what a door from a room that can be reached to one that cannot is worth, the least first, or
+   * null where there must be none. The floor begins at what is `shared` then, and `order` is not asked.
+   */
+  leads?(from: Use, to: Use): number | null;
 }
 
 export interface Use {
@@ -24,6 +30,10 @@ export interface Use {
   /** Pieces are one room only when this is the same as well: which shop, or which side of a wall. Null keeps pieces apart. */
   name: string | null;
   core?: number;
+  /** The home that a room is part of. */
+  home?: number;
+  /** The room of a home that its front door opens into. */
+  entry?: boolean;
 }
 
 export const DOOR = 0.9;
@@ -32,6 +42,8 @@ const FROM_END = 0.3;
 const SMALLEST = 4;
 /** A piece narrower than this is no room. */
 const NARROW = 0.8;
+/** The same for a room of a home, which may be a closet. */
+const OWN_ROOM = [1.3, 0.55] as const;
 const SLIVER = 0.4;
 /** Somebody needs this much room around them on both sides of a door, and stands this far from its middle. */
 const [PERSON, STEP] = [0.32, 0.6];
@@ -221,7 +233,7 @@ class Doors {
 }
 
 /** Makes the plan of a floor from a rule's lines. */
-export function* cutFloor(frame: Frame, storey: Storey, { lines, useAt, order }: Cut, rule: string, version: number): Steps<FloorPlan> {
+export function* cutFloor(frame: Frame, storey: Storey, { lines, useAt, order, leads }: Cut, rule: string, version: number): Steps<FloorPlan> {
   const cores = coresOn(frame, storey.floor);
   const grounds = storey.shapes.map(groundOf);
   const outside = storey.floor === 0 ? frame.doors : [];
@@ -240,13 +252,13 @@ export function* cutFloor(frame: Frame, storey: Storey, { lines, useAt, order }:
     return at;
   };
   const piece = (i: number): Piece => pieces[root(i)] as Piece;
-  /** The first takes in the second. */
-  const join = (into: number, from: number): void => {
+  /** The first takes in the second. One that takes in a `whole` room also takes its front door. */
+  const join = (into: number, from: number, whole = false): void => {
     const [p, q] = [root(into), root(from)];
     if (p === q) return;
     const [a, b] = [pieces[p] as Piece, pieces[q] as Piece];
     parent[q] = p;
-    pieces[p] = { use: a.use, size: a.size + b.size, wide: Math.max(a.wide, b.wide) };
+    pieces[p] = { use: whole && b.use.entry && !a.use.entry && a.use.home === b.use.home ? { ...a.use, entry: true } : a.use, size: a.size + b.size, wide: Math.max(a.wide, b.wide) };
   };
   const inner = edges.map((e) => ({ ...e, left: pieces[e.left] ? e.left : -1, right: pieces[e.right] ? e.right : -1, long: Math.hypot(e.bx - e.ax, e.bz - e.az) }));
   const shared = inner.filter((e) => e.left >= 0 && e.right >= 0);
@@ -259,7 +271,8 @@ export function* cutFloor(frame: Frame, storey: Storey, { lines, useAt, order }:
     const roots = faces.map((_, i) => i).filter((i) => pieces[i] && parent[i] === i);
     const poor = roots.filter((i) => {
       const { use, size, wide } = pieces[i] as Piece;
-      return use.core === undefined && (size < SMALLEST || wide < NARROW) && !done.has(i);
+      const [least, thin] = use.home === undefined ? [SMALLEST, NARROW] : OWN_ROOM;
+      return use.core === undefined && (size < least || wide < thin) && !done.has(i);
     }).sort((a, b) => (pieces[a] as Piece).size - (pieces[b] as Piece).size)[0];
     if (poor === undefined) break;
     if (rounds++ % 8 === 7) yield STOP;
@@ -273,7 +286,7 @@ export function* cutFloor(frame: Frame, storey: Storey, { lines, useAt, order }:
       const { use } = pieces[i] as Piece;
       // A sliver behind a stair belongs to the stair. Anything wider is somebody's nook.
       if (use.core !== undefined) return wide < SLIVER ? long + 2 : -1;
-      return long + (use.use === (pieces[poor] as Piece).use.use ? 3 : 0) - (use.use === 'corridor' ? 2 : 0) + 10;
+      return long + (use.use === (pieces[poor] as Piece).use.use ? 3 : 0) - (use.use === 'corridor' ? 2 : 0) + (use.home !== undefined && use.home === (pieces[poor] as Piece).use.home ? 30 : 0) + 10;
     };
     const best = [...beside].sort((p, q) => worth(q) - worth(p) || p[0] - q[0])[0];
     if (!best || worth(best) < 0) done.add(poor);
@@ -294,36 +307,93 @@ export function* cutFloor(frame: Frame, storey: Storey, { lines, useAt, order }:
     doors = [];
     const reached = new Set<number>();
     let alone: number | null = null;
-    for (const first of [...rooms].sort((a, b) => rank(a) - rank(b) || piece(b).size - piece(a).size)) {
-      if (reached.has(first)) continue;
-      // A piece of floor that touches none of those before it begins anew.
-      if (reached.size > 0 && [...(make.beside.get(first)?.keys() ?? [])].length > 0 && connected(make, first, reached)) {
-        alone = first;
-        break;
-      }
-      reached.add(first);
-      const list = [first];
-      for (let k = 0; k < list.length; k++) {
-        // Rooms that others lead on from come first in the list.
-        list.splice(k, list.length - k, ...list.slice(k).sort((a, b) => rank(a) - rank(b)));
-        if (k % 3 === 2) yield STOP;
-        const from = list[k] as number;
-        for (const to of [...(make.beside.get(from)?.keys() ?? [])].sort((a, b) => rank(a) - rank(b) || a - b)) {
-          if (reached.has(to)) continue;
-          const door = make.between(from, to);
-          if (!door) continue;
-          doors.push(door);
-          reached.add(to);
-          list.push(to);
+    if (leads) {
+      alone = yield* byWorth(make, rooms, reached, doors, leads);
+    } else {
+      for (const first of [...rooms].sort((a, b) => rank(a) - rank(b) || piece(b).size - piece(a).size)) {
+        if (reached.has(first)) continue;
+        // A piece of floor that touches none of those before it begins anew.
+        if (reached.size > 0 && [...(make.beside.get(first)?.keys() ?? [])].length > 0 && connected(make, first, reached)) {
+          alone = first;
+          break;
+        }
+        reached.add(first);
+        const list = [first];
+        for (let k = 0; k < list.length; k++) {
+          // Rooms that others lead on from come first in the list.
+          list.splice(k, list.length - k, ...list.slice(k).sort((a, b) => rank(a) - rank(b)));
+          if (k % 3 === 2) yield STOP;
+          const from = list[k] as number;
+          for (const to of [...(make.beside.get(from)?.keys() ?? [])].sort((a, b) => rank(a) - rank(b) || a - b)) {
+            if (reached.has(to)) continue;
+            const door = make.between(from, to);
+            if (!door) continue;
+            doors.push(door);
+            reached.add(to);
+            list.push(to);
+          }
         }
       }
     }
     if (alone === null) break;
     // Every wall it has is too short for a door: it is opened to whatever it shares the most wall with.
-    const long = [...(make.beside.get(alone) ?? [])].map(([i, r]) => [i, r.reduce((s, e) => s + Math.hypot(e.bx - e.ax, e.bz - e.az), 0) - (piece(i).use.use === 'lift' ? 1000 : 0)] as const).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+    const long = [...(make.beside.get(alone) ?? [])].map(([i, r]) => [i, r.reduce((s, e) => s + Math.hypot(e.bx - e.ax, e.bz - e.az), 0) - (piece(i).use.use === 'lift' || (leads && piece(i).use.core !== undefined && piece(alone as number).use.core === undefined) ? 1000 : 0) + (leads && reached.has(i) ? 200 : 0) + (piece(i).use.home !== undefined && piece(i).use.home === piece(alone as number).use.home ? 500 : 0)] as const).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
     const [into] = long[0] as readonly [number, number];
+    if (leads) {
+      const [own, other] = [piece(alone), piece(into)];
+      // In a home the larger of two rooms goes on being what it was. Nobody's room goes into a stair.
+      if (own.use.home !== undefined && own.use.home === other.use.home && own.size > other.size) join(alone, into, true);
+      else join(into, alone, true);
+      continue;
+    }
     if (piece(alone).use.core !== undefined || piece(into).use.core === undefined) join(into, alone);
     else join(alone, into);
+  }
+
+  /** Doors where they are worth the most, one after the other. Gives back a room that has none, or null. */
+  function* byWorth(make: Doors, rooms: readonly number[], reached: Set<number>, found: InnerDoor[], worth: NonNullable<Cut['leads']>): Steps<number | null> {
+    const faceAt = (x: number, z: number): number => faces.findIndex((f, i) => pieces[i] && contains(f, x, z));
+    const spots = [...cores.filter((c) => c.open).map((c) => faceAt(...at(c, c.land / 2, 0))), ...outside.map((d) => faceAt(d.x - d.nx * 0.45, d.z - d.nz * 0.45))];
+    const starts = new Set([...spots.filter((i) => i >= 0).map(root), ...rooms.filter((i) => piece(i).use.core !== undefined && piece(i).use.use === 'core')]);
+    // On a floor in pieces each begins at its own stairs. Where there are none at all, at the largest room.
+    if (starts.size === 0) starts.add([...rooms].sort((a, b) => piece(b).size - piece(a).size)[0] as number);
+    const [first] = [...starts].sort((a, b) => Number(piece(b).use.use === 'core') - Number(piece(a).use.use === 'core'));
+    const queue: { from: number; to: number; cost: number }[] = [];
+    const add = (i: number): void => {
+      reached.add(i);
+      for (const to of make.beside.get(i)?.keys() ?? []) {
+        const cost = reached.has(to) ? null : worth(piece(i).use, piece(to).use);
+        if (cost !== null) queue.push({ from: i, to, cost });
+      }
+    };
+    const grow = function* (): Steps<void> {
+      let n = 0;
+      while (queue.length > 0) {
+        if (n++ % 6 === 5) yield STOP;
+        queue.sort((a, b) => a.cost - b.cost || a.from - b.from || a.to - b.to);
+        const { from, to } = queue.shift() as (typeof queue)[number];
+        if (reached.has(to)) continue;
+        const door = make.between(from, to);
+        if (!door) continue;
+        found.push(door);
+        add(to);
+      }
+    };
+    if (first !== undefined) add(first);
+    yield* grow();
+    // Whatever else has a stair or a door to the street of its own.
+    for (const i of starts) {
+      if (reached.has(i)) continue;
+      add(i);
+      yield* grow();
+    }
+    // A room of a home that can be reached first, then whatever is smallest.
+    const homes = new Set([...reached].map((i) => piece(i).use.home));
+    const left = rooms.filter((i) => !reached.has(i)).sort((a, b) => Number(homes.has(piece(b).use.home) && piece(b).use.home !== undefined) - Number(homes.has(piece(a).use.home) && piece(a).use.home !== undefined) || piece(a).size - piece(b).size);
+    for (const i of left) if (connected(make, i, reached)) return i;
+    if (left.length === 0) return null;
+    // It touches nothing that can be reached: a piece of floor of its own, with no stair.
+    return null;
   }
 
   const roots = faces.map((_, i) => i).filter((i) => pieces[i] && parent[i] === i);

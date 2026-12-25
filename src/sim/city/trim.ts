@@ -42,17 +42,17 @@ export function parapet(mesh: MeshBuilder, rings: readonly number[][], roof: num
   });
 }
 
-/** Balconies along a wall, one for each storey over the ground floor. `clear` says whether there is room in front of a spot. */
-export function balconies(mesh: MeshBuilder, e: Edge, out: readonly [number, number], s: Storeys, tint: Colour, clear: (x: number, z: number) => boolean, { bays, blank }: { bays: number; blank: number }): void {
+/** Balconies along a wall, one for each storey over the ground floor. `clear` says whether there is room in front of a spot. Gives back where they are, or null. */
+export function balconies(mesh: MeshBuilder, e: Edge, out: readonly [number, number], s: Storeys, tint: Colour, clear: (x: number, z: number) => boolean, { bays, blank }: { bays: number; blank: number }): { ax: number; az: number; bx: number; bz: number } | null {
   const [from, to] = [Math.max(e.from, blank + 0.1), Math.min(e.to, blank + bays * BAY - 0.1)];
-  if (to - from < 2.4) return;
+  if (to - from < 2.4) return null;
   const deep = 1.1;
   const size = e.to - e.from;
   const spot = (along: number, off: number): [number, number] => {
     const t = (along - e.from) / size;
     return [e.ax + (e.bx - e.ax) * t + out[0] * off, e.az + (e.bz - e.az) * t + out[1] * off];
   };
-  for (const at of [from, (from + to) / 2, to]) if (!clear(...spot(at, deep + 0.4))) return;
+  for (const at of [from, (from + to) / 2, to]) if (!clear(...spot(at, deep + 0.4))) return null;
   const [dx, dz] = [(e.bx - e.ax) / size, (e.bz - e.az) / size];
   const uv = (p: Point): [number, number] => metres(p, e.ax, e.az, dx, dz);
   const flat = (p: Point): [number, number] => [p[0] / TILE_METRES, p[2] / TILE_METRES];
@@ -81,6 +81,7 @@ export function balconies(mesh: MeshBuilder, e: Edge, out: readonly [number, num
     mesh.brush = floor;
     mesh.face([p(ai, y), p(bi, y), p(ci, y), p(di, y)], [0, 1, 0], flat);
   }
+  return s.count > 1 ? { ax: a[0], az: a[1], bx: b[0], bz: b[1] } : null;
 }
 
 /** A cloth or a metal hood over a shop's front. */

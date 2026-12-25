@@ -7,7 +7,6 @@ import { House, type Seen, type Ways } from '../sim/building/house.ts';
 import type { Core } from '../sim/building/cores.ts';
 import { type InsideMesh, insideSteps, type Part } from '../sim/building/insideMesh.ts';
 import { stairsMesh } from '../sim/building/stairsMesh.ts';
-import { facadeOf, type FacadePiece } from '../sim/city/buildings.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import type { WalkMap } from '../sim/city/walk.ts';
 import type { PlaceFile } from '../sim/place/shape.ts';
@@ -51,7 +50,6 @@ export type Visited = Pick<Save, 'floors' | 'stairs'>;
 
 interface Held {
   house: House;
-  pieces: FacadePiece[];
   live: Map<number, LiveFloor>;
 }
 
@@ -96,7 +94,7 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     // Somebody else may have made it meanwhile.
     const by = held.get(building);
     if (by !== undefined) return by?.house ?? null;
-    held.set(building, frame && { house: new House(frame, seed, seenOf(building)), pieces: facadeOf(place, building, seed, doors), live: new Map() });
+    held.set(building, frame && { house: new House(frame, seed, seenOf(building)), live: new Map() });
     return held.get(building)?.house ?? null;
   }
 
@@ -108,7 +106,7 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     const storey = h.house.storey(floor);
     if (!plan || !storey) return;
     const kind = place.buildings[building]?.kind ?? 'misc';
-    const mesh = yield* insideSteps(plan, h.house.frame, storey, kind, h.pieces);
+    const mesh = yield* insideSteps(plan, h.house.frame, storey, kind);
     h.live.set(floor, { building, floor, base: storey.base, top: storey.base + storey.height, mesh, stairs: stairsMesh(h.house.frame, storey), cores: h.house.frame.cores });
     list = null;
   }

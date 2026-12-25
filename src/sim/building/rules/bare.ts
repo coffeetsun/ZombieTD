@@ -81,13 +81,28 @@ function walls(shape: Shape, cores: readonly Core[], ways: Corridors, boxes: rea
   return out;
 }
 
-interface Unit {
+export interface Unit {
   corner: [x: number, z: number][];
   name: string;
 }
 
 /** One unit back from each shop's door, and what is left is the building's own. */
 function* groundFloor(frame: Frame, storey: Storey, cores: readonly Core[]): Steps<FloorPlan> {
+  const units = yield* unitSteps(frame, storey, cores);
+  const lines = units.flatMap(linesOf);
+  const useAt = (x: number, z: number) => {
+    const unit = units.find((u) => contains([u.corner.flat()], x, z));
+    return unit ? { use: 'unit', name: unit.name } : { use: 'hall', name: 'hall' };
+  };
+  yield { done: 0, total: 1 };
+  return yield* cutFloor(frame, storey, { lines, useAt, order: ['hall', 'core', 'unit', 'lift'] }, 'bare', BARE);
+}
+
+/** The walls around a unit. */
+export const linesOf = ({ corner: c }: Unit): Seg[] => c.map((p, i): Seg => [...p, ...(c[(i + 1) % 4] as [number, number])]);
+
+/** The shops of a ground floor. */
+export function* unitSteps(frame: Frame, storey: Storey, cores: readonly Core[]): Steps<Unit[]> {
   const units: Unit[] = [];
   const keep = frame.doors.filter((d) => d.kind !== 'shop').map((d) => boxAt(d, -d.width / 2 - 0.4, d.width / 2 + 0.4, -0.1, PASSAGE));
   const stairs = cores.flatMap((c) => [corners(c, [-1, -c.lane, longOf(c), c.lane], 1.2), ...(liftBox(c) ? [corners(c, [-1, ...(liftBox(c) as number[]).slice(1)] as [number, number, number, number], 1.2)] : [])]);
@@ -131,17 +146,11 @@ function* groundFloor(frame: Frame, storey: Storey, cores: readonly Core[]): Ste
       [left, right] = [Math.max(1.2, left * 0.75), Math.max(1.2, right * 0.75)];
     }
   }
-  const lines = units.flatMap(({ corner: c }) => c.map((p, i): Seg => [...p, ...(c[(i + 1) % 4] as [number, number])]));
-  const useAt = (x: number, z: number) => {
-    const unit = units.find((u) => contains([u.corner.flat()], x, z));
-    return unit ? { use: 'unit', name: unit.name } : { use: 'hall', name: 'hall' };
-  };
-  yield { done: 0, total: 1 };
-  return yield* cutFloor(frame, storey, { lines, useAt, order: ['hall', 'core', 'unit', 'lift'] }, 'bare', BARE);
+  return units;
 }
 
 /** A box seen from a door: from side to side along its wall, and from so deep to so deep into the building. */
-function boxAt(d: Pick<Door, 'x' | 'z' | 'nx' | 'nz'>, left: number, right: number, from: number, to: number): [x: number, z: number][] {
+export function boxAt(d: Pick<Door, 'x' | 'z' | 'nx' | 'nz'>, left: number, right: number, from: number, to: number): [x: number, z: number][] {
   const p = (side: number, deep: number): [number, number] => [d.x - d.nz * side - d.nx * deep, d.z + d.nx * side - d.nz * deep];
   return [p(left, from), p(right, from), p(right, to), p(left, to)];
 }

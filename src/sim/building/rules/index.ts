@@ -3,25 +3,38 @@ import { createRng } from '../../../core/rng.ts';
 import { runAll, type Steps } from '../../../core/steps.ts';
 import { mend, reachSteps } from '../floorWalk.ts';
 import type { Frame } from '../frame.ts';
+import { homeOfRooms } from '../home.ts';
 import type { FloorPlan, FloorRule } from '../plan.ts';
 import { rounded } from '../stored.ts';
 import type { Storey } from '../storeys.ts';
 import { bare, open } from './bare.ts';
+import { flats, plainFlat } from './flats.ts';
 
 /**
  * How each kind of building is cut into rooms. A later step adds a rule to this list and names it for its kinds. A
  * floor that somebody has seen is kept in the save, so a rule may change: its version goes up then.
  */
-export const RULES: Readonly<Record<string, FloorRule>> = { bare };
+export const RULES: Readonly<Record<string, FloorRule>> = { bare, flats };
 
-export const ruleFor = (_kind: Kind): string => 'bare';
+export const ruleFor = (kind: Kind): string => (kind === 'flats' ? 'flats' : 'bare');
 
-/** A rule's own plan where all of it can be walked, else one open room around the stairs. */
+/** A rule's own plan where all of it can be walked, else the first rule's, and at last one open room around the stairs. */
 export function* planWith(rule: FloorRule, frame: Frame, storey: Storey, seed: number): Steps<FloorPlan> {
-  const plan = rounded(yield* rule(frame, storey, createRng(seed).fork('floor', frame.id, storey.floor)));
+  const plan = rounded(yield* rule(frame, storey, createRng(seed).fork('floor', frame.id, storey.floor), createRng(seed).fork('building', frame.id)));
   if ((yield* reachSteps(plan, frame)).ok) return plan;
+  if (plan.rule === 'flats') {
+    // Not from one home into the next, if it can be helped.
+    const home = homeOfRooms(plan);
+    const own = rounded(yield* mend(plan, frame, (a, b) => home[a] === home[b]));
+    if ((yield* reachSteps(own, frame)).ok) return own;
+  }
   const mended = rounded(yield* mend(plan, frame));
   if ((yield* reachSteps(mended, frame)).ok) return mended;
+  if (plan.rule === 'flats') {
+    const one = yield* plainFlat(frame, storey);
+    const plain = one && rounded(one);
+    return plain && (yield* reachSteps(plain, frame)).ok ? plain : yield* planWith(bare, frame, storey, seed);
+  }
   return yield* openFloor(frame, storey);
 }
 

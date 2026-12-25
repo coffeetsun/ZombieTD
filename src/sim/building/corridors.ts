@@ -130,10 +130,31 @@ export class Corridors {
     }
   }
 
-  /** More of them, until every room can lie on one. */
-  *grow(): Steps<void> {
+  /** More of them, until every room can lie on one. With `snug` one beside an outer wall lies right against it. */
+  *grow(snug = false): Steps<void> {
+    const first = this.strips.length;
     yield* this.spread();
+    if (snug) for (const s of this.strips.slice(first)) this.lean(s);
     for (const c of this.cores) this.bay(c);
+  }
+
+  private lean(s: Strip): void {
+    const g = this.ground;
+    let by = 0;
+    let near = 0.7;
+    for (let i = 0; i < g.lines.length; i += 4) {
+      const [p, q] = [g.toOwn(g.lines[i] as number, g.lines[i + 1] as number), g.toOwn(g.lines[i + 2] as number, g.lines[i + 3] as number)];
+      const [s0, t0, s1, t1] = s.way === 'u' ? [p[0], p[1], q[0], q[1]] : [p[1], p[0], q[1], q[0]];
+      if (Math.abs(t1 - t0) > 0.02) continue;
+      const beside = Math.min(s.to, Math.max(s0, s1)) - Math.max(s.from, Math.min(s0, s1)) > 1;
+      for (const side of [-HALF, HALF]) {
+        const off = t0 - (s.line + side);
+        // Or right in line with one further on, or a sliver would be left at its corner.
+        if ((beside ? off * side > 0 : Math.abs(off) < 0.4) && Math.abs(off) < near) [by, near] = [off, Math.abs(off)];
+      }
+    }
+    const moved = this.free(s.way, s.line + by).find(([a, b]) => a <= s.from + 0.5 && b >= s.to - 0.5);
+    if (by !== 0 && moved) [s.line, s.from, s.to] = [s.line + by, moved[0], moved[1]];
   }
 
   private *spread(): Steps<void> {
@@ -172,6 +193,38 @@ export class Corridors {
       this.strips.push(s);
       left = left.filter((p) => !this.near(s, ...p));
     }
+  }
+
+  /** One more, as short as can be, into a part of the floor that no corridor touches. */
+  extend(into: (x: number, z: number) => boolean): boolean {
+    const g = this.ground;
+    const [u0, v0, u1, v1] = g.box;
+    let best: Strip | null = null;
+    for (const [way, a, b] of [['u', v0, v1], ['v', u0, u1]] as const) {
+      for (let line = a + HALF + 0.35; line < b - HALF - 0.3; line += 0.4) {
+        for (const [from, to] of this.free(way, line)) {
+          for (const o of this.strips) {
+            // From where it leaves a corridor, either way, until it is well inside.
+            const [near, far] = o.way === way ? [o.from, o.to] : [o.line - HALF, o.line + HALF];
+            for (const s of [1, -1]) {
+              const start = s > 0 ? Math.max(from, near) : Math.min(to, far);
+              if (start < from - 1e-6 || start > to + 1e-6) continue;
+              let deep = 0;
+              for (let t = 0.2; t < 14 && start + s * t > from && start + s * t < to; t += 0.2) {
+                const spot = g.fromOwn(...(way === 'u' ? ([start + s * t, line] as const) : ([line, start + s * t] as const)));
+                deep = into(...spot) ? deep + 0.2 : 0;
+                if (deep < 1.95) continue;
+                const strip: Strip = { way, line, from: Math.min(start, start + s * t), to: Math.max(start, start + s * t) };
+                if (this.strips.some((k) => this.meet(strip, k)) && (best === null || strip.to - strip.from < best.to - best.from - 1e-6)) best = strip;
+                break;
+              }
+            }
+          }
+        }
+      }
+    }
+    if (best) this.strips.push(best);
+    return best !== null;
   }
 
   /** Whether a spot is on a corridor. */
