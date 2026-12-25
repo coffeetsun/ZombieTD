@@ -4,7 +4,11 @@ What I ran it on: Linux 6.18.65 x86_64 (4 vCPUs, Node v22.23.5), headless Google
 
 ## The five that matter most
 
-*(To be ranked once all seven areas are finished.)*
+1. **Finding 1 (Safari, high):** An interrupted touch permanently disables tap-to-walk/enter in `src/ui/tap.ts` and turns 1-finger camera drags into pinch-zoom in `src/render/orbit.ts`.
+2. **Finding 7 (slow, high):** House floor planning stalls single frames up to 112 ms (and takes up to 14 s) because `freeCut.ts` yields every 16 iterations and `house.ts` `halls()` defeats the `Tally` cache.
+3. **Finding 2 (save, high):** Two tabs open on the same save silently overwrite newer progress in IndexedDB (`src/game/play.ts`, `src/game/saves.ts`).
+4. **Finding 10 (bug, high):** Unclamped latitude in `toLatLon` / `tilesCovering` (`src/core/geo.ts`) hangs/OOM-crashes the tab at `lat = ±90` and returns 0 tiles past it.
+5. **Finding 8 (slow, middle):** Opening a city stalls single frames up to 169 ms on Shibuya and 1,305 ms on `full-size` (`src/sim/city/props.ts`, `src/sim/building/doors.ts`, `src/sim/city/walk.ts`).
 
 ## Findings
 
@@ -156,3 +160,4 @@ What I ran it on: Linux 6.18.65 x86_64 (4 vCPUs, Node v22.23.5), headless Google
 - **Area 4 — Per-frame interior cutting & idle door polling (`src/render/inside/cut.ts`, `src/game/insides.ts`):** Measured on Shibuya: `wallsToCut` in a 6-storey flat block (58 walls + 36 high furniture items) took `0.05 ms/frame`; `insides.update()` idle near doors outside took `0.028 ms/frame`; `toCut` on Shibuya's 458 buildings took `0.027 ms/frame`.
 - **Area 5 — Purity, determinism & wall collision (`src/core/`, `src/sim/`):** Grepped all of `src/core/` and `src/sim/` for `Math.random`, `Date`, `performance`, `localStorage`, `crypto`, `self` — zero occurrences. Verified visit-order independence on Shibuya flats building 3: floor 2 plan and furniture are byte-identical whether floor 0 was visited first or not. `stride` (`src/sim/city/walk.ts`) enforces `STRIDE = 0.1 m` and `isFree()` on every substep; `poly.ts` (`centroid`, `area`, `simplify`) handles empty/short rings without throwing.
 - **Area 6 — Place download retries, 180th meridian tiles & empty places (`src/game/fetch/overture.ts`, `src/sim/place/make.ts`):** `browserFetcher` uses `AbortSignal.timeout(45_000)` and `cache: 'no-store'`; `rangedSource` retries 3 times with backoff and falls back across releases on 403/404; `tilesCovering` wraps tile `x` cleanly across the 180th meridian (verified `lon = 179.999` → `x = 16383, 0`); `toMetres` wraps `±360°`; `Tile.metre` scales by `cos(lat)` for far-north rivers/trees; partial theme resumption preserves already-fetched themes without duplicating `trees`.
+- **Area 7 — Dead or doubled code (`src/`):** Scanned all of `src/` against `src/`, `tests/`, and `scripts/`: the codebase is clean with only 9 small unused exported helpers (`BLADES`, `BLADE_AT` in `src/art/props/pictures.ts`; `blend` in `src/core/colour.ts`; `crossesShape` in `src/core/planar.ts`; `offLanes` in `src/sim/building/floorWalk.ts`; `storeyOf` in `src/sim/building/frame.ts`; `FLAT_WAYS` in `src/sim/building/rules/flatCuts.ts`; `placeProps` in `src/sim/city/props.ts`; `wallBrush` in `src/sim/city/trim.ts`) — none worth a standalone finding. Pointer-gesture cleanup is duplicated inconsistently across `orbit.ts`, `tap.ts`, `flatMap.ts`, and `stick.ts` (already covered in Finding 1).
