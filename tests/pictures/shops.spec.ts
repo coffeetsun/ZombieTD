@@ -14,7 +14,7 @@ for (const [name, address] of [
   ['supermarket', `${LEVITTOWN}&building=7&floor=0&distance=26&pitch=52&yaw=30`],
   ['street-above', `${SHIBUYA}&building=64&floor=0&distance=42&pitch=78&yaw=20`],
   ['hospital-reception', `${BOSTON}&building=103&floor=0&x=-277.94&z=-107.52&distance=20&pitch=50&yaw=30`],
-  ['ward', `${BOSTON}&building=296&floor=3&x=-278.27&z=-128.48&distance=14&pitch=50&yaw=30`],
+  ['ward', `${BOSTON}&building=296&floor=4&x=-286.07&z=-159.88&distance=14&pitch=52&yaw=30`],
   ['theatre', `${BOSTON}&building=296&floor=1&x=-281.87&z=-146.28&distance=13&pitch=50&yaw=30`],
   ['police-cells', `${BOSTON}&building=226&floor=0&x=270.78&z=-5.58&distance=19&pitch=60&yaw=200`],
   ['engine-hall', `${BOSTON}&building=73&floor=0&x=-160.6&z=91.11&distance=20&pitch=50&yaw=30`],
