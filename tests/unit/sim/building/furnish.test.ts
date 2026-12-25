@@ -80,10 +80,11 @@ test('the same floor is furnished the same each time, from the save too', () => 
 
 test('homes beside each other are not alike', () => {
   const frame = made(square(0, 0, 60, 16), 'flats', 15);
-  const { plan, placed, patterns } = filled(frame, 2, 1);
-  const homes = homesOf(plan, frame);
-  expect(homes.length).toBeGreaterThan(5);
-  const looks = homes.map((h) => h.rooms.map((r) => `${plan.rooms[r]?.use}: ${patterns.get(r)}: ${placed.filter((p) => p.room === r).map((p) => `${p.piece} ${p.finish}`).join()}`).join('; '));
+  const looks = [1, 2, 3].flatMap((floor) => {
+    const { plan, placed, patterns } = filled(frame, floor, 1);
+    return homesOf(plan, frame).map((h) => h.rooms.map((r) => `${plan.rooms[r]?.use}: ${patterns.get(r)}: ${placed.filter((p) => p.room === r).map((p) => `${p.piece} ${p.finish}`).join()}`).join('; '));
+  });
+  expect(looks.length).toBeGreaterThan(12);
   expect(new Set(looks).size).toBe(looks.length);
 });
 
@@ -141,4 +142,15 @@ test('somebody whose spot is taken stands in the same room, and can walk out of 
   if (shut.x < 0) return;
   const at = freeIn(plan, map, shut);
   expect(chart.size[chart.regionAt(indexAt(map, at.x, at.z), 0)]).toBeGreaterThan(20);
+});
+
+test('under a low ceiling nothing goes through it', () => {
+  for (const [kind, ring] of [['flats', block], ['house', square(0, 0, 12, 9)]] as const) {
+    const frame = made(ring as number[], kind, 6.45, 1, { floors: [2.15, 2.15, 2.15] });
+    for (const { floor, height } of frame.storeys) {
+      const { placed } = filled(frame, floor, 1);
+      expect(placed.length).toBeGreaterThan(10);
+      expect(placed.filter((p) => p.y + pieceOf(p.piece).size[2] > height - 0.04).map((p) => p.piece)).toEqual([]);
+    }
+  }
 });

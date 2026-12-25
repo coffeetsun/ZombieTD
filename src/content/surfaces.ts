@@ -134,11 +134,11 @@ export const STYLES_OF: Record<Kind, readonly StyleId[]> = {
  * What is inside buildings has a stack of tiles of its own, because the city's is nearly full. A later step may add to
  * the end of this list. Walls are one storey high like those outside, and their rows 8 to 23 are plain wall as well.
  */
-export const INSIDE_WALLS = ['wall-plaster', 'wall-paper', 'wall-paint', 'wall-block', 'wall-blue', 'wall-green', 'wall-rose', 'wall-white', 'wall-flowers', 'wall-stripes', 'wall-tiles', 'wall-tiles-green', 'wall-tiles-blue', 'wall-board'] as const;
-export const INSIDE_FLOORS = ['floor-concrete', 'floor-boards', 'floor-tile', 'floor-carpet', 'floor-lino', 'floor-boards-dark', 'floor-boards-pale', 'floor-parquet', 'floor-carpet-red', 'floor-carpet-sand', 'floor-lino-brown', 'floor-check', 'floor-small-tiles', 'floor-straw'] as const;
+export const INSIDE_WALLS = ['wall-plaster', 'wall-paper', 'wall-paint', 'wall-block', 'wall-blue', 'wall-green', 'wall-rose', 'wall-white', 'wall-flowers', 'wall-stripes', 'wall-tiles', 'wall-tiles-green', 'wall-tiles-blue', 'wall-board', 'wall-dark', 'wall-brick', 'wall-slats', 'wall-red', 'wall-teal', 'wall-yellow', 'wall-navy', 'wall-pink', 'wall-kitchen', 'wall-steel'] as const;
+export const INSIDE_FLOORS = ['floor-concrete', 'floor-boards', 'floor-tile', 'floor-carpet', 'floor-lino', 'floor-boards-dark', 'floor-boards-pale', 'floor-parquet', 'floor-carpet-red', 'floor-carpet-sand', 'floor-lino-brown', 'floor-check', 'floor-small-tiles', 'floor-straw', 'floor-white', 'floor-dark-tiles', 'floor-terrazzo', 'floor-polished', 'floor-rubber', 'floor-red-tiles', 'floor-hex'] as const;
 export const INSIDE_THINGS = ['tread', 'stair-side', 'lift-door', 'lift-wall', 'lift-floor', 'door-leaf', 'frame', 'pane', 'handrail'] as const;
 /** The faces of furniture lie side by side in these: `src/art/furniture/pictures.ts` packs them. */
-export const THING_TILES = ['thing-1', 'thing-2', 'thing-3', 'thing-4', 'thing-5', 'thing-6', 'thing-7', 'thing-8', 'thing-9', 'thing-10', 'thing-11', 'thing-12'] as const;
+export const THING_TILES = ['thing-1', 'thing-2', 'thing-3', 'thing-4', 'thing-5', 'thing-6', 'thing-7', 'thing-8', 'thing-9', 'thing-10', 'thing-11', 'thing-12', 'thing-13', 'thing-14', 'thing-15', 'thing-16', 'thing-17', 'thing-18', 'thing-19', 'thing-20', 'thing-21', 'thing-22', 'thing-23', 'thing-24', 'thing-25', 'thing-26', 'thing-27', 'thing-28', 'thing-29', 'thing-30', 'thing-31', 'thing-32', 'thing-33', 'thing-34', 'thing-35', 'thing-36', 'thing-37', 'thing-38', 'thing-39', 'thing-40', 'thing-41', 'thing-42', 'thing-43', 'thing-44', 'thing-45', 'thing-46', 'thing-47', 'thing-48'] as const;
 export type ThingTile = (typeof THING_TILES)[number];
 export type InsideWall = (typeof INSIDE_WALLS)[number];
 export type InsideFloor = (typeof INSIDE_FLOORS)[number];

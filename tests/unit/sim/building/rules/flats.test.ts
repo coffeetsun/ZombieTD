@@ -1,4 +1,6 @@
+import { isTrade } from '../../../../../src/content/units.ts';
 import { describe, expect, test } from 'vitest';
+import { COMMON } from '../../../../../src/content/homes.ts';
 import { homesOf } from '../../../../../src/sim/building/home.ts';
 import { type Frame, frameOf } from '../../../../../src/sim/building/frame.ts';
 import type { FloorPlan, Room } from '../../../../../src/sim/building/plan.ts';
@@ -30,7 +32,7 @@ function made(b: Building, seed = 1, shops: [number, number][] = []): Frame {
 }
 function make(b: Building, seed: number, shops: [number, number][]): Frame {
   const place = town({ radius: 150, buildings: [{ ...b, shops: shops.map((_, i) => i) }], streets: [street([-100, -8, 100, -8])] });
-  place.points = shops.map(([x, z]) => ({ x, z, cls: 'shop', kind: 'shop', gives: null, name: null, building: 0 }));
+  place.points = shops.map(([x, z]) => ({ x, z, cls: 'shop', kind: 'shop', gives: null, trade: null, name: null, building: 0 }));
   const frame = frameOf(place, 0, seed, propsAndMap(place, seed).doors);
   if (!frame) throw new Error('no frame');
   return frame;
@@ -59,7 +61,8 @@ test('floors of one outline share their walls, and another seed cuts them anothe
   for (const rings of [SHAPES.slab, SHAPES.deep, SHAPES.L] as number[][][]) {
     const walls = (floor: number, seed: number): string => {
       const { rooms, walls: w, doors } = planned(made(block(rings, 30), 1), floor, seed);
-      return JSON.stringify([rooms.map((r) => [r.use, r.ring]), w, doors.filter((d) => d.outer === null)]);
+      // What a room is that everybody shares may differ from floor to floor.
+      return JSON.stringify([rooms.map((r) => [r.use in COMMON ? 'common' : r.use, r.ring]), w, doors.filter((d) => d.outer === null)]);
     };
     expect(walls(3, 1)).toBe(walls(7, 1));
     expect(walls(3, 1)).not.toBe(walls(3, 2));
@@ -88,7 +91,7 @@ test('a ground floor with shops keeps their units and has a lobby behind the mai
   const frame = made(block([square(-20, 0, 40, 18)]), 1, [[-14, 1], [-8, 1], [8, 1], [15, 1]]);
   const plan = planned(frame, 0);
   expect(planFlaws(plan, frame)).toEqual([]);
-  expect(plan.rooms.filter((r) => r.use === 'unit')).toHaveLength(4);
+  expect(plan.rooms.filter((r) => isTrade(r.use))).toHaveLength(4);
   const main = plan.doors.find((d) => d.outer !== null && frame.doors[d.outer]?.kind === 'main');
   expect(plan.rooms[main?.a ?? -1]?.use).toBe('lobby');
 });

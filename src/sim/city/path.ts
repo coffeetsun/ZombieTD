@@ -38,7 +38,8 @@ const ROOT = Math.SQRT2;
 
 /** Finds the main door of whatever building is at a spot. */
 export function doorFinder(place: PlaceFile, doors: readonly Door[]): DoorAt {
-  const mains = new Map(doors.filter((d) => d.kind === 'main').map((d) => [d.building, d]));
+  // The first of them: a building in pieces has one for each.
+  const mains = new Map(doors.filter((d) => d.kind === 'main').reverse().map((d) => [d.building, d]));
   const CELL = 32;
   const cells = new Map<string, number[]>();
   place.buildings.forEach((b, n) => {

@@ -191,6 +191,19 @@ test('the shops inside say what a building is', () => {
   expect(find(p, 'tall').kind).toBe('flats');
 });
 
+test('a public building that is mostly police or fire brigade is their station', () => {
+  // The map has no word for a police station: it says that it is public, and only the points say what is in it.
+  const p = town(
+    [
+      building('police', 0, 0, 20, { height: 19, subtype: 'civic' }),
+      building('hall', 60, 0, 20, { height: 8, subtype: 'civic' }),
+      building('church', 120, 0, 20, { height: 8, subtype: 'religious', cls: 'church' }),
+    ],
+    { points: [shopAt(5, 5, 'police_station'), shopAt(65, 5, 'police_station'), shopAt(67, 5, 'community_center'), shopAt(125, 5, 'police_station')] },
+  );
+  expect(['police', 'hall', 'church'].map((id) => find(p, id).kind)).toEqual(['police_fire', 'public', 'public']);
+});
+
 test('with nothing to go on, size decides', () => {
   const p = town([
     building('kiosk', 0, 0, 3, { height: 3 }),
@@ -248,7 +261,7 @@ test('ground: water, green, paved, rail, and nothing for what the game does not 
 test('trees are kept, inside the circle only', () => {
   const tree = (x: number) => ({ lon: lonLat(x, 0)[0], lat: lonLat(x, 0)[1], cls: 'tree' as const });
   expect(town([], { points: [tree(10), tree(900)] }).points.filter((x) => x.cls === 'tree')).toEqual([
-    { x: 10, z: 0, cls: 'tree', kind: null, gives: null, name: null, building: null },
+    { x: 10, z: 0, cls: 'tree', kind: null, gives: null, trade: null, name: null, building: null },
   ]);
 });
 

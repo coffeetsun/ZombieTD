@@ -13,7 +13,7 @@ import type { Quality } from '../render/quality.ts';
 import { spread } from '../render/spread.ts';
 import type { Stage } from '../render/stage.ts';
 import { createPathMark } from '../render/pathMark.ts';
-import { outsideOf } from '../sim/building/doors.ts';
+import { type DoorsRule, outsideOf } from '../sim/building/doors.ts';
 import { footOf, headOf, heightIn } from '../sim/building/house.ts';
 import { freeIn } from '../sim/building/floorWalk.ts';
 import { inLift, type Meant, pickInside } from '../sim/building/pickInside.ts';
@@ -83,10 +83,10 @@ export interface World {
 export async function openWorld(
   stage: Stage,
   view: View,
-  { place, look, start, quality, seed, clock, visited, onShort = () => undefined }: { place: PlaceFile; look: Look; start: Spot; visited?: Visited; quality: Quality; seed: number; clock: Clock; onShort?: () => void },
+  { place, look, start, quality, seed, clock, visited, doorsRule, onShort = () => undefined }: { place: PlaceFile; doorsRule?: DoorsRule; look: Look; start: Spot; visited?: Visited; quality: Quality; seed: number; clock: Clock; onShort?: () => void },
   onProgress: (share: number) => void,
 ): Promise<World> {
-  const { props, map, doors } = await spread(propSteps(place, seed), (done, total) => onProgress((0.5 * done) / Math.max(1, total)));
+  const { props, map, doors } = await spread(propSteps(place, seed, doorsRule), (done, total) => onProgress((0.5 * done) / Math.max(1, total)));
   const insides = createInsides(place, map, doors, seed, visited);
   if (start.inside) insides.settle(start);
   const walk = createWalk(map, sound(start, insides), undefined, insides);
@@ -285,7 +285,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     stage.stop();
     ui.replaceChildren(h('div', 'building', line));
     try {
-      world = await openWorld(stage, view, { place, look, start: startOf(save, place), visited: { floors: save.floors, stairs: save.stairs }, quality: deps.quality, seed: save.seed, clock: save.clock, onShort: () => notify(S.cannotReach) }, tell);
+      world = await openWorld(stage, view, { place, look, start: startOf(save, place), doorsRule: save.doorsRule, visited: { floors: save.floors, stairs: save.stairs }, quality: deps.quality, seed: save.seed, clock: save.clock, onShort: () => notify(S.cannotReach) }, tell);
     } catch {
       notify(S.buildFailed);
       deps.leave();

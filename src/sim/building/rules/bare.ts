@@ -1,21 +1,23 @@
 import { layOut, type Seg, type Shape, segsOf, sizeOf, spotIn } from '../../../core/planar.ts';
-import { contains } from '../../../core/poly.ts';
 import type { Rng } from '../../../core/rng.ts';
 import type { Steps } from '../../../core/steps.ts';
 import { Corridors } from '../corridors.ts';
 import { at, type Core, corners, liftBox, longOf } from '../cores.ts';
-import { clipLine, coreLines, coresOn, coreUse, cutFloor } from '../cut.ts';
+import { clipLine, coreLines, coresOn, coreUse, cutFloor, type Use } from '../cut.ts';
 import type { Door } from '../doors.ts';
 import type { Frame } from '../frame.ts';
 import type { FloorPlan } from '../plan.ts';
 import { Ground, groundOf } from '../room.ts';
+import { boxAt, overlap, type Unit } from './boxes.ts';
+import { fitUnits, unitLeads } from './units.ts';
 import type { Storey } from '../storeys.ts';
 
 /**
  * The first rule, for every kind until it has one of its own: shop units and one space on the ground floor, a corridor
  * with rooms off it above, and nothing in any of them.
  */
-export const BARE = 1;
+/** 2: shops have back rooms. */
+export const BARE = 2;
 
 /** Floors larger than this, in square metres, have a corridor. */
 const CORRIDOR_FROM = 150;
@@ -25,9 +27,9 @@ const UNIT = { least: 12, deep: 11, shallow: 4, side: 4.5 } as const;
 const PASSAGE = 2.2;
 const [ROOM_FROM, ROOM_TO] = [3.6, 6.2];
 
-export function* bare(frame: Frame, storey: Storey, rng: Rng): Steps<FloorPlan> {
+export function* bare(frame: Frame, storey: Storey, rng: Rng, whole: Rng): Steps<FloorPlan> {
   const cores = coresOn(frame, storey.floor);
-  if (storey.floor === 0) return yield* groundFloor(frame, storey, cores);
+  if (storey.floor === 0) return yield* groundFloor(frame, storey, cores, whole);
   if (storey.floor < 0) return yield* cutFloor(frame, storey, { lines: [], useAt: () => ({ use: 'hall', name: null }), order: ['hall', 'core', 'lift'] }, 'bare', BARE);
   const lines: Seg[] = [];
   const corridors: { shape: Ground; ways: Corridors }[] = [];
@@ -81,33 +83,29 @@ function walls(shape: Shape, cores: readonly Core[], ways: Corridors, boxes: rea
   return out;
 }
 
-export interface Unit {
-  corner: [x: number, z: number][];
-  name: string;
-}
 
 /** One unit back from each shop's door, and what is left is the building's own. */
-function* groundFloor(frame: Frame, storey: Storey, cores: readonly Core[]): Steps<FloorPlan> {
-  const units = yield* unitSteps(frame, storey, cores);
-  const lines = units.flatMap(linesOf);
-  const useAt = (x: number, z: number) => {
-    const unit = units.find((u) => contains([u.corner.flat()], x, z));
-    return unit ? { use: 'unit', name: unit.name } : { use: 'hall', name: 'hall' };
-  };
+function* groundFloor(frame: Frame, storey: Storey, cores: readonly Core[], rng: Rng): Steps<FloorPlan> {
+  const units = yield* fitUnits(frame, storey, yield* unitSteps(frame, storey, cores), rng);
+  const useAt = (x: number, z: number): Use => units.at(x, z) ?? { use: 'hall', name: 'hall' };
   yield { done: 0, total: 1 };
-  return yield* cutFloor(frame, storey, { lines, useAt, order: ['hall', 'core', 'unit', 'lift'] }, 'bare', BARE);
+  return yield* cutFloor(frame, storey, { lines: units.lines, useAt, order: ['hall', 'core', 'lift'], leads }, 'bare', BARE);
 }
 
-/** The walls around a unit. */
-export const linesOf = ({ corner: c }: Unit): Seg[] => c.map((p, i): Seg => [...p, ...(c[(i + 1) % 4] as [number, number])]);
+/** From the hall into every shop, and nobody through one. */
+function leads(from: Use, to: Use): number | null {
+  const units = unitLeads(from, to, 5);
+  if (units !== undefined) return units;
+  return from.use === 'lift' ? null : to.use === 'lift' && from.use === 'core' ? 6 : 1;
+}
 
 /** The shops of a ground floor. */
-export function* unitSteps(frame: Frame, storey: Storey, cores: readonly Core[]): Steps<Unit[]> {
+export function* unitSteps(frame: Frame, storey: Storey, cores: readonly Core[], { only = () => true, deep: most = UNIT.deep }: { only?: (door: number) => boolean; deep?: number } = {}): Steps<Unit[]> {
   const units: Unit[] = [];
   const keep = frame.doors.filter((d) => d.kind !== 'shop').map((d) => boxAt(d, -d.width / 2 - 0.4, d.width / 2 + 0.4, -0.1, PASSAGE));
   const stairs = cores.flatMap((c) => [corners(c, [-1, -c.lane, longOf(c), c.lane], 1.2), ...(liftBox(c) ? [corners(c, [-1, ...(liftBox(c) as number[]).slice(1)] as [number, number, number, number], 1.2)] : [])]);
   for (const [i, d] of frame.doors.entries()) {
-    if (d.kind !== 'shop') continue;
+    if (d.kind !== 'shop' || !only(i)) continue;
     if (i % 4 === 3) yield { done: 0, total: 1 };
     const g = storey.shapes.map(groundOf).find((o) => o.has(d.x - d.nx * 0.45, d.z - d.nz * 0.45));
     if (!g) continue;
@@ -133,12 +131,12 @@ export function* unitSteps(frame: Frame, storey: Storey, cores: readonly Core[])
       return ![...keep, ...others, ...stairs, ...units.map((u) => u.corner)].some((o) => overlap(whole, o));
     };
     search: for (let tries = 0; tries < 4; tries++) {
-      for (let deep = Math.max(UNIT.deep, Math.min(16, UNIT.least / (left + right) + 1)); deep >= UNIT.shallow; deep -= 0.5) {
+      for (let deep = Math.max(most, Math.min(16, UNIT.least / (left + right) + 1)); deep >= UNIT.shallow; deep -= 0.5) {
         if (!fits(deep)) continue;
         // All the way to the back wall, or with room enough behind it to pass.
         const behind = clearBehind(g, d, deep);
         const full = behind < PASSAGE;
-        const real = !full ? deep : deep + behind <= UNIT.deep + PASSAGE && blind(g, d, left, right) ? deep + behind + 0.5 : deep - (PASSAGE - behind);
+        const real = !full ? deep : deep + behind <= most + PASSAGE && blind(g, d, left, right) ? deep + behind + 0.5 : deep - (PASSAGE - behind);
         if (real < UNIT.shallow || (left + right) * Math.min(real, deep + behind) < UNIT.least) continue;
         units.push({ corner: boxAt(d, -left, right, -1, real), name: `unit ${i}` });
         break search;
@@ -147,12 +145,6 @@ export function* unitSteps(frame: Frame, storey: Storey, cores: readonly Core[])
     }
   }
   return units;
-}
-
-/** A box seen from a door: from side to side along its wall, and from so deep to so deep into the building. */
-export function boxAt(d: Pick<Door, 'x' | 'z' | 'nx' | 'nz'>, left: number, right: number, from: number, to: number): [x: number, z: number][] {
-  const p = (side: number, deep: number): [number, number] => [d.x - d.nz * side - d.nx * deep, d.z + d.nx * side - d.nz * deep];
-  return [p(left, from), p(right, from), p(right, to), p(left, to)];
 }
 
 function clearBehind(g: Ground, d: Door, deep: number): number {
@@ -165,23 +157,6 @@ function clearBehind(g: Ground, d: Door, deep: number): number {
 function blind(g: Ground, d: Door, left: number, right: number): boolean {
   const open = (side: number): boolean => [2, 4].some((deep) => g.has(...(boxAt(d, side, side, deep, deep)[0] as [number, number])));
   return !open(-left - 1) || !open(right + 1);
-}
-
-/** Whether two boxes share any floor. */
-function overlap(a: readonly [number, number][], b: readonly [number, number][]): boolean {
-  for (const [p, q] of [[a, b], [b, a]] as const) {
-    for (let i = 0; i < 2; i++) {
-      const [s, t] = [p[i] as [number, number], p[i + 1] as [number, number]];
-      const [nx, nz] = [t[1] - s[1], s[0] - t[0]];
-      const reach = (list: readonly [number, number][]): [number, number] => {
-        const on = list.map(([x, z]) => x * nx + z * nz);
-        return [Math.min(...on), Math.max(...on)];
-      };
-      const [[a0, a1], [b0, b1]] = [reach(p), reach(q)];
-      if (a1 <= b0 + 1e-6 || b1 <= a0 + 1e-6) return false;
-    }
-  }
-  return true;
 }
 
 /** Nothing but the stairs, for floors that a rule could not cut. */

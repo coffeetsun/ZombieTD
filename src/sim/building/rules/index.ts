@@ -1,3 +1,4 @@
+import { isTrade } from '../../../content/units.ts';
 import type { Kind } from '../../../content/kinds.ts';
 import { createRng } from '../../../core/rng.ts';
 import { runAll, type Steps } from '../../../core/steps.ts';
@@ -8,27 +9,34 @@ import type { FloorPlan, FloorRule } from '../plan.ts';
 import { rounded } from '../stored.ts';
 import type { Storey } from '../storeys.ts';
 import { bare, open } from './bare.ts';
+import { clinic } from './clinic.ts';
 import { flats, plainFlat } from './flats.ts';
 import { house } from './house.ts';
+import { shops } from './shops.ts';
+import { station } from './station.ts';
 
 /**
  * How each kind of building is cut into rooms. A later step adds a rule to this list and names it for its kinds. A
  * floor that somebody has seen is kept in the save, so a rule may change: its version goes up then.
  */
-export const RULES: Readonly<Record<string, FloorRule>> = { bare, flats, house };
+export const RULES: Readonly<Record<string, FloorRule>> = { bare, flats, house, shops, clinic, station };
 
-const RULE_OF = { flats: 'flats', house: 'house' } as const;
+const RULE_OF: Partial<Record<Kind, string>> = { flats: 'flats', house: 'house', shop: 'shops', food: 'shops', supermarket: 'shops', hospital: 'clinic', police_fire: 'station' };
 
-export const ruleFor = (kind: Kind): string => (kind === 'flats' || kind === 'house' ? RULE_OF[kind] : 'bare');
+export const ruleFor = (kind: Kind): string => RULE_OF[kind] ?? 'bare';
+
+/** Where a floor of these cannot be mended the first rule cuts it. */
+const GIVES_WAY: ReadonlySet<string> = new Set(['flats', 'shops', 'clinic', 'station']);
 
 /** A rule's own plan where all of it can be walked, else the first rule's, and at last one open room around the stairs. */
 export function* planWith(rule: FloorRule, frame: Frame, storey: Storey, seed: number): Steps<FloorPlan> {
   const plan = rounded(yield* rule(frame, storey, createRng(seed).fork('floor', frame.id, storey.floor), createRng(seed).fork('building', frame.id)));
   if ((yield* reachSteps(plan, frame)).ok) return plan;
-  if (plan.rule === 'flats') {
+  if (GIVES_WAY.has(plan.rule)) {
     // Not from one home into the next, if it can be helped.
     const home = homeOfRooms(plan);
-    const own = rounded(yield* mend(plan, frame, (a, b) => home[a] === home[b]));
+    const shop = (i: number): boolean => isTrade(plan.rooms[i]?.use ?? '');
+    const own = rounded(yield* mend(plan, frame, (a, b) => home[a] === home[b] && !(shop(a) && shop(b))));
     if ((yield* reachSteps(own, frame)).ok) return own;
   }
   const mended = rounded(yield* mend(plan, frame));
@@ -38,6 +46,7 @@ export function* planWith(rule: FloorRule, frame: Frame, storey: Storey, seed: n
     const plain = one && rounded(one);
     return plain && (yield* reachSteps(plain, frame)).ok ? plain : yield* planWith(bare, frame, storey, seed);
   }
+  if (GIVES_WAY.has(plan.rule)) return yield* planWith(bare, frame, storey, seed);
   return yield* openFloor(frame, storey);
 }
 

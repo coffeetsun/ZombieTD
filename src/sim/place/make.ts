@@ -217,7 +217,7 @@ function solids(d: Draft, height: number, storey: number): Building['parts'] {
 }
 
 /** Trees, and the shops the game knows, each put in the building it stands in. */
-function pointsOf(raw: RawFeatures, centre: LatLon, radius: number, drafts: readonly Draft[]): PlacePoint[] {
+function pointsOf(raw: RawFeatures, centre: LatLon, radius: number, drafts: readonly Draft[], seed: number): PlacePoint[] {
   const cell = 60;
   const cells = new Map<string, number[]>();
   drafts.forEach((d, index) => {
@@ -237,7 +237,7 @@ function pointsOf(raw: RawFeatures, centre: LatLon, radius: number, drafts: read
     const [x, z] = [round(at.x), round(at.z)];
     const outside = !(Math.hypot(x, z) <= radius);
     if (p.cls === 'tree') {
-      if (!outside) points.push({ x, z, cls: 'tree', kind: null, gives: null, name: null, building: null });
+      if (!outside) points.push({ x, z, cls: 'tree', kind: null, gives: null, trade: null, name: null, building: null });
       continue;
     }
     const facts = placeFacts(p.category);
@@ -246,7 +246,7 @@ function pointsOf(raw: RawFeatures, centre: LatLon, radius: number, drafts: read
     const building = here.find((index) => drafts[index]?.pieces.some((piece) => contains(piece, x, z))) ?? null;
     if (outside && building === null) continue;
     if (building !== null) drafts[building]?.shops.push({ index: points.length, facts });
-    points.push({ x, z, cls: facts.cls, kind: facts.kind, gives: facts.gives, name: p.name ?? null, building });
+    points.push({ x, z, cls: facts.cls, kind: facts.kind, gives: facts.gives, trade: createRng(seed).fork('trade', Math.round(x * 100), Math.round(z * 100), p.name ?? '').pick(facts.trades), name: p.name ?? null, building });
   }
   return points;
 }
@@ -288,7 +288,7 @@ export function makePlace(raw: RawFeatures, seed: number, centre: LatLon, radius
   if (drafts.length < FEWEST_BUILDINGS) return err('too-few-buildings');
 
   const rng = createRng(seed);
-  const points = pointsOf(raw, centre, radius, drafts);
+  const points = pointsOf(raw, centre, radius, drafts, seed);
   settleKinds(drafts);
   giveEssentials(drafts, new Set(points.flatMap((p): Need[] => (p.building === null && p.gives !== null ? [p.gives] : []))), rng);
   const standing = standAll(drafts, rng);

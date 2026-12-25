@@ -1,4 +1,5 @@
 import type { Kind } from './kinds.ts';
+import type { Trade } from './trades.ts';
 
 /** Overture Maps' words, turned into the game's. Only this file and the fetcher know them. */
 
@@ -48,47 +49,54 @@ export interface PlaceFacts {
   kind: Kind;
   cls: 'shop' | 'service';
   gives: 'food' | 'medicine' | 'tools' | null;
+  /** What it may really be. Where the map's word is a broad one the seed picks among these. */
+  trades: readonly Trade[];
 }
 
+/** `words` is a list of trades, each with the map's words for it: `cafe: coffee_shop cafe; bar pub: lounge`. */
 const group = (kind: Kind, cls: PlaceFacts['cls'], gives: PlaceFacts['gives'], words: string): [string, PlaceFacts][] =>
-  words.split(' ').map((word) => [word, { kind, cls, gives }]);
+  words.split(';').flatMap((part) => {
+    const [trades = '', names = ''] = part.split(':');
+    const facts: PlaceFacts = { kind, cls, gives, trades: trades.trim().split(' ') as Trade[] };
+    return names.trim().split(' ').map((name): [string, PlaceFacts] => [name, facts]);
+  });
 
 const PLACES = new Map<string, PlaceFacts>([
-  ...group('supermarket', 'shop', 'food', 'grocery_store organic_grocery_store superstore'),
-  ...group('shop', 'shop', 'food', 'convenience_store food_and_beverage_store food_and_drink farmers_market market'),
-  ...group('shop', 'shop', 'medicine', 'pharmacy_and_drug_store'),
-  ...group('shop', 'shop', 'tools', 'hardware_store home_improvement_store building_supply_store'),
+  ...group('supermarket', 'shop', 'food', 'grocery: grocery_store organic_grocery_store superstore'),
+  ...group('shop', 'shop', 'food', 'convenience: convenience_store; grocery convenience bakery: food_and_beverage_store food_and_drink; grocery: farmers_market market'),
+  ...group('shop', 'shop', 'medicine', 'pharmacy: pharmacy_and_drug_store'),
+  ...group('shop', 'shop', 'tools', 'hardware: hardware_store home_improvement_store building_supply_store'),
   ...group(
     'food',
     'shop',
     'food',
-    'restaurant casual_eatery fast_food_restaurant cafe coffee_shop food_court smoothie_juice_bar non_alcoholic_beverage_venue food_service bar lounge brewery alcoholic_beverage_venue nightlife_venue',
+    'restaurant restaurant restaurant noodles noodles bar: restaurant; restaurant noodles cafe: casual_eatery food_service; fast_food: fast_food_restaurant food_court; cafe cafe cafe bakery: cafe; cafe: coffee_shop smoothie_juice_bar non_alcoholic_beverage_venue; bar: bar lounge brewery alcoholic_beverage_venue nightlife_venue',
   ),
   ...group(
     'shop',
     'shop',
     null,
-    'shopping fashion_and_apparel_store electronics_store hardware_home_and_garden_store flowers_and_gifts_store personal_care_and_beauty_store sporting_goods_store arts_crafts_and_hobby_store books_music_and_video_store second_hand_store specialty_store toys_and_games_store musical_instrument_and_pro_audio_store animal_and_pet_store discount_store office_supply_store vehicle_parts_store warehouse_club_store',
+    'clothes gifts homeware second_hand: shopping; clothes: fashion_and_apparel_store; electronics: electronics_store; homeware hardware: hardware_home_and_garden_store; gifts: flowers_and_gifts_store; beauty: personal_care_and_beauty_store; sports: sporting_goods_store; hobby: arts_crafts_and_hobby_store toys_and_games_store musical_instrument_and_pro_audio_store; books: books_music_and_video_store; second_hand: second_hand_store; gifts homeware hobby: specialty_store; pet: animal_and_pet_store; homeware: discount_store warehouse_club_store; books homeware: office_supply_store; hardware: vehicle_parts_store',
   ),
-  ...group('mall', 'shop', null, 'shopping_mall department_store'),
-  ...group('shop', 'service', null, 'personal_or_beauty_service laundry_service printing_service bank_or_credit_union shipping_or_delivery_service gym fitness_studio'),
-  ...group('industrial', 'service', 'tools', 'automotive_service vehicle_service'),
+  ...group('mall', 'shop', null, 'clothes homeware beauty: shopping_mall department_store'),
+  ...group('shop', 'service', null, 'salon: personal_or_beauty_service; laundry: laundry_service; post: printing_service shipping_or_delivery_service; bank: bank_or_credit_union; gym: gym fitness_studio'),
+  ...group('industrial', 'service', 'tools', 'hardware: automotive_service vehicle_service'),
   ...group(
     'hospital',
     'service',
     'medicine',
-    'hospital specialty_hospital primary_care_or_general_clinic walk_in_clinic pediatric_clinic outpatient_care_facility emergency_or_urgent_care_facility emergency_department',
+    'hospital: hospital specialty_hospital emergency_department; clinic: primary_care_or_general_clinic walk_in_clinic pediatric_clinic outpatient_care_facility emergency_or_urgent_care_facility',
   ),
-  ...group('school', 'service', null, 'elementary_school middle_school high_school college_university preschool'),
-  ...group('office', 'service', null, 'corporate_or_business_office professional_service attorney_or_law_firm government_office government_department courthouse embassy'),
-  ...group('police_fire', 'service', null, 'police_station fire_station'),
-  ...group('hotel', 'service', null, 'hotel resort inn bed_and_breakfast'),
-  ...group('station', 'service', null, 'train_station'),
+  ...group('school', 'service', null, 'office: elementary_school middle_school high_school college_university preschool'),
+  ...group('office', 'service', null, 'office: corporate_or_business_office professional_service attorney_or_law_firm government_office government_department courthouse embassy'),
+  ...group('police_fire', 'service', null, 'police: police_station; fire: fire_station'),
+  ...group('hotel', 'service', null, 'office: hotel resort inn bed_and_breakfast'),
+  ...group('station', 'service', null, 'office: train_station'),
   ...group(
     'public',
     'service',
     null,
-    'library museum theatre_venue movie_theater stadium_arena community_center christian_place_of_worship buddhist_place_of_worship muslim_place_of_worship hindu_place_of_worship jewish_place_of_worship place_of_worship',
+    'office: library museum theatre_venue movie_theater stadium_arena community_center christian_place_of_worship buddhist_place_of_worship muslim_place_of_worship hindu_place_of_worship jewish_place_of_worship place_of_worship',
   ),
 ]);
 

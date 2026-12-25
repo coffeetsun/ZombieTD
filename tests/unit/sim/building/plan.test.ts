@@ -28,7 +28,7 @@ const SHAPES: Record<string, number[][]> = {
 
 function made(b: Building, seed = 1, shops: [number, number][] = []): Frame {
   const place = town({ radius: 150, buildings: [{ ...b, shops: shops.map((_, i) => i) }], streets: [street([-100, -8, 100, -8])] });
-  place.points = shops.map(([x, z]) => ({ x, z, cls: 'shop', kind: 'shop', gives: null, name: null, building: 0 }));
+  place.points = shops.map(([x, z]) => ({ x, z, cls: 'shop', kind: 'shop', gives: null, trade: null, name: null, building: 0 }));
   const frame = frameOf(place, 0, seed, propsAndMap(place, seed).doors);
   if (!frame) throw new Error('no frame');
   return frame;
@@ -84,7 +84,7 @@ test('each shop has a unit of its own behind its door, and a way into the buildi
   const shops = frame.doors.flatMap((d, i) => (d.kind === 'shop' ? [i] : []));
   expect(shops.length).toBe(4);
   const units = shops.map((i) => plan.rooms[plan.doors.find((d) => d.outer === i)?.a ?? -1]);
-  expect(units.map((u) => u?.use)).toEqual(['unit', 'unit', 'unit', 'unit']);
+  expect(units.map((u) => u?.use)).toEqual(shops.map((i) => frame.tenants.doors.get(i)?.trade));
   expect(new Set(units.map((u) => u?.id)).size).toBe(4);
   for (const u of units) {
     expect(u?.area).toBeGreaterThanOrEqual(12);
@@ -95,8 +95,8 @@ test('each shop has a unit of its own behind its door, and a way into the buildi
 });
 
 /** Four walls around a room that has no door, in the middle of a box. */
-const sealed: FloorRule = function* (frame, storey, rng, _whole): Steps<FloorPlan> {
-  const plan = yield* bare(frame, storey, rng);
+const sealed: FloorRule = function* (frame, storey, rng, whole): Steps<FloorPlan> {
+  const plan = yield* bare(frame, storey, rng, whole);
   return { ...plan, doors: plan.doors.filter((d) => d.outer !== null || (plan.rooms[d.a]?.use !== 'room' && plan.rooms[d.b]?.use !== 'room')) };
 };
 
@@ -114,8 +114,8 @@ test('a rule whose floor cannot be walked gives way to one open room', () => {
   const storey = frame.storeys[1];
   if (!storey) throw new Error('no storey');
   // Its walls stand so that no door would fit into them either.
-  const shut: FloorRule = function* (f, s, rng): Steps<FloorPlan> {
-    const plan = yield* bare(f, s, rng);
+  const shut: FloorRule = function* (f, s, rng, whole): Steps<FloorPlan> {
+    const plan = yield* bare(f, s, rng, whole);
     const net = layOut([...segsOf([square(3, 3, 1.4)])]);
     const [ring] = net.faces;
     const id = plan.rooms.length;

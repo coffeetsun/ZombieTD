@@ -42,6 +42,8 @@ const FLIGHT = 1.2;
 const APRON = 1.6;
 /** How far a stair stays from a door, and in a building too small for that. */
 const [FROM_DOOR, FROM_DOOR_AT_LEAST] = [1.5, 0.8];
+/** Half the width of the way that a fire engine needs. */
+const DRIVE_HALF = 1.65;
 const MOST = 6;
 /** Nobody walks further than about 40 m to a stair: as the crow flies this far. */
 const FAR = 30;
@@ -223,6 +225,8 @@ class Mason {
   readonly cores: Core[] = [];
   private readonly storeys: readonly Storey[];
   private readonly doors: readonly Door[];
+  /** Where an engine drives in and stands: spots on its middle line. */
+  private readonly drives: readonly (readonly [x: number, z: number])[];
   private readonly house: boolean;
   private readonly makes: readonly Make[];
   private readonly runs = new Map<Make, { run: number; climb: number }>();
@@ -233,6 +237,7 @@ class Mason {
     this.banned = banned;
     this.storeys = storeys;
     this.doors = doors;
+    this.drives = b.kind === 'police_fire' ? doors.filter((d) => d.kind === 'bay').flatMap((d) => Array.from({ length: 9 }, (_, i): [number, number] => [d.x - d.nx * i * 0.8, d.z - d.nz * i * 0.8])) : [];
     const above = storeys.filter((s) => s.floor >= 0).length;
     this.house = b.kind === 'house' && above <= HOUSE;
     const lift = above >= LIFTS_FROM;
@@ -283,7 +288,9 @@ class Mason {
     const lift = liftBox(t);
     // Somebody may come in right onto the landing, but not into the side of a stair.
     const stair = this.room < FROM_DOOR ? ([t.land, -t.lane, longOf(t), t.lane] as const) : stairBox(t);
-    return this.doors.every((d) => offBox(t, [...stair], d.x, d.z) >= this.room && (lift === null || offBox(t, lift, d.x, d.z) >= this.room));
+    const off = (x: number, z: number): number => Math.min(offBox(t, [...stair], x, z), lift === null ? Infinity : offBox(t, lift, x, z));
+    if (this.room === FROM_DOOR && this.drives.some(([x, z]) => off(x, z) < DRIVE_HALF)) return false;
+    return this.doors.every((d) => off(d.x, d.z) >= this.room);
   }
 
   /** Never in the way of a stair that is there. */

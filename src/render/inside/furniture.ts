@@ -14,7 +14,7 @@ import type { Quality } from '../quality.ts';
  */
 
 /** Metres along each side of a patch. */
-const PATCH = 11;
+const PATCH = 14;
 /** Metres from the person to the nearest edge of a patch that is still drawn. */
 const REACH: Record<Quality, number> = { high: 20, medium: 13, low: 9 };
 /** The floor of a room lies this much over the foot of its storey. */

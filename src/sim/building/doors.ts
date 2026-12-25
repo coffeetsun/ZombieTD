@@ -9,12 +9,20 @@ import { type Regions, regionsOf } from '../city/regions.ts';
 import { solidsOf } from '../city/solids.ts';
 import { indexAt, isFree, openWay, type WalkMap } from '../city/walk.ts';
 import type { Building, PlaceFile } from '../place/shape.ts';
+import { stationOf } from '../place/trade.ts';
 import { groundWalls, HEADROOM, spotAlong, type Wall } from './edges.ts';
+import { groundOf } from './room.ts';
+import { storeysIn } from './storeys.ts';
 
 /**
- * Where the doors of every building are. The insides are made from these, so once there are insides this rule must
- * never change: a door that moved would open into a wall.
+ * Where the doors of every building are. The insides are made from these, so a door that moved would open into a wall.
+ * That is why the rule has versions, and a save says which one its city has. 1 is that of the first insides: it answers
+ * the same for ever. 2 puts more doors after those of 1: a bay where fire engines and cars go in, and a door for each
+ * piece of a building that has none. A later change is a new version.
  */
+export type DoorsRule = 1 | 2;
+export const DOORS_RULE: DoorsRule = 2;
+
 export interface Door {
   /** Index into the place's buildings. */
   building: number;
@@ -41,6 +49,8 @@ const WIDE: ReadonlySet<Kind> = new Set<Kind>(['mall', 'supermarket', 'hospital'
 const LORRIES: ReadonlySet<Kind> = new Set<Kind>(['industrial', 'supermarket', 'mall']);
 /** Square metres: up to this there is one narrow door, from this a back door, from this a bay for lorries. */
 const [TINY, BACK, BAY_FROM] = [6, 150, 600];
+/** The same for a bay that fire engines or cars go through. */
+const ENGINE_FROM = 60;
 /** No side of a door is nearer to a corner than this. The main one keeps further away where it can. */
 const FROM_CORNER = 0.3;
 const MAIN_FROM_CORNER = 1;
@@ -66,11 +76,11 @@ const footprint = (b: Building): number =>
   Math.max(...solidsOf(b).filter((s) => s.base < HEADROOM).map((s) => Math.abs(area(s.rings[0] ?? []))), b.parts.length > 0 ? 0 : Math.abs(area(b.rings[0] ?? [])), 0);
 
 /** The doors of one building. The map is not changed: what is shut in gets a door all the same. */
-export function doorsOf(place: PlaceFile, building: number, seed: number, walk: WalkMap): Door[] {
+export function doorsOf(place: PlaceFile, building: number, seed: number, walk: WalkMap, rule: DoorsRule = DOORS_RULE): Door[] {
   const b = place.buildings[building] as Building;
   const walls = groundWalls(b).filter((w) => w.long > 0);
   if (walls.length === 0) return [];
-  return new Doorman(place, b, building, walls, walk).all(seed);
+  return new Doorman(place, b, building, walls, walk).all(seed, rule);
 }
 
 class Doorman {
@@ -99,7 +109,7 @@ class Doorman {
     this.own = ownGround(b);
   }
 
-  all(seed: number): Door[] {
+  all(seed: number, rule: DoorsRule): Door[] {
     const { b, walls } = this;
     const size = footprint(b);
     const width: Width = size >= TINY && WIDE.has(b.kind) ? 1.8 : 0.9;
@@ -131,7 +141,31 @@ class Doorman {
       const wall = this.longest((n) => !faces[n] && this.bay(n) !== null) ?? this.longest((n) => this.bay(n) !== null);
       if (wall !== null) this.put('bay', this.bay(wall) as Found, 3);
     }
+    if (rule > 1) this.second(seed, faces, size);
     return this.doors;
+  }
+
+  /** What the second version adds. Nothing here may touch a door that is there already. */
+  private second(seed: number, faces: readonly boolean[], size: number): void {
+    const { b, walls } = this;
+    if (size > ENGINE_FROM && (b.kind === 'parking' || (b.kind === 'police_fire' && stationOf(this.place, this.building, seed) === 'fire'))) {
+      // They come out into the street.
+      const wall = this.longest((n) => faces[n] === true && this.bay(n) !== null) ?? this.longest((n) => this.bay(n) !== null);
+      if (wall !== null) this.put('bay', this.bay(wall) as Found, 3);
+    }
+    const shapes = storeysIn(b, seed).find((s) => s.floor === 0)?.shapes ?? [];
+    if (shapes.length < 2) return;
+    for (const shape of shapes) {
+      const g = groundOf(shape);
+      const behind = ({ x, z, nx, nz }: Pick<Door, 'x' | 'z' | 'nx' | 'nz'>): boolean => g.has(x - nx * 0.4, z - nz * 0.4);
+      if (g.size < TINY || this.doors.some(behind)) continue;
+      const spots = walls.map((w, wall): Found | null => {
+        const found = w.edges.some((e) => behind(spotAlong(w, (e.from + e.to) / 2))) ? this.best(wall, 0.9, w.long / 2, true) : null;
+        return found && behind(spotAlong(w, found.along)) ? found : null;
+      });
+      const wall = this.longest((n) => faces[n] === true && spots[n] !== null) ?? this.longest((n) => spots[n] !== null);
+      if (wall !== null) this.put('main', spots[wall] as Found, 0.9);
+    }
   }
 
   private bay(wall: number): Found | null {
@@ -281,12 +315,12 @@ function ownGround(b: Building): Own {
 const WATER = 2;
 
 /** Every building's doors. Where nobody could reach one, a way to it is opened on the map. */
-export function* doorSteps(place: PlaceFile, seed: number, walk: WalkMap): Steps<Door[]> {
+export function* doorSteps(place: PlaceFile, seed: number, walk: WalkMap, rule: DoorsRule = DOORS_RULE): Steps<Door[]> {
   const total = place.buildings.length;
   const doors: Door[] = [];
   for (let i = 0; i < total; i++) {
     if (i % EACH_STEP === 0) yield { done: i, total };
-    doors.push(...doorsOf(place, i, seed, walk));
+    doors.push(...doorsOf(place, i, seed, walk, rule));
   }
   yield { done: total, total };
   const regions = regionsOf(walk);
@@ -307,7 +341,7 @@ export function* doorSteps(place: PlaceFile, seed: number, walk: WalkMap): Steps
 /** Buildings done between two stops. */
 const EACH_STEP = 25;
 
-export const allDoors = (place: PlaceFile, seed: number, walk: WalkMap): Door[] => runAll(doorSteps(place, seed, walk));
+export const allDoors = (place: PlaceFile, seed: number, walk: WalkMap, rule: DoorsRule = DOORS_RULE): Door[] => runAll(doorSteps(place, seed, walk, rule));
 
 /** What it costs to open a square, against 1 for one that is open: walls are gone around where that is possible. */
 const COST = [1, 14, 6, 40, 4, 4] as const;

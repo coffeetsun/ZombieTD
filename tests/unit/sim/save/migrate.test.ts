@@ -1,7 +1,11 @@
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { expect, test } from 'vitest';
 import { err, ok } from '../../../../src/core/result.ts';
 import { parseSave } from '../../../../src/sim/save/migrate.ts';
 import { defaultLook } from '../../../../src/sim/person/look.ts';
+import type { StoredFloor } from '../../../../src/sim/building/stored.ts';
+import type { PlaceFile } from '../../../../src/sim/place/shape.ts';
 import { newSave } from '../../../../src/sim/save/shape.ts';
 import { twoBuildings } from '../place/twoBuildings.ts';
 import v0Fixture from './fixtures/v0.json' with { type: 'json' };
@@ -10,7 +14,7 @@ import v2Fixture from './fixtures/v2.json' with { type: 'json' };
 import v3Fixture from './fixtures/v3.json' with { type: 'json' };
 
 /** What every save from before there were insides gets: outside, and no floor visited. */
-const now = <T extends { player: object }>(old: T) => ({ version: 4, player: { ...old.player, building: null, stair: null }, floors: {}, stairs: {} });
+const now = <T extends { player: object }>(old: T) => ({ version: 5, doorsRule: 1, player: { ...old.player, building: null, stair: null }, floors: {}, stairs: {} });
 
 test('a new save starts outside on the first morning', () => {
   const s = newSave('a', 'x', 5);
@@ -52,9 +56,21 @@ test('version 3, from before anybody could go in, is outside with no floor visit
   expect(r.ok && [r.value.floors, r.value.stairs]).toEqual([{}, {}]);
 });
 
+/** Shibuya, as saved before shops were furnished: a floor of flats and a bare ground floor with shops were visited. */
+const v4 = (): Record<string, unknown> & { place: PlaceFile; floors: Record<string, StoredFloor> } => JSON.parse(gunzipSync(readFileSync(new URL('./fixtures/v4-shibuya.json.gz', import.meta.url))).toString());
+
+test('version 4 keeps its doors, its floors and its stairs, and its points have no trade', () => {
+  const old = v4();
+  const r = parseSave(old);
+  if (!r.ok) throw new Error(r.error);
+  expect(r.value).toEqual({ ...v4(), version: 5, doorsRule: 1, place: { ...old.place, points: old.place.points.map((p) => ({ ...p, trade: null })) } });
+  expect(old).toEqual(v4());
+  expect(newSave('a', 'x', 5).doorsRule).toBe(2);
+});
+
 test('a save keeps its place', () => {
   const s = { ...newSave('a', 'x', 5), place: twoBuildings() };
-  expect(s.version).toBe(4);
+  expect(s.version).toBe(5);
   expect(parseSave(JSON.parse(JSON.stringify(s)))).toEqual(ok(s));
 });
 

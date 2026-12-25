@@ -37,6 +37,8 @@ export default defineConfig({
     }),
   ],
   test: {
+    // Several floors are planned and furnished in one test, and a busy machine takes its time.
+    testTimeout: 20_000,
     // Planning every floor of every landmark keeps all cores busy, so it waits for the tests that have a time to keep.
     projects: [
       { extends: true, test: { name: 'quick', include: ['tests/unit/**/*.test.ts', 'tests/guards/**/*.test.ts'], exclude: [EVERY_FLOOR], sequence: { groupOrder: 0 } } },

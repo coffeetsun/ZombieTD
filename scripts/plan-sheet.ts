@@ -25,11 +25,16 @@ const [name = 'shibuya-crossing', kind = 'flats', floorText = '1', file = 'out/p
 export const COLOURS: Record<string, [number, number, number]> = {
   corridor: [120, 120, 126], lobby: [150, 140, 170], core: [70, 72, 80], lift: [50, 52, 60], store: [96, 92, 84], unit: [180, 170, 90], hall: [110, 110, 110],
   entry: [214, 206, 188], landing: [214, 206, 188], living: [240, 178, 96], open: [246, 150, 84], kitchen: [232, 92, 84], studio: [238, 196, 130], bedsit: [220, 190, 120], dining: [226, 128, 120],
-  bedroom: [126, 176, 226], study: [120, 200, 190], bath: [96, 214, 214], wc: [150, 226, 220], utility: [170, 200, 140], closet: [150, 130, 110], balcony: [150, 220, 130], cellar: [100, 96, 92], room: [200, 200, 200],
+  bedroom: [126, 176, 226], study: [120, 200, 190], bath: [96, 214, 214], wc: [150, 226, 220], utility: [170, 200, 140], closet: [150, 130, 110], balcony: [150, 220, 130], cellar: [100, 96, 92], room: [200, 200, 200], washing: [120, 190, 220], cycles: [150, 170, 110], lockers: [170, 150, 120], plant: [130, 140, 160], residents: [230, 190, 150], refuse: [130, 120, 90],
+  clothes: [230, 130, 180], noodles: [240, 120, 60], pharmacy: [90, 210, 130], cafe: [190, 130, 80], salon: [220, 150, 220], convenience: [90, 180, 230], restaurant: [230, 90, 70], books: [110, 130, 220], bar: [150, 80, 170], hardware: [230, 180, 60], office: [140, 160, 190], clinic: [240, 240, 250],
+  grocery: [120, 200, 90], electronics: [80, 100, 160], beauty: [250, 170, 200], sports: [70, 200, 190], gifts: [250, 200, 120], homeware: [200, 170, 130], hobby: [170, 220, 90], second_hand: [170, 140, 90], pet: [200, 210, 120], laundry: [150, 220, 240], bank: [90, 120, 110], gym: [220, 220, 90], post: [220, 80, 80], fast_food: [250, 190, 40], bakery: [240, 210, 150], hospital: [230, 240, 250], police: [70, 90, 190], fire: [220, 60, 50],
+  stock: [120, 110, 95], galley: [160, 60, 50], cold: [170, 220, 250], toilet: [96, 214, 214], 'back-office': [120, 130, 150], staffroom: [180, 150, 120], changing: [150, 180, 170], meeting: [150, 150, 180], consult: [180, 220, 230], treat: [140, 200, 210],
+  reception: [250, 225, 150], waiting: [240, 200, 120], emergency: [240, 110, 110], dispensary: [90, 210, 130], medicines: [40, 160, 80], xray: [110, 90, 170], ward: [130, 180, 240], 'ward-bath': [96, 214, 214], nurses: [250, 150, 200], linen: [220, 210, 190], wash: [70, 180, 190], theatre: [60, 200, 160], scrub: [150, 240, 210], recovery: [100, 140, 220], laboratory: [200, 160, 240], mortuary: [90, 100, 130], washhouse: [120, 190, 220],
+  'front-desk': [250, 225, 150], bureau: [150, 170, 200], interview: [200, 150, 110], cells: [100, 100, 60], armoury: [200, 60, 60], records: [190, 180, 140], mess: [240, 150, 90], bunks: [130, 180, 240], gear: [220, 170, 60], workshop: [170, 130, 70], showers: [70, 180, 190], engines: [200, 90, 80], 'gear-hall': [200, 120, 80],
 };
 const THINGS: Record<Is, [number, number, number]> = {
   bed: [70, 110, 200], storage: [150, 100, 60], seat: [70, 160, 90], table: [200, 150, 80], cooker: [220, 60, 50], fridge: [210, 225, 235], sink: [80, 190, 220],
-  toilet: [235, 235, 245], bath: [150, 215, 240], screen: [40, 40, 50], light: [255, 220, 90], decor: [200, 110, 170],
+  toilet: [235, 235, 245], bath: [150, 215, 240], screen: [40, 40, 50], light: [255, 220, 90], decor: [200, 110, 170], till: [250, 90, 160], counter: [180, 120, 200], machine: [90, 130, 140], engine: [230, 40, 40], wall: [60, 60, 70],
 };
 const [WIDE, SIZE, COLS] = [12, 420, 4];
 const png = new PNG({ width: SIZE * COLS, height: SIZE * 3 });

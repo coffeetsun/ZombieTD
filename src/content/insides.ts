@@ -39,9 +39,22 @@ export const INSIDE_LOOKS: Record<Kind, InsideLook> = {
 
 const STAIRS = look('wall-block', 'floor-concrete');
 
+/** What rooms wear that everybody in a block shares. */
+const COMMON_LOOKS: Readonly<Record<string, RoomLook>> = {
+  store: STAIRS,
+  refuse: look('wall-tiles', 'floor-concrete'),
+  plant: STAIRS,
+  lockers: look('wall-block', 'floor-concrete'),
+  cycles: look('wall-plaster', 'floor-concrete'),
+  washing: look('wall-tiles-blue', 'floor-tile'),
+  residents: look('wall-board', 'floor-boards'),
+};
+
 /** What a room wears, by what it is for. Below ground everything is bare. */
 export function roomLook(kind: Kind, use: string, floor: number): RoomLook {
   if (use === 'core' || floor < 0) return STAIRS;
+  const common = COMMON_LOOKS[use];
+  if (common) return common;
   const { room, shared, unit } = INSIDE_LOOKS[kind];
   return use === 'unit' ? unit : SHARED.has(use) ? shared : room;
 }

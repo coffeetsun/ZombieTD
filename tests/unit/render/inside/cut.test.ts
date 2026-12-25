@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { wallsToCut, WallLevels, WHOLE } from '../../../../src/render/inside/cut.ts';
-import { openness } from '../../../../src/render/inside/doors.ts';
+import { openness, type Swing, swingStep } from '../../../../src/render/inside/doors.ts';
 import { INDOORS, zoomStep } from '../../../../src/render/follow.ts';
 import { Cutaway } from '../../../../src/render/city/cutaway.ts';
 import type { Standing } from '../../../../src/sim/building/insideMesh.ts';
@@ -96,4 +96,51 @@ test('the camera comes closer and then leaves the distance to the player', () =>
   for (let i = 0; i < 200 && goal !== null; i++) ({ distance, goal } = zoomStep(distance, goal, 1 / 60));
   expect(distance).toBe(INDOORS);
   expect(goal).toBeNull();
+});
+
+test('a wall that was down when the floor was left stands again', () => {
+  const list = [0, 1, 2].map((i): Standing => ({ ax: i, az: 0, bx: i + 1, bz: 0, base: 0, top: 3, rooms: [0, 1] }));
+  const levels = new WallLevels(list, 8);
+  levels.update([1], 1);
+  expect(levels.levels[2]).toBeCloseTo(1);
+  expect(levels.flatten(WHOLE)).toBe(true);
+  expect([...levels.levels]).toEqual(Array.from({ length: 8 }, () => WHOLE));
+  expect(levels.flatten(WHOLE)).toBe(false);
+  // And one that is only lowered with all the others comes up on its own when somebody goes in.
+  levels.flatten(1.2);
+  levels.update([], 1);
+  expect(levels.levels[2]).toBe(WHOLE);
+});
+
+/** A door between room a, north of it, and room b, south of it. */
+const inner = { x: 0, z: 0, y: 0, nx: 0, nz: 1, width: 0.9, into: [true, true] as [boolean, boolean], rest: 0 };
+const until = (s: Swing, leaf: typeof inner, z: number, seconds: number, x = 0): Swing => {
+  let now = s;
+  for (let t = 0; t < seconds; t += 1 / 60) now = swingStep(now, leaf, { x, y: 0, z }, 1 / 60);
+  return now;
+};
+
+test('a door inside swings away from whoever comes, stays so while they pass, and goes back to how it was', () => {
+  const shut: Swing = { angle: 0, way: 0 };
+  expect(until(shut, inner, -2, 1).angle).toBe(0);
+  // From room a it goes into b, and from b into a.
+  const open = until(shut, inner, -0.9, 1);
+  expect(open.angle).toBeGreaterThan(1.4);
+  expect(until(shut, inner, 0.9, 1).angle).toBeLessThan(-1.4);
+  expect(until(open, inner, 0.5, 1).angle).toBeGreaterThan(1.4);
+  expect(until(open, inner, 3, 2).angle).toBe(0);
+  // Beside it in the wall, or on another floor, nobody is before it.
+  expect(until(shut, inner, -0.6, 1, 1.5).angle).toBe(0);
+});
+
+test('a door that may only swing one way does so, early enough to be out of the way', () => {
+  const only = { ...inner, into: [false, true] as [boolean, boolean] };
+  expect(until({ angle: 0, way: 0 }, only, 1.3, 1).angle).toBeGreaterThan(1.4);
+});
+
+test('one that stands ajar opens the rest of the way, and is ajar again after', () => {
+  const ajar = { ...inner, rest: 0.7 };
+  const open = until({ angle: 0.7, way: 0 }, ajar, -0.9, 1);
+  expect(open.angle).toBeGreaterThan(1.4);
+  expect(until(open, ajar, -4, 2).angle).toBeCloseTo(0.7);
 });

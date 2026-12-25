@@ -1,0 +1,95 @@
+import { type Trade, TRADES } from './trades.ts';
+
+/**
+ * Doors between the rooms of a floor. Which rooms have one, how it looks and how often it is shut. Between living
+ * rooms, kitchens and halls the way stands open.
+ */
+export const LEAF_LOOKS = ['wood', 'white', 'dark', 'glass', 'steel', 'swing', 'bars', 'strips', 'ward'] as const;
+export type LeafLook = (typeof LEAF_LOOKS)[number];
+
+export interface InnerDoorFacts {
+  /** One of these: a home chooses once for all its rooms. */
+  looks: readonly LeafLook[];
+  /** How often it is shut, from 0 to 1. Otherwise it is ajar. */
+  shut: number;
+  /** Of two rooms the one with the higher rank says what is between them. */
+  rank: number;
+}
+const door = (rank: number, shut: number, ...looks: LeafLook[]): InnerDoorFacts => ({ rank, shut, looks });
+const HOME: readonly LeafLook[] = ['wood', 'white', 'dark', 'white', 'wood'];
+
+const SHOP_DOORS: Partial<Record<Trade, InnerDoorFacts>> = {
+  bar: door(2, 0.7, 'dark', 'wood'),
+  office: door(2, 0.6, 'glass', 'white', 'wood'),
+  salon: door(2, 0.4, 'glass', 'white'),
+  clinic: door(2, 0.5, 'glass', 'white'),
+};
+
+export const INNER_DOORS: Readonly<Record<string, InnerDoorFacts>> = {
+  // Homes.
+  bath: door(9, 0.8, ...HOME),
+  wc: door(9, 0.8, ...HOME),
+  bedroom: door(8, 0.35, ...HOME),
+  bedsit: door(8, 0.35, ...HOME),
+  study: door(7, 0.3, ...HOME),
+  utility: door(6, 0.55, ...HOME),
+  closet: door(6, 0.75, ...HOME),
+  // A block's own rooms.
+  store: door(7, 0.9, 'steel'),
+  plant: door(8, 1, 'steel'),
+  refuse: door(8, 1, 'steel'),
+  lockers: door(7, 0.8, 'steel'),
+  cycles: door(7, 0.7, 'steel'),
+  washing: door(6, 0.4, 'glass'),
+  residents: door(6, 0.3, 'glass'),
+  // Shops: the way in from a landing, and what lies behind.
+  ...Object.fromEntries(TRADES.map((t) => [t, SHOP_DOORS[t] ?? door(2, 0.35, 'glass', 'wood', 'glass', 'dark')])),
+  toilet: door(9, 0.9, 'white', 'wood', 'dark'),
+  galley: door(5, 0.5, 'swing'),
+  cold: door(8, 1, 'steel'),
+  stock: door(6, 0.5, 'strips', 'swing', 'steel'),
+  'back-office': door(7, 0.6, 'wood', 'white'),
+  staffroom: door(6, 0.5, 'white', 'wood'),
+  changing: door(6, 0.7, 'white', 'dark'),
+  meeting: door(4, 0.35, 'glass', 'glass', 'wood'),
+  consult: door(6, 0.6, 'white', 'wood'),
+  treat: door(7, 0.5, 'white', 'glass'),
+  dispensary: door(7, 0.7, 'white', 'glass'),
+  cells: door(8, 0.3, 'bars'),
+  armoury: door(9, 1, 'bars', 'steel'),
+  // Hospitals. Waiting rooms and nurses' stations stand open.
+  emergency: door(5, 0.3, 'ward'),
+  medicines: door(9, 0.95, 'white', 'steel'),
+  xray: door(8, 0.8, 'steel', 'ward'),
+  ward: door(6, 0.35, 'ward'),
+  'ward-bath': door(9, 0.75, 'white'),
+  linen: door(7, 0.8, 'white'),
+  wash: door(7, 0.7, 'white'),
+  theatre: door(8, 0.8, 'ward'),
+  scrub: door(9, 0.6, 'glass', 'ward'),
+  recovery: door(6, 0.4, 'ward'),
+  laboratory: door(7, 0.7, 'glass', 'white'),
+  mortuary: door(9, 0.9, 'steel'),
+  washhouse: door(6, 0.5, 'swing', 'steel'),
+  exercise: door(5, 0.4, 'glass'),
+  // Stations.
+  bureau: door(5, 0.45, 'glass', 'wood'),
+  interview: door(7, 0.7, 'steel', 'wood'),
+  records: door(7, 0.8, 'wood', 'steel'),
+  mess: door(4, 0.3, 'swing', 'glass'),
+  bunks: door(6, 0.5, 'wood', 'white'),
+  gear: door(5, 0.4, 'swing', 'steel'),
+  workshop: door(5, 0.4, 'swing', 'steel'),
+  showers: door(8, 0.7, 'white'),
+  engines: door(3, 0.5, 'steel'),
+  'gear-hall': door(3, 0.5, 'steel'),
+  // Until a kind has rooms of its own.
+  room: door(3, 0.5, 'wood', 'white'),
+};
+
+/** What is between two rooms, by what they are for. Null for a way that stands open. */
+export function doorOf(a: string, b: string): InnerDoorFacts | null {
+  const [p, q] = [INNER_DOORS[a], INNER_DOORS[b]];
+  if ([a, b].some((u) => u === 'core' || u === 'lift' || u === 'balcony')) return null;
+  return p && q ? (q.rank > p.rank ? q : p) : (p ?? q ?? null);
+}

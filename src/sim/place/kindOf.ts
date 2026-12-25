@@ -31,6 +31,10 @@ function fromShops(d: Draft, floors: number | null): Kind | null {
   return shops > 0 || count((kind) => kind === 'shop') > 0 ? 'shop' : null;
 }
 
+/** The map has no word for a police station: it only says that the building is public, and its points tell the rest. */
+const VAGUE: ReadonlySet<string> = new Set(['', 'civic', 'public', 'government']);
+const isStation = (d: Draft): boolean => VAGUE.has(d.cls ?? '') && d.subtype !== 'religious' && d.shops.filter((s) => s.facts.kind === 'police_fire').length > d.shops.length / 2;
+
 function fromSize(area: number, floors: number | null): Kind {
   if (area < 20) return 'misc';
   if (floors !== null && floors > LOW) return 'flats';
@@ -68,7 +72,10 @@ export function settleKinds(drafts: readonly Draft[]): void {
   for (const d of drafts) {
     const hint = buildingHint(d.subtype, d.cls);
     const floors = floorsOf(d);
-    if (hint !== null && hint !== 'home' && hint !== 'trade') {
+    if (hint === 'public' && isStation(d)) {
+      d.kind = 'police_fire';
+      d.kindFrom = 'shops';
+    } else if (hint !== null && hint !== 'home' && hint !== 'trade') {
       d.kind = hint;
       d.kindFrom = 'data';
     } else if (hint === 'home') {

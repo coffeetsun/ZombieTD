@@ -8,8 +8,7 @@ import type { Core } from '../sim/building/cores.ts';
 import { type InsideMesh, insideSteps, type Part } from '../sim/building/insideMesh.ts';
 import { stairsMesh } from '../sim/building/stairsMesh.ts';
 import type { Placed } from '../sim/building/furnish.ts';
-import { homesOf } from '../sim/building/home.ts';
-import { lampsOf, windowsOf } from '../sim/building/windows.ts';
+import { litOf } from '../sim/building/lamps.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import type { WalkMap } from '../sim/city/walk.ts';
 import type { PlaceFile } from '../sim/place/shape.ts';
@@ -18,6 +17,8 @@ import type { PlaceFile } from '../sim/place/shape.ts';
 const [FRAME, GROUND, GONE] = [30, 9, 40];
 /** Milliseconds of a frame that making insides may take. */
 const BUDGET = 4;
+/** The same for somebody within so many metres of a door. */
+const [HURRY, AT_DOOR] = [8, 6];
 /** The most ground floors that are there while somebody walks along a street. */
 const MOST_GROUNDS = 3;
 
@@ -112,8 +113,8 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     const storey = h.house.storey(floor);
     if (!plan || !storey) return;
     const kind = place.buildings[building]?.kind ?? 'misc';
-    const mesh = yield* insideSteps(plan, h.house.frame, storey, kind, seed);
-    h.live.set(floor, { building, floor, base: storey.base, top: storey.base + storey.height, mesh, stairs: stairsMesh(h.house.frame, storey), cores: h.house.frame.cores, things: h.house.things(floor), lamps: lampsOf(plan, windowsOf(h.house.frame, plan), homesOf(plan, h.house.frame)) });
+    const mesh = yield* insideSteps(plan, h.house.frame, storey, kind, seed, h.house.things(floor));
+    h.live.set(floor, { building, floor, base: storey.base, top: storey.base + storey.height, mesh, stairs: stairsMesh(h.house.frame, storey), cores: h.house.frame.cores, things: h.house.things(floor), lamps: litOf(plan, h.house.frame, seed) });
     list = null;
   }
 
@@ -190,7 +191,9 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     doorsNear: (x, z, within) => near(x, z, within).map((d) => d.door),
     update(at) {
       const began = now();
-      update(at, () => now() - began > BUDGET);
+      // Whoever stands at a door is about to go in.
+      const most = at.inside || near(at.x, at.z, AT_DOOR).length > 0 ? HURRY : BUDGET;
+      update(at, () => now() - began > most);
     },
     settle: (at) => {
       // Once for the house, and again for the floors that it turns out to have.

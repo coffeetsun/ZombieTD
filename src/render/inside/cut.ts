@@ -58,6 +58,8 @@ export class WallLevels {
   readonly levels: Float32Array<ArrayBuffer>;
   private readonly going = new Map<number, number>();
   private readonly walls: readonly Standing[];
+  /** The height that all walls are at together, or null while they go up and down one by one. */
+  private even: number | null = WHOLE;
 
   constructor(walls: readonly Standing[], room: number) {
     this.walls = walls;
@@ -69,6 +71,11 @@ export class WallLevels {
     const wanted = new Set(cut);
     for (const i of wanted) if (!this.going.has(i)) this.going.set(i, 0);
     let changed = false;
+    if (this.even !== null && this.even !== WHOLE) {
+      this.levels.fill(WHOLE, 1);
+      changed = true;
+    }
+    this.even = null;
     for (const [i, was] of this.going) {
       const now = wanted.has(i) ? Math.min(1, was + dt / EASE) : Math.max(0, was - dt / EASE);
       if (now === was && now === 1) continue;
@@ -85,7 +92,8 @@ export class WallLevels {
   /** All walls down to one height at once, as those of a building that is cut from outside. */
   flatten(level: number): boolean {
     this.going.clear();
-    if (this.levels[1] === level && this.levels[this.walls.length] === level) return false;
+    if (this.even === level) return false;
+    this.even = level;
     this.levels.fill(level, 1);
     return true;
   }

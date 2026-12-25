@@ -2,7 +2,7 @@ import { CAR_BODIES, CAR_COLOURS, type PropKind } from '../../content/props.ts';
 import { area, centroid, contains, distanceToRing } from '../../core/poly.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
 import { runAll, type Steps } from '../../core/steps.ts';
-import { type Door, doorSteps, outsideOf } from '../building/doors.ts';
+import { type Door, DOORS_RULE, type DoorsRule, doorSteps, outsideOf } from '../building/doors.ts';
 import type { PlaceFile, Street } from '../place/shape.ts';
 import { type Around, lookAround } from './around.ts';
 import { crossingsOf, KERB, PAVEMENT_WIDTH } from './ground.ts';
@@ -84,9 +84,9 @@ const blockOf = (p: Prop): Block => {
 const DOORWAY = 1.5;
 
 /** The doors, everything that stands about, and the map of where a person can walk with all of it there. */
-export function* propSteps(place: PlaceFile, seed: number): Steps<{ props: Prop[]; map: WalkMap; doors: Door[] }> {
+export function* propSteps(place: PlaceFile, seed: number, rule: DoorsRule = DOORS_RULE): Steps<{ props: Prop[]; map: WalkMap; doors: Door[] }> {
   const map = yield* walkSteps(place);
-  const doors = yield* doorSteps(place, seed, map);
+  const doors = yield* doorSteps(place, seed, map, rule);
   const total = place.streets.length + place.buildings.length;
   yield { done: 0, total };
   const maker = new Maker(place, seed, doors);
@@ -100,7 +100,7 @@ export function* propSteps(place: PlaceFile, seed: number): Steps<{ props: Prop[
   return { props, map, doors };
 }
 
-export const propsAndMap = (place: PlaceFile, seed: number): { props: Prop[]; map: WalkMap; doors: Door[] } => runAll(propSteps(place, seed));
+export const propsAndMap = (place: PlaceFile, seed: number, rule: DoorsRule = DOORS_RULE): { props: Prop[]; map: WalkMap; doors: Door[] } => runAll(propSteps(place, seed, rule));
 
 export const placeProps = (place: PlaceFile, seed: number): Prop[] => propsAndMap(place, seed).props;
 

@@ -624,7 +624,8 @@ export function furnitureMaterial(radius: number, light: Light, levels: THREE.Da
         float level = texelFetch(uLevels, ivec2(which % across, which / across), 0).r;
         if (level < 1e4) {
           if (int(more.w + 0.5) == ${CUT.gone}) transformed = vec3(0.0, -50.0, 0.0);
-          else transformed.y = min(transformed.y, level);
+          // What stood over something else still lies over it, by a hair.
+          else transformed.y = min(transformed.y, level + max(0.0, transformed.y - level) * 0.006);
         }`,
     );
     shader.fragmentShader = shader.fragmentShader.replace('//more', 'uniform vec3 uIndoor;');
