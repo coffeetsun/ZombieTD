@@ -1,3 +1,4 @@
+import { runAll, type Steps } from '../../core/steps.ts';
 import type { PlaceFile, Street } from '../place/shape.ts';
 
 /** Points nearer than this, in metres, are one. */
@@ -28,7 +29,22 @@ export const isRoad = (s: Street): boolean => s.level === 'ground' && (s.cls ===
  * Every spot where roads meet or end, with the ways out of it. The map's lines share a point there, but some end on the
  * side of another: that one then passes through with two arms whose `at` is the point before.
  */
-export function junctionsOf(place: PlaceFile): Junction[] {
+export const junctionsOf = (place: PlaceFile): readonly Junction[] => runAll(junctionSteps(place));
+
+const known = new WeakMap<PlaceFile, readonly Junction[]>();
+
+/** The same in steps, worked out once for a place. */
+export function* junctionSteps(place: PlaceFile): Steps<readonly Junction[]> {
+  const found = known.get(place) ?? (yield* findJunctions(place));
+  known.set(place, found);
+  return found;
+}
+
+/** Metres along the side of a square that pieces of road are looked up by. */
+const CELL = 16;
+
+function* findJunctions(place: PlaceFile): Steps<Junction[]> {
+  const total = place.streets.length;
   const cells = new Map<string, Junction[]>();
   const nodes: Junction[] = [];
   const nodeAt = (x: number, z: number): Junction => {
@@ -52,7 +68,8 @@ export function junctionsOf(place: PlaceFile): Junction[] {
       return;
     }
   };
-  for (const { s, i } of roads) {
+  for (const [n, { s, i }] of roads.entries()) {
+    if (n % 200 === 199) yield { done: i, total };
     for (let at = 0; at < s.pts.length / 2; at++) {
       const node = nodeAt(s.pts[at * 2] as number, s.pts[at * 2 + 1] as number);
       arm(node, i, s.pts, at, 1);
@@ -60,19 +77,31 @@ export function junctionsOf(place: PlaceFile): Junction[] {
     }
   }
   // Ends that lie on the side of another road.
-  for (const node of nodes) {
-    if (node.arms.length !== 1) continue;
-    for (const { s, i } of roads) {
-      if (i === node.arms[0]?.street) continue;
-      for (let k = 0; k + 3 < s.pts.length; k += 2) {
-        const [ax, az, bx, bz] = [s.pts[k], s.pts[k + 1], s.pts[k + 2], s.pts[k + 3]] as [number, number, number, number];
-        const long = Math.hypot(bx - ax, bz - az);
-        if (long < SAME * 2) continue;
-        const [dx, dz] = [(bx - ax) / long, (bz - az) / long];
-        const t = (node.x - ax) * dx + (node.z - az) * dz;
-        if (t < SAME || t > long - SAME || Math.abs((node.x - ax) * dz - (node.z - az) * dx) > SAME) continue;
-        node.arms.push({ street: i, at: k / 2, step: 1, dx, dz }, { street: i, at: k / 2, step: -1, dx: -dx, dz: -dz });
+  const pieces = new Map<string, { i: number; k: number; ax: number; az: number; dx: number; dz: number; long: number }[]>();
+  for (const [n, { s, i }] of roads.entries()) {
+    if (n % 200 === 199) yield { done: i, total };
+    for (let k = 0; k + 3 < s.pts.length; k += 2) {
+      const [ax, az, bx, bz] = [s.pts[k], s.pts[k + 1], s.pts[k + 2], s.pts[k + 3]] as [number, number, number, number];
+      const long = Math.hypot(bx - ax, bz - az);
+      if (long < SAME * 2) continue;
+      const piece = { i, k, ax, az, dx: (bx - ax) / long, dz: (bz - az) / long, long };
+      for (let cx = Math.floor((Math.min(ax, bx) - SAME) / CELL); cx <= Math.floor((Math.max(ax, bx) + SAME) / CELL); cx++) {
+        for (let cz = Math.floor((Math.min(az, bz) - SAME) / CELL); cz <= Math.floor((Math.max(az, bz) + SAME) / CELL); cz++) {
+          const list = pieces.get(`${cx},${cz}`);
+          if (list) list.push(piece);
+          else pieces.set(`${cx},${cz}`, [piece]);
+        }
       }
+    }
+  }
+  for (const [n, node] of nodes.entries()) {
+    if (n % 1000 === 999) yield { done: total, total };
+    if (node.arms.length !== 1) continue;
+    for (const { i, k, ax, az, dx, dz, long } of pieces.get(`${Math.floor(node.x / CELL)},${Math.floor(node.z / CELL)}`) ?? []) {
+      if (i === node.arms[0]?.street) continue;
+      const t = (node.x - ax) * dx + (node.z - az) * dz;
+      if (t < SAME || t > long - SAME || Math.abs((node.x - ax) * dz - (node.z - az) * dx) > SAME) continue;
+      node.arms.push({ street: i, at: k / 2, step: 1, dx, dz }, { street: i, at: k / 2, step: -1, dx: -dx, dz: -dz });
     }
   }
   return nodes;

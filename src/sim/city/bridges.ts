@@ -1,3 +1,4 @@
+import { runAll, type Steps } from '../../core/steps.ts';
 import type { PlaceFile, Street } from '../place/shape.ts';
 
 /** How high a deck stands above the ground, in metres. */
@@ -54,7 +55,18 @@ interface Stretch {
  * The bridges of a place with their heights. The map cuts one bridge into many pieces, so pieces that meet are one:
  * it comes down only where nothing goes on. Raised rail never comes down.
  */
-export function deckLines(place: PlaceFile): { street: Street; line: DeckLine }[] {
+export const deckLines = (place: PlaceFile): readonly { street: Street; line: DeckLine }[] => runAll(deckSteps(place));
+
+const known = new WeakMap<PlaceFile, readonly { street: Street; line: DeckLine }[]>();
+
+/** The same in steps, worked out once for a place. */
+export function* deckSteps(place: PlaceFile): Steps<readonly { street: Street; line: DeckLine }[]> {
+  const found = known.get(place) ?? (yield* findDecks(place));
+  known.set(place, found);
+  return found;
+}
+
+function* findDecks(place: PlaceFile): Steps<{ street: Street; line: DeckLine }[]> {
   const streets = place.streets.filter((s) => s.level === 'bridge');
   const rails = streets.filter((s) => s.cls === 'rail').map((street) => ({ street, line: points(street).map(([x, z]): [number, number, number] => [x, DECK, z]) }));
   const roads = streets.filter((s) => s.cls !== 'rail');
@@ -67,7 +79,7 @@ export function deckLines(place: PlaceFile): { street: Street; line: DeckLine }[
     nodes.set(key, node);
     return node;
   };
-  const stretches = joinEnds(roads.map(points)).map((pts) => {
+  const stretches = (yield* joinEnds(roads.map(points))).map((pts) => {
     return pts.slice(1).flatMap(([x, z], i): Stretch[] => {
       const [px, pz] = pts[i] as [number, number];
       const [a, b] = [nodeOf(px, pz), nodeOf(x, z)];
@@ -115,8 +127,9 @@ export function deckLines(place: PlaceFile): { street: Street; line: DeckLine }[
  * The map often ends one bridge on the side of another without marking the spot on that one. Here every such end gets
  * a point on the other line, and moves onto it.
  */
-function joinEnds(lines: [number, number][][]): [number, number][][] {
-  lines.forEach((line, n) => {
+function* joinEnds(lines: [number, number][][]): Steps<[number, number][][]> {
+  for (const [n, line] of lines.entries()) {
+    if (n % 10 === 9) yield { done: 0, total: 1 };
     for (const at of line.length > 1 ? [0, line.length - 1] : []) {
       const [x, z] = line[at] as [number, number];
       let best: { other: number; after: number; spot: [number, number]; off: number } | null = null;
@@ -126,6 +139,8 @@ function joinEnds(lines: [number, number][][]): [number, number][][] {
         for (let i = 0; i + 1 < pts.length; i++) {
           const [ax, az] = pts[i] as [number, number];
           const [bx, bz] = pts[i + 1] as [number, number];
+          // Most are nowhere near.
+          if (x < Math.min(ax, bx) - JOIN || x > Math.max(ax, bx) + JOIN || z < Math.min(az, bz) - JOIN || z > Math.max(az, bz) + JOIN) continue;
           const long = Math.hypot(bx - ax, bz - az);
           const along = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / long;
           // Near a point that is already there, that point is the joint.
@@ -139,7 +154,7 @@ function joinEnds(lines: [number, number][][]): [number, number][][] {
       line[at] = best.spot;
       if (best.after >= 0) lines[best.other]?.splice(best.after + 1, 0, [...best.spot]);
     }
-  });
+  }
   return lines;
 }
 

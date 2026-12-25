@@ -229,7 +229,7 @@ export function* netSteps(map: WalkMap): Steps<Net> {
   let price = new Float32Array(to.length);
   let n = 0;
   for (let piece = 0; piece < count; piece++) {
-    if (piece % 4000 === 0) yield { done: piece, total: count };
+    if (piece % 500 === 0) yield { done: piece, total: count };
     start[piece] = n;
     if (n + 256 > to.length) {
       const [more, prices] = [new Int32Array(to.length * 2), new Float32Array(to.length * 2)];
@@ -251,7 +251,9 @@ export function* netSteps(map: WalkMap): Steps<Net> {
     // Each as far as can be from those before it.
     let [far, most] = [home, -1];
     for (let piece = 0; piece < count; piece++) {
-      const near = net.marks.length === 0 ? 0 : Math.min(...net.marks.map((m) => m[piece] as number));
+      if (piece % 20_000 === 0) yield { done: count, total: count };
+      let near = net.marks.length === 0 ? 0 : Infinity;
+      for (const m of net.marks) near = Math.min(near, m[piece] as number);
       if (near < Infinity && near > most) [far, most] = [piece, near];
     }
     if (k === 0) far = furthest(yield* spreadFrom(net, count, home));
@@ -276,7 +278,7 @@ function* spreadFrom({ start, to, price }: Net, count: number, from: number): St
   spent[from] = 0;
   heap.push(from, 0);
   for (let n = 1; heap.size > 0; n++) {
-    if (n % 20_000 === 0) yield { done: 1, total: 1 };
+    if (n % 4000 === 0) yield { done: 1, total: 1 };
     const key = heap.key();
     const piece = heap.pop();
     if (key > (spent[piece] as number)) continue;

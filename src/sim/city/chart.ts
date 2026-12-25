@@ -43,7 +43,7 @@ export class Chart {
     const total = this.blocks * 2;
     for (const level of [0, 1] as const) {
       for (let b = 0; b < this.blocks; b++) {
-        if (b % 8000 === 0) yield { done: level * this.blocks + b, total };
+        if (b % 1500 === 0) yield { done: level * this.blocks + b, total };
         this.start[level * this.blocks + b] = this.count;
         if (level === 0 || this.map.decks) this.split(b, level);
       }
@@ -136,6 +136,7 @@ export class Chart {
   private *join(total: number): Steps<void> {
     this.region = new Int32Array(this.count).fill(-1);
     const queue = new Int32Array(this.count);
+    let looked = 0;
     for (let start = 0; start < this.count; start++) {
       if (this.region[start] !== -1) continue;
       const id = this.size.length;
@@ -143,7 +144,7 @@ export class Chart {
       queue[0] = start;
       this.region[start] = id;
       for (let head = 0; head < tail; head++) {
-        if (head % 20_000 === 19_999) yield { done: total, total };
+        if (looked++ % 4000 === 3999) yield { done: total, total };
         const piece = queue[head] as number;
         squares += this.squares[piece] as number;
         this.links(piece, false, (next) => {
@@ -182,10 +183,12 @@ export class Chart {
   }
 
   /** Every square of the ground in a region. */
-  squaresOf(region: number, each: (i: number) => void): void {
+  *squaresOf(region: number, each: (i: number) => void): Steps<void> {
     const { width, height } = this.map;
     const label = this.label[0];
-    for (let piece = 0; piece < (this.start[this.blocks] as number); piece++) {
+    const total = this.start[this.blocks] as number;
+    for (let piece = 0; piece < total; piece++) {
+      if (piece % 3000 === 2999) yield { done: piece, total };
       if (this.region[piece] !== region) continue;
       const b = this.blockOf[piece] as number;
       const name = piece - (this.start[b] as number) + 1;

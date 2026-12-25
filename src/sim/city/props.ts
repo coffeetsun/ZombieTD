@@ -1,12 +1,12 @@
 import { CAR_BODIES, CAR_COLOURS, type PropKind } from '../../content/props.ts';
 import { area, centroid, contains, distanceToRing } from '../../core/poly.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
-import { runAll, type Steps } from '../../core/steps.ts';
+import { partOf, runAll, type Steps } from '../../core/steps.ts';
 import { type Door, DOORS_RULE, type DoorsRule, doorSteps, outsideOf } from '../building/doors.ts';
 import type { PlaceFile, Street } from '../place/shape.ts';
-import { type Around, lookAround } from './around.ts';
-import { crossingsOf, KERB, PAVEMENT_WIDTH } from './ground.ts';
-import { isRoad, junctionsOf } from './junctions.ts';
+import { type Around, aroundOf, aroundSteps } from './around.ts';
+import { crossingSteps, KERB, PAVEMENT_WIDTH } from './ground.ts';
+import { isRoad, junctionSteps } from './junctions.ts';
 import { landUse } from './landUse.ts';
 import { type Chart, chartSteps, PASSES } from './chart.ts';
 import { netSteps } from './path.ts';
@@ -89,14 +89,16 @@ export function* propSteps(place: PlaceFile, seed: number, rule: DoorsRule = DOO
   const doors = yield* doorSteps(place, seed, map, rule);
   const total = place.streets.length + place.buildings.length;
   yield { done: 0, total };
-  const maker = new Maker(place, seed, doors);
+  yield* partOf(aroundSteps(place), { done: 0, total });
+  const maker = new Maker(place, seed, doors, { done: total, total });
+  yield { done: 0, total };
   for (const make of [maker.stops, maker.lamps, maker.cars, maker.treesOnMap, maker.streetTrees, maker.greens, maker.lawns, maker.pavements, maker.banks, maker.roofs]) {
-    make.call(maker);
+    yield* make.call(maker);
     yield { done: total, total };
   }
   const props = yield* keepOpen(map, maker.props, doors, total);
   // Whoever looks for a way needs it, and it takes too long to be made in the middle of play.
-  yield* netSteps(map);
+  yield* partOf(netSteps(map), { done: total, total });
   return { props, map, doors };
 }
 
@@ -137,17 +139,31 @@ class Maker {
   /** Doors by squares of 4 m, each in all the squares its doorway may touch. */
   private readonly doorways = new Map<string, Door[]>();
 
-  constructor(place: PlaceFile, seed: number, doors: readonly Door[]) {
+  /** How far all of it is, as every stop says. */
+  private readonly now: { done: number; total: number };
+  private count = 0;
+
+  constructor(place: PlaceFile, seed: number, doors: readonly Door[], now: { done: number; total: number }) {
+    this.now = now;
     for (const d of doors) {
       const [cx, cz] = [Math.floor(d.x / 4), Math.floor(d.z / 4)];
-      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) this.doorways.set(`${cx + i},${cz + j}`, [...(this.doorways.get(`${cx + i},${cz + j}`) ?? []), d]);
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+        const list = this.doorways.get(`${cx + i},${cz + j}`);
+        if (list) list.push(d);
+        else this.doorways.set(`${cx + i},${cz + j}`, [d]);
+      }
     }
     this.place = place;
     this.seed = seed;
-    this.around = lookAround(place);
+    this.around = aroundOf(place);
     this.rng = createRng(seed).fork('props');
     this.roads = place.streets.flatMap((s, i) => (isRoad(s) ? [{ s, i }] : []));
     this.water = place.ground.filter((g) => g.cls === 'water').map((g) => ({ rings: g.rings, box: boxOf(g.rings[0] ?? []) }));
+  }
+
+  /** Stops after so many calls. */
+  private *pause(every: number): Steps<void> {
+    if (++this.count % every === 0) yield this.now;
   }
 
   private wet(x: number, z: number): boolean {
@@ -208,8 +224,9 @@ class Maker {
     return true;
   }
 
-  lamps(): void {
+  *lamps(): Steps<void> {
     for (const { s, i } of this.roads) {
+      yield* this.pause(1);
       if (s.cls === 'lane') continue;
       const every = LAMP_EVERY[s.cls as 'main' | 'street'];
       const long = lengthOf(s.pts);
@@ -225,9 +242,10 @@ class Maker {
     }
   }
 
-  stops(): void {
+  *stops(): Steps<void> {
     let left = BUS_STOP_EVERY / 3;
     for (const { s } of this.roads) {
+      yield* this.pause(1);
       if (s.cls !== 'main') continue;
       const long = lengthOf(s.pts);
       along(s.pts, left, BUS_STOP_EVERY, (x, z, dx, dz) => {
@@ -240,11 +258,12 @@ class Maker {
     }
   }
 
-  cars(): void {
-    const junctions = junctionsOf(this.place);
-    const busy = junctions.filter((j) => j.arms.length > 2);
-    const crossings = crossingsOf(this.place, junctions);
+  *cars(): Steps<void> {
+    const busy = new Spots((yield* partOf(junctionSteps(this.place), this.now)).filter((j) => j.arms.length > 2), FROM_JUNCTION);
+    const crossings = new Spots(yield* partOf(crossingSteps(this.place), this.now), FROM_CROSSING);
+    yield this.now;
     for (const { s, i } of this.roads) {
+      yield* this.pause(1);
       if (s.cls === 'main' || s.width < CAR.wide + 0.4) continue;
       const luck = this.rng.fork('cars', i);
       const chance = FILLED[s.cls as 'street' | 'lane'];
@@ -255,7 +274,7 @@ class Maker {
           if (draw >= chance || left < CAR.long / 2 + 0.2 || gone < CAR.long / 2 + 0.2) return;
           const off = (s.width / 2 - CAR.wide / 2 - 0.12 - lean * 0.12) * side;
           const [px, pz] = [x - dz * off, z + dx * off];
-          if (busy.some((j) => Math.hypot(j.x - px, j.z - pz) < FROM_JUNCTION) || crossings.some((c) => Math.hypot(c.x - x, c.z - z) < FROM_CROSSING)) return;
+          if (busy.near(px, pz) || crossings.near(x, z)) return;
           // Where a road comes back on itself its edge may be its own middle.
           const kerb = this.around.streetNear(px - dz * side * 0.8, pz + dx * side * 0.8, 1, (o) => o === s);
           if (kerb && kerb.off < -0.6) return;
@@ -269,21 +288,25 @@ class Maker {
     return this.put({ kind: 'tree', x, z, y: 0, turn: luck.next() * Math.PI * 2, variant: luck.int(0, 2) + (small || luck.next() < 0.4 ? 3 : 0), blocks: 0.3 });
   }
 
-  treesOnMap(): void {
-    this.place.points.forEach((p, i) => {
-      if (p.cls === 'tree') this.tree(p.x, p.z, this.rng.fork('tree', i));
-    });
+  *treesOnMap(): Steps<void> {
+    for (const [i, p] of this.place.points.entries()) {
+      if (p.cls !== 'tree') continue;
+      yield* this.pause(50);
+      this.tree(p.x, p.z, this.rng.fork('tree', i));
+    }
   }
 
   /** Along main roads, in the pavement, where there is room to walk behind them. */
-  streetTrees(): void {
+  *streetTrees(): Steps<void> {
     for (const { s, i } of this.roads) {
+      yield* this.pause(1);
       if (s.cls === 'lane') continue;
       const luck = this.rng.fork('street trees', i);
       // Some streets have them and some do not.
       if (luck.next() > (s.cls === 'main' ? 0.85 : 0.35)) continue;
       const kind = luck.int(0, 2);
       for (const side of [1, -1]) {
+        yield this.now;
         along(s.pts, STREET_TREE_EVERY / 2, STREET_TREE_EVERY, (x, z, dx, dz) => {
           const off = (s.width / 2 + 0.6) * side;
           const [px, pz] = [x - dz * off, z + dx * off];
@@ -295,17 +318,18 @@ class Maker {
     }
   }
 
-  greens(): void {
+  *greens(): Steps<void> {
     let left = TREES;
-    this.place.ground.forEach((g, i) => {
+    for (const [i, g] of this.place.ground.entries()) {
       const outer = g.rings[0];
-      if (g.cls !== 'green' || !outer || left <= 0) return;
+      if (g.cls !== 'green' || !outer || left <= 0) continue;
       const luck = this.rng.fork('green', i);
       const box = boxOf(outer);
       const wanted = Math.min(left, Math.floor(Math.abs(area(outer)) / TREE_AREA));
       const tries = wanted * 3;
       let got = 0;
       for (let n = 0; n < tries && got < wanted; n++) {
+        yield* this.pause(40);
         const [x, z] = [box[0] + (box[2] - box[0]) * luck.next(), box[1] + (box[3] - box[1]) * luck.next()];
         // They stand in groves, with open grass between.
         const grove = Math.sin(x * 0.07 + i) + Math.sin(z * 0.09 + i * 2) + Math.sin((x + z) * 0.05);
@@ -315,17 +339,19 @@ class Maker {
         else if (this.tree(x, z, luck)) got++;
       }
       left -= got;
-    });
+    }
   }
 
   /** Trees and bushes on the lawns between houses. */
-  lawns(): void {
+  *lawns(): Steps<void> {
     const { radius } = this.place;
     const land = landUse(this.place, radius);
+    yield this.now;
     let left = LAWN_TREES;
     const n = Math.floor((radius * 2) / LAWN);
     for (let row = 0; row < n; row++) {
       for (let col = 0; col < n; col++) {
+        yield* this.pause(100);
         const luck = this.rng.fork('lawn', row, col);
         const [x, z] = [-radius + (col + luck.next()) * LAWN, -radius + (row + luck.next()) * LAWN];
         const green = land.green[Math.min(land.size - 1, Math.floor((z - land.origin) / land.cell)) * land.size + Math.min(land.size - 1, Math.floor((x - land.origin) / land.cell))] ?? 0;
@@ -337,9 +363,10 @@ class Maker {
       }
     }
     // Bushes along the walls of houses.
-    this.place.buildings.forEach((b, i) => {
+    for (const [i, b] of this.place.buildings.entries()) {
       const ring = b.rings[0];
-      if (b.kind !== 'house' || !ring) return;
+      if (b.kind !== 'house' || !ring) continue;
+      yield* this.pause(20);
       const luck = this.rng.fork('bushes', b.id);
       const way = area(ring) > 0 ? 1 : -1;
       for (let k = 0; k < ring.length; k += 2) {
@@ -354,15 +381,17 @@ class Maker {
           if (this.around.roofAt(x + nx, z + nz, i) === 0) this.put({ kind: 'bush', x, z, y: 0, turn: luck.next() * 6, variant: luck.int(0, 2), blocks: 0.45 });
         }
       }
-    });
+    }
   }
 
   /** Small things on the pavements of roads, and machines against the walls of shops. */
-  pavements(): void {
+  *pavements(): Steps<void> {
     for (const { s, i } of this.roads) {
+      yield* this.pause(1);
       if (s.cls === 'lane') continue;
       const luck = this.rng.fork('pavement', i);
       for (const side of [1, -1]) {
+        yield this.now;
         along(s.pts, 3, 4.5, (x, z, dx, dz) => {
           const draw = luck.next();
           const more = luck.next();
@@ -381,11 +410,12 @@ class Maker {
       }
     }
     // Drinks from a machine, with its back to a shop.
-    this.place.buildings.forEach((b, i) => {
+    for (const [i, b] of this.place.buildings.entries()) {
       const ring = b.rings[0];
-      if (!ring || !(b.kind === 'shop' || b.kind === 'food' || b.kind === 'flats' || b.kind === 'station')) return;
+      if (!ring || !(b.kind === 'shop' || b.kind === 'food' || b.kind === 'flats' || b.kind === 'station')) continue;
+      yield* this.pause(25);
       const luck = this.rng.fork('vending', b.id);
-      if (luck.next() > 0.3) return;
+      if (luck.next() > 0.3) continue;
       const way = area(ring) > 0 ? 1 : -1;
       for (let k = 0; k < ring.length; k += 2) {
         const j = (k + 2) % ring.length;
@@ -404,11 +434,11 @@ class Maker {
         if (two) this.put({ kind: 'vending', x: x + ux * 1.75, z: z + uz * 1.75, y: 0, turn, variant: luck.int(0, 2), blocks: 0.35 });
         break;
       }
-    });
+    }
   }
 
   /** Railings where a street or a path runs along the water. */
-  banks(): void {
+  *banks(): Steps<void> {
     let left = RAILINGS;
     for (const { rings } of this.water) {
       for (const [r, ring] of rings.entries()) {
@@ -422,6 +452,7 @@ class Maker {
           const [nx, nz] = [dz * way, -dx * way];
           const count = Math.floor(long / RAILING);
           for (let n = 0; n < count && left > 0; n++) {
+            yield* this.pause(100);
             const t = (n + 0.5) * (long / count);
             const [x, z] = [ax + dx * t + nx * 0.3, az + dz * t + nz * 0.3];
             if (Math.hypot(x, z) > this.place.radius - 2) continue;
@@ -435,14 +466,15 @@ class Maker {
     }
   }
 
-  roofs(): void {
-    this.place.buildings.forEach((b, building) => {
-      if (!(b.kind === 'flats' || b.kind === 'office' || b.kind === 'hotel' || b.kind === 'mall' || b.kind === 'shop' || b.kind === 'hospital')) return;
+  *roofs(): Steps<void> {
+    for (const [building, b] of this.place.buildings.entries()) {
+      if (!(b.kind === 'flats' || b.kind === 'office' || b.kind === 'hotel' || b.kind === 'mall' || b.kind === 'shop' || b.kind === 'hospital')) continue;
+      yield* this.pause(10);
       const solids = solidsOf(b);
       const top = solids.reduce((a, c) => (c.height > a.height ? c : a));
       const ring = top.rings[0] ?? [];
       const size = Math.abs(area(ring));
-      if (size < 100 || top.height < 5) return;
+      if (size < 100 || top.height < 5) continue;
       const luck = this.rng.fork('roof', b.id);
       const stairs = stairSpot(top.rings, createRng(this.seed).fork('dress', b.id).fork('stairs'));
       const box = boxOf(ring);
@@ -461,7 +493,32 @@ class Maker {
         this.props.push({ kind, x, z, y: top.height, turn: turn + (luck.next() < 0.5 ? Math.PI / 2 : 0), variant: luck.int(0, 2), blocks: 0, building });
         n++;
       }
-    });
+    }
+  }
+}
+
+/** Spots by squares of 16 m, for asking many times whether one of them is nearer than so many metres. */
+class Spots {
+  private static readonly CELL = 16;
+  private readonly cells = new Map<string, { x: number; z: number }[]>();
+  private readonly within: number;
+
+  constructor(spots: readonly { x: number; z: number }[], within: number) {
+    this.within = within;
+    const at = (v: number): number => Math.floor(v / Spots.CELL);
+    for (const { x, z } of spots) {
+      for (let cx = at(x - within); cx <= at(x + within); cx++) {
+        for (let cz = at(z - within); cz <= at(z + within); cz++) {
+          const list = this.cells.get(`${cx},${cz}`);
+          if (list) list.push({ x, z });
+          else this.cells.set(`${cx},${cz}`, [{ x, z }]);
+        }
+      }
+    }
+  }
+
+  near(x: number, z: number): boolean {
+    return this.cells.get(`${Math.floor(x / Spots.CELL)},${Math.floor(z / Spots.CELL)}`)?.some((s) => Math.hypot(s.x - x, s.z - z) < this.within) ?? false;
   }
 }
 
@@ -494,14 +551,21 @@ function boxOf(ring: readonly number[]): [number, number, number, number] {
 /** Puts the things on the map, and takes away those that shut off a piece of ground that was open before. */
 function* keepOpen(map: WalkMap, all: readonly Prop[], doors: readonly Door[], total: number): Steps<Prop[]> {
   const bare = { clear: map.clear.slice(), blocked: map.blocked.slice(), decks: map.decks?.clear.slice() };
-  const before = yield* chartSteps(map);
+  const now = { done: total, total };
+  const before = yield* partOf(chartSteps(map), now);
   /** Whether most of the place could be reached from here before there was anything in the way. */
   const open = (i: number, level: 0 | 1 = 0): boolean => before.regionAt(i, level) === before.largest;
   let props = [...all];
+  const putAll = function* (): Steps<void> {
+    for (const [n, p] of props.entries()) {
+      if (n % 400 === 399) yield now;
+      if (p.blocks > 0 && p.y === 0) block(map, blockOf(p));
+    }
+    yield now;
+  };
   for (let round = 0; round < 4; round++) {
-    for (const p of props) if (p.blocks > 0 && p.y === 0) block(map, blockOf(p));
-    yield { done: total, total };
-    const after: Chart = yield* chartSteps(map);
+    yield* putAll();
+    const after: Chart = yield* partOf(chartSteps(map), now);
     const cells = SHUT_OFF / (map.cell * map.cell);
     const shut = new Set<number>();
     after.size.forEach((size, region) => {
@@ -510,7 +574,8 @@ function* keepOpen(map: WalkMap, all: readonly Prop[], doors: readonly Door[], t
     });
     // Nor may one stand between a door and the rest of the place, however small the piece of ground.
     const barred: { x: number; z: number }[] = [];
-    for (const d of doors) {
+    for (const [n, d] of doors.entries()) {
+      if (n % 500 === 499) yield now;
       const out = outsideOf(d);
       const i = Math.floor((out.z - map.originZ) / map.cell) * map.width + Math.floor((out.x - map.originX) / map.cell);
       const near = [i, i - 1, i + 1, i - map.width, i + map.width];
@@ -529,12 +594,20 @@ function* keepOpen(map: WalkMap, all: readonly Prop[], doors: readonly Door[], t
       for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (shut.has(after.regionAt(r * map.width + c, 0))) return true;
       return false;
     };
-    props = props.filter((p) => !guilty(p));
+    yield now;
+    const kept: Prop[] = [];
+    for (const [n, p] of props.entries()) {
+      if (n % 400 === 399) yield now;
+      if (!guilty(p)) kept.push(p);
+    }
+    props = kept;
+    yield now;
     map.clear.set(bare.clear);
     map.blocked.set(bare.blocked);
     if (bare.decks) map.decks?.clear.set(bare.decks);
     map.version++;
+    yield now;
   }
-  for (const p of props) if (p.blocks > 0 && p.y === 0) block(map, blockOf(p));
+  yield* putAll();
   return props;
 }

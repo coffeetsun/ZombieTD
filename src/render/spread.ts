@@ -1,7 +1,7 @@
 import type { Steps } from '../core/steps.ts';
 
-/** Work longer than this in one go, in milliseconds, would stop the picture. */
-const SLICE = 10;
+/** Milliseconds of each frame that go to the work. Its steps are short, so that a frame is hardly ever missed. */
+const SLICE = 14;
 
 export interface Pace {
   now(): number;

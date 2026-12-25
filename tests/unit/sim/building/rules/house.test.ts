@@ -6,7 +6,7 @@ import { at } from '../../../../../src/sim/building/cores.ts';
 import { type Frame, frameOf } from '../../../../../src/sim/building/frame.ts';
 import type { FloorPlan } from '../../../../../src/sim/building/plan.ts';
 import { cutHouse } from '../../../../../src/sim/building/rules/house.ts';
-import { planFloor } from '../../../../../src/sim/building/rules/index.ts';
+import { planFloor, planSteps } from '../../../../../src/sim/building/rules/index.ts';
 import { propsAndMap } from '../../../../../src/sim/city/props.ts';
 import type { Building } from '../../../../../src/sim/place/shape.ts';
 import { planFlaws } from '../../../../helpers/floors.ts';
@@ -110,3 +110,29 @@ test.each(['levittown', 'marina-bay-sands', 'sapporo-station'] as const)('%s: it
   expect(wrong.length / count, wrong.join('\n')).toBeLessThan(name === 'levittown' ? 0.03 : 0.2);
   if (count > 30) expect(ways.size).toBeGreaterThanOrEqual(5);
 }, 120_000);
+
+test('the most awkward house of all is given up in good time, and no part of the search holds up a frame', () => {
+  const place = placeOf('marina-bay-sands');
+  const { doors } = propsAndMap(place, 1);
+  // No hall fits it: a score of searches comes to nothing, and it is one room at last. It took 6 to 14 seconds.
+  const frame = frameOf(place, 243, 1, doors) as Frame;
+  const times: number[] = [];
+  let whole = Infinity;
+  for (let run = 0; run < 3; run++) {
+    const steps = planSteps(frame, 1, 1);
+    let sum = 0;
+    for (let n = 0; ; n++) {
+      const began = performance.now();
+      const { done } = steps.next();
+      const took = performance.now() - began;
+      sum += took;
+      // A busy machine holds up any step now and then, but not the same one each time.
+      times[n] = Math.min(times[n] ?? Infinity, took);
+      if (done) break;
+    }
+    whole = Math.min(whole, sum);
+  }
+  console.log(`house 243: ${whole.toFixed(0)} ms, its longest step ${Math.max(...times).toFixed(1)} ms`);
+  expect(whole).toBeLessThan(3000);
+  expect(Math.max(...times)).toBeLessThan(16);
+}, 60_000);

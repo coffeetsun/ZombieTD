@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { type Box, BoxGrid } from '../../core/grid.ts';
 import { type BuildingRange, solidsOf } from '../../sim/city/buildings.ts';
 import type { Building, PlaceFile } from '../../sim/place/shape.ts';
 
@@ -39,8 +40,7 @@ export function toCut(ranges: readonly BuildingRange[], camera: Eye, person: { x
     for (const [side, up] of ALSO) targets.push({ x: person.x - (dz / flat) * side, y: feet + up, z: person.z + (dx / flat) * side });
   }
   // Every line lies in this box, so most buildings are out after four comparisons.
-  const [x0, x1] = [Math.min(camera.x, person.x) - beside, Math.max(camera.x, person.x) + beside];
-  const [z0, z1] = [Math.min(camera.z, person.z) - beside, Math.max(camera.z, person.z) + beside];
+  const [x0, z0, x1, z1] = boxAround(camera, person);
   const cut: number[] = [];
   for (const r of ranges) {
     const { box } = r;
@@ -48,6 +48,12 @@ export function toCut(ranges: readonly BuildingRange[], camera: Eye, person: { x
     if ((isBeside(r, camera, beside) && (closer === undefined || AROUND.some(([x, y, z]) => closer(r.building, camera, { x: camera.x + x * beside, y: camera.y + y * beside, z: camera.z + z * beside })))) || targets.some((t) => crosses(r, camera, t) && (closer?.(r.building, camera, t) ?? true))) cut.push(r.building);
   }
   return cut;
+}
+
+/** What all lines from the camera to the person lie in, and all that is beside the camera. */
+function boxAround(camera: Eye, person: { x: number; z: number }): Box {
+  const beside = BESIDE + (camera.near ?? 0);
+  return [Math.min(camera.x, person.x) - beside, Math.min(camera.z, person.z) - beside, Math.max(camera.x, person.x) + beside, Math.max(camera.z, person.z) + beside];
 }
 
 function isBeside({ box, minY, maxY }: BuildingRange, { x, y, z }: At, beside: number): boolean {
@@ -125,9 +131,11 @@ export class Cutaway {
   private readonly tops = new Map<number, number>();
   private readonly solids: Building['parts'][];
   private readonly ranges: readonly BuildingRange[];
+  private readonly grid: BoxGrid;
 
   constructor(place: PlaceFile, ranges: readonly BuildingRange[]) {
     this.ranges = ranges;
+    this.grid = new BoxGrid(ranges.map((r) => r.box));
     this.solids = place.buildings.map(solidsOf);
     for (const r of ranges) {
       this.tops.set(r.building, r.maxY);
@@ -164,7 +172,8 @@ export class Cutaway {
   }
 
   update(camera: Eye, person: { x: number; z: number; y?: number }, dt: number): void {
-    const wanted = new Set(toCut(this.ranges, camera, person, (building, from, to) => hitsSolid(this.solids[building] ?? [], from, to)));
+    const near = this.grid.within(boxAround(camera, person)).map((n) => this.ranges[n] as BuildingRange);
+    const wanted = new Set(toCut(near, camera, person, (building, from, to) => hitsSolid(this.solids[building] ?? [], from, to)));
     if (this.entered !== null) wanted.delete(this.entered);
     for (const building of wanted) if (!this.going.has(building)) this.going.set(building, 0);
     const step = dt / EASE;

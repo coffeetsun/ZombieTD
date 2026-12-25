@@ -2,9 +2,9 @@ import { type FrontId, type StyleId, type SurfaceId, tileIndex, type WallPart } 
 import { shade } from '../../core/colour.ts';
 import { area, centroid } from '../../core/poly.ts';
 import { createRng, hash32 } from '../../core/rng.ts';
-import { runAll, type Steps } from '../../core/steps.ts';
+import { partOf, runAll, type Steps } from '../../core/steps.ts';
 import type { Building, PlaceFile } from '../place/shape.ts';
-import { type Around, lookAround } from './around.ts';
+import { type Around, aroundOf, aroundSteps } from './around.ts';
 import type { Door } from '../building/doors.ts';
 import { BAY, baysAround, doorTileOf, type Edge, frontOf, runsOf, type Storeys, storeysOf, styleOf, tintOf } from './facades.ts';
 import { type Brush, CUT, fillRings, FLOOR, MeshBuilder, type MeshData, plain, SURFACE, soundRings } from './mesh.ts';
@@ -66,7 +66,7 @@ export interface Chunk {
 }
 
 /** Buildings made between two stops. */
-const EACH_STEP = 25;
+const EACH_STEP = 3;
 /** A street further than this from a wall, in metres, is not one the wall stands on. */
 const FACES = 16;
 /** Houses taller than this are blocks of flats in all but name. */
@@ -106,7 +106,7 @@ export function* buildingSteps(place: PlaceFile, chunkSize: number, seed = 1, do
   const open = new Map<string, { cx: number; cz: number; mesh: MeshBuilder; trim: MeshBuilder; trimOf: number[]; foot: Foot; spill: Foot; signs: SignSpot[]; ranges: BuildingRange[] }>();
   const total = place.buildings.length;
   yield { done: 0, total };
-  const around = lookAround(place);
+  const around = yield* partOf(aroundSteps(place), { done: 0, total });
   const doorsBy = Map.groupBy(doors, (d) => d.building);
   for (let index = 0; index < total; index++) {
     if (index % EACH_STEP === 0) yield { done: index, total };
@@ -139,17 +139,22 @@ export function* buildingSteps(place: PlaceFile, chunkSize: number, seed = 1, do
     range.indexCount = mesh.indexCount - firstIndex;
     chunk.ranges.push(range);
   }
-  return { chunks: [...open.values()].map(({ cx, cz, mesh, trim, trimOf, foot, spill, signs, ranges }) => ({
-    cx,
-    cz,
-    mesh: mesh.done(),
-    trim: trim.done(),
-    trimOf: Float32Array.from(trimOf),
-    ranges,
-    signs,
-    shade: stripOf(foot),
-    spill: stripOf(spill),
-  })) };
+  const chunks: Chunk[] = [];
+  for (const { cx, cz, mesh, trim, trimOf, foot, spill, signs, ranges } of open.values()) {
+    chunks.push({
+      cx,
+      cz,
+      mesh: mesh.done(),
+      trim: trim.done(),
+      trimOf: Float32Array.from(trimOf),
+      ranges,
+      signs,
+      shade: stripOf(foot),
+      spill: stripOf(spill),
+    });
+    yield { done: total, total };
+  }
+  return { chunks };
 }
 
 interface Foot {
@@ -396,13 +401,10 @@ class Notes extends MeshBuilder {
   }
 }
 
-const arounds = new WeakMap<PlaceFile, Around>();
-
 /** The outside walls of one building, exactly as the city draws them. */
 export function facadeOf(place: PlaceFile, building: number, seed: number, doors: readonly Door[]): { pieces: FacadePiece[]; balconies: Balcony[] } {
   const b = place.buildings[building] as Building;
-  const around = arounds.get(place) ?? lookAround(place);
-  arounds.set(place, around);
+  const around = aroundOf(place);
   const solids = solidsOf(b).flatMap(({ rings, base, height }) => {
     const sound = height > base ? soundRings(rings) : null;
     return sound ? [{ rings: sound, base, height }] : [];
