@@ -53,6 +53,26 @@ What I ran it on: Linux 6.18.65 x86_64 (4 vCPUs, Node v22.23.5), headless Google
 - **Fix:** Call `keep()` on a periodic timer (e.g. every 60 s while playing, or after visiting a new floor when dirty) and on `pagehide`, coalescing overlapping writes so at most one `keep()` runs at a time.
 - **Sure:** sure from the code
 
+### 5. Opening and closing the area map (or New Game map) leaks an undisconnected `ResizeObserver` each time
+- **Kind:** leak
+- **How bad:** low
+- **Where:** `src/ui/flatMap.ts`, function `liveCanvas`; `src/ui/areaMap.ts`, function `showAreaMap`; `src/ui/newGame.ts`, function `showNewGame`
+- **How to see it:** In Chrome on Levittown (and Shibuya), wrap `window.ResizeObserver` to count active observers (constructed minus `disconnect()`):
+  - Before opening `地图`: `resizeObservers: 0`
+  - After opening and closing `地图` 5 times: `resizeObservers: 5` (10 times on Shibuya: `resizeObservers: 10`), still `5` / `10` after returning to the title screen.
+- **Why:** `liveCanvas` calls `new ResizeObserver(ask).observe(canvas)` and never returns a teardown function to call `observer.disconnect()` or `cancelAnimationFrame` on pending frames. In `showAreaMap`, `shut()` removes `screen` from the DOM without disconnecting the observer or calling the cleanup function returned by `attachTaps` (line 62).
+- **Fix:** Have `liveCanvas` return `{ draw, stop }` (calling `observer.disconnect()` and `cancelAnimationFrame`), and call both `stop()` and the `attachTaps` unsubscribe function inside `shut()` in `showAreaMap` (and on exit/cancel in `showNewGame`).
+- **Sure:** seen happening
+
+### 6. Closing the appearance screen (`外貌`) does not cancel its thumbnail-painting `requestAnimationFrame` queue
+- **Kind:** leak
+- **How bad:** low
+- **Where:** `src/ui/makePerson.ts`, function `makePerson` (`work` and `stop`)
+- **How to see it:** Inspect `makePerson`: `show()` queues ~50 thumbnail painters into `waiting` and schedules `requestAnimationFrame(work)` (lines 127–134), but `stop()` (lines 209–212) only cancels `loop` (`walk`), leaving `work` running until `waiting` drains onto detached `<canvas>` elements.
+- **Why:** The `work` RAF handle is not stored or cancelled in `stop()`, and `waiting` is not cleared.
+- **Fix:** Store `workLoop: number | null`, clear `waiting = []`, set `working = false`, and call `cancelAnimationFrame(workLoop)` inside `stop()`.
+- **Sure:** sure from the code
+
 ## Suspicions
 
 - `src/ui/title.ts`, function `download`: calls `link.click()` on a detached `<a>` element not appended to `document.body`; iPadOS Safari (especially standalone PWA mode) can ignore clicks on detached download links. Could not test in Safari here.
@@ -63,3 +83,4 @@ What I ran it on: Linux 6.18.65 x86_64 (4 vCPUs, Node v22.23.5), headless Google
 - **Area 1 — WebGL context loss (`src/render/stage.ts`):** Tested with `WEBGL_lose_context` (`loseContext()` -> `restoreContext()`) in Chrome on Levittown; Three.js `WebGLRenderer` calls `preventDefault()` on `webglcontextlost`, restores the context cleanly (`errors: []`), and resumes rendering (63 draw calls, 137,136 triangles).
 - **Area 1 — Thumb stick (`src/ui/stick.ts`):** `attachStick` properly clears `thumb`, `drag`, and `keys` on `pointerup`, `pointercancel`, `lostpointercapture`, `window.blur`, and `document.visibilitychange`, and cleanly aborts listeners on `remove()`.
 - **Area 2 — Save schema, migrations, export/import, SW (`src/sim/save/`, `src/sim/building/stored.ts`, `vite.config.ts`):** `parseSave` rejects non-objects, bad versions, and future versions cleanly; migrations v0→v4 are pure and validated by `SaveSchema`; `readExport` distinguishes truncated files (`damaged`) from unrelated files (`not-a-save`); `unpackFloor` bounds-checks counts and falls back cleanly on corruption; `advance` clamps `clock.minute` below 1440; `VitePWA` uses `registerType: 'prompt'` so a new service worker waits until restart.
+- **Area 3 — WebGL2 GPU resources & restart cycle (`src/render/city/build.ts`, `src/render/inside/build.ts`, `src/render/inside/furniture.ts`, `src/render/person.ts`, `src/render/pathMark.ts`, `src/render/weather.ts`, `src/game/play.ts`):** Measured WebGL2 `create*/delete*` counts across entering 6–10 buildings, climbing a 6-storey tower, and leaving to title + re-entering 3 times on Levittown: buffers (`26` on title, `362` in game), textures (`8` on title including the 2 cached `tileStack` singletons, `14` in game), programs (`3` / `19`), VAOs (`8` / `54`), DOM nodes (`37` / `42`), and JS heap (`52.9` → `53.2 MB` on title) stayed completely flat across all 3 restarts. `startPlay` properly removes its `visibilitychange` listener, `stick`, `taps`, and `world`.
