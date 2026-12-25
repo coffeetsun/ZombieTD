@@ -1,4 +1,5 @@
 import { area, centroid } from '../../core/poly.ts';
+import { runAll, type Steps } from '../../core/steps.ts';
 import type { PlaceFile } from '../place/shape.ts';
 
 /** How green the open land is, from 0 (paved) to 255 (lawn), in squares over the whole ground. */
@@ -19,13 +20,17 @@ const COUNTRY = 0.12;
 const TOWN = 0.13;
 
 /** Lawn around houses and in the open; paving around shops, flats and offices. */
-export function landUse(place: PlaceFile, reach: number): LandUse {
+export const landUse = (place: PlaceFile, reach: number): LandUse => runAll(landSteps(place, reach));
+
+export function* landSteps(place: PlaceFile, reach: number): Steps<LandUse> {
   const cell = (reach * 2) / SIZE;
   const origin = -reach;
   const lawn = new Float32Array(SIZE * SIZE);
   const all = new Float32Array(SIZE * SIZE);
   const steps = Math.ceil(REACH / cell);
-  for (const b of place.buildings) {
+  const total = place.buildings.length;
+  for (const [n, b] of place.buildings.entries()) {
+    if (n % 50 === 49) yield { done: n, total };
     const { x, z } = centroid(b.rings[0] ?? []);
     const weight = b.kind === 'misc' ? 0.3 : b.kind === 'house' ? 1 : Math.min(4, 1 + Math.abs(area(b.rings[0] ?? [])) / 300);
     const [col, row] = [Math.floor((x - origin) / cell), Math.floor((z - origin) / cell)];
@@ -40,6 +45,7 @@ export function landUse(place: PlaceFile, reach: number): LandUse {
       }
     }
   }
+  yield { done: total, total };
   const covered = place.buildings.reduce((sum, b) => sum + Math.abs(area(b.rings[0] ?? [])), 0) / (Math.PI * place.radius * place.radius);
   const houses = place.buildings.filter((b) => b.kind === 'house').length / Math.max(1, place.buildings.length);
   const open = covered > TOWN && houses < 0.3 ? 0 : COUNTRY;

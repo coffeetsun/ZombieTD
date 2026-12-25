@@ -12,7 +12,7 @@ import type { Building, PlaceFile } from '../place/shape.ts';
 import { stationOf } from '../place/trade.ts';
 import { groundWalls, HEADROOM, spotAlong, type Wall } from './edges.ts';
 import { groundOf } from './room.ts';
-import { storeysIn } from './storeys.ts';
+import { shapesOnGround } from './storeys.ts';
 
 /**
  * Where the doors of every building are. The insides are made from these, so a door that moved would open into a wall.
@@ -58,6 +58,11 @@ const MAIN_FROM_CORNER = 1;
 const AHEAD = 1;
 /** Doors are looked for this far apart along a wall. */
 const TRY = 0.25;
+
+/** So many spots along walls are tried between two stops. */
+const REST = 60;
+/** Looking for the street in front of a wall takes as long as so many of them. */
+const FACED = 5;
 
 type Width = Door['width'];
 interface Found {
@@ -108,63 +113,86 @@ class Doorman {
     const { b, walls } = this;
     const size = footprint(b);
     const width: Width = size >= TINY && WIDE.has(b.kind) ? 1.8 : 0.9;
-    const middles = walls.map((w, wall) => this.best(wall, width, w.long / 2, true));
-    const faces = walls.map((w, wall) => {
+    const middles: (Found | null)[] = [];
+    for (const [wall, w] of walls.entries()) middles.push(yield* this.best(wall, width, w.long / 2, true));
+    const faces: boolean[] = [];
+    for (const [wall, w] of walls.entries()) {
+      yield* this.rest(FACED);
       const found = middles[wall];
-      if (!found) return false;
+      if (!found) {
+        faces.push(false);
+        continue;
+      }
       const { x, z, nx, nz } = spotAlong(w, found.along);
-      return this.around.facesStreet(x + nx * 0.05, z + nz * 0.05, nx, nz, FACES);
-    });
+      faces.push(this.around.facesStreet(x + nx * 0.05, z + nz * 0.05, nx, nz, FACES));
+    }
     const front = this.longest((wall) => faces[wall] === true) ?? this.longest((wall) => middles[wall] !== null);
     const main = front === null ? yield* this.shutIn() : (middles[front] as Found);
     this.put('main', main, front === null && (walls[main.wall] as Wall).long < 2.4 ? 0.9 : this.fitting(main, width));
     if (size < TINY || front === null) return this.doors;
 
-    for (const shop of b.shops) this.shop(shop, faces);
+    for (const shop of b.shops) yield* this.shop(shop, faces);
     const luck = createRng(seed).fork('doors', b.id);
     if (size > BACK) {
-      const free = walls.flatMap((w, wall) => {
-        const found = wall === main.wall ? null : this.best(wall, 0.9, w.long * (0.25 + 0.5 * luck.next()), false);
-        return found ? [found] : [];
-      });
+      const free: Found[] = [];
+      for (const [wall, w] of walls.entries()) {
+        const found = wall === main.wall ? null : yield* this.best(wall, 0.9, w.long * (0.25 + 0.5 * luck.next()), false);
+        if (found) free.push(found);
+      }
       // One that looks at the street is the last choice.
       const hidden = free.filter((f) => !faces[f.wall]);
       const from = hidden.length > 0 ? hidden : free;
       if (from.length > 0) this.put('back', luck.pick(from), 0.9);
     }
     if (size > BAY_FROM && LORRIES.has(b.kind)) {
-      const wall = this.longest((n) => !faces[n] && this.bay(n) !== null) ?? this.longest((n) => this.bay(n) !== null);
-      if (wall !== null) this.put('bay', this.bay(wall) as Found, 3);
+      yield* this.bay((n) => !faces[n]);
     }
-    if (rule > 1) this.second(seed, faces, size);
+    if (rule > 1) yield* this.second(seed, faces, size);
     return this.doors;
   }
 
   /** What the second version adds. Nothing here may touch a door that is there already. */
-  private second(seed: number, faces: readonly boolean[], size: number): void {
+  private *second(seed: number, faces: readonly boolean[], size: number): Steps<void> {
     const { b, walls } = this;
     if (size > ENGINE_FROM && (b.kind === 'parking' || (b.kind === 'police_fire' && stationOf(this.place, this.building, seed) === 'fire'))) {
       // They come out into the street.
-      const wall = this.longest((n) => faces[n] === true && this.bay(n) !== null) ?? this.longest((n) => this.bay(n) !== null);
-      if (wall !== null) this.put('bay', this.bay(wall) as Found, 3);
+      yield* this.bay((n) => faces[n] === true);
     }
-    const shapes = storeysIn(b, seed).find((s) => s.floor === 0)?.shapes ?? [];
+    yield STOP;
+    const shapes = shapesOnGround(b);
+    yield STOP;
     if (shapes.length < 2) return;
     for (const shape of shapes) {
       const g = groundOf(shape);
       const behind = ({ x, z, nx, nz }: Pick<Door, 'x' | 'z' | 'nx' | 'nz'>): boolean => g.has(x - nx * 0.4, z - nz * 0.4);
       if (g.size < TINY || this.doors.some(behind)) continue;
-      const spots = walls.map((w, wall): Found | null => {
-        const found = w.edges.some((e) => behind(spotAlong(w, (e.from + e.to) / 2))) ? this.best(wall, 0.9, w.long / 2, true) : null;
-        return found && behind(spotAlong(w, found.along)) ? found : null;
-      });
+      const spots: (Found | null)[] = [];
+      for (const [wall, w] of walls.entries()) {
+        const found = w.edges.some((e) => behind(spotAlong(w, (e.from + e.to) / 2))) ? yield* this.best(wall, 0.9, w.long / 2, true) : null;
+        spots.push(found && behind(spotAlong(w, found.along)) ? found : null);
+      }
       const wall = this.longest((n) => faces[n] === true && spots[n] !== null) ?? this.longest((n) => spots[n] !== null);
       if (wall !== null) this.put('main', spots[wall] as Found, 0.9);
     }
   }
 
-  private bay(wall: number): Found | null {
-    return this.best(wall, 3, (this.walls[wall] as Wall).long / 2, false);
+  /** A bay in the longest wall that has room for one, of those that are `wanted` if any has. */
+  private *bay(wanted: (wall: number) => boolean): Steps<void> {
+    const spots: (Found | null)[] = [];
+    for (const [wall, w] of this.walls.entries()) spots.push(yield* this.best(wall, 3, w.long / 2, false));
+    const wall = this.longest((n) => wanted(n) && spots[n] !== null) ?? this.longest((n) => spots[n] !== null);
+    if (wall !== null) this.put('bay', spots[wall] as Found, 3);
+  }
+
+  /** How much was asked of the map since the last stop. */
+  private asked = 0;
+
+  /** Stops now and then: a large building has hundreds of metres of wall. */
+  private *rest(more: number): Steps<void> {
+    this.asked += more;
+    if (this.asked < REST) return;
+    this.asked = 0;
+    yield STOP;
   }
 
   private longest(fits: (wall: number) => boolean): number | null {
@@ -181,7 +209,7 @@ class Doorman {
   }
 
   /** On the wall toward the street that is nearest to the shop. Where there is no room it shares a door. */
-  private shop(shop: number, faces: readonly boolean[]): void {
+  private *shop(shop: number, faces: readonly boolean[]): Steps<void> {
     const p = this.place.points[shop];
     if (!p) return;
     let best: { wall: number; along: number; off: number } | null = null;
@@ -196,7 +224,7 @@ class Doorman {
     });
     if (best === null) return;
     const { wall, along } = best as Found;
-    const found = this.best(wall, 0.9, along, false);
+    const found = yield* this.best(wall, 0.9, along, false);
     if (found) this.put('shop', found, 0.9, shop);
   }
 
@@ -206,8 +234,9 @@ class Doorman {
   }
 
   /** The spot for a door nearest to `wish` on this wall, or null. Each try asks for less room, but never for less than there must be. */
-  private best(wall: number, width: Width, wish: number, main: boolean): Found | null {
+  private *best(wall: number, width: Width, wish: number, main: boolean): Steps<Found | null> {
     const { long } = this.walls[wall] as Wall;
+    yield* this.rest(1);
     if (!this.open(wall)) return null;
     const anchor = this.on[wall]?.[0];
     const step = anchor ? BAY : TRY;
@@ -223,6 +252,7 @@ class Doorman {
     for (const [corner, straight, wide] of tries) {
       if (long < wide + corner * 2) continue;
       for (let k = 0; k * step <= long; k++) {
+        yield* this.rest(1);
         for (const along of k === 0 ? [start] : [start + k * step, start - k * step]) if (this.fits(wall, along, wide, corner, straight)) return { wall, along };
       }
     }
@@ -372,7 +402,7 @@ function* wayAround(map: WalkMap, from: { x: number; z: number }, through: (x: n
   let looked = 0;
   for (let cost = 0; cost < lists.length; cost++) {
     for (const i of lists[cost] ?? []) {
-      if (looked++ % 4000 === 3999) yield STOP;
+      if (looked++ % 1500 === 1499) yield STOP;
       if (best.get(i)?.cost !== cost) continue;
       if (regions.isLargest(i)) {
         const line: { x: number; z: number }[] = [];
@@ -421,7 +451,7 @@ function* wayOut(map: WalkMap): Steps<Ways> {
       const list = lists[now] ?? [];
       for (; at < list.length; at++) {
         // Whoever comes in between goes on from here.
-        if (looked++ % 4000 === 3999) yield STOP;
+        if (looked++ % 1500 === 1499) yield STOP;
         const i = list[at] as number;
         if (cost[i] !== now) continue;
         for (let k = 0; k < 4; k++) {

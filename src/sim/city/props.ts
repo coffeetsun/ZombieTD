@@ -7,7 +7,7 @@ import type { PlaceFile, Street } from '../place/shape.ts';
 import { type Around, aroundOf, aroundSteps } from './around.ts';
 import { crossingSteps, KERB, PAVEMENT_WIDTH } from './ground.ts';
 import { isRoad, junctionSteps } from './junctions.ts';
-import { landUse } from './landUse.ts';
+import { landSteps } from './landUse.ts';
 import { type Chart, chartSteps, PASSES } from './chart.ts';
 import { netSteps } from './path.ts';
 import { solidsOf } from './solids.ts';
@@ -90,8 +90,8 @@ export function* propSteps(place: PlaceFile, seed: number, rule: DoorsRule = DOO
   const total = place.streets.length + place.buildings.length;
   yield { done: 0, total };
   yield* partOf(aroundSteps(place), { done: 0, total });
-  const maker = new Maker(place, seed, doors, { done: total, total });
-  yield { done: 0, total };
+  const maker = new Maker(place, seed, { done: total, total });
+  yield* maker.doorsAt(doors);
   for (const make of [maker.stops, maker.lamps, maker.cars, maker.treesOnMap, maker.streetTrees, maker.greens, maker.lawns, maker.pavements, maker.banks, maker.roofs]) {
     yield* make.call(maker);
     yield { done: total, total };
@@ -143,9 +143,20 @@ class Maker {
   private readonly now: { done: number; total: number };
   private count = 0;
 
-  constructor(place: PlaceFile, seed: number, doors: readonly Door[], now: { done: number; total: number }) {
+  constructor(place: PlaceFile, seed: number, now: { done: number; total: number }) {
     this.now = now;
-    for (const d of doors) {
+    this.place = place;
+    this.seed = seed;
+    this.around = aroundOf(place);
+    this.rng = createRng(seed).fork('props');
+    this.roads = place.streets.flatMap((s, i) => (isRoad(s) ? [{ s, i }] : []));
+    this.water = place.ground.filter((g) => g.cls === 'water').map((g) => ({ rings: g.rings, box: boxOf(g.rings[0] ?? []) }));
+  }
+
+  /** Nothing is put in front of these. */
+  *doorsAt(doors: readonly Door[]): Steps<void> {
+    for (const [n, d] of doors.entries()) {
+      if (n % 500 === 0) yield this.now;
       const [cx, cz] = [Math.floor(d.x / 4), Math.floor(d.z / 4)];
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
         const list = this.doorways.get(`${cx + i},${cz + j}`);
@@ -153,12 +164,6 @@ class Maker {
         else this.doorways.set(`${cx + i},${cz + j}`, [d]);
       }
     }
-    this.place = place;
-    this.seed = seed;
-    this.around = aroundOf(place);
-    this.rng = createRng(seed).fork('props');
-    this.roads = place.streets.flatMap((s, i) => (isRoad(s) ? [{ s, i }] : []));
-    this.water = place.ground.filter((g) => g.cls === 'water').map((g) => ({ rings: g.rings, box: boxOf(g.rings[0] ?? []) }));
   }
 
   /** Stops after so many calls. */
@@ -345,7 +350,7 @@ class Maker {
   /** Trees and bushes on the lawns between houses. */
   *lawns(): Steps<void> {
     const { radius } = this.place;
-    const land = landUse(this.place, radius);
+    const land = yield* partOf(landSteps(this.place, radius), this.now);
     yield this.now;
     let left = LAWN_TREES;
     const n = Math.floor((radius * 2) / LAWN);
@@ -550,15 +555,20 @@ function boxOf(ring: readonly number[]): [number, number, number, number] {
 
 /** Puts the things on the map, and takes away those that shut off a piece of ground that was open before. */
 function* keepOpen(map: WalkMap, all: readonly Prop[], doors: readonly Door[], total: number): Steps<Prop[]> {
-  const bare = { clear: map.clear.slice(), blocked: map.blocked.slice(), decks: map.decks?.clear.slice() };
   const now = { done: total, total };
+  const clear = map.clear.slice();
+  yield now;
+  const blocked = map.blocked.slice();
+  yield now;
+  const bare = { clear, blocked, decks: map.decks?.clear.slice() };
+  yield now;
   const before = yield* partOf(chartSteps(map), now);
   /** Whether most of the place could be reached from here before there was anything in the way. */
   const open = (i: number, level: 0 | 1 = 0): boolean => before.regionAt(i, level) === before.largest;
   let props = [...all];
   const putAll = function* (): Steps<void> {
     for (const [n, p] of props.entries()) {
-      if (n % 400 === 399) yield now;
+      if (n % 200 === 199) yield now;
       if (p.blocks > 0 && p.y === 0) block(map, blockOf(p));
     }
     yield now;
@@ -603,6 +613,7 @@ function* keepOpen(map: WalkMap, all: readonly Prop[], doors: readonly Door[], t
     props = kept;
     yield now;
     map.clear.set(bare.clear);
+    yield now;
     map.blocked.set(bare.blocked);
     if (bare.decks) map.decks?.clear.set(bare.decks);
     map.version++;

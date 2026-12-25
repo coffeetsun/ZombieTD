@@ -107,7 +107,7 @@ What I ran it on: Linux 6.18.65 x86_64 (4 vCPUs, Node v22.23.5), headless Google
 - **Why:** Several heavy phases run synchronously without yielding: `new Maker` calls `lookAround(place)` whole; each `Maker` method (`cars`, `lamps`, `roofs`, etc.) runs to completion before one `yield`, and `Maker.cars` linearly scans all `busy` junctions and `crossings` (`busy.some(...)`, `crossings.some(...)`) for every candidate car slot; `walkSteps` runs `prices()` and `layDecks()` whole without yielding; `doorSteps` yields only every 25 buildings even when `openWay` runs.
 - **Fix:** Yield inside `Maker` loops (or every ~50 roads/buildings), index `busy` junctions and `crossings` in a small grid in `Maker.cars`, and yield every few buildings inside `doorSteps` and inside `prices()` / `layDecks()`.
 - **Sure:** seen happening
-- **What became of it:** fixed in 832d4d4. The same cities; the longest step is about 20 ms, on the made-up place too.
+- **What became of it:** fixed in 832d4d4. The same cities; the longest step was about 20 ms then and is 7 ms since the merge of `main`, on the made-up place too.
 
 ### 9. Per-frame `toCut()` and per-tap `pick()` linearly scan all buildings with no spatial grid
 - **Kind:** slow

@@ -47,8 +47,8 @@ export function basementsOf(b: Building, seed: number): number {
   return createRng(seed).fork('basement', b.id).next() < 0.5 ? 1 : 0;
 }
 
-/** Every storey from the lowest up, before anybody asked whether it can be reached. */
-export function storeysIn(b: Building, seed: number): Storey[] {
+/** What a building covers on each floor above ground, worked out when it is asked for. */
+function coverOf(b: Building): (floor: number, base: number, height: number) => Shape[] {
   const solids = solidsOf(b);
   const lowest = Math.min(...solids.map((s) => s.base));
   const known = new Map<string, Shape[]>();
@@ -59,12 +59,32 @@ export function storeysIn(b: Building, seed: number): Storey[] {
     known.set(name, shapes);
     return shapes;
   };
+  return (floor, base, height) => {
+    // A solid belongs to a storey when it reaches up to somebody's chest in it.
+    const y = base + Math.min(height, 3) / 2;
+    return shapesAt(floor === 0 ? Math.max(y, lowest + 0.01) : y);
+  };
+}
+
+/** What the ground floor stands on, as `storeysIn` says it, without the work of all the other floors. */
+export function shapesOnGround(b: Building): Shape[] {
+  const cover = coverOf(b);
+  let base = 0;
+  for (const [floor, height] of heightsOf(b).entries()) {
+    const shapes = cover(floor, base, height);
+    if (shapes.length > 0) return shapes;
+    base += height;
+  }
+  return [];
+}
+
+/** Every storey from the lowest up, before anybody asked whether it can be reached. */
+export function storeysIn(b: Building, seed: number): Storey[] {
+  const cover = coverOf(b);
   const out: Storey[] = [];
   let base = 0;
   heightsOf(b).forEach((height, floor) => {
-    // A solid belongs to a storey when it reaches up to somebody's chest in it.
-    const y = base + Math.min(height, 3) / 2;
-    const shapes = shapesAt(floor === 0 ? Math.max(y, lowest + 0.01) : y);
+    const shapes = cover(floor, base, height);
     out.push({ floor, base, height, shapes, area: shapes.reduce((sum, s) => sum + sizeOf(s), 0) });
     base += height;
   });
