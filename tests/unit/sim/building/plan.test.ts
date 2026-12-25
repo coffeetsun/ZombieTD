@@ -95,8 +95,8 @@ test('each shop has a unit of its own behind its door, and a way into the buildi
 });
 
 /** Four walls around a room that has no door, in the middle of a box. */
-const sealed: FloorRule = function* (frame, storey, rng, _whole): Steps<FloorPlan> {
-  const plan = yield* bare(frame, storey, rng);
+const sealed: FloorRule = function* (frame, storey, rng, whole): Steps<FloorPlan> {
+  const plan = yield* bare(frame, storey, rng, whole);
   return { ...plan, doors: plan.doors.filter((d) => d.outer !== null || (plan.rooms[d.a]?.use !== 'room' && plan.rooms[d.b]?.use !== 'room')) };
 };
 
@@ -114,8 +114,8 @@ test('a rule whose floor cannot be walked gives way to one open room', () => {
   const storey = frame.storeys[1];
   if (!storey) throw new Error('no storey');
   // Its walls stand so that no door would fit into them either.
-  const shut: FloorRule = function* (f, s, rng): Steps<FloorPlan> {
-    const plan = yield* bare(f, s, rng);
+  const shut: FloorRule = function* (f, s, rng, whole): Steps<FloorPlan> {
+    const plan = yield* bare(f, s, rng, whole);
     const net = layOut([...segsOf([square(3, 3, 1.4)])]);
     const [ring] = net.faces;
     const id = plan.rooms.length;

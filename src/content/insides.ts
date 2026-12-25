@@ -46,7 +46,7 @@ const COMMON_LOOKS: Readonly<Record<string, RoomLook>> = {
   plant: STAIRS,
   lockers: look('wall-block', 'floor-concrete'),
   cycles: look('wall-plaster', 'floor-concrete'),
-  laundry: look('wall-tiles-blue', 'floor-tile'),
+  washing: look('wall-tiles-blue', 'floor-tile'),
   residents: look('wall-board', 'floor-boards'),
 };
 

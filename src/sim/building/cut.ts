@@ -34,6 +34,8 @@ export interface Use {
   home?: number;
   /** The room of a home that its front door opens into. */
   entry?: boolean;
+  /** It stays a room of its own though it is small: a landing. */
+  keep?: true;
 }
 
 export const DOOR = 0.9;
@@ -119,7 +121,8 @@ function runsOf(edges: readonly NetEdge[], name: (face: number) => number): Run[
           if (used[j]) return false;
           const [ox, oz] = [o.bx - o.ax, o.bz - o.az];
           const turn = (ox * dz - oz * dx) / long / Math.hypot(ox, oz);
-          if (Math.abs(turn) > 0.003) return false;
+          // A short piece may be a hair off by the rounding of its ends.
+          if (Math.abs(turn) > 0.003 && Math.abs(ox * dz - oz * dx) / long > 0.003) return false;
           const same = ox * dx + oz * dz > 0;
           return (same ? o.a === run.a && o.b === run.b : o.a === run.b && o.b === run.a) && (ahead ? (same ? o.ax === x && o.az === z : o.bx === x && o.bz === z) : same ? o.bx === x && o.bz === z : o.ax === x && o.az === z);
         });
@@ -159,7 +162,7 @@ class Doors {
   }
 
   /** Whether somebody has room to stand here, away from walls and slopes. */
-  private roomy(x: number, z: number): boolean {
+  private roomy(x: number, z: number, more: number): boolean {
     for (const r of this.runs) {
       const thick = r.a < 0 || r.b < 0 ? OUTER : INNER / 2;
       const [dx, dz] = [r.bx - r.ax, r.bz - r.az];
@@ -167,7 +170,7 @@ class Doors {
       const [ox, oz] = [x - r.ax - dx * t, z - r.az - dz * t];
       if (ox * ox + oz * oz < (thick + PERSON) ** 2) return false;
     }
-    return this.cores.every((c) => offBox(c, [c.land, -c.lane, longOf(c), c.lane], x, z) >= PERSON - 0.05);
+    return this.cores.every((c) => offBox(c, [c.land, -c.lane, longOf(c), c.lane], x, z) >= PERSON - 0.05 + more);
   }
 
   /** Whether nothing lies across the way through a door: two walls may run a hand's width apart. */
@@ -203,7 +206,8 @@ class Doors {
       const spots = runs.flatMap((r) => [...this.along(r)]).sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z));
       return this.keep(name, spots[0] ?? null);
     }
-    for (const r of runs) for (const door of this.along(r)) return this.keep(name, door);
+    // Not right beside the first step, if there is another spot.
+    for (const more of [0.12, 0]) for (const r of runs) for (const door of this.along(r, more)) return this.keep(name, door);
     return this.keep(name, null);
   }
 
@@ -213,7 +217,7 @@ class Doors {
   }
 
   /** Every spot for a door in a wall, from its middle outward. */
-  *along(r: Run): Generator<InnerDoor> {
+  *along(r: Run, more = 0): Generator<InnerDoor> {
     const [a, b] = r.a < r.b ? [r.a, r.b] : [r.b, r.a];
     const long = Math.hypot(r.bx - r.ax, r.bz - r.az);
     const most = long / 2 - DOOR / 2 - FROM_END;
@@ -226,7 +230,7 @@ class Doors {
       for (const off of k === 0 ? [0] : [Math.min(most, k * 0.15), -Math.min(most, k * 0.15)]) {
         const [x, z] = [(r.ax + r.bx) / 2 + dx * off, (r.az + r.bz) / 2 + dz * off];
         const [near, far] = [[x - nx * STEP, z - nz * STEP], [x + nx * STEP, z + nz * STEP]] as [[number, number], [number, number]];
-        if (this.lands(a, ...near) && this.lands(b, ...far) && this.roomy(...near) && this.roomy(...far) && this.through(r, near, far)) yield { a, b, x, z, nx, nz, width: DOOR, outer: null };
+        if (this.lands(a, ...near) && this.lands(b, ...far) && this.roomy(...near, more) && this.roomy(...far, more) && this.through(r, near, far)) yield { a, b, x, z, nx, nz, width: DOOR, outer: null };
       }
     }
   }
@@ -263,6 +267,16 @@ export function* cutFloor(frame: Frame, storey: Storey, { lines, useAt, order, l
   const inner = edges.map((e) => ({ ...e, left: pieces[e.left] ? e.left : -1, right: pieces[e.right] ? e.right : -1, long: Math.hypot(e.bx - e.ax, e.bz - e.az) }));
   const shared = inner.filter((e) => e.left >= 0 && e.right >= 0);
   for (const e of shared) if (piece(e.left).use.name !== null && piece(e.left).use.name === piece(e.right).use.name) join(e.left, e.right);
+  // A room that lines cross is as wide as all of it, not as its widest part.
+  const round = new Map<number, number>();
+  for (const e of inner) {
+    const [l, r] = [e.left < 0 ? -1 : root(e.left), e.right < 0 ? -1 : root(e.right)];
+    if (l !== r) for (const i of [l, r]) if (i >= 0) round.set(i, (round.get(i) ?? 0) + e.long);
+  }
+  for (const [i, long] of round) {
+    const own = pieces[i] as Piece;
+    own.wide = Math.max(own.wide, (2 * own.size) / long);
+  }
   let rounds = 0;
   /** Pieces that nobody can take. */
   const done = new Set<number>();
@@ -271,7 +285,7 @@ export function* cutFloor(frame: Frame, storey: Storey, { lines, useAt, order, l
     const roots = faces.map((_, i) => i).filter((i) => pieces[i] && parent[i] === i);
     const poor = roots.filter((i) => {
       const { use, size, wide } = pieces[i] as Piece;
-      const [least, thin] = use.home === undefined ? [SMALLEST, NARROW] : OWN_ROOM;
+      const [least, thin] = use.home === undefined && !use.keep ? [SMALLEST, NARROW] : OWN_ROOM;
       return use.core === undefined && (size < least || wide < thin) && !done.has(i);
     }).sort((a, b) => (pieces[a] as Piece).size - (pieces[b] as Piece).size)[0];
     if (poor === undefined) break;
@@ -357,7 +371,10 @@ export function* cutFloor(frame: Frame, storey: Storey, { lines, useAt, order, l
     const starts = new Set([...spots.filter((i) => i >= 0).map(root), ...rooms.filter((i) => piece(i).use.core !== undefined && piece(i).use.use === 'core')]);
     // On a floor in pieces each begins at its own stairs. Where there are none at all, at the largest room.
     if (starts.size === 0) starts.add([...rooms].sort((a, b) => piece(b).size - piece(a).size)[0] as number);
-    const [first] = [...starts].sort((a, b) => Number(piece(b).use.use === 'core') - Number(piece(a).use.use === 'core'));
+    // Stairs first, then where customers come in: a shop leads on to its stock, and the stock's own door is only its second.
+    const early = (i: number): number => (piece(i).use.use === 'core' ? 2 : piece(i).use.entry ? 1 : 0);
+    const inTurn = [...starts].sort((a, b) => early(b) - early(a));
+    const [first] = inTurn;
     const queue: { from: number; to: number; cost: number }[] = [];
     const add = (i: number): void => {
       reached.add(i);
@@ -382,7 +399,7 @@ export function* cutFloor(frame: Frame, storey: Storey, { lines, useAt, order, l
     if (first !== undefined) add(first);
     yield* grow();
     // Whatever else has a stair or a door to the street of its own.
-    for (const i of starts) {
+    for (const i of inTurn) {
       if (reached.has(i)) continue;
       add(i);
       yield* grow();

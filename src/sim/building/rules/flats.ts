@@ -1,11 +1,11 @@
 import { COMMON, HOME_ROOMS, LEADS, SHARED } from '../../../content/homes.ts';
-import { layOut, type Seg, type Shape, segsOf, sizeOf, spotIn } from '../../../core/planar.ts';
+import { type Seg, type Shape, segsOf, sizeOf, spotIn } from '../../../core/planar.ts';
 import { contains } from '../../../core/poly.ts';
-import type { Rng } from '../../../core/rng.ts';
+import { createRng, type Rng } from '../../../core/rng.ts';
 import type { Steps } from '../../../core/steps.ts';
-import { at, type Box, type Core, corners, INNER, liftBox, longOf, offBox, stairBox, within } from '../cores.ts';
+import { at, type Core, corners, INNER, longOf, offBox, within } from '../cores.ts';
 import { Corridors } from '../corridors.ts';
-import { clipLine, coreLines, coresOn, coreUse, cutFloor, type Use } from '../cut.ts';
+import { coreLines, coresOn, coreUse, cutFloor, type Use } from '../cut.ts';
 import type { Frame } from '../frame.ts';
 import { homeOfRooms } from '../home.ts';
 import type { FloorPlan, Room } from '../plan.ts';
@@ -13,8 +13,11 @@ import { type Pane, Plot, type Rect } from '../plot.ts';
 import { Ground, groundOf } from '../room.ts';
 import type { Storey } from '../storeys.ts';
 import { windowsOn } from '../windows.ts';
-import { bare, boxAt, linesOf, type Unit, unitSteps } from './bare.ts';
+import { bare, unitSteps } from './bare.ts';
+import { linesOf, type Unit } from './boxes.ts';
+import { around, blocksOf, cutBy, entrances, inBox, type Line, pieces, wellOf } from './blocks.ts';
 import { cutFlat } from './flatCuts.ts';
+import { fitUnits, unitLeads } from './units.ts';
 import { type Draft, FLAT_NEEDS } from './judge.ts';
 
 /** 2: flats go deeper, and what is dark is rooms for everybody instead of storage. */
@@ -28,9 +31,8 @@ const [LEAST, MOST] = [29, 138];
 const SIZES = [36, 48, 60, 74, 92] as const;
 /** A flat has this much glass at least, in metres, and this much wall for its front door. */
 const [GLASS, FRONT] = [1.1, 1.6];
-/** On this share of the floors that are cut alike a flat has a window at least. */
+/** On this share of the floors that are cut alike a flat has some glass at least. */
 const MOSTLY = 0.8;
-const PASSAGE = 1.6;
 /** Flats go so many metres back from their windows: what needs no light lies along the corridor. */
 const DEEP = 11.5;
 /** From this many square metres on two awkward flats are better than one. */
@@ -41,8 +43,6 @@ const ONE_ROOM = 66;
 const DEEP_FROM = 300;
 /** When homes take this share of a floor its corridors are well where they are. */
 const FULL = 0.8;
-/** Metres of floor before a stair. */
-const APRON = 1.35;
 /** Only blocks smaller than this are looked at for a stair that all but cuts them in two. */
 const NECKS = 260;
 const STOP = { done: 0, total: 1 };
@@ -64,6 +64,7 @@ interface Scheme {
   lines: Seg[];
   flats: Flat[];
   shared: (x: number, z: number) => string | null;
+  units: { lines: Seg[]; at(x: number, z: number): Use | null };
 }
 
 /** The outline of a floor by its coordinates: floors with the same one are cut alike, whichever is asked for first. */
@@ -76,7 +77,7 @@ const TRIES = 7;
 
 /** Corridors past the stairs, flats along them, each with windows and cut into rooms, and a lobby on the ground floor. */
 export function* flats(frame: Frame, storey: Storey, rng: Rng, whole: Rng): Steps<FloorPlan> {
-  if (storey.floor < 0) return yield* bare(frame, storey, rng);
+  if (storey.floor < 0) return yield* bare(frame, storey, rng, whole);
   const cores = coresOn(frame, storey.floor);
   const name = `${storey.floor === 0} ${cores.map((c) => c.id)} ${storey.shapes.map((s) => `${s[0]?.length} ${Math.round(sizeOf(s) * 100)}`)}`;
   const known = made.get(frame) ?? new Map<string, FloorPlan>();
@@ -111,25 +112,25 @@ const PLAIN = 110;
 /** A small floor that cannot be cut up: a lobby on the ground floor, and above it one room to live in. */
 export function* plainFlat(frame: Frame, storey: Storey): Steps<FloorPlan | null> {
   if (storey.area > PLAIN || storey.floor < 0) return null;
-  const units = storey.floor === 0 && frame.doors.some((d) => d.kind === 'shop') ? yield* unitSteps(frame, storey, coresOn(frame, 0)) : [];
+  const boxes = storey.floor === 0 && frame.doors.some((d) => d.kind === 'shop') ? yield* unitSteps(frame, storey, coresOn(frame, 0)) : [];
+  const units = yield* fitUnits(frame, storey, boxes, createRng(1).fork('plain', frame.id));
   const use = storey.floor === 0 ? 'lobby' : 'studio';
-  const useAt = (x: number, z: number): Use => {
-    const unit = units.find((u) => contains([u.corner.flat()], x, z));
-    return unit ? { use: 'unit', name: unit.name } : { use, name: use, ...(use === 'studio' ? { home: 0, entry: true } : {}) };
-  };
-  return yield* cutFloor(frame, storey, { lines: units.flatMap(linesOf), useAt, order: [use, 'core', 'unit', 'lift'] }, 'flats', FLATS);
+  const useAt = (x: number, z: number): Use => units.at(x, z) ?? { use, name: use, ...(use === 'studio' ? { home: 0, entry: true } : {}) };
+  return yield* cutFloor(frame, storey, { lines: units.lines, useAt, order: [use, 'core', 'lift'], ...(boxes.length > 0 ? { leads } : {}) }, 'flats', FLATS);
 }
 
 const rectsOf = (f: Flat): readonly Rect[] => (f.drafts[f.at] as Draft).rects;
 
-function* fromScheme(frame: Frame, storey: Storey, { lines, flats: homes, shared }: Scheme): Steps<FloorPlan> {
+function* fromScheme(frame: Frame, storey: Storey, { lines, flats: homes, shared, units }: Scheme): Steps<FloorPlan> {
   const useAt = (x: number, z: number): Use => {
     const home = homes.findIndex((f) => f.ground.has(x, z));
     const own = homes[home];
     const rect = own?.plot.rectAt(rectsOf(own), x, z);
     if (own && rect) return { use: rect.use, name: `${home} ${rect.room}`, home, entry: rectsOf(own).some((r) => r.entry && r.room === rect.room) };
+    const unit = units.at(x, z);
+    if (unit) return unit;
     const use = shared(x, z);
-    return use === null ? { use: 'store', name: null } : use.startsWith('unit') ? { use: 'unit', name: use } : { use, name: use };
+    return use === null ? { use: 'store', name: null } : { use, name: use };
   };
   for (let tries = 0; ; tries++) {
     const plan = yield* cutFloor(frame, storey, { lines: [...lines, ...homes.flatMap((f) => f.plot.lines(rectsOf(f)))], useAt, order: ['corridor', 'lobby', 'core', 'store', 'lift'], leads }, 'flats', FLATS);
@@ -167,17 +168,18 @@ export function cameOut(r: Room): string {
 
 /** Which doors there are on a floor of flats: one from what is shared into each, and none from one into another. */
 export function leads(from: Use, to: Use): number | null {
+  const units = unitLeads(from, to, 8);
+  if (units !== undefined) return units;
   const [out, into] = [SHARED.has(from.use), SHARED.has(to.use)];
   if (out && into) {
     // Behind a room for everybody there may be another, where no corridor reaches it.
     if (from.use === 'store') return to.use === 'store' ? 9 : null;
-    // A lift opens to where people wait for it, and a unit is no way through.
-    if (from.use === 'lift' || from.use === 'unit') return null;
+    // A lift opens to where people wait for it.
+    if (from.use === 'lift') return null;
     if (to.use === 'lift') return from.use === 'core' ? 6 : 1;
-    if (to.use === 'unit') return 8;
     return to.use === 'store' ? 4 : 1;
   }
-  if (out) return to.entry && from.use !== 'lift' && from.use !== 'unit' && from.use !== 'store' ? 5 : null;
+  if (out) return to.entry && from.use !== 'lift' && from.use !== 'store' ? 5 : null;
   if (into) return to.use === 'lift' || to.use === 'core' ? 40 : null;
   return from.home === to.home ? (LEADS[from.use]?.[to.use] ?? null) : null;
 }
@@ -187,7 +189,7 @@ const ASKED = 6;
 
 /**
  * The windows of a floor. Floors with one outline are cut alike, but on a wall against another building each has windows
- * where luck put them: so what counts is on how many of the floors a window is there.
+ * where luck put them: so what counts is on how many of the floors glass is there.
  */
 export function panesFor(frame: Frame, storey: Storey): Pane[] {
   const outline = outlineOf(storey);
@@ -213,19 +215,12 @@ export function panesFor(frame: Frame, storey: Storey): Pane[] {
   return out;
 }
 
-/** The box around an open stair with the landing before it, which a floor of flats closes off. */
-const WELL = 1.15;
-const wellOf = (c: Core): Box => {
-  const lift = liftBox(c);
-  const [, v0, , v1] = stairBox(c);
-  return [-WELL, lift ? Math.min(v0, lift[1]) : v0, longOf(c), lift ? Math.max(v1, lift[3]) : v1];
-};
-
 function* schemeOf(frame: Frame, storey: Storey, cores: readonly Core[], rng: Rng): Steps<Scheme> {
   const panes = panesFor(frame, storey);
   const units = storey.floor === 0 && frame.doors.some((d) => d.kind === 'shop') ? yield* unitSteps(frame, storey, cores) : [];
   const like = rng.pick(SIZES);
-  const out: Scheme = { lines: units.flatMap(linesOf), flats: [], shared: () => null };
+  const fitted = yield* fitUnits(frame, storey, units, rng.fork('units'));
+  const out: Scheme = { lines: fitted.lines, flats: [], shared: () => null, units: fitted };
   const tests: ((x: number, z: number) => string | null)[] = [];
   out.shared = (x, z) => {
     const unit = units.find((u) => contains([u.corner.flat()], x, z));
@@ -329,34 +324,11 @@ function* schemeOf(frame: Frame, storey: Storey, cores: readonly Core[], rng: Rn
   return out;
 }
 
-const around = (corner: readonly (readonly [number, number])[]): Seg[] => corner.map((p, i): Seg => [...p, ...(corner[(i + 1) % corner.length] as readonly [number, number])]);
-const inBox = (box: readonly (readonly [number, number])[], x: number, z: number): boolean => contains([box.flat()], x, z);
-
 /** The floor without its shops, as shapes that do not touch. */
 function withoutUnits(storey: Storey, units: readonly Unit[]): Shape[] {
   if (units.length === 0) return storey.shapes;
   return storey.shapes.flatMap((shape) => pieces(shape, units.flatMap(linesOf), (x, z) => (units.some((u) => contains([u.corner.flat()], x, z)) ? 1 : 0)).filter((p) => p.name === 0 && sizeOf(p.shape) > 3).map((p) => p.shape));
 }
-
-/** A shape cut by lines, with pieces of one name that touch made one. */
-function pieces(shape: Shape, lines: readonly Seg[], nameAt: (x: number, z: number) => number): { shape: Shape; name: number }[] {
-  const laid = layOut([...segsOf(shape), ...lines]);
-  const g = groundOf(shape);
-  const names = laid.faces.map((f) => {
-    const spot = spotIn(f);
-    return spot && g.has(spot.x, spot.z) ? nameAt(spot.x, spot.z) : -1;
-  });
-  const group = names.map((_, i) => i);
-  const find = (i: number): number => (group[i] === i ? i : find(group[i] as number));
-  for (const e of laid.edges) if (e.left >= 0 && e.right >= 0 && names[e.left] === names[e.right]) group[find(e.left)] = find(e.right);
-  const roots = names.flatMap((n, i) => (n >= 0 && group[i] === i ? [i] : []));
-  const net = laid.join(names.map((n, i) => (n < 0 ? -1 : roots.indexOf(find(i)))));
-  return roots.map((r, i) => ({ shape: net.faces[i] ?? [], name: names[r] as number })).filter((p) => (p.shape[0]?.length ?? 0) >= 6);
-}
-
-/** What is left of a floor between corridors, stairs and halls. */
-const blocksOf = (shape: Shape, cores: readonly Core[], lines: readonly Seg[], shared: (x: number, z: number) => string | null): Shape[] =>
-  pieces(shape, lines, (x, z) => (coreUse(cores, x, z) !== null || shared(x, z) !== null ? 1 : 0)).filter((p) => p.name === 0 && sizeOf(p.shape) > 2).map((p) => p.shape);
 
 /** Cuts a block into flats, half by half, as long as both halves can be homes. */
 function* chop(block: Shape, turn: number, isWay: (x: number, z: number) => boolean, panes: readonly Pane[], like: number, least: number, rng: Rng): Steps<Part[]> {
@@ -433,16 +405,7 @@ function shareOut(block: Shape, first: Plot, rng: Rng): Shape[] {
   return out;
 }
 
-type Line = [p0: number, q0: number, p1: number, q1: number];
 const ALL: Rect = { room: 'all', use: 'flat', box: [-50, -50, 400, 400] };
-
-function cutBy(shape: Shape, plot: Plot, [p0, q0, p1, q1]: Line): Shape[] {
-  const line = clipLine(shape, ...plot.fromOwn(p0, q0), ...plot.fromOwn(p1, q1));
-  return pieces(shape, line, (x, z) => {
-    const [p, q] = plot.toOwn(x, z);
-    return p0 === p1 ? Number(p > p0) : Number(q > q0);
-  }).map((h) => h.shape);
-}
 
 const sidesOf = (way: 'p' | 'q', line: number): Rect[] =>
   way === 'p' ? [{ room: 'a', use: '', box: [-50, -50, line, 400] }, { room: 'b', use: '', box: [line, -50, 400, 400] }] : [{ room: 'a', use: '', box: [-50, -50, 400, line] }, { room: 'b', use: '', box: [-50, line, 400, 400] }];
@@ -497,48 +460,6 @@ function halve(plot: Plot, goal: number, rng: Rng): Line | null {
   }
   if (best && (best.cost < 2.2 || plot.size > TOO_LARGE)) return best.line;
   return null;
-}
-
-interface Hall {
-  use: 'lobby' | 'corridor';
-  box: [x: number, z: number][];
-}
-
-/** From each door of the ground floor to the nearest corridor or stair: a lobby behind the main one, passages behind others. */
-function entrances(frame: Frame, g: Ground, cores: readonly Core[], ways: Corridors | null): Hall[] {
-  const out: Hall[] = [];
-  const before = cores.filter((c) => !c.open).map((c) => ({ c, goal: at(c, -APRON / 2, 0) }));
-  const goals: [number, number][] = [
-    ...cores.filter((c) => c.open).map((c) => at(c, -WELL / 2, 0)),
-    ...before.map((b) => b.goal),
-    ...(ways?.strips ?? []).flatMap(({ way, line, from, to }) => Array.from({ length: Math.max(2, Math.ceil((to - from) / 1.5)) }, (_, i, n = Math.max(2, Math.ceil((to - from) / 1.5))) => {
-      const v = from + 0.8 + ((to - from - 1.6) * i) / (n - 1);
-      return g.fromOwn(...(way === 'u' ? ([v, line] as const) : ([line, v] as const)));
-    })),
-  ];
-  for (const d of frame.doors) {
-    if (d.kind === 'shop' || !g.has(d.x - d.nx * 0.45, d.z - d.nz * 0.45)) continue;
-    const main = d.kind === 'main';
-    let best: { boxes: [number, number][][]; cost: number; goal: readonly [number, number] } | null = null;
-    const half = main ? (g.size < ONE ? 0.85 : 1.7) : Math.max(PASSAGE / 2, d.width / 2 + 0.35);
-    for (const [gx, gz] of goals.length > 0 ? goals : [[d.x - d.nx * 3, d.z - d.nz * 3] as [number, number]]) {
-      const [deep, side] = [(d.x - gx) * d.nx + (d.z - gz) * d.nz, (gz - d.z) * d.nx - (gx - d.x) * d.nz];
-      if (deep < 0.3) continue;
-      const first = boxAt(d, -half, half, -0.5, Math.max(main ? (g.size < ONE ? 1.5 : 2.6) : 1.2, deep + 0.75));
-      const turn = Math.abs(side) > half - 0.5;
-      const second = boxAt(d, Math.min(0, side) - (side < 0 ? 0.1 : 0), Math.max(0, side) + (side > 0 ? 0.1 : 0), deep - 0.75, deep + 0.75);
-      const cost = deep + Math.abs(side) * 1.1 + (turn ? 1.5 : 0);
-      if (best === null || cost < best.cost - 1e-6) best = { boxes: turn ? [first, second] : [first], cost, goal: [gx, gz] };
-    }
-    // The floor before a stair is part of the way to it, as wide as the stair and its lift.
-    const stair = before.find((b) => best !== null && Math.hypot(b.goal[0] - best.goal[0], b.goal[1] - best.goal[1]) < 1e-9)?.c;
-    if (stair && best) {
-      const lift = liftBox(stair);
-      best.boxes.push(corners(stair, [-APRON, Math.min(-stair.lane, lift?.[1] ?? 0), -INNER / 2, Math.max(stair.lane, lift?.[3] ?? 0)]));
-    }
-    for (const box of best?.boxes ?? []) out.push({ use: main ? 'lobby' : 'corridor', box });
-  }
-  return out;
 }
 
 /** The ends of a balcony along the back of a flat, if the outside shows one there. */

@@ -61,7 +61,7 @@ export function* cutHouse(frame: Frame, storey: Storey, rng: Rng, whole: Rng): S
   const cores = coresOn(frame, storey.floor);
   // One that is a tower, or has a shop in it, is no house inside.
   if (frame.cores.some((c) => !c.open)) return { plan: yield* flats(frame, storey, rng, whole), way: 'tower' };
-  if (storey.floor === 0 && frame.doors.some((d) => d.kind === 'shop')) return { plan: yield* bare(frame, storey, rng), way: 'shop' };
+  if (storey.floor === 0 && frame.doors.some((d) => d.kind === 'shop')) return { plan: yield* bare(frame, storey, rng, whole), way: 'shop' };
   const luck = whole.fork('floor', storey.floor);
   const parts: { plot: Plot; ground: ReturnType<typeof groundOf>; drafts: Draft[]; at: number; own: Core[]; doors: Door[] }[] = [];
   for (const [i, shape] of storey.shapes.entries()) {

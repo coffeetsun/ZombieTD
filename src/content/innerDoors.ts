@@ -31,7 +31,7 @@ export const INNER_DOORS: Readonly<Record<string, InnerDoorFacts>> = {
   refuse: door(8, 1, 'steel'),
   lockers: door(7, 0.8, 'steel'),
   cycles: door(7, 0.7, 'steel'),
-  laundry: door(6, 0.4, 'glass'),
+  washing: door(6, 0.4, 'glass'),
   residents: door(6, 0.3, 'glass'),
   // Until a kind has rooms of its own.
   room: door(3, 0.5, 'wood', 'white'),

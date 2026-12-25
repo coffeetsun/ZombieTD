@@ -9,6 +9,8 @@ import { groundOf } from './room.ts';
 import { reaches } from './floorWalk.ts';
 import { openFloor, ruleFor } from './rules/index.ts';
 import { type Storey, storeyAt, storeysIn } from './storeys.ts';
+import { type Tenants, tenantsOf } from './tenants.ts';
+import type { Kind } from '../../content/kinds.ts';
 
 export type { Core } from './cores.ts';
 export type { Storey } from './storeys.ts';
@@ -24,6 +26,9 @@ export interface Frame {
   /** As `doors.ts` gives them, and those of them that open into the building. */
   doors: Door[];
   rule: string;
+  kind: Kind;
+  /** Who rents what of it. */
+  tenants: Tenants;
   /** Pieces that no stair fits into, by floor. From outside they are there; inside they are shut. */
   shut: { floor: number; shape: Shape }[];
   /** What its walls show to the street: where the windows are, and the balconies. */
@@ -39,7 +44,7 @@ export function* frameSteps(place: PlaceFile, building: number, seed: number, do
   const frame = yield* bareFrame(place, building, seed, doors, kept);
   if (!frame) return null;
   yield { done: 0, total: 1 };
-  return { ...frame, ...facadeOf(place, building, seed, doors) };
+  return { ...frame, ...facadeOf(place, building, seed, doors), tenants: tenantsOf(place, building, seed, frame.doors, frame.storeys) };
 }
 
 function* bareFrame(place: PlaceFile, building: number, seed: number, doors: readonly Door[], kept?: readonly Core[]): Steps<Frame | null> {
@@ -117,7 +122,7 @@ function reachedFrom(b: Building, building: number, all: readonly Storey[], own:
     const piece = pieceAt(c.from, c);
     return piece !== undefined && has(c.from, piece);
   });
-  return { building, id: b.id, storeys, cores: used.map((c, id) => ({ ...c, id })), doors: [...own], rule: ruleFor(b.kind), shut, pieces: [], balconies: [] };
+  return { building, id: b.id, storeys, cores: used.map((c, id) => ({ ...c, id })), doors: [...own], rule: ruleFor(b.kind), kind: b.kind, tenants: { doors: new Map(), floors: new Map(), left: [] }, shut, pieces: [], balconies: [] };
 }
 
 export const storeyOf = (frame: Frame, floor: number): Storey | undefined => storeyAt(frame.storeys, floor);

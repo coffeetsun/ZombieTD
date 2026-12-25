@@ -150,7 +150,8 @@ describe.each(LANDMARKS)('%s', (name) => {
       sum.lost += frame.shut.length > 0 ? 1 : 0;
       kinds.set(b.kind, sum);
       const ground = frame.storeys.find((s) => s.floor === 0);
-      for (const d of frame.doors) if (Math.min(...(ground?.shapes.flat() ?? []).map((r) => distanceToRing(r, d.x, d.z))) > 0.3) off++;
+      // Where many parts were joined into one outline a door is a little off it. The plan of the floor moves it to the wall.
+      for (const d of frame.doors) if (Math.min(...(ground?.shapes.flat() ?? []).map((r) => distanceToRing(r, d.x, d.z))) > 0.4) off++;
     });
     console.log(name, Object.fromEntries(kinds));
     expect([...kinds.values()].reduce((n, k) => n + k.lost, 0)).toBeLessThanOrEqual(4);

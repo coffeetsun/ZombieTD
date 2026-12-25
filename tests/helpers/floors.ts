@@ -1,3 +1,4 @@
+import { backOf } from '../../src/content/units.ts';
 import { contains } from '../../src/core/poly.ts';
 import { homesOf } from '../../src/sim/building/home.ts';
 import { reaches } from '../../src/sim/building/floorWalk.ts';
@@ -15,7 +16,7 @@ export function planFlaws(plan: FloorPlan, frame: Frame): string[] {
   if (!storey) return ['no storey'];
   const sum = plan.rooms.reduce((n, r) => n + r.area, 0);
   if (Math.abs(sum - storey.area) > storey.area * 0.005) out.push(`rooms fill ${sum} of ${storey.area}`);
-  for (const r of plan.rooms) if (r.area < (plan.rule === 'bare' ? 4 : 1.3) && storey.area >= 4 && r.core === null) out.push(`room ${r.id} is ${r.area}`);
+  for (const r of plan.rooms) if (r.area < (plan.rule === 'bare' && !backOf(r.use) ? 4 : 1.3) && storey.area >= 4 && r.core === null) out.push(`room ${r.id} is ${r.area}`);
   for (const d of plan.doors) {
     const wall = plan.walls.find((w) => {
       const long = Math.hypot(w.bx - w.ax, w.bz - w.az);

@@ -64,4 +64,4 @@ function checkHomes(plan: FloorPlan, frame: Frame, where: string, out: Blocks): 
 }
 
 export const inWords = (b: Blocks): string =>
-  `${b.floors} floors, ${b.fell} fell back, ${b.homes} homes, ${b.dark.length} with no window; largest store ${b.largest.size.toFixed(0)} m² (${b.largest.where}); ${[...b.share].filter(([u]) => ['corridor', 'store', 'laundry', 'cycles', 'lockers', 'plant', 'residents', 'refuse'].includes(u)).map(([u, s]) => `${u} ${(s * 100).toFixed(1)}%`).join(', ')}`;
+  `${b.floors} floors, ${b.fell} fell back, ${b.homes} homes, ${b.dark.length} with no window; largest store ${b.largest.size.toFixed(0)} m² (${b.largest.where}); ${[...b.share].filter(([u]) => ['corridor', 'store', 'washing', 'cycles', 'lockers', 'plant', 'residents', 'refuse'].includes(u)).map(([u, s]) => `${u} ${(s * 100).toFixed(1)}%`).join(', ')}`;

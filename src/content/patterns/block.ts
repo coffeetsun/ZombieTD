@@ -3,7 +3,7 @@ import { back, g, may, maybe, one, type Pattern, type Role, row, run, single, si
 
 /** Rooms that everybody in a block shares. */
 export const BLOCK_PATTERNS: Partial<Record<Role, readonly Pattern[]>> = {
-  laundry: [
+  washing: [
     { name: 'washers and dryers', groups: [g('blank', ...run('washer-coin', 6)), g('blank', ...run('dryer-stack', 4)), maybe('wall', one('table-folding')), maybe('blank', one('bench')), maybe('corner', one('drinks-machine'))], rows: { units: [back('washer-coin')], aisle: 1.4, most: 2 } },
     { name: 'around a table', groups: [g('blank', ...run('washer-coin', 5)), maybe('middle', with_(single('table-folding'), may({ piece: 'laundry-basket', u: 1.1, v: 0, turn: 0 }))), maybe('blank', ...run('washer-coin', 4)), maybe('blank', one('dryer-stack')), maybe('blank', row('chair', 'chair', 'chair?'))], rows: { units: [single('table-folding')], aisle: 1.5, most: 2 } },
     { name: 'towers and carts', groups: [g('blank', ...run('dryer-stack', 5)), g('blank', ...run('washer-coin', 4)), maybe('corner', one('laundry-cart')), maybe('wall', one('laundry-cart')), maybe('wall', one('ironing-board')), maybe('blank', one('notice'))], rows: { units: [back('dryer-stack'), back('washer-coin')], aisle: 1.5, most: 2 } },
@@ -34,7 +34,7 @@ export const BLOCK_PATTERNS: Partial<Record<Role, readonly Pattern[]>> = {
 };
 
 export const BLOCK_NEEDS: Partial<Record<Role, readonly (readonly PieceId[])[]>> = {
-  laundry: [['washer-coin', 'washer']],
+  washing: [['washer-coin', 'washer']],
   cycles: [['bike-rack', 'bicycle']],
   lockers: [['cage', 'shelf-metal', 'box']],
   plant: [['switch-board', 'pump', 'boiler']],
@@ -42,17 +42,17 @@ export const BLOCK_NEEDS: Partial<Record<Role, readonly (readonly PieceId[])[]>>
 };
 
 export const BLOCK_EXTRAS: Partial<Record<Role, readonly PieceId[]>> = {
-  laundry: ['bench', 'laundry-cart', 'laundry-basket', 'plant', 'notice'],
+  washing: ['bench', 'laundry-cart', 'laundry-basket', 'plant', 'notice'],
   cycles: ['bicycle', 'bicycle', 'boxes', 'shelf-metal'],
   lockers: ['cage', 'box', 'boxes', 'shelf-metal'],
   plant: ['pump', 'switch-board', 'water-tank', 'mop', 'box'],
   residents: ['plant-tall', 'armchair', 'bookcase', 'sofa-two', 'plant', 'chairs-stacked', 'bookcase-low'],
 };
 export const BLOCK_ON_WALLS: Partial<Record<Role, readonly PieceId[]>> = {
-  laundry: ['clock', 'calendar'],
+  washing: ['clock', 'calendar'],
   residents: ['picture', 'poster', 'clock', 'photos', 'picture-tall'],
   cycles: ['pipes'],
   plant: ['pipes', 'pipes'],
 };
-export const BLOCK_ON_TOP: Partial<Record<Role, readonly PieceId[]>> = { residents: ['books', 'papers', 'vase', 'dishes', 'plant-small'], laundry: ['bottles', 'papers'] };
-export const BLOCK_ABOUT: Partial<Record<Role, readonly PieceId[]>> = { laundry: ['clothes', 'laundry-basket'], lockers: ['box', 'boxes'], refuse: ['box', 'papers'], cycles: ['box'] };
+export const BLOCK_ON_TOP: Partial<Record<Role, readonly PieceId[]>> = { residents: ['books', 'papers', 'vase', 'dishes', 'plant-small'], washing: ['bottles', 'papers'] };
+export const BLOCK_ABOUT: Partial<Record<Role, readonly PieceId[]>> = { washing: ['clothes', 'laundry-basket'], lockers: ['box', 'boxes'], refuse: ['box', 'papers'], cycles: ['box'] };

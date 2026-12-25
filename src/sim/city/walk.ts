@@ -342,8 +342,9 @@ export const indexAt = (map: WalkMap, x: number, z: number): number => {
 export function fill(map: WalkMap, rings: readonly (readonly number[])[], mark: (index: number) => void): void {
   let [low, high] = [Infinity, -Infinity];
   for (const ring of rings) for (let i = 1; i < ring.length; i += 2) [low, high] = [Math.min(low, ring[i] as number), Math.max(high, ring[i] as number)];
-  const first = Math.max(0, Math.ceil((low - map.originZ) / map.cell - 0.5));
-  const last = Math.min(map.height - 1, Math.floor((high - map.originZ) / map.cell - 0.5));
+  // A hair more than the outline: which of two neighbours has a row on their line is decided below, by the same sum for both.
+  const first = Math.max(0, Math.ceil((low - map.originZ) / map.cell - 0.5 - 1e-6));
+  const last = Math.min(map.height - 1, Math.floor((high - map.originZ) / map.cell - 0.5 + 1e-6));
   const cuts: number[] = [];
   for (let row = first; row <= last; row++) {
     const z = map.originZ + (row + 0.5) * map.cell;

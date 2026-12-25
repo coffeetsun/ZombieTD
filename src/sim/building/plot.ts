@@ -61,6 +61,8 @@ export class Plot {
   /** Where along the front people can come in. */
   readonly from: number;
   readonly to: number;
+  /** Metres of front along which people can come in. Nought where there is no way in at all. */
+  readonly way: number;
   /** How far in the front lies, where the shape goes on beside it. */
   readonly step: number;
   private readonly c: number;
@@ -129,7 +131,8 @@ export class Plot {
       }
       if (quarter === 0 && best === null) best = { c, s, from: box[0], to: box[2], at: box[1], box, long: 0 };
     }
-    const { c, s, from, to, at, box } = best as NonNullable<typeof best>;
+    const { c, s, from, to, at, box, long } = best as NonNullable<typeof best>;
+    this.way = long;
     [this.c, this.s, this.x0, this.z0] = [c, s, box[0], box[1]];
     [this.wide, this.deep] = [box[2] - box[0], box[3] - box[1]];
     [this.from, this.to, this.step] = [Math.max(0, from - box[0]), Math.min(this.wide, to - box[0]), Math.max(0, at - box[1])];
@@ -179,8 +182,8 @@ export class Plot {
   }
 
   /** A part of it, to be cut on: the same way in, no glass. */
-  like(part: Shape): Plot {
-    return new Plot(part, this.turn, this.isWay, [], true);
+  like(part: Shape, rough = true): Plot {
+    return new Plot(part, this.turn, this.isWay, [], rough);
   }
 
   toOwn(x: number, z: number): [p: number, q: number] {
@@ -203,6 +206,37 @@ export class Plot {
   holds(p: number, q: number): boolean {
     const [k, r] = [Math.floor(p / this.cell) + 1, Math.floor(q / this.cell) + 1];
     return k >= 0 && r >= 0 && k < this.cols && r < this.rows && this.base[r * this.cols + k] === 0;
+  }
+
+  /** Square metres of a room that lie apart from the most of it, by ways that somebody could squeeze through. */
+  cutOff({ labels }: Measured, own: number): number {
+    const { cols, cell, rough } = this;
+    const body = (i: number): boolean => {
+      if (labels[i] !== own) return false;
+      return rough || (labels[i - 1] === own && labels[i + 1] === own && labels[i - cols] === own && labels[i + cols] === own);
+    };
+    const seen = new Uint8Array(labels.length);
+    let [most, all] = [0, 0];
+    for (let from = 0; from < labels.length; from++) {
+      if (seen[from] || !body(from)) continue;
+      const list = [from];
+      seen[from] = 1;
+      for (const i of list) for (const j of [i - 1, i + 1, i - cols, i + cols]) if (!seen[j] && body(j)) {
+        seen[j] = 1;
+        list.push(j);
+      }
+      all += list.length;
+      most = Math.max(most, list.length);
+    }
+    return (all - most) * cell * cell;
+  }
+
+  /** Square metres of it that lie in a box. */
+  within([p0, q0, p1, q1]: Rect['box']): number {
+    const from = (v: number): number => Math.max(1, Math.round(v / this.cell) + 1);
+    let n = 0;
+    for (let r = from(q0); r <= Math.min(this.rows - 1, Math.round(q1 / this.cell)); r++) for (let k = from(p0); k <= Math.min(this.cols - 1, Math.round(p1 / this.cell)); k++) if (this.base[r * this.cols + k] === 0) n++;
+    return n * this.cell * this.cell;
   }
 
   private squareAt(x: number, z: number): number {
