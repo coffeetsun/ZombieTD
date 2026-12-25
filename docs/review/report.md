@@ -21,6 +21,38 @@ What I ran it on: Linux 6.18.65 x86_64 (4 vCPUs, Node v22.23.5), headless Google
 - **Fix:** Add `clear()` to `Taps` (`held.clear(); one = null; last = null;`) and in both `attachTaps` and `attachOrbit` listen for `lostpointercapture` (removing `e.pointerId`), `window` `blur`, and `document` `visibilitychange` (clearing all tracked pointers). Also add `blur`/`visibilitychange` clearing to `attachPanZoom` in `src/ui/flatMap.ts`.
 - **Sure:** seen happening
 
+### 2. Two tabs on the same save silently overwrite newer progress
+- **Kind:** save
+- **How bad:** high
+- **Where:** `src/game/play.ts`, function `startPlay` (`keep`); `src/game/saves.ts`, function `openSaves` (`write`)
+- **How to see it:** In Chrome with two tabs on the same origin:
+  1. Both Tab A and Tab B load save `shared-save` (player at `(0, 0)`, `floors: 0`).
+  2. Tab B enters building 0 floor 0 (`x: 61.4, z: -277.54`, `floors: 1`) and clicks `返回标题` -> IndexedDB holds Tab B's position and visited floor.
+  3. Tab A clicks `返回标题` (or is backgrounded) -> IndexedDB is overwritten with `{ x: 0, z: 0, building: null, floors: 0 }`, silently erasing Tab B's progress.
+- **Why:** `keep()` blindly calls `store.write({ ...save, ...world?.insides.visited(), ... })` with no tab lock (`navigator.locks` / `BroadcastChannel`) and no optimistic concurrency check on the record's `savedAt` timestamp.
+- **Fix:** Hold a per-save lock with `navigator.locks.request('save:' + save.id, { ifAvailable: true }, ...)` (falling back to a `BroadcastChannel` lease) or check `savedAt` inside the `readwrite` transaction before `store.put`, refusing or warning instead of clobbering a newer write.
+- **Sure:** seen happening
+
+### 3. Slow or blocked IndexedDB startup hides all saves with no Retry button, and concurrent reconnects leak open DB handles
+- **Kind:** save
+- **How bad:** middle
+- **Where:** `src/game/saves.ts`, functions `openDatabase` and `openSaves`; `src/ui/title.ts`, function `showTitle` (`render`)
+- **How to see it:** Run `openSaves(fakeFactory)` where the first `open()` fails or takes > 4 s (`OPEN_WAIT_MS`), then call `store.list()` and two concurrent `writeSetting` calls:
+  - `store.usable` is `false` and `store.list()` returns `{ ok: true, value: [] }`. Because `listed.ok` is `true`, `showTitle` renders no Retry button (`listed.ok ? null : button(S.retry, ...)`), hiding all saves until a full page reload.
+  - When `db === null` (initial failure, Safari dropping a backgrounded connection, or `onversionchange`), two concurrent `run()` calls both execute `connect()`: `openCount` is `2`, `closedCount` is `0` — the first `IDBDatabase` handle is overwritten and never closed, which can block future `onupgradeneeded` migrations.
+- **Why:** `openDatabase` has no `onblocked` handler; `list()` returns `ok([])` instead of attempting `connect()` or returning an error when `!usable`; and `connect()` does not share an in-flight `connecting` promise.
+- **Fix:** Deduplicate `connect()` via a shared `let opening: Promise<IDBDatabase> | null = null` promise (closing any superseded handle), handle `request.onblocked`, and either let `list()` attempt `connect()` once or return `err('storage-failed')` when `!usable` so the title shows Retry.
+- **Sure:** seen happening
+
+### 4. No periodic autosave or `pagehide` flush during play
+- **Kind:** save
+- **How bad:** middle
+- **Where:** `src/game/play.ts`, function `startPlay`
+- **How to see it:** Inspect `startPlay`: `keep()` is called only in `visibilitychange` (when `hidden`), `back` button click, and `openMaker`'s `done` callback. There is no interval autosave and no `pagehide` listener.
+- **Why:** On iPadOS Safari / standalone PWA, a WebGL memory-pressure kill, tab crash, or quick swipe-close does not guarantee a `visibilitychange` async IndexedDB transaction completes, losing all visited floors, player position, game clock, and played time from the entire session.
+- **Fix:** Call `keep()` on a periodic timer (e.g. every 60 s while playing, or after visiting a new floor when dirty) and on `pagehide`, coalescing overlapping writes so at most one `keep()` runs at a time.
+- **Sure:** sure from the code
+
 ## Suspicions
 
 - `src/ui/title.ts`, function `download`: calls `link.click()` on a detached `<a>` element not appended to `document.body`; iPadOS Safari (especially standalone PWA mode) can ignore clicks on detached download links. Could not test in Safari here.
@@ -30,3 +62,4 @@ What I ran it on: Linux 6.18.65 x86_64 (4 vCPUs, Node v22.23.5), headless Google
 
 - **Area 1 — WebGL context loss (`src/render/stage.ts`):** Tested with `WEBGL_lose_context` (`loseContext()` -> `restoreContext()`) in Chrome on Levittown; Three.js `WebGLRenderer` calls `preventDefault()` on `webglcontextlost`, restores the context cleanly (`errors: []`), and resumes rendering (63 draw calls, 137,136 triangles).
 - **Area 1 — Thumb stick (`src/ui/stick.ts`):** `attachStick` properly clears `thumb`, `drag`, and `keys` on `pointerup`, `pointercancel`, `lostpointercapture`, `window.blur`, and `document.visibilitychange`, and cleanly aborts listeners on `remove()`.
+- **Area 2 — Save schema, migrations, export/import, SW (`src/sim/save/`, `src/sim/building/stored.ts`, `vite.config.ts`):** `parseSave` rejects non-objects, bad versions, and future versions cleanly; migrations v0→v4 are pure and validated by `SaveSchema`; `readExport` distinguishes truncated files (`damaged`) from unrelated files (`not-a-save`); `unpackFloor` bounds-checks counts and falls back cleanly on corruption; `advance` clamps `clock.minute` below 1440; `VitePWA` uses `registerType: 'prompt'` so a new service worker waits until restart.
