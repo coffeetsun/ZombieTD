@@ -142,3 +142,14 @@ test('somebody whose spot is taken stands in the same room, and can walk out of 
   const at = freeIn(plan, map, shut);
   expect(chart.size[chart.regionAt(indexAt(map, at.x, at.z), 0)]).toBeGreaterThan(20);
 });
+
+test('under a low ceiling nothing goes through it', () => {
+  for (const [kind, ring] of [['flats', block], ['house', square(0, 0, 12, 9)]] as const) {
+    const frame = made(ring as number[], kind, 6.45, 1, { floors: [2.15, 2.15, 2.15] });
+    for (const { floor, height } of frame.storeys) {
+      const { placed } = filled(frame, floor, 1);
+      expect(placed.length).toBeGreaterThan(10);
+      expect(placed.filter((p) => p.y + pieceOf(p.piece).size[2] > height - 0.04).map((p) => p.piece)).toEqual([]);
+    }
+  }
+});

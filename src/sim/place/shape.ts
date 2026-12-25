@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { KINDS } from '../../content/kinds.ts';
+import { TRADES } from '../../content/trades.ts';
 
 /**
  * The game's own description of a place, made once and kept in the save.
@@ -49,6 +50,8 @@ const PointSchema = z.object({
   kind: z.enum(KINDS).nullable(),
   /** The need it meets, if any. A pharmacy and a tool shop are both of kind `shop`. */
   gives: z.enum(NEEDS).nullable(),
+  /** What it really is. Null for trees, and in saves from before there were trades: ask `tradeOf`. */
+  trade: z.enum(TRADES).nullable(),
   name: z.string().nullable(),
   /** Index of the building it is in. */
   building: z.number().int().min(0).nullable(),

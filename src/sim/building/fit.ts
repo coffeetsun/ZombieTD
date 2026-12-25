@@ -33,6 +33,8 @@ export interface Quad {
   y1: number;
 }
 
+/** Nothing comes nearer to the ceiling than this: the floor lies a little over the foot of its storey. */
+const CEILING = 0.05;
 /** Things may touch, give or take this. */
 const TOUCH = 0.006;
 /** Nothing stands this near before a door. */
@@ -103,6 +105,8 @@ export interface Snapshot {
 
 export class Fit {
   readonly room: Room;
+  /** From the floor to the ceiling, in metres. */
+  private readonly tall: number;
   readonly faces: Face[] = [];
   readonly standing: Standing[] = [];
   readonly doorZones: Quad[] = [];
@@ -127,8 +131,9 @@ export class Fit {
   /** Squares that must stay joined, in groups that hang together without furniture. */
   private groups: number[][] = [];
 
-  constructor(plan: FloorPlan, room: Room, map: WalkMap, cores: readonly Core[], glass: readonly Glass[]) {
+  constructor(plan: FloorPlan, room: Room, map: WalkMap, cores: readonly Core[], glass: readonly Glass[], tall = Infinity) {
     this.room = room;
+    this.tall = tall;
     const rings = [room.ring, ...room.holes];
     this.ground = groundOf(rings);
     this.cell = map.cell;
@@ -400,6 +405,7 @@ export class Fit {
   /** Whether one thing can be there, apart from whether people still get past. */
   private free(piece: Piece, q: Quad): boolean {
     const flat = piece.flat === true;
+    if (q.y1 > this.tall - CEILING) return false;
     if (!this.ground.has(q.x, q.z) || this.walls.some((w) => meet(w, q))) return false;
     if (!flat && this.doorZones.some((d) => q.y0 < d.y1 && meet(d, q, 0.01))) return false;
     if (!flat && !piece.drape && !(piece.is === 'bed' || piece.is === 'seat') && this.glass.some((g) => q.y1 > Math.max(SILL, g.low) + 0.005 && q.y0 < g.y1 && meet(g, q, 0.02))) return false;

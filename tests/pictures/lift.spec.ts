@@ -24,7 +24,7 @@ test('the buttons in a lift: every floor is there, one rides down to a basement,
   await page.getByRole('button', { name: S.importSave }).waitFor();
   const chosen = page.waitForEvent('filechooser');
   await tap(page, S.importSave);
-  await (await chosen).setFiles({ name: 'save.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ game: 'moshi', version: 4, save })) });
+  await (await chosen).setFiles({ name: 'save.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ game: 'moshi', version: 5, save })) });
   await tap(page, S.continue);
   const panel = page.locator('.lift');
   await expect(panel).toBeVisible({ timeout: 40_000 });

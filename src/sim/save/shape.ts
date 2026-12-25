@@ -1,10 +1,11 @@
 import { z } from 'zod';
+import { DOORS_RULE } from '../building/doors.ts';
 import { defaultLook, LookSchema } from '../person/look.ts';
 import { StoredCoreSchema, StoredFloorSchema } from '../building/stored.ts';
 import { PlaceSchema } from '../place/shape.ts';
 
 /** Raise this with every change of shape, and add a migration in migrate.ts. */
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 export const SaveSchema = z.object({
   version: z.literal(SAVE_VERSION),
@@ -13,6 +14,8 @@ export const SaveSchema = z.object({
   seed: z.number().int().min(0).max(0xffffffff),
   /** The place file. Null only in saves from before there were places. */
   place: PlaceSchema.nullable(),
+  /** Which version of the rule for doors its city was made with: `src/sim/building/doors.ts`. */
+  doorsRule: z.union([z.literal(1), z.literal(2)]),
   /** How the player's person looks. */
   person: LookSchema,
   player: z.object({
@@ -48,6 +51,7 @@ export function newSave(id: string, name: string, seed: number): Save {
     name,
     seed,
     place: null,
+    doorsRule: DOORS_RULE,
     person: defaultLook(),
     player: { x: 0, z: 0, floor: 0, building: null, stair: null },
     clock: { day: 1, minute: 480 },

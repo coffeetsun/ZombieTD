@@ -97,3 +97,17 @@ test('the camera comes closer and then leaves the distance to the player', () =>
   expect(distance).toBe(INDOORS);
   expect(goal).toBeNull();
 });
+
+test('a wall that was down when the floor was left stands again', () => {
+  const list = [0, 1, 2].map((i): Standing => ({ ax: i, az: 0, bx: i + 1, bz: 0, base: 0, top: 3, rooms: [0, 1] }));
+  const levels = new WallLevels(list, 8);
+  levels.update([1], 1);
+  expect(levels.levels[2]).toBeCloseTo(1);
+  expect(levels.flatten(WHOLE)).toBe(true);
+  expect([...levels.levels]).toEqual(Array.from({ length: 8 }, () => WHOLE));
+  expect(levels.flatten(WHOLE)).toBe(false);
+  // And one that is only lowered with all the others comes up on its own when somebody goes in.
+  levels.flatten(1.2);
+  levels.update([], 1);
+  expect(levels.levels[2]).toBe(WHOLE);
+});

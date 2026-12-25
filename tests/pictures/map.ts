@@ -11,6 +11,7 @@ const NAMES: Record<Landmark, string> = {
   'shibuya-crossing': '涩谷十字路口, 东京, 日本',
   'sapporo-station': '札幌站, 北海道, 日本',
   levittown: 'Levittown, New York',
+  'bowdoin-square': 'Bowdoin Square, Boston',
 };
 
 const CORS = { 'access-control-allow-origin': '*' };

@@ -64,7 +64,7 @@ export function* furnishing(plan: FloorPlan, frame: Frame, seed: number): Steps<
     out.patterns.set(room.id, one.name);
     yield STOP;
   }
-  out.placed.push(...numbers(plan, homes.map((l) => l.home)));
+  out.placed.push(...numbers(plan, homes.map((l) => l.home), frame.storeys.find((s) => s.floor === plan.floor)?.height ?? 3));
   // Rooms were looked at one by one. Should a way be shut all the same, what shuts it goes.
   const bare = new Set((yield* reachSteps(plan, frame)).cutOff);
   for (let tries = 0; ; tries++) {
@@ -102,9 +102,9 @@ class RoomJob {
 
   constructor(plan: FloorPlan, frame: Frame, room: Room, role: Role, people: Household, map: WalkMap, glass: readonly Glass[], rng: Rng, order: Rng, at: number) {
     [this.plan, this.room, this.role, this.people, this.rng, this.order, this.at] = [plan, room, role, people, rng, order, at];
-    this.fit = new Fit(plan, room, map, coresOn(frame, plan.floor), glass);
-    this.empty = this.fit.snapshot();
     this.tall = frame.storeys.find((s) => s.floor === plan.floor)?.height ?? 3;
+    this.fit = new Fit(plan, room, map, coresOn(frame, plan.floor), glass, this.tall);
+    this.empty = this.fit.snapshot();
   }
 
   *run(): Steps<void> {
@@ -391,7 +391,7 @@ class RoomJob {
 }
 
 /** The numbers beside the doors of flats, one figure after the other. */
-function numbers(plan: FloorPlan, homes: readonly { number: string | null; door: FloorPlan['doors'][number] | null; rooms: readonly number[] }[]): Placed[] {
+function numbers(plan: FloorPlan, homes: readonly { number: string | null; door: FloorPlan['doors'][number] | null; rooms: readonly number[] }[], tall: number): Placed[] {
   const out: Placed[] = [];
   for (const { number, door, rooms } of homes) {
     if (!number || !door) continue;
@@ -413,6 +413,8 @@ function numbers(plan: FloorPlan, homes: readonly { number: string | null; door:
       });
     };
     const side = holds(1) ? 1 : holds(-1) ? -1 : 0;
+    // Under a low ceiling there is no wall over a door.
+    if (side === 0 && tall < 2.4) continue;
     [...number].forEach((figure, i) => {
       const t = side * (door.width / 2 + 0.12 + wide / 2) + (i - (number.length - 1) / 2) * 0.11;
       const { hangs = 1.5, size } = pieceOf('figure');

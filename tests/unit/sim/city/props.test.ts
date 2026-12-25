@@ -144,7 +144,7 @@ test('lamps stand every 30 m along both sides of a main road, and along one side
 
 test('trees stand where the map has them, and are filled in on green, away from its edge', () => {
   const p = place({ ground: [{ rings: [square(-60, -60, 60)], cls: 'green' }], buildings: [solid('shop', [square(60, 60, 20)], 9, { kind: 'shop' })] });
-  p.points.push({ x: 40, z: 40, cls: 'tree', kind: null, gives: null, name: null, building: null });
+  p.points.push({ x: 40, z: 40, cls: 'tree', kind: null, gives: null, trade: null, name: null, building: null });
   const trees = of(propsAndMap(p, 1).props, 'tree');
   expect(trees.some((t) => t.x === 40 && t.z === 40)).toBe(true);
   const filled = trees.filter((t) => t.x > -60 && t.x < 0 && t.z > -60 && t.z < 0);

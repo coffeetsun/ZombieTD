@@ -28,7 +28,7 @@ const SHAPES: Record<string, number[][]> = {
 
 function made(b: Building, seed = 1, shops: [number, number][] = []): Frame {
   const place = town({ radius: 150, buildings: [{ ...b, shops: shops.map((_, i) => i) }], streets: [street([-100, -8, 100, -8])] });
-  place.points = shops.map(([x, z]) => ({ x, z, cls: 'shop', kind: 'shop', gives: null, name: null, building: 0 }));
+  place.points = shops.map(([x, z]) => ({ x, z, cls: 'shop', kind: 'shop', gives: null, trade: null, name: null, building: 0 }));
   const frame = frameOf(place, 0, seed, propsAndMap(place, seed).doors);
   if (!frame) throw new Error('no frame');
   return frame;

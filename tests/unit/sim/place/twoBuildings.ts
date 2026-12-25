@@ -44,8 +44,8 @@ export function twoBuildings(): PlaceFile {
     streets: [{ pts: [-50, -5, 50, -5], cls: 'street', width: 8, level: 'ground' }],
     ground: [{ rings: [[-50, 50, 50, 50, 50, 90, -50, 90]], cls: 'water' }],
     points: [
-      { x: 2, z: 2, cls: 'shop', kind: 'shop', gives: 'medicine', name: 'Pharmacy', building: 0 },
-      { x: -10, z: 10, cls: 'tree', kind: null, gives: null, name: null, building: null },
+      { x: 2, z: 2, cls: 'shop', kind: 'shop', gives: 'medicine', trade: null, name: 'Pharmacy', building: 0 },
+      { x: -10, z: 10, cls: 'tree', kind: null, gives: null, trade: null, name: null, building: null },
     ],
   };
 }

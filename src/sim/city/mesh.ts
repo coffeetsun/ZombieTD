@@ -202,7 +202,11 @@ export class MeshBuilder {
     const first = this.corners;
     points.forEach((p, i) => this.corner(p[0], p[1], p[2], normal[0], normal[1], normal[2], ...uv(p, i)));
     for (let i = 1; i + 1 < points.length; i++) {
-      if (way > 0) this.triangle(first, first + i, first + i + 1);
+      // Where an edge is shorter than what stands on it is wide, its far corners change places and one triangle turns over.
+      const [p, q] = [points[i] as Point, points[i + 1] as Point];
+      const [px, py, pz, qx, qy, qz] = [p[0] - a[0], p[1] - a[1], p[2] - a[2], q[0] - a[0], q[1] - a[1], q[2] - a[2]];
+      const turned = (py * qz - pz * qy) * normal[0] + (pz * qx - px * qz) * normal[1] + (px * qy - py * qx) * normal[2];
+      if (turned > 0) this.triangle(first, first + i, first + i + 1);
       else this.triangle(first, first + i + 1, first + i);
     }
   }

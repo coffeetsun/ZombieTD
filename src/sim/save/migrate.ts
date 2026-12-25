@@ -18,7 +18,13 @@ const MIGRATIONS: readonly Migration[] = [
   { from: 2, run: (old) => ({ ...old, version: 3, person: defaultLook() }) },
   // Nobody could go into a building before there were insides.
   { from: 3, run: (old) => ({ ...old, version: 4, player: { ...('player' in old && typeof old.player === 'object' ? old.player : {}), building: null, stair: null }, floors: {}, stairs: {} }) },
+  // Every city until then was made with the first rule for doors, and its points had no trade: `tradeOf` works it out.
+  { from: 4, run: (old) => ({ ...old, version: 5, doorsRule: 1, ...('place' in old ? { place: withTrades(old.place) } : {}) }) },
 ];
+
+const isObject = (v: unknown): v is object => typeof v === 'object' && v !== null;
+const withTrades = (place: unknown): unknown =>
+  isObject(place) && 'points' in place && Array.isArray(place.points) ? { ...place, points: place.points.map((p: unknown) => (isObject(p) ? { ...p, trade: null } : p)) } : place;
 
 /** Reads a save of this version or older. Never changes what it is given. */
 export function parseSave(raw: unknown): Result<Save, SaveProblem> {
