@@ -1,5 +1,5 @@
 import { layOut, type Seg, type Shape, segsOf, sizeOf, spotIn } from '../../../core/planar.ts';
-import { contains } from '../../../core/poly.ts';
+import { inCorners } from '../../../core/poly.ts';
 import { at, type Box, type Core, corners, INNER, liftBox, longOf, offBox, stairBox } from '../cores.ts';
 import type { Steps } from '../../../core/steps.ts';
 import type { Corridors } from '../corridors.ts';
@@ -19,7 +19,7 @@ const PASSAGE = 1.6;
 const ONE = 90;
 
 export const around = (corner: readonly (readonly [number, number])[]): Seg[] => corner.map((p, i): Seg => [...p, ...(corner[(i + 1) % corner.length] as readonly [number, number])]);
-export const inBox = (box: readonly (readonly [number, number])[], x: number, z: number): boolean => contains([box.flat()], x, z);
+export const inBox = (box: readonly (readonly [number, number])[], x: number, z: number): boolean => inCorners(box, x, z);
 
 /** A shape cut by lines, with pieces of one name that touch made one. */
 export function pieces(shape: Shape, lines: readonly Seg[], nameAt: (x: number, z: number) => number): { shape: Shape; name: number }[] {

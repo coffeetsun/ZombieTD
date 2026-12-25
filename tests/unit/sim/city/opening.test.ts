@@ -36,7 +36,7 @@ const opening = (place: PlaceFile) =>
 
 test.each([['shibuya-crossing', 30], ['marina-bay-sands', 30], ['full-size', 60]] as const)('%s opens without holding up a frame for long', (name, most) => {
   const place = name === 'full-size' ? fullSize() : placeOf(name);
-  const { ms, at, steps } = longest(opening(place), 3);
+  const { ms, at, steps } = longest(opening(place), name === 'full-size' ? 2 : 3);
   console.log(`${name}: ${steps} steps, the longest ${ms.toFixed(0)} ms (${at})`);
   expect(ms).toBeLessThan(most);
 }, 90_000);

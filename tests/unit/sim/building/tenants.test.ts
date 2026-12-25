@@ -1,12 +1,11 @@
-import { describe, expect, test } from 'vitest';
+import { expect, test } from 'vitest';
 import type { Trade } from '../../../../src/content/trades.ts';
 import { TRADE_FACTS } from '../../../../src/content/trades.ts';
 import { type Frame, frameOf } from '../../../../src/sim/building/frame.ts';
 import type { Tenants } from '../../../../src/sim/building/tenants.ts';
-import { propsAndMap } from '../../../../src/sim/city/props.ts';
 import type { PlaceFile, PlacePoint } from '../../../../src/sim/place/shape.ts';
-import { LANDMARKS } from '../../../helpers/landmarks.ts';
-import { placeOf, solid, square, street, town } from '../../../helpers/places.ts';
+import { solid, square, street, town } from '../../../helpers/places.ts';
+import { doorsOn } from '../../../helpers/city.ts';
 
 const point = (x: number, z: number, trade: Trade | null, more: Partial<PlacePoint> = {}): PlacePoint => ({ x, z, cls: 'shop', kind: 'shop', gives: null, trade, name: null, building: 0, ...more });
 const pointsOf = (t: Tenants): number[] => [...t.doors.values(), ...[...t.floors.values()].flat()].flatMap((v) => (v.point === null ? [] : [v.point]));
@@ -16,7 +15,7 @@ function block(points: PlacePoint[], floors: number, ring = square(0, 0, 7, 12),
   place.points.push(...points);
   return place;
 }
-const frame = (place: PlaceFile, building = 0): Frame => frameOf(place, building, 1, propsAndMap(place, 1).doors) as Frame;
+const frame = (place: PlaceFile, building = 0): Frame => frameOf(place, building, 1, doorsOn(place, 1)) as Frame;
 
 test('a narrow block with 14 tenants and 7 floors has them all, each once, food and shops low and bars high', () => {
   const trades: Trade[] = ['bar', 'bar', 'salon', 'clothes', 'noodles', 'restaurant', 'office', 'convenience', 'bar', 'clinic', 'cafe', 'salon', 'office', 'restaurant'];
@@ -49,24 +48,4 @@ test('points of an old save have a trade too', () => {
   const trades = [...f.tenants.doors.values(), ...[...f.tenants.floors.values()].flat()].map((t) => t.trade);
   expect(trades).toContain('pharmacy');
   expect(trades.some((t) => TRADE_FACTS[t].does === 'cooks')).toBe(true);
-});
-
-describe.each(LANDMARKS)('%s', (name) => {
-  test('nobody rents twice, and nearly everybody finds a place in the shop buildings', () => {
-    const place = placeOf(name);
-    const { doors } = propsAndMap(place, 1);
-    let [all, left, other] = [0, 0, 0];
-    place.buildings.forEach((b, i) => {
-      if (b.shops.length === 0) return;
-      const f = frameOf(place, i, 1, doors);
-      if (!f) return;
-      const found = pointsOf(f.tenants);
-      expect(new Set(found).size, `building ${i}`).toBe(found.length);
-      expect([...found, ...f.tenants.left].sort((p, q) => p - q), `building ${i}`).toEqual([...b.shops].sort((p, q) => p - q));
-      if (f.rule === 'shops') [all, left] = [all + b.shops.length, left + f.tenants.left.length];
-      else other += f.tenants.left.length;
-    });
-    process.stdout.write(`${name}: ${left} of ${all} points in shop buildings found no floor (${((100 * left) / Math.max(1, all)).toFixed(0)}%), and ${other} in buildings of other kinds\n`);
-    expect(left / Math.max(1, all)).toBeLessThan(0.2);
-  }, 60_000);
 });

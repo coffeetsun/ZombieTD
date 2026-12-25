@@ -52,8 +52,11 @@ function writeBox(map: WalkMap, x: number, z: number, dx: number, dz: number, lo
     }
     for (let c = from; c <= to; c++) {
       const px = originX + (c + 0.5) * cell - x;
-      const [u, v] = [px * dx + pz * dz, pz * dx - px * dz];
-      const [ou, ov] = [Math.max(-u, u - long), Math.max(t0 - v, v - t1)];
+      // Millions of squares for a large floor: no lists here.
+      const u = px * dx + pz * dz;
+      const v = pz * dx - px * dz;
+      const ou = Math.max(-u, u - long);
+      const ov = Math.max(t0 - v, v - t1);
       const off = ou > 0 && ov > 0 ? Math.sqrt(ou * ou + ov * ov) : Math.max(ou, ov);
       if (off >= reach) continue;
       const i = r * width + c;

@@ -3,17 +3,17 @@ import type { Trade } from '../../../../../src/content/trades.ts';
 import { type Frame, frameOf } from '../../../../../src/sim/building/frame.ts';
 import type { FloorPlan } from '../../../../../src/sim/building/plan.ts';
 import { planFloor, planSteps } from '../../../../../src/sim/building/rules/index.ts';
-import { propsAndMap } from '../../../../../src/sim/city/props.ts';
 import type { Building, PlacePoint } from '../../../../../src/sim/place/shape.ts';
 import { planFlaws } from '../../../../helpers/floors.ts';
 import { placeOf, solid, square, street, town } from '../../../../helpers/places.ts';
 import { shopFlaws, shopsOf } from '../../../../helpers/shops.ts';
+import { doorsOn } from '../../../../helpers/city.ts';
 
 const TRADES: Trade[] = ['clothes', 'noodles', 'pharmacy', 'cafe', 'salon', 'convenience', 'restaurant', 'books', 'bar', 'hardware', 'office', 'clinic'];
 function made(ring: number[], floors: number, shops: [number, number][], seed = 1, more: Partial<Building> = {}): Frame {
   const place = town({ radius: 120, buildings: [solid('a', [ring], floors * 3.6, { kind: 'shop', floors: Array.from({ length: floors }, () => 3.6), shops: shops.map((_, i) => i), ...more })], streets: [street([-100, -8, 100, -8]), street([-100, 60, 100, 60])] });
   place.points = shops.map(([x, z], i): PlacePoint => ({ x, z, cls: 'shop', kind: 'shop', gives: null, trade: TRADES[(i + seed) % TRADES.length] as Trade, name: null, building: 0 }));
-  const frame = frameOf(place, 0, seed, propsAndMap(place, seed).doors);
+  const frame = frameOf(place, 0, seed, doorsOn(place, seed));
   if (!frame) throw new Error('no frame');
   return frame;
 }
@@ -102,7 +102,7 @@ test('shops under flats and in malls have back rooms where there is space', () =
 
 test('a shop at the side of a building is large enough to be one, or none', () => {
   const place = placeOf('shibuya-crossing');
-  const { doors } = propsAndMap(place, 1);
+  const doors = doorsOn(place, 1);
   let [all, tiny] = [0, 0];
   for (const [i, b] of place.buildings.entries()) {
     if (!['shop', 'food'].includes(b.kind) || i % 3 !== 0) continue;
@@ -119,7 +119,7 @@ test('a shop at the side of a building is large enough to be one, or none', () =
 
 test('no single step of cutting a large ground floor takes long', () => {
   const place = placeOf('shibuya-crossing');
-  const frame = frameOf(place, 73, 1, propsAndMap(place, 1).doors) as Frame;
+  const frame = frameOf(place, 73, 1, doorsOn(place, 1)) as Frame;
   let steps = 0;
   const it = planSteps(frame, 0, 1);
   while (!it.next().done) steps++;

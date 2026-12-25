@@ -14,10 +14,10 @@ import { chartOf } from '../../../../src/sim/city/chart.ts';
 import { facadeOf } from '../../../../src/sim/city/buildings.ts';
 import { shaderLuck, tileIn } from '../../../../src/sim/city/facades.ts';
 import { FLOOR, type MeshData } from '../../../../src/sim/city/mesh.ts';
-import { propsAndMap } from '../../../../src/sim/city/props.ts';
 import type { PlaceFile } from '../../../../src/sim/place/shape.ts';
 import { flaws, triangles, vertices } from '../../../helpers/mesh.ts';
 import { placeOf, solid, square, street, town } from '../../../helpers/places.ts';
+import { doorsOn } from '../../../helpers/city.ts';
 
 interface Made {
   place: PlaceFile;
@@ -25,7 +25,7 @@ interface Made {
   mesh(floor: number): { mesh: InsideMesh; plan: FloorPlan; storey: Storey };
 }
 
-function open(place: PlaceFile, building: number, doors = propsAndMap(place, 1).doors): Made {
+function open(place: PlaceFile, building: number, doors = doorsOn(place, 1)): Made {
   const frame = frameOf(place, building, 1, doors);
   if (!frame) throw new Error('no frame');
   return {
@@ -145,7 +145,7 @@ test('windows inside are where the outside shows them, on 200 walls of the landm
   let windows = 0;
   for (const name of ['shibuya-crossing', 'levittown'] as const) {
     const place = placeOf(name);
-    const { doors } = propsAndMap(place, 1);
+    const doors = doorsOn(place, 1);
     for (let i = 0; i < place.buildings.length && walls < (name === 'levittown' ? 200 : 140); i += 5) {
       const frame = frameOf(place, i, 1, doors);
       if (!frame) continue;
@@ -186,7 +186,7 @@ test('windows inside are where the outside shows them, on 200 walls of the landm
 
 test('the largest floor of a landmark is planned, walked and drawn in good time', () => {
   const place = placeOf('sapporo-station');
-  const { doors } = propsAndMap(place, 1);
+  const doors = doorsOn(place, 1);
   const frames = place.buildings.map((_, i) => frameOf(place, i, 1, doors));
   const largest = frames.reduce((a, f, i) => ((f?.storeys[1]?.area ?? 0) > (frames[a]?.storeys[1]?.area ?? 0) ? i : a), 0);
   const made = open(place, largest, doors);

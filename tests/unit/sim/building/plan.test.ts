@@ -11,10 +11,10 @@ import type { FloorPlan, FloorRule } from '../../../../src/sim/building/plan.ts'
 import { bare } from '../../../../src/sim/building/rules/bare.ts';
 import { planFloor, planWith } from '../../../../src/sim/building/rules/index.ts';
 import { findPath } from '../../../../src/sim/city/path.ts';
-import { propsAndMap } from '../../../../src/sim/city/props.ts';
 import type { Building } from '../../../../src/sim/place/shape.ts';
 import { planFlaws } from '../../../helpers/floors.ts';
 import { solid, square, street, town } from '../../../helpers/places.ts';
+import { doorsOn } from '../../../helpers/city.ts';
 
 const SHAPES: Record<string, number[][]> = {
   box: [square(0, 0, 25, 20)],
@@ -29,7 +29,7 @@ const SHAPES: Record<string, number[][]> = {
 function made(b: Building, seed = 1, shops: [number, number][] = []): Frame {
   const place = town({ radius: 150, buildings: [{ ...b, shops: shops.map((_, i) => i) }], streets: [street([-100, -8, 100, -8])] });
   place.points = shops.map(([x, z]) => ({ x, z, cls: 'shop', kind: 'shop', gives: null, trade: null, name: null, building: 0 }));
-  const frame = frameOf(place, 0, seed, propsAndMap(place, seed).doors);
+  const frame = frameOf(place, 0, seed, doorsOn(place, seed));
   if (!frame) throw new Error('no frame');
   return frame;
 }

@@ -13,13 +13,14 @@ import { propsAndMap } from '../../../../src/sim/city/props.ts';
 import { parseSave } from '../../../../src/sim/save/migrate.ts';
 import { furnitureFlaws } from '../../../helpers/furniture.ts';
 import { placeOf } from '../../../helpers/places.ts';
+import { doorsOn } from '../../../helpers/city.ts';
 
 /** Shibuya as it was saved before shops, hospitals and stations had insides of their own. */
 const read = parseSave(JSON.parse(gunzipSync(readFileSync(new URL('./fixtures/v4-shibuya.json.gz', import.meta.url))).toString()));
 if (!read.ok || !read.value.place) throw new Error('the old save does not load');
 const save = read.value;
 const place = read.value.place;
-const { doors } = propsAndMap(place, save.seed, save.doorsRule);
+const doors = doorsOn(place, save.seed, save.doorsRule);
 const kept = Object.entries(save.floors).map(([name, stored]) => {
   const at = name.lastIndexOf(':');
   const [id, floor] = [name.slice(0, at), Number(name.slice(at + 1))];

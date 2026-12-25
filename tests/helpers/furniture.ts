@@ -7,12 +7,6 @@ import type { Frame } from '../../src/sim/building/frame.ts';
 import type { Placed } from '../../src/sim/building/furnish.ts';
 import type { FloorPlan, Room, Wall } from '../../src/sim/building/plan.ts';
 import { homesOf } from '../../src/sim/building/home.ts';
-import { frameOf } from '../../src/sim/building/frame.ts';
-import { furnishing } from '../../src/sim/building/furnish.ts';
-import { planFloor } from '../../src/sim/building/rules/index.ts';
-import { propsAndMap } from '../../src/sim/city/props.ts';
-import type { Landmark } from './landmarks.ts';
-import { placeOf } from './places.ts';
 import { NEEDS } from '../../src/content/patterns.ts';
 import { shopsOn } from '../../src/sim/building/shop.ts';
 import { wingOn } from '../../src/sim/building/wing.ts';
@@ -54,6 +48,9 @@ function wallBox(w: Wall, less: number): P[] {
   return [p(0, from + less), p(long, from + less), p(long, to - less), p(0, to - less)];
 }
 
+/** Metres. No two things whose middles are further apart than this touch: the longest is a fire engine. */
+const NEXT_TO = 8;
+
 /** What is wrong with how a floor is furnished. */
 export function furnitureFlaws(plan: FloorPlan, frame: Frame, placed: readonly Placed[], map: WalkMap): string[] {
   const out: string[] = [];
@@ -65,18 +62,23 @@ export function furnitureFlaws(plan: FloorPlan, frame: Frame, placed: readonly P
     const walls = plan.walls.filter((w) => w.rooms.includes(room.id) && Math.hypot(w.bx - w.ax, w.bz - w.az) > 0.05);
     const wrong = (t: (typeof own)[number], what: string): void => void out.push(`floor ${plan.floor}, room ${room.id} ${room.use}: ${t.p.piece} ${what}`);
     const rings = [room.ring, ...room.holes];
+    // Seven thousand things stand in the largest hall: only those in the squares around one can touch it.
+    const cellOf = (v: number): number => Math.floor(v / NEXT_TO);
+    const cells = Map.groupBy(own, ({ p }) => `${cellOf(p.x)} ${cellOf(p.z)}`);
+    const besides = ({ p }: (typeof own)[number]): typeof own => [-1, 0, 1].flatMap((i) => [-1, 0, 1].flatMap((j) => cells.get(`${cellOf(p.x) + i} ${cellOf(p.z) + j}`) ?? []));
     for (const t of own) {
+      const close = besides(t);
       const { p, piece, q } = t;
       const top = p.y + piece.size[2];
       if (piece.finishes[p.finish] === undefined) wrong(t, `has no finish ${p.finish}`);
       if (!q.every(([x, z]) => contains(rings, x, z))) wrong(t, 'is not in its room');
       if (walls.some((w) => lap(q, wallBox(w, 0.01)))) wrong(t, 'is in a wall');
-      for (const o of own) {
+      for (const o of close) {
         if (o.n <= t.n || piece.flat || o.piece.flat || Math.abs(o.p.x - p.x) > 4 || Math.abs(o.p.z - p.z) > 4) continue;
         if (o.p.y >= top - 0.01 || p.y >= o.p.y + o.piece.size[2] - 0.01) continue;
         if (lap(q, o.q)) wrong(t, `stands in ${o.p.piece}`);
       }
-      if (p.y > 0.01 && piece.hangs === undefined && !own.some((o) => o.piece.top !== undefined && Math.abs(o.p.y + o.piece.top - p.y) < 0.01 && lap(q, o.q))) wrong(t, 'floats');
+      if (p.y > 0.01 && piece.hangs === undefined && !close.some((o) => o.piece.top !== undefined && Math.abs(o.p.y + o.piece.top - p.y) < 0.01 && lap(q, o.q))) wrong(t, 'floats');
       if (piece.hangs !== undefined && !piece.hung && !walls.some((w) => near(w, p, piece))) wrong(t, 'hangs on nothing');
       if (!piece.flat) {
         for (const d of plan.doors) {
@@ -104,7 +106,7 @@ export function furnitureFlaws(plan: FloorPlan, frame: Frame, placed: readonly P
         const at = (u: number, v: number): P => [p.x + c * v - s * u, p.z + s * v + c * u];
         const d = piece.size[1] / 2;
         const before = [at(-0.29, d + 0.01), at(0.29, d + 0.01), at(0.29, d + 0.56), at(-0.29, d + 0.56)];
-        if (own.some((o) => stops(o.piece, o.p.y) && lap(before, o.q)) || walls.some((w) => lap(before, wallBox(w, 0.03)))) wrong(t, 'cannot be stood before');
+        if (close.some((o) => stops(o.piece, o.p.y) && lap(before, o.q)) || walls.some((w) => lap(before, wallBox(w, 0.03)))) wrong(t, 'cannot be stood before');
         if (!standable(map, before)) wrong(t, 'cannot be walked to');
       }
       if (piece.stand === 'any') {
@@ -172,39 +174,39 @@ export function lacking(plan: FloorPlan, placed: readonly Placed[]): string[] {
 }
 export const COUNT = Object.keys(FURNITURE).length;
 
-/** How the homes of a landmark are furnished: some of its floors, one share of `of`. */
-export function furnishLandmark(name: Landmark, share: number, of: number, what: 'homes' | 'others' = 'homes'): { floors: number; homes: number; things: number; wrong: string[]; lack: string[]; rooms: number } {
-  const place = placeOf(name);
-  const { doors } = propsAndMap(place, 1);
-  const out = { floors: 0, homes: 0, things: 0, wrong: [] as string[], lack: [] as string[], rooms: 0 };
-  const times: number[] = [];
-  let [worst, where] = [0, ''];
-  place.buildings.filter((b) => (b.kind === 'flats' || b.kind === 'house') === (what === 'homes')).forEach((b, n) => {
-    if (n % of !== share) return;
-    const i = place.buildings.indexOf(b);
-    const frame = frameOf(place, i, 1, doors);
-    if (!frame) return;
-    for (const s of frame.storeys) {
-      // Floors of a block differ by luck alone, so its lowest, one in the middle and its highest will do.
-      if (s.floor > 2 && s !== frame.storeys.at(-1) && s.floor !== Math.floor(frame.storeys.length / 2)) continue;
-      const plan = planFloor(frame, s.floor, 1) as FloorPlan;
-      const began = performance.now();
-      const { placed, map } = runAll(furnishing(plan, frame, 1));
-      const took = performance.now() - began;
-      times.push(took);
-      if (took > worst) [worst, where] = [took, `building ${i}, floor ${s.floor}, ${Math.round(s.area)} m²`];
-      out.floors++;
-      out.things += placed.length;
-      out.homes += homesOf(plan, frame).length;
-      const shops = lackingShops(plan, frame, placed);
-      out.rooms += plan.rooms.filter((r) => MUST[r.use]).length + shops.rooms;
-      out.lack.push(...shops.lack.map((f) => `${i}: ${f}`));
-      out.wrong.push(...furnitureFlaws(plan, frame, placed, map).map((f) => `${i}: ${f}`));
-      out.lack.push(...lacking(plan, placed).map((f) => `${i}: ${f}`));
-    }
-  });
-  times.sort((a, b) => a - b);
-  const mean = times.reduce((s, t) => s + t, 0) / Math.max(1, times.length);
-  process.stdout.write(`${name}, ${what}: ${out.floors} floors, ${out.homes} homes, ${out.things} things (${(out.things / Math.max(1, out.homes)).toFixed(0)} a home), ${out.lack.length} of ${out.rooms} rooms lack something; mean ${mean.toFixed(1)} ms, half under ${(times[times.length >> 1] ?? 0).toFixed(1)}, worst ${worst.toFixed(0)} (${where})\n`);
-  return out;
+/** What came of furnishing many floors. */
+export interface Furnishing {
+  floors: number;
+  homes: number;
+  things: number;
+  wrong: string[];
+  lack: string[];
+  rooms: number;
+  /** Milliseconds for each floor, and which one took the longest. */
+  times: number[];
+  where: string;
+}
+export const noFurniture = (): Furnishing => ({ floors: 0, homes: 0, things: 0, wrong: [], lack: [], rooms: 0, times: [], where: '' });
+
+/** Furnishes one more floor of building `i`, and looks for what is wrong with that. */
+export function addFurnished(out: Furnishing, plan: FloorPlan, frame: Frame, i: number, furnish: () => { placed: readonly Placed[]; map: WalkMap }): void {
+  const began = performance.now();
+  const { placed, map } = furnish();
+  const took = performance.now() - began;
+  if (took > Math.max(0, ...out.times)) out.where = `building ${i}, floor ${plan.floor}, ${Math.round(plan.rooms.reduce((s, r) => s + r.area, 0))} m²`;
+  out.times.push(took);
+  out.floors++;
+  out.things += placed.length;
+  out.homes += homesOf(plan, frame).length;
+  const shops = lackingShops(plan, frame, placed);
+  out.rooms += plan.rooms.filter((r) => MUST[r.use]).length + shops.rooms;
+  out.lack.push(...shops.lack.map((f) => `${i}: ${f}`));
+  out.wrong.push(...furnitureFlaws(plan, frame, placed, map).map((f) => `${i}: ${f}`));
+  out.lack.push(...lacking(plan, placed).map((f) => `${i}: ${f}`));
+}
+
+export function sayFurnished(title: string, { floors, homes, things, lack, rooms, times, where }: Furnishing): void {
+  const sorted = times.toSorted((a, b) => a - b);
+  const mean = sorted.reduce((s, t) => s + t, 0) / Math.max(1, sorted.length);
+  process.stdout.write(`${title}: ${floors} floors furnished, ${homes} homes, ${things} things (${(things / Math.max(1, homes)).toFixed(0)} a home), ${lack.length} of ${rooms} rooms lack something; mean ${mean.toFixed(1)} ms, half under ${(sorted[sorted.length >> 1] ?? 0).toFixed(1)}, worst ${(sorted.at(-1) ?? 0).toFixed(0)} (${where})\n`);
 }

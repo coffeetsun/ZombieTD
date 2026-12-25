@@ -7,7 +7,6 @@ import { homesOf } from '../../../../src/sim/building/home.ts';
 import type { FloorPlan } from '../../../../src/sim/building/plan.ts';
 import { planFloor, planWith, RULES } from '../../../../src/sim/building/rules/index.ts';
 import { packFloor, unpackFloor } from '../../../../src/sim/building/stored.ts';
-import { propsAndMap } from '../../../../src/sim/city/props.ts';
 import type { Building } from '../../../../src/sim/place/shape.ts';
 import { furnitureFlaws, lacking, near } from '../../../helpers/furniture.ts';
 import { solid, square, street, town } from '../../../helpers/places.ts';
@@ -15,6 +14,7 @@ import { contains } from '../../../../src/core/poly.ts';
 import { chartOf } from '../../../../src/sim/city/chart.ts';
 import { indexAt } from '../../../../src/sim/city/walk.ts';
 import { freeIn } from '../../../../src/sim/building/floorWalk.ts';
+import { doorsOn } from '../../../helpers/city.ts';
 
 const turned = (ring: number[], degrees: number): number[] => {
   const [c, s] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
@@ -22,7 +22,7 @@ const turned = (ring: number[], degrees: number): number[] => {
 };
 function made(ring: number[], kind: 'flats' | 'house', height: number, seed = 1, more: Partial<Building> = {}): Frame {
   const place = town({ radius: 200, buildings: [solid('a', [ring], height, { kind, ...more })], streets: [street([-100, -12, 100, -12])] });
-  const frame = frameOf(place, 0, seed, propsAndMap(place, seed).doors);
+  const frame = frameOf(place, 0, seed, doorsOn(place, seed));
   if (!frame) throw new Error('no frame');
   return frame;
 }
@@ -119,7 +119,7 @@ test('floors that older saves hold are furnished as they are', () => {
 
 test('nothing is put into buildings that are no homes yet', () => {
   const place = town({ radius: 150, buildings: [solid('a', [block], 9, { kind: 'office' })], streets: [street([-100, -12, 100, -12])] });
-  const frame = frameOf(place, 0, 1, propsAndMap(place, 1).doors) as Frame;
+  const frame = frameOf(place, 0, 1, doorsOn(place, 1)) as Frame;
   expect(filled(frame, 1, 1).placed).toEqual([]);
 });
 

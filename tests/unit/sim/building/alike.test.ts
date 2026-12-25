@@ -1,28 +1,16 @@
-import { describe, expect, test } from 'vitest';
+import { expect, test } from 'vitest';
 import { runAll } from '../../../../src/core/steps.ts';
 import { type Frame, frameOf } from '../../../../src/sim/building/frame.ts';
 import { furnishing } from '../../../../src/sim/building/furnish.ts';
 import { homesOf } from '../../../../src/sim/building/home.ts';
 import type { FloorPlan } from '../../../../src/sim/building/plan.ts';
 import { planFloor } from '../../../../src/sim/building/rules/index.ts';
-import { propsAndMap } from '../../../../src/sim/city/props.ts';
-import { furnishLandmark } from '../../../helpers/furniture.ts';
+import { doorsOn } from '../../../helpers/city.ts';
 import { placeOf } from '../../../helpers/places.ts';
-
-/** One building of so many is looked at, and they are other ones than those of the same landmark's other tests. */
-describe.each([['shibuya-crossing', 5], ['levittown', 14], ['marina-bay-sands', 9], ['sapporo-station', 1]] as const)('%s', (name, of) => {
-  test('its homes are furnished, and one can walk in them', () => {
-    const { wrong, lack, rooms, floors } = furnishLandmark(name, 0, of);
-    expect(floors).toBeGreaterThan(5);
-    expect(wrong).toEqual([]);
-    // A few rooms are too narrow for what belongs in them.
-    expect(lack.length / rooms, lack.join('\n')).toBeLessThan(0.025);
-  }, 240_000);
-});
 
 test.each(['shibuya-crossing', 'sapporo-station', 'marina-bay-sands'] as const)('%s: twenty flats side by side are twenty homes', (name) => {
   const place = placeOf(name);
-  const { doors } = propsAndMap(place, 1);
+  const doors = doorsOn(place, 1);
   const blocks = place.buildings.map((b, i) => ({ i, b })).filter(({ b }) => b.kind === 'flats').sort((x, y) => size(y.b.rings[0] ?? []) * y.b.floors.length - size(x.b.rings[0] ?? []) * x.b.floors.length);
   let frame: Frame | null = null;
   for (const { i } of blocks) if ((frame ??= frameOf(place, i, 1, doors))) break;
@@ -60,7 +48,7 @@ const size = (ring: readonly number[]): number => {
 
 test('a floor of flats is the same whichever floor was seen before it', () => {
   const place = placeOf('marina-bay-sands');
-  const { doors } = propsAndMap(place, 1);
+  const doors = doorsOn(place, 1);
   for (const [building, floor] of [[238, 14], [138, 0], [211, 0]] as const) {
     const fresh = (): Frame => frameOf(place, building, 1, doors) as Frame;
     const other = fresh();

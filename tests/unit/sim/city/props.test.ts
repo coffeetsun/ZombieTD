@@ -8,6 +8,7 @@ import { buildWalkMap, isFree, move, nearestFree, type Spot, type WalkMap } from
 import type { PlaceFile } from '../../../../src/sim/place/shape.ts';
 import { LANDMARKS } from '../../../helpers/landmarks.ts';
 import { fullSize, placeOf, solid, square, street, town } from '../../../helpers/places.ts';
+import { cityOf } from '../../../helpers/city.ts';
 
 const place = (has: Parameters<typeof town>[0]): PlaceFile => town({ radius: 200, ...has });
 const of = (props: readonly Prop[], kind: Prop['kind']): Prop[] => props.filter((p) => p.kind === kind);
@@ -27,7 +28,7 @@ function toStreet(s: PlaceFile['streets'][number], x: number, z: number): number
 
 describe.each(LANDMARKS)('the things in the streets of %s', (name) => {
   const p = placeOf(name);
-  const { props, map } = propsAndMap(p, 1);
+  const { props, map } = cityOf(name);
   const low = p.buildings.flatMap((b) => solidsOf(b).filter((s) => s.base < 2.5).map((s) => ({ rings: s.rings, box: boxOf(s.rings[0] ?? []) })));
   const water = p.ground.filter((g) => g.cls === 'water');
   const roads = p.streets.filter(isRoad);

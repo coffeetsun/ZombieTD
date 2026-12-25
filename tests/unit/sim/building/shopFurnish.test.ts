@@ -10,16 +10,16 @@ import { litOf } from '../../../../src/sim/building/lamps.ts';
 import type { FloorPlan } from '../../../../src/sim/building/plan.ts';
 import { planFloor, planWith, RULES } from '../../../../src/sim/building/rules/index.ts';
 import { type Shop, shopLook, shopsOn } from '../../../../src/sim/building/shop.ts';
-import { propsAndMap } from '../../../../src/sim/city/props.ts';
 import type { Building, PlacePoint } from '../../../../src/sim/place/shape.ts';
 import { furnitureFlaws } from '../../../helpers/furniture.ts';
 import { placeOf, solid, square, street, town } from '../../../helpers/places.ts';
+import { doorsOn } from '../../../helpers/city.ts';
 
 /** A building of shops of these trades along the street. */
 function made(ring: number[], floors: number, trades: readonly Trade[], wide: number, seed = 1, more: Partial<Building> = {}): Frame {
   const place = town({ radius: 160, buildings: [solid('a', [ring], floors * 3.6, { kind: 'shop', floors: Array.from({ length: floors }, () => 3.6), shops: trades.map((_, i) => i), ...more })], streets: [street([-100, -8, 100, -8])] });
   place.points = trades.map((trade, i): PlacePoint => ({ x: ((i + 0.5) * wide) / trades.length, z: 0.5, cls: 'shop', kind: 'shop', gives: null, trade, name: null, building: 0 }));
-  const frame = frameOf(place, 0, seed, propsAndMap(place, seed).doors);
+  const frame = frameOf(place, 0, seed, doorsOn(place, seed));
   if (!frame) throw new Error('no frame');
   return frame;
 }
@@ -75,7 +75,7 @@ test('a kitchen has its range, a sink and a fridge', () => {
 
 test('a room for a toilet has one', () => {
   const place = placeOf('shibuya-crossing');
-  const { doors } = propsAndMap(place, 1);
+  const doors = doorsOn(place, 1);
   // Shops of shapes that left only a basin there.
   for (const i of [28, 43, 57, 94, 108, 261, 303]) {
     const frame = frameOf(place, i, 1, doors) as Frame;
@@ -150,7 +150,7 @@ test('behind a shopfront a light burns all night', () => {
 
 test('a room behind two shops is one of them’s, and furnished once', () => {
   const place = placeOf('marina-bay-sands');
-  const frame = frameOf(place, 192, 1, propsAndMap(place, 1).doors) as Frame;
+  const frame = frameOf(place, 192, 1, doorsOn(place, 1)) as Frame;
   const plan = planFloor(frame, 0, 1) as FloorPlan;
   const shops = shopsOn(plan, frame, 1);
   const rooms = shops.flatMap((s) => [...s.rooms.keys()]);

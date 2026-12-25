@@ -5,11 +5,11 @@ import type { FloorPlan } from '../../../../src/sim/building/plan.ts';
 import { planFloor } from '../../../../src/sim/building/rules/index.ts';
 import { House } from '../../../../src/sim/building/house.ts';
 import { floorName, packFloor, StoredFloorSchema, unpackFloor } from '../../../../src/sim/building/stored.ts';
-import { propsAndMap } from '../../../../src/sim/city/props.ts';
 import { placeOf } from '../../../helpers/places.ts';
+import { doorsOn } from '../../../helpers/city.ts';
 
 const place = placeOf('shibuya-crossing');
-const { doors } = propsAndMap(place, 1);
+const doors = doorsOn(place, 1);
 
 test('a plan read back equals the plan that was made, for every kind of floor', () => {
   for (const building of [1, 5, 20, 66, 73, 95, 115, 181, 253, 413]) {

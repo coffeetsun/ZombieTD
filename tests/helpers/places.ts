@@ -2,11 +2,16 @@ import { makePlace } from '../../src/sim/place/make.ts';
 import type { Building, Ground, PlaceFile, Street } from '../../src/sim/place/shape.ts';
 import { type Landmark, landmark } from './landmarks.ts';
 
-/** A recorded landmark, made into a place. */
+const known = new Map<string, PlaceFile>();
+
+/** A recorded landmark, made into a place: once for each worker, so nobody may change it. */
 export function placeOf(name: Landmark, seed = 1): PlaceFile {
+  const had = known.get(`${name} ${seed}`);
+  if (had) return had;
   const { raw, centre, radius } = landmark(name);
   const made = makePlace(raw, seed, centre, radius);
   if (!made.ok) throw new Error(made.error);
+  known.set(`${name} ${seed}`, made.value);
   return made.value;
 }
 

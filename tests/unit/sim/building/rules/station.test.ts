@@ -2,13 +2,13 @@ import { describe, expect, test } from 'vitest';
 import { type Frame, frameOf } from '../../../../../src/sim/building/frame.ts';
 import type { FloorPlan, Room } from '../../../../../src/sim/building/plan.ts';
 import { planFloor } from '../../../../../src/sim/building/rules/index.ts';
-import { propsAndMap } from '../../../../../src/sim/city/props.ts';
 import { planFlaws } from '../../../../helpers/floors.ts';
 import { solid, square, street, town } from '../../../../helpers/places.ts';
+import { doorsOn } from '../../../../helpers/city.ts';
 
 function made(ring: number[], floors: number, name: string, seed = 1, rule: 1 | 2 = 2): Frame {
   const place = town({ radius: 160, buildings: [solid('a', [ring], floors * 4, { kind: 'police_fire', name, floors: Array.from({ length: floors }, () => 4) })], streets: [street([-120, -8, 120, -8])] });
-  const frame = frameOf(place, 0, seed, propsAndMap(place, seed, rule).doors);
+  const frame = frameOf(place, 0, seed, doorsOn(place, seed, rule));
   if (!frame) throw new Error('no frame');
   return frame;
 }

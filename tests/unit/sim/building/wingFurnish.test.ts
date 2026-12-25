@@ -6,16 +6,16 @@ import { furnishing, type Placed } from '../../../../src/sim/building/furnish.ts
 import { litOf } from '../../../../src/sim/building/lamps.ts';
 import type { FloorPlan } from '../../../../src/sim/building/plan.ts';
 import { planFloor } from '../../../../src/sim/building/rules/index.ts';
-import { propsAndMap } from '../../../../src/sim/city/props.ts';
 import { wingOn } from '../../../../src/sim/building/wing.ts';
 import type { Building } from '../../../../src/sim/place/shape.ts';
 import type { WalkMap } from '../../../../src/sim/city/walk.ts';
 import { furnitureFlaws, lackingShops } from '../../../helpers/furniture.ts';
 import { solid, square, street, town } from '../../../helpers/places.ts';
+import { doorsOn } from '../../../helpers/city.ts';
 
 function made(kind: 'hospital' | 'police_fire', ring: number[], floors: number, seed: number, more: Partial<Building> = {}, rule: 1 | 2 = 2): Frame {
   const place = town({ radius: 160, buildings: [solid('a', [ring], floors * 4, { kind, floors: Array.from({ length: floors }, () => 4), ...more })], streets: [street([-120, -8, 120, -8])] });
-  const frame = frameOf(place, 0, seed, propsAndMap(place, seed, rule).doors);
+  const frame = frameOf(place, 0, seed, doorsOn(place, seed, rule));
   if (!frame) throw new Error('no frame');
   return frame;
 }

@@ -2,12 +2,8 @@ import { backOf } from '../../src/content/units.ts';
 import { contains } from '../../src/core/poly.ts';
 import { homesOf } from '../../src/sim/building/home.ts';
 import { reaches } from '../../src/sim/building/floorWalk.ts';
-import { type Frame, frameOf } from '../../src/sim/building/frame.ts';
+import type { Frame } from '../../src/sim/building/frame.ts';
 import type { FloorPlan } from '../../src/sim/building/plan.ts';
-import { planFloor } from '../../src/sim/building/rules/index.ts';
-import { propsAndMap } from '../../src/sim/city/props.ts';
-import type { Landmark } from './landmarks.ts';
-import { placeOf } from './places.ts';
 
 /** What is wrong with a plan. */
 export function planFlaws(plan: FloorPlan, frame: Frame): string[] {
@@ -36,44 +32,43 @@ export function planFlaws(plan: FloorPlan, frame: Frame): string[] {
   return out;
 }
 
-/** Every floor of some of a landmark's buildings: one share of three, so that no test runs for long. */
-export function walkEveryFloor(name: Landmark, share: number): { floors: number; fell: number; wrong: string[] } {
-  const place = placeOf(name);
-  const { doors } = propsAndMap(place, 1);
-  let [floors, fell, worst, time, where] = [0, 0, 0, 0, ''];
-  const wrong: string[] = [];
-  const sizes: number[] = [];
-  const kinds = new Map<string, number>();
-  place.buildings.forEach((b, i) => {
-    if (i % 3 !== share) return;
-    const frame = frameOf(place, i, 1, doors);
-    if (!frame) return;
-    for (const s of frame.storeys) {
-      // Floors that are alike differ only by luck: a tower's every third will do.
-      if (s.floor > 3 && s.floor % 3 !== 0 && s !== frame.storeys.at(-1)) continue;
-      const began = performance.now();
-      const plan = planFloor(frame, s.floor, 1) as FloorPlan;
-      const took = performance.now() - began;
-      floors++;
-      time += took;
-      if (took > worst) [worst, where] = [took, `${b.kind} ${i}, floor ${s.floor}, ${Math.round(s.area)} m²`];
-      // A rule of its own that gave way to the first one fell back as well.
-      if (plan.fellBack || (frame.rule !== 'bare' && plan.rule === 'bare' && s.floor >= 0)) fell++;
-      if (plan.rule !== 'bare' && s.floor > 0) for (const home of homesOf(plan, frame)) {
-        sizes.push(home.rooms.reduce((n, r) => n + (plan.rooms[r]?.area ?? 0), 0));
-        const kind = home.rooms.map((r) => plan.rooms[r]?.use ?? '').filter((u) => !['entry', 'closet', 'landing', 'utility'].includes(u)).sort().join('+');
-        kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
-      }
-      const off = planFlaws(plan, frame).filter((f) => !/opens nowhere/.test(f) || frame.shut.length === 0);
-      if (off.length > 0) wrong.push(`${i}/${s.floor}: ${off.slice(0, 2).join('; ')}`);
-    }
-  });
-  console.log(`${name} ${share}: ${floors} floors, ${fell} fell back, mean ${(time / floors).toFixed(1)} ms, worst ${worst.toFixed(0)} ms (${where})`);
-  if (sizes.length > 0) {
-    sizes.sort((a, b) => a - b);
-    const at = (share: number): string => (sizes[Math.floor((sizes.length - 1) * share)] as number).toFixed(0);
-    const most = [...kinds].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, n]) => `${n} ${k}`);
-    console.log(`${name} ${share}: ${sizes.length} homes of ${at(0)} to ${at(1)} m², half under ${at(0.5)}; ${kinds.size} kinds: ${most.join(', ')}`);
+/** What came of walking many floors. */
+export interface Walked {
+  floors: number;
+  fell: number;
+  wrong: string[];
+  /** Milliseconds of planning them, and the longest one. */
+  time: number;
+  worst: number;
+  where: string;
+  /** Square metres of each home, and what rooms homes have. */
+  sizes: number[];
+  kinds: Map<string, number>;
+}
+export const noFloors = (): Walked => ({ floors: 0, fell: 0, wrong: [], time: 0, worst: 0, where: '', sizes: [], kinds: new Map() });
+
+/** Walks one more floor of building `i`, which took so many milliseconds to plan. */
+export function addWalked(out: Walked, plan: FloorPlan, frame: Frame, i: number, took: number): void {
+  const { floor, area } = frame.storeys.find((s) => s.floor === plan.floor) as Frame['storeys'][number];
+  out.floors++;
+  out.time += took;
+  if (took > out.worst) [out.worst, out.where] = [took, `${frame.kind} ${i}, floor ${floor}, ${Math.round(area)} m²`];
+  // A rule of its own that gave way to the first one fell back as well.
+  if (plan.fellBack || (frame.rule !== 'bare' && plan.rule === 'bare' && floor >= 0)) out.fell++;
+  if (plan.rule !== 'bare' && floor > 0) for (const home of homesOf(plan, frame)) {
+    out.sizes.push(home.rooms.reduce((n, r) => n + (plan.rooms[r]?.area ?? 0), 0));
+    const kind = home.rooms.map((r) => plan.rooms[r]?.use ?? '').filter((u) => !['entry', 'closet', 'landing', 'utility'].includes(u)).sort().join('+');
+    out.kinds.set(kind, (out.kinds.get(kind) ?? 0) + 1);
   }
-  return { floors, fell, wrong };
+  const off = planFlaws(plan, frame).filter((f) => !/opens nowhere/.test(f) || frame.shut.length === 0);
+  if (off.length > 0) out.wrong.push(`${i}/${floor}: ${off.slice(0, 2).join('; ')}`);
+}
+
+export function sayWalked(title: string, { floors, fell, time, worst, where, sizes, kinds }: Walked): void {
+  console.log(`${title}: ${floors} floors, ${fell} fell back, mean ${(time / Math.max(1, floors)).toFixed(1)} ms, worst ${worst.toFixed(0)} ms (${where})`);
+  if (sizes.length === 0) return;
+  const sorted = sizes.toSorted((a, b) => a - b);
+  const at = (share: number): string => (sorted[Math.floor((sorted.length - 1) * share)] as number).toFixed(0);
+  const most = [...kinds].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, n]) => `${n} ${k}`);
+  console.log(`${title}: ${sorted.length} homes of ${at(0)} to ${at(1)} m², half under ${at(0.5)}; ${kinds.size} kinds: ${most.join(', ')}`);
 }

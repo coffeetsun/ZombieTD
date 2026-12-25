@@ -3,11 +3,11 @@ import { at, type Core, longOf } from '../../../../src/sim/building/cores.ts';
 import { frameOf } from '../../../../src/sim/building/frame.ts';
 import { House } from '../../../../src/sim/building/house.ts';
 import { inLift, pickInside } from '../../../../src/sim/building/pickInside.ts';
-import { propsAndMap } from '../../../../src/sim/city/props.ts';
 import { solid, square, street, town } from '../../../helpers/places.ts';
+import { doorsOn } from '../../../helpers/city.ts';
 
 const place = town({ radius: 120, buildings: [solid('a', [square(0, 0, 26, 18)], 18, { kind: 'flats' })], streets: [street([-100, -8, 100, -8])] });
-const { doors } = propsAndMap(place, 1);
+const doors = doorsOn(place, 1);
 const frame = frameOf(place, 0, 1, doors);
 if (!frame) throw new Error('no frame');
 const house = new House(frame, 1);

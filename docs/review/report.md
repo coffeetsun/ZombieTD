@@ -24,6 +24,7 @@ What I ran it on: Linux 6.18.65 x86_64 (4 vCPUs, Node v22.23.5), headless Google
 - **Why:** Unlike `attachStick` (`src/ui/stick.ts`, which listens to `lostpointercapture`, `window.blur`, and `document.visibilitychange`), neither `attachTaps` nor `attachOrbit` clears active pointers on those events. In `createTaps`, the stale id stays in `held` forever so `held.size === 1` is never true again (`one` stays `null`). In `attachOrbit`, the stale id stays in `down` forever so every single-finger drag hits `down.size === 2`. (`docs/NEXT.md` notes a possible stuck finger in `orbit.ts`, without the cause; `tap.ts` has the same omission with worse fallout.)
 - **Fix:** Add `clear()` to `Taps` (`held.clear(); one = null; last = null;`) and in both `attachTaps` and `attachOrbit` listen for `lostpointercapture` (removing `e.pointerId`), `window` `blur`, and `document` `visibilitychange` (clearing all tracked pointers). Also add `blur`/`visibilitychange` clearing to `attachPanZoom` in `src/ui/flatMap.ts`.
 - **Sure:** seen happening
+- **What became of it:** fixed in af0683c. The camera, taps, the flat map and the stick follow fingers with one helper (`src/render/fingers.ts`). Tested in Chromium only, not in Safari.
 
 ### 2. Two tabs on the same save silently overwrite newer progress
 - **Kind:** save
@@ -36,6 +37,7 @@ What I ran it on: Linux 6.18.65 x86_64 (4 vCPUs, Node v22.23.5), headless Google
 - **Why:** `keep()` blindly calls `store.write({ ...save, ...world?.insides.visited(), ... })` with no tab lock (`navigator.locks` / `BroadcastChannel`) and no optimistic concurrency check on the record's `savedAt` timestamp.
 - **Fix:** Hold a per-save lock with `navigator.locks.request('save:' + save.id, { ifAvailable: true }, ...)` (falling back to a `BroadcastChannel` lease) or check `savedAt` inside the `readwrite` transaction before `store.put`, refusing or warning instead of clobbering a newer write.
 - **Sure:** seen happening
+- **What became of it:** fixed in a2e630e. A save belongs to one tab at a time (`src/game/holds.ts`); another can take it over, and nothing newer is ever written over.
 
 ### 3. Slow or blocked IndexedDB startup hides all saves with no Retry button, and concurrent reconnects leak open DB handles
 - **Kind:** save
@@ -47,6 +49,7 @@ What I ran it on: Linux 6.18.65 x86_64 (4 vCPUs, Node v22.23.5), headless Google
 - **Why:** `openDatabase` has no `onblocked` handler; `list()` returns `ok([])` instead of attempting `connect()` or returning an error when `!usable`; and `connect()` does not share an in-flight `connecting` promise.
 - **Fix:** Deduplicate `connect()` via a shared `let opening: Promise<IDBDatabase> | null = null` promise (closing any superseded handle), handle `request.onblocked`, and either let `list()` attempt `connect()` once or return `err('storage-failed')` when `!usable` so the title shows Retry.
 - **Sure:** seen happening
+- **What became of it:** fixed in a2e630e. Storage that is slow or fails is said so and can be tried again; there is one connection at a time.
 
 ### 4. No periodic autosave or `pagehide` flush during play
 - **Kind:** save
@@ -56,6 +59,7 @@ What I ran it on: Linux 6.18.65 x86_64 (4 vCPUs, Node v22.23.5), headless Google
 - **Why:** On iPadOS Safari / standalone PWA, a WebGL memory-pressure kill, tab crash, or quick swipe-close does not guarantee a `visibilitychange` async IndexedDB transaction completes, losing all visited floors, player position, game clock, and played time from the entire session.
 - **Fix:** Call `keep()` on a periodic timer (e.g. every 60 s while playing, or after visiting a new floor when dirty) and on `pagehide`, coalescing overlapping writes so at most one `keep()` runs at a time.
 - **Sure:** sure from the code
+- **What became of it:** fixed in a2e630e. Kept every 60 s of play, when a new floor is stepped onto, and on `pagehide` (`src/game/keeper.ts`). A write takes about 1 ms of a frame.
 
 ### 5. Opening and closing the area map (or New Game map) leaks an undisconnected `ResizeObserver` each time
 - **Kind:** leak
@@ -67,6 +71,7 @@ What I ran it on: Linux 6.18.65 x86_64 (4 vCPUs, Node v22.23.5), headless Google
 - **Why:** `liveCanvas` calls `new ResizeObserver(ask).observe(canvas)` and never returns a teardown function to call `observer.disconnect()` or `cancelAnimationFrame` on pending frames. In `showAreaMap`, `shut()` removes `screen` from the DOM without disconnecting the observer or calling the cleanup function returned by `attachTaps` (line 62).
 - **Fix:** Have `liveCanvas` return `{ draw, stop }` (calling `observer.disconnect()` and `cancelAnimationFrame`), and call both `stop()` and the `attachTaps` unsubscribe function inside `shut()` in `showAreaMap` (and on exit/cancel in `showNewGame`).
 - **Sure:** seen happening
+- **What became of it:** fixed in 35b8a81.
 
 ### 6. Closing the appearance screen (`外貌`) does not cancel its thumbnail-painting `requestAnimationFrame` queue
 - **Kind:** leak
@@ -76,6 +81,7 @@ What I ran it on: Linux 6.18.65 x86_64 (4 vCPUs, Node v22.23.5), headless Google
 - **Why:** The `work` RAF handle is not stored or cancelled in `stop()`, and `waiting` is not cleared.
 - **Fix:** Store `workLoop: number | null`, clear `waiting = []`, set `working = false`, and call `cancelAnimationFrame(workLoop)` inside `stop()`.
 - **Sure:** sure from the code
+- **What became of it:** fixed in 35b8a81.
 
 ### 7. House floor planning stalls single frames up to 112 ms and takes up to 14 s because `search` yields every 16 steps and `halls()` defeats the `Tally` cache
 - **Kind:** slow
@@ -89,6 +95,7 @@ What I ran it on: Linux 6.18.65 x86_64 (4 vCPUs, Node v22.23.5), headless Google
   2. `cutPart`'s `halls()` closure (`house.ts`, lines 152–170) recomputes `plot.halls(...start)` on every call (~25% of all 420 steps = ~100 calls per `consider`) even though `plot` and `start` never change, and returns a brand-new `Rect[]` array every time — causing `layOut`'s `WeakMap<readonly Rect[], Tally>` cache (`freeCut.ts`, line 135) to miss and rebuild the 2D prefix-sum `Tally` raster from scratch on every hall mutation.
 - **Fix:** (1) Hoist `const tree = plot.halls(...start)` out of `halls()` in `cutPart` (compute once per `consider`, or cache on `Plot`), and key `Tally` by the hall boxes' coordinates (or reuse the same `Rect[]` when unchanged). (2) Yield every 1–2 iterations in `freeCut.ts` `search()` (let `insides.ts`'s 4 ms `BUDGET` loop control how many steps run per frame).
 - **Sure:** seen happening
+- **What became of it:** fixed in 105d28b. The same plans in a third of the time, with short steps; no floor of a landmark takes over a second.
 
 ### 8. Opening a city stalls single frames up to 169 ms on Shibuya and 1,305 ms on `full-size` (6,000 buildings)
 - **Kind:** slow
@@ -100,6 +107,7 @@ What I ran it on: Linux 6.18.65 x86_64 (4 vCPUs, Node v22.23.5), headless Google
 - **Why:** Several heavy phases run synchronously without yielding: `new Maker` calls `lookAround(place)` whole; each `Maker` method (`cars`, `lamps`, `roofs`, etc.) runs to completion before one `yield`, and `Maker.cars` linearly scans all `busy` junctions and `crossings` (`busy.some(...)`, `crossings.some(...)`) for every candidate car slot; `walkSteps` runs `prices()` and `layDecks()` whole without yielding; `doorSteps` yields only every 25 buildings even when `openWay` runs.
 - **Fix:** Yield inside `Maker` loops (or every ~50 roads/buildings), index `busy` junctions and `crossings` in a small grid in `Maker.cars`, and yield every few buildings inside `doorSteps` and inside `prices()` / `layDecks()`.
 - **Sure:** seen happening
+- **What became of it:** fixed in 832d4d4. The same cities; the longest step is about 20 ms, on the made-up place too.
 
 ### 9. Per-frame `toCut()` and per-tap `pick()` linearly scan all buildings with no spatial grid
 - **Kind:** slow
@@ -111,6 +119,7 @@ What I ran it on: Linux 6.18.65 x86_64 (4 vCPUs, Node v22.23.5), headless Google
 - **Why:** Neither `Cutaway` nor `pick` indexes building bounding boxes into a spatial grid (unlike `doorFinder` in `src/sim/city/path.ts`, which already uses a 32 m grid).
 - **Fix:** Put `BuildingRange`s into a 64 m spatial grid once in `Cutaway` (and reuse it or a similar grid in `pick`), checking only cells overlapped by the camera-to-person box / ray.
 - **Sure:** seen happening
+- **What became of it:** fixed in 832d4d4 (`src/core/grid.ts`).
 
 ### 10. Unclamped latitude in `toLatLon` and `tilesCovering` hangs/OOM-crashes the tab at `lat = ±90` and returns 0 tiles past it
 - **Kind:** bug
@@ -124,6 +133,7 @@ What I ran it on: Linux 6.18.65 x86_64 (4 vCPUs, Node v22.23.5), headless Google
 - **Why:** `toLatLon` never clamps `lat` to `[-TOP, TOP]` (nor wraps `lon` modulo 360 when panning more than one turn near a pole), and `tilesCovering` divides `dLat / Math.cos(rad(centre.lat))` without clamping `centre.lat` to `[-TOP, TOP]` or capping `dLon` at `180` (so the `x` loop can also wrap around and emit duplicate tiles).
 - **Fix:** Clamp `lat` to `[-TOP, TOP]` in both `toLatLon` and `tilesCovering`, wrap `lon` with `((lon + 180) % 360 + 360) % 360 - 180`, and cap `dLon = Math.min(180, dLat / Math.cos(rad(Math.min(TOP, Math.abs(lat) + dLat))))` (deduplicating `x` when `column(lon + dLon) - column(lon - dLon) >= n`).
 - **Sure:** seen happening
+- **What became of it:** fixed in 35b8a81.
 
 ### 11. `rememberRanges` permanently caches truncated or corrupt HTTP 206 responses (breaking Retry) and grows without bound
 - **Kind:** bug
@@ -136,6 +146,7 @@ What I ran it on: Linux 6.18.65 x86_64 (4 vCPUs, Node v22.23.5), headless Google
 - **Why:** `rememberRanges` caches any `status === 206` response unconditionally without checking byte length or allowing invalidation on parse failure, and never evicts old entries.
 - **Fix:** Validate `bytes.byteLength > 0` (and drop/evict a range from `kept` if `PMTiles` or `new VectorTile(...)` throws on that tile), and cap `kept` (e.g. LRU eviction at ~32 MB).
 - **Sure:** seen happening
+- **What became of it:** fixed in 35b8a81. A range at the end of a file is kept only when the server says how long the file is.
 
 ### 12. `isRegion` in place search miscomputes width for bounding boxes crossing the 180th meridian
 - **Kind:** bug
@@ -145,11 +156,14 @@ What I ran it on: Linux 6.18.65 x86_64 (4 vCPUs, Node v22.23.5), headless Google
 - **Why:** Line 18 computes `(east - west) * metre.x`; when `east < west` across the antimeridian, `east - west` is `-340°` (negative), which is `< LARGEST`.
 - **Fix:** Normalize longitude span before multiplying: `const span = east >= west ? east - west : east - west + 360;`.
 - **Sure:** seen happening
+- **What became of it:** fixed in 35b8a81.
 
 ## Suspicions
 
 - `src/ui/title.ts`, function `download`: calls `link.click()` on a detached `<a>` element not appended to `document.body`; iPadOS Safari (especially standalone PWA mode) can ignore clicks on detached download links. Could not test in Safari here.
 - `src/render/stage.ts`, function `createStage`: `orientationchange` calls `resize()` immediately, whereas iOS/iPadOS Safari sometimes updates `canvas.clientWidth`/`clientHeight` a frame later (mitigated if `resize` fires afterward). Could not test on an iPad.
+
+**What became of them:** the link is in the page now when it is clicked, and its address goes a minute later (a2e630e); not tried in Safari. `orientationchange` was left as it is: `resize` comes after it.
 
 ## Looked at and found sound
 
