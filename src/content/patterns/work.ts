@@ -133,4 +133,5 @@ export const STOCK_OF: Readonly<Record<string, readonly PieceId[]>> = {
   gifts: ['wall-gifts', 'wall-toys'], homeware: ['wall-ceramics', 'wall-linen'], hobby: ['wall-kits', 'wall-paper'], second_hand: ['garment-rail', 'wall-novels', 'wardrobe-old'], pet: ['wall-sacks', 'wall-sacks'], salon: ['wall-cosmetics', 'wall-linen'], laundry: ['garment-rail', 'wall-linen'],
   restaurant: ['crates-drinks', 'wall-tins', 'sacks-stack'], noodles: ['sacks-stack', 'wall-cups', 'crates-drinks'], cafe: ['wall-drinks', 'crates-drinks', 'sacks-stack'], bar: ['crates-drinks', 'wall-spirits', 'crates-drinks'], fast_food: ['wall-cups', 'crates-drinks'], bakery: ['sacks-stack', 'bread-rack'],
   gym: ['wall-linen', 'wall-drinks'], clinic: ['medicine-cupboard', 'wall-medicine'], post: ['wall-cartons', 'roll-cage'],
+  hospital: ['wall-linen', 'wall-household', 'wall-medicine', 'cart-linen', 'bed-ward-bare', 'wheelchair', 'wall-files', 'chairs-stacked'], police: ['shelf-evidence', 'wall-files', 'filing-cabinet', 'cones', 'bike-police'], fire: ['rack-hoses', 'wall-parts', 'cones', 'rack-air', 'generator', 'wall-tools'],
 };

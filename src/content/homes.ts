@@ -1,5 +1,6 @@
 import { TRADES } from './trades.ts';
 import { BACK_ROOMS } from './units.ts';
+import { HALL_USES, WING_ROOMS } from './wings.ts';
 
 /**
  * What the rooms of homes are, as rules: how large each may be, whether it needs a window, and which leads on to which.
@@ -69,5 +70,5 @@ export const COMMON: Readonly<Record<string, readonly [from: number, to: number]
   store: [0, 36],
 };
 
-/** Rooms that are no part of a home: halls and stairs, what a block shares, and all of shops. */
-export const SHARED: ReadonlySet<string> = new Set(['corridor', 'lobby', 'core', 'lift', 'unit', 'hall', ...Object.keys(COMMON), ...TRADES, ...Object.keys(BACK_ROOMS)]);
+/** Rooms that are no part of a home: halls and stairs, what a block shares, and all of shops, hospitals and stations. */
+export const SHARED: ReadonlySet<string> = new Set(['corridor', 'lobby', 'core', 'lift', 'unit', 'hall', ...Object.keys(COMMON), ...TRADES, ...Object.keys(BACK_ROOMS), ...Object.keys(WING_ROOMS), ...HALL_USES]);

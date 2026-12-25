@@ -15,6 +15,7 @@ import type { Landmark } from './landmarks.ts';
 import { placeOf } from './places.ts';
 import { NEEDS } from '../../src/content/patterns.ts';
 import { shopsOn } from '../../src/sim/building/shop.ts';
+import { wingOn } from '../../src/sim/building/wing.ts';
 import { windowsOf } from '../../src/sim/building/windows.ts';
 
 type P = [number, number];
@@ -149,10 +150,10 @@ const MUST: Record<string, readonly (readonly string[])[]> = {
   bath: [['toilet'], ['sink']],
   wc: [['toilet']],
 };
-/** The same for the rooms of shops, by what the pieces are that they cannot do without. */
-const lackingShops = (plan: FloorPlan, frame: Frame, placed: readonly Placed[]): { rooms: number; lack: string[] } => {
+/** The same for the rooms of shops, hospitals and stations, by what the pieces are that they cannot do without. */
+export const lackingShops = (plan: FloorPlan, frame: Frame, placed: readonly Placed[]): { rooms: number; lack: string[] } => {
   const out = { rooms: 0, lack: [] as string[] };
-  for (const s of shopsOn(plan, frame, 1)) for (const [id, role] of s.rooms) {
+  for (const s of [...shopsOn(plan, frame, 1), ...[wingOn(plan, frame, 1)].filter((w) => w !== null)]) for (const [id, role] of s.rooms) {
     const needs = NEEDS[role] ?? [];
     if (needs.length === 0) continue;
     out.rooms++;

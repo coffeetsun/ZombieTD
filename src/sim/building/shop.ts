@@ -23,8 +23,8 @@ export interface Shop {
 
 const known = new WeakMap<FloorPlan, Shop[]>();
 
-/** In a unit of somebody else's building these are a practice or an office like any other. */
-const AS: Partial<Record<Trade, Role>> = { hospital: 'clinic', police: 'office', fire: 'office' };
+/** In a unit of somebody else's building a doctor's is a practice, and firemen who rent a room have an office. */
+const AS: Partial<Record<Trade, Role>> = { hospital: 'clinic', fire: 'office' };
 /** In a room of a floor that an older version made: smaller ones are no shop. */
 const SHOP_FROM = 9;
 

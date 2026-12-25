@@ -43,9 +43,10 @@ export function* fitOut(shape: Shape, trade: Trade, turn: number, isWay: (x: num
   for (let n = wanted.length; n > 0; n--) {
     const uses = wanted.slice(0, n);
     let best: { rects: Rect[]; cost: number } | null = null;
-    for (let i = 0; i < TRIES; i++) {
+    const tries = manyRooms(trade) ? TRIES * 3 : TRIES;
+    for (let i = 0; i < tries; i++) {
       if (i % 6 === 5) yield STOP;
-      const rects = [...(whole as Rect[]), ...behind(plot, trade, uses, 1 + (i / TRIES) * 0.8, rng)];
+      const rects = [...(whole as Rect[]), ...behind(plot, trade, uses, 1 + (i / tries) * 0.8, rng)];
       const m = plot.measure(rects);
       const cost = judge(m, trade, uses) + rng.next() * 0.5;
       if (cost < WRONG && plot.cutOff(m, 0) < 1 && open.every((o) => plot.roomAt(m, ...o) <= 0) && (best === null || cost < best.cost)) best = { rects, cost };
@@ -57,6 +58,11 @@ export function* fitOut(shape: Shape, trade: Trade, turn: number, isWay: (x: num
 
 const WRONG = 100;
 
+type Box = [number, number, number, number];
+/** A clinic and a police post are mostly the rooms behind their first one. */
+const manyRooms = (trade: Trade): boolean => trade === 'hospital' || trade === 'police';
+/** So many rooms are not all along one side. */
+const MANY = 4;
 /** Boxes for the rooms behind, in a strip along the back, down one side, or in a corner. */
 function behind(plot: Plot, trade: Trade, uses: readonly BackUse[], more: number, rng: Rng): Rect[] {
   const { wide, deep, step } = plot;
@@ -65,7 +71,14 @@ function behind(plot: Plot, trade: Trade, uses: readonly BackUse[], more: number
   const area = Math.min(most, Math.max(least, plot.size * BEHIND[TRADE_FACTS[trade].does] * (0.8 + 0.45 * rng.next())) * more);
   const luck = rng.next();
   const left = rng.next() < 0.5;
-  type Box = [number, number, number, number];
+  if (manyRooms(trade) && uses.length >= MANY && rng.next() < 0.65) {
+    // Too many for one side: some along the back, the others before them down one side.
+    const n = Math.ceil(uses.length / 2) + rng.int(0, 1);
+    const [d, w] = [2.6 + rng.next() * 1.6, 2.6 + rng.next() * 1.4];
+    const from = step + (rng.next() < 0.5 ? -FAR : Math.max(0, (deep - step - d) * 0.45 * rng.next()));
+    const side: Box = left ? [-FAR, from, w, deep - d] : [wide - w, from, FAR * 5, deep - d];
+    return [...along(plot, [-FAR, deep - d, FAR * 5, FAR * 5], uses.slice(0, n), rng, 0.4), ...along(plot, side, uses.slice(n), rng, 0.4).map((r): Rect => ({ ...r, room: `${r.room} beside` }))];
+  }
   // As deep as it takes: a wall at a slant leaves less of a box than it looks.
   const grown = (of: (v: number) => Box, to: number): Box => {
     let v = 2;
@@ -93,8 +106,8 @@ function behind(plot: Plot, trade: Trade, uses: readonly BackUse[], more: number
   return along(plot, box, uses, rng);
 }
 
-/** Lays rooms side by side in a box, along its longer side, each as wide as it wants to be. */
-export function along(plot: Plot, box: readonly [number, number, number, number], uses: readonly BackUse[], rng: Rng): Rect[] {
+/** Lays rooms side by side in a box, along its longer side, each as wide as it wants to be, or up to `spread` more. */
+export function along(plot: Plot, box: readonly [number, number, number, number], uses: readonly BackUse[], rng: Rng, spread = 0.9): Rect[] {
   const seen = [Math.max(0, box[0]), Math.max(0, box[1]), Math.min(plot.wide, box[2]), Math.min(plot.deep, box[3])] as const;
   const [w, d] = [seen[2] - seen[0], seen[3] - seen[1]];
   const way = w >= d ? 0 : 1;
@@ -110,7 +123,7 @@ export function along(plot: Plot, box: readonly [number, number, number, number]
   const wants = order.map((u, i): number => {
     const { size: [from, to], across } = BACK_ROOMS[u];
     if (i === first) return 0;
-    return Math.max(across + 0.15, Math.min(to, from * (1.15 + rng.next() * 0.9)) / short);
+    return Math.max(across + 0.15, Math.min(to, from * (1.15 + rng.next() * spread)) / short);
   });
   const spare = long - wants.reduce((s, v) => s + v, 0);
   let at = seen[way] as number;
@@ -129,7 +142,7 @@ export function judge(m: Measured, trade: Trade, uses: readonly BackUse[]): numb
   if (n !== uses.length + 1) return WRONG;
   const whole = size.reduce((s, v) => s + v, 0);
   const own = size[0] as number;
-  if (own < whole * 0.5 || (front[0] as number) < DOOR_RUN - 0.4 || (loose[0] as number) > Math.max(1.5, whole * 0.02)) return WRONG;
+  if (own < whole * (manyRooms(trade) ? 0.36 : 0.5) || (front[0] as number) < DOOR_RUN - 0.4 || (loose[0] as number) > Math.max(1.5, whole * 0.02)) return WRONG;
   let cost = Math.max(0, 0.75 - (filled[0] as number)) * 4 + Math.max(0, 0.55 - (square[0] as number) / Math.sqrt(own)) * 6;
   for (let i = 1; i < n; i++) {
     const use = rooms[i]?.use as BackUse;

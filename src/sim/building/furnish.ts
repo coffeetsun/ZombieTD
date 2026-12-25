@@ -15,6 +15,7 @@ import type { FloorPlan, Room } from './plan.ts';
 import { shopsOn } from './shop.ts';
 import { lets } from './tenants.ts';
 import { type Glass, windowsOf } from './windows.ts';
+import { wingOn } from './wing.ts';
 
 export type { Placed } from './fit.ts';
 
@@ -36,7 +37,8 @@ export function* furnishing(plan: FloorPlan, frame: Frame, seed: number): Steps<
   const map = yield* walkSteps(plan, frame);
   const out: Furnished = { placed: [], patterns: new Map(), map };
   const [lived, let_, shops] = [frame.rule === 'flats' || frame.rule === 'house', lets(frame.kind), shopsOn(plan, frame, seed)];
-  if (!lived && !let_ && shops.length === 0) return out;
+  const wing = wingOn(plan, frame, seed);
+  if (!lived && !let_ && !wing && shops.length === 0) return out;
   const glass = windowsOf(frame, plan);
   const luck = createRng(seed).fork('furniture', frame.id, plan.floor);
   yield STOP;
@@ -50,6 +52,16 @@ export function* furnishing(plan: FloorPlan, frame: Frame, seed: number): Steps<
     for (const [id, role] of shop.rooms) {
       done.add(id);
       jobs.push({ room: plan.rooms[id] as Room, role, people: shop.people, at: (id === shop.front ? nth + shop.people.paint : id + shop.id) * 2, trade: shop.trade });
+    }
+  }
+  if (wing) {
+    const count = new Map<Role, number>();
+    for (const [id, role] of wing.rooms) {
+      if (done.has(id)) continue;
+      done.add(id);
+      const nth = count.get(role) ?? 0;
+      count.set(role, nth + 1);
+      jobs.push({ room: plan.rooms[id] as Room, role, people: wing.people, at: (nth + wing.people.wall) * 2, trade: wing.trade });
     }
   }
   for (const living of homes) {
@@ -103,6 +115,8 @@ const SHOPS_FULL: Partial<Record<Role, number>> = {
   convenience: 0.36, grocery: 0.33, pharmacy: 0.33, hardware: 0.36, clothes: 0.33, electronics: 0.3, books: 0.36, beauty: 0.3, sports: 0.33, gifts: 0.34, homeware: 0.34, hobby: 0.36, second_hand: 0.38, pet: 0.34,
   salon: 0.24, laundry: 0.32, bank: 0.26, gym: 0.26, post: 0.26, restaurant: 0.28, noodles: 0.27, cafe: 0.26, bar: 0.28, fast_food: 0.27, bakery: 0.3, clinic: 0.2, office: 0.28,
   stock: 0.36, galley: 0.42, cold: 0.38, toilet: 0.2, 'back-office': 0.36, staffroom: 0.3, changing: 0.3, meeting: 0.3, consult: 0.3, treat: 0.3, passage: 0.05,
+  dispensary: 0.36, cells: 0.3, armoury: 0.4, police: 0.22, reception: 0.16, waiting: 0.24, emergency: 0.3, medicines: 0.42, xray: 0.26, ward: 0.32, 'ward-bath': 0.3, nurses: 0.34, linen: 0.4, wash: 0.3, theatre: 0.24, scrub: 0.3, recovery: 0.3, laboratory: 0.36, mortuary: 0.3, washhouse: 0.32, exercise: 0.24, hallway: 0.05,
+  'front-desk': 0.2, interview: 0.24, records: 0.4, mess: 0.3, bunks: 0.36, gear: 0.4, workshop: 0.38, showers: 0.3, engines: 0.42, 'gear-hall': 0.24,
 };
 /** Square metres of furniture for each of floor that a room is filled up to. */
 const FULL: Partial<Record<Role, number>> = { living: 0.3, open: 0.28, studio: 0.32, bedsit: 0.3, bedroom: 0.33, child: 0.33, kitchen: 0.36, dining: 0.3, study: 0.3, utility: 0.35, cellar: 0.16, store: 0.22, landing: 0.1, entry: 0.12, bath: 0.42, lobby: 0.1, ...SHOPS_FULL };

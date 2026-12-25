@@ -9,6 +9,8 @@ import { FOOD_PIECES } from '../src/content/pieces/food.ts';
 import { HOME_PIECES } from '../src/content/pieces/home.ts';
 import { SHELVES } from '../src/content/pieces/shelves.ts';
 import { SHOP_PIECES } from '../src/content/pieces/shop.ts';
+import { STATION_PIECES } from '../src/content/pieces/station.ts';
+import { WARD_PIECES } from '../src/content/pieces/ward.ts';
 import { WORK_PIECES } from '../src/content/pieces/work.ts';
 import { inRamp, PALETTE, type RampName } from '../src/content/palette.ts';
 import { INSIDES } from '../src/content/surfaces.ts';
@@ -16,12 +18,12 @@ import { defaultLook } from '../src/sim/person/look.ts';
 
 /**
  * Every piece of furniture on one picture beside the person, seen as in a room:
- * `node scripts/furniture-sheet.ts [out folder] [pixels a metre] [part of a name, or home, block, shelves, shop, food, work]`. It draws the models itself, without a browser.
+ * `node scripts/furniture-sheet.ts [out folder] [pixels a metre] [part of a name, or home, block, shelves, shop, food, work, ward, station]`. It draws the models itself, without a browser.
  */
 const [folder = 'out', scaleText = '64', only = ''] = process.argv.slice(2);
 const SCALE = Number(scaleText);
 const [CELL_W, CELL_H, COLS] = [Math.round(3.4 * SCALE), Math.round(3 * SCALE), 9];
-const SUBJECTS: Readonly<Record<string, object>> = { home: HOME_PIECES, block: BLOCK_PIECES, shelves: SHELVES, shop: SHOP_PIECES, food: FOOD_PIECES, work: WORK_PIECES };
+const SUBJECTS: Readonly<Record<string, object>> = { home: HOME_PIECES, block: BLOCK_PIECES, shelves: SHELVES, shop: SHOP_PIECES, food: FOOD_PIECES, work: WORK_PIECES, ward: WARD_PIECES, station: STATION_PIECES };
 const ids = PIECES.filter((id) => (SUBJECTS[only] ? id in (SUBJECTS[only] as object) : id.includes(only)) && id !== 'figure');
 const wide = CELL_W * COLS;
 const high = CELL_H * Math.ceil(ids.length / COLS);

@@ -13,7 +13,7 @@ const register = (s: Shape, z: number, y: number): Shape =>
   s.box(-0.2, y, z - 0.2, 0.16, y + 0.1, z + 0.2, { all: 'black', top: 'till-keys' }).box(-0.02, y + 0.1, z - 0.05, 0.04, y + 0.18, z + 0.05, { all: 'black' })
     .box(-0.03, y + 0.16, z - 0.19, 0.05, y + 0.42, z + 0.19, { all: 'black', back: 'till-screen' }).box(0.05, y + 0.28, z - 0.08, 0.07, y + 0.38, z + 0.08, { all: 'black', front: 'till-screen' });
 const legs4 = (s: Shape, d: number, w: number, y: number, skin: PictureId = 'steel'): Shape => s.legs(d, w, y, 0.04, skin, 0.02);
-const wheels = (s: Shape, d: number, w: number, r = 0.05): Shape => {
+export const wheels = (s: Shape, d: number, w: number, r = 0.05): Shape => {
   for (const x of [-1, 1]) for (const z of [-1, 1]) s.box(x * (d / 2 - 0.05) - r, 0, z * (w / 2 - 0.05) - 0.02, x * (d / 2 - 0.05) + r, r * 2, z * (w / 2 - 0.05) + 0.02, { all: 'black', top: null });
   return s;
 };
@@ -42,7 +42,7 @@ const seatOf = (skin: PictureId, back: boolean): Build => (s, w, d, h) => {
 const top4 = (skin: PictureId): Build => (s, w, d, h) => s.box(-d / 2, h - 0.04, -w / 2, d / 2, h, w / 2, { all: skin, under: null }).legs(d, w, h - 0.04, 0.05, 'iron');
 const onFoot = (skin: PictureId, sides: number): Build => (s, w, _, h) => (sides === 4 ? s.box(-w / 2, h - 0.04, -w / 2, w / 2, h, w / 2, { all: skin }) : s.round(0, 0, h - 0.04, h, w / 2, w / 2, sides, skin)).round(0, 0, 0.03, h - 0.04, 0.03, 0.03, 5, 'iron', null).round(0, 0, 0, 0.03, 0.22, 0.18, 7, 'iron');
 /** A wall of things: a board with a picture. */
-const board = (front: PictureId, frame: PictureId = 'paint'): Build => (s, w, d, h) => s.box(-d / 2, 0, -w / 2, d / 2, h, w / 2, { all: frame, front, back: null });
+export const board = (front: PictureId, frame: PictureId = 'paint'): Build => (s, w, d, h) => s.box(-d / 2, 0, -w / 2, d / 2, h, w / 2, { all: frame, front, back: null });
 
 export const SHOP_MODELS: Record<keyof typeof SHOP_PIECES, Build> = {
   'till-counter': (s, w, d) => {

@@ -1,6 +1,7 @@
 import { pieceOf, type PieceId } from '../furniture.ts';
 import type { Trade } from '../trades.ts';
 import type { BackUse } from '../units.ts';
+import type { HallUse, WingUse } from '../wings.ts';
 
 /**
  * How rooms are furnished, as data: a pattern is a short list of sets, and a set is a few pieces that stand together,
@@ -12,13 +13,14 @@ export type Role =
   | 'living' | 'open' | 'studio' | 'bedsit' | 'bedroom' | 'child' | 'kitchen' | 'bath' | 'wc' | 'dining' | 'study' | 'utility'
   | 'closet' | 'entry' | 'landing' | 'balcony' | 'cellar' | 'corridor' | 'lobby' | 'store'
   | 'washing' | 'cycles' | 'lockers' | 'plant' | 'residents' | 'refuse' | 'passage'
-  | Trade | BackUse;
+  | 'hallway'
+  | Trade | BackUse | WingUse | HallUse;
 
 /**
  * Where a set goes: along any wall, into a corner, along a wall without glass, before glass, against the wall that
- * the set before it looks at, beside a door, or free in the middle.
+ * the set before it looks at, beside a door, free in the middle, or behind the door that vehicles come in by.
  */
-export type At = 'wall' | 'corner' | 'blank' | 'glass' | 'facing' | 'door' | 'middle';
+export type At = 'wall' | 'corner' | 'blank' | 'glass' | 'facing' | 'door' | 'middle' | 'bay';
 
 /** One piece of a set. `u` goes along the wall and `v` away from it, to the middle of the piece. */
 export interface Part {

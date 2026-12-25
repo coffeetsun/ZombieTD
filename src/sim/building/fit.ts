@@ -48,6 +48,8 @@ const BEFORE_GLASS = 0.6;
 /** A person's half width between walls, in centimetres on the walk map. */
 const BODY = 30;
 const HAIR = 0.008;
+/** Doors wider than this are for vehicles, in metres. */
+const BAY = 2.5;
 /** So many squares of free floor may be shut off behind things. */
 const POCKET = 5;
 
@@ -152,6 +154,8 @@ export class Fit {
   readonly faces: Face[] = [];
   readonly standing: Standing[] = [];
   readonly doorZones: Quad[] = [];
+  /** Behind doors that vehicles come in by, on their middle. */
+  private readonly bays: Origin[] = [];
   private readonly ground: Ground;
   private readonly walls: Quad[] = [];
   private readonly glass: (Quad & { low: number })[] = [];
@@ -265,6 +269,7 @@ export class Fit {
     for (const d of plan.doors) {
       if (d.a !== id && d.b !== id) continue;
       const way = d.a === id ? -1 : 1;
+      if (d.outer !== null && d.width > BAY) this.bays.push({ x: d.x, z: d.z, nx: d.nx * way, nz: d.nz * way });
       const off = (d.outer !== null ? OUTER : INNER / 2) + BEFORE_DOOR;
       this.doorZones.push({ x: d.x + (d.nx * way * off) / 2, z: d.z + (d.nz * way * off) / 2, c: d.nx * way, s: d.nz * way, hw: d.width / 2 + 0.04, hd: off / 2, y0: 0, y1: 2.12 });
     }
@@ -514,6 +519,8 @@ export class Fit {
       const back = ends.length > 0 ? (Math.min(...ends) + Math.max(...ends)) / 2 : 0;
       return this.middles(rng).map((o) => ({ ...o, x: o.x - o.nx * back, z: o.z - o.nz * back }));
     }
+    // Straight behind the door, or a little aside or further in where something is in the way.
+    if (place === 'bay') return [0, 0.35, 0.8].flatMap((far) => [0, 0.2, -0.2, 0.45, -0.45, 0.75, -0.75].flatMap((side) => this.bays.map((b): Origin => ({ x: b.x + b.nx * far - b.nz * side, z: b.z + b.nz * far + b.nx * side, nx: b.nx, nz: b.nz }))));
     const must = parts.filter((p) => !p.may);
     const reach = (list: readonly Part[]): [number, number] => {
       let [a, b] = [Infinity, -Infinity];

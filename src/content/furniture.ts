@@ -4,6 +4,8 @@ import { FOOD_PIECES } from './pieces/food.ts';
 import type { Piece } from './pieces/kit.ts';
 import { SHELVES } from './pieces/shelves.ts';
 import { SHOP_PIECES } from './pieces/shop.ts';
+import { STATION_PIECES } from './pieces/station.ts';
+import { WARD_PIECES } from './pieces/ward.ts';
 import { WORK_PIECES } from './pieces/work.ts';
 
 export type { Is, Piece, Wears } from './pieces/kit.ts';
@@ -16,8 +18,9 @@ export const FURNITURE = {
   ...SHOP_PIECES,
   ...FOOD_PIECES,
   ...WORK_PIECES,
+  ...WARD_PIECES,
+  ...STATION_PIECES,
 } as const satisfies Record<string, Piece>;
-
 
 export type PieceId = keyof typeof FURNITURE;
 export const PIECES = Object.keys(FURNITURE) as PieceId[];

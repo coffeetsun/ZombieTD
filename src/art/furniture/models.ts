@@ -4,12 +4,14 @@ import { HOME_MODELS } from './models/home.ts';
 import type { Build } from './models/kit.ts';
 import { SHELF_MODELS } from './models/shelves.ts';
 import { FOOD_MODELS, SHOP_MODELS, WORK_MODELS } from './models/shop.ts';
+import { STATION_MODELS } from './models/station.ts';
+import { WARD_MODELS } from './models/ward.ts';
 import { type Model, Shape } from './shape.ts';
 
 export type { Model } from './shape.ts';
 
 /** How every piece is built: in `src/art/furniture/models/`, one file for each subject. */
-const MODELS: Record<PieceId, Build> = { ...HOME_MODELS, ...BLOCK_MODELS, ...SHELF_MODELS, ...SHOP_MODELS, ...FOOD_MODELS, ...WORK_MODELS };
+const MODELS: Record<PieceId, Build> = { ...HOME_MODELS, ...BLOCK_MODELS, ...SHELF_MODELS, ...SHOP_MODELS, ...FOOD_MODELS, ...WORK_MODELS, ...WARD_MODELS, ...STATION_MODELS };
 
 /** Pieces that look different, and not only have another colour, by their finish. */
 const VARIED: ReadonlySet<string> = new Set(['picture', 'picture-tall', 'figure', 'sign-aisle', 'chiller', 'chiller-open', 'rail-straight', 'rail-round', 'rail-wall', ...Object.keys(SHELF_MODELS)]);

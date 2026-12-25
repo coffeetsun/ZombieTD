@@ -4,6 +4,8 @@ import { FOOD_ABOUT, FOOD_EXTRAS, FOOD_NEEDS, FOOD_ON_TOP, FOOD_ON_WALLS, FOOD_P
 import { HOME_ABOUT, HOME_EXTRAS, HOME_NEEDS, HOME_ON_TOP, HOME_ON_WALLS, HOME_PATTERNS, HOME_TIGHT, HOME_ZONES } from './patterns/home.ts';
 import type { Part, Pattern, Role } from './patterns/kit.ts';
 import { SHOP_ABOUT, SHOP_EXTRAS, SHOP_NEEDS, SHOP_ON_TOP, SHOP_ON_WALLS, SHOP_PATTERNS } from './patterns/shop.ts';
+import { STATION_ABOUT, STATION_EXTRAS, STATION_NEEDS, STATION_ON_TOP, STATION_ON_WALLS, STATION_PATTERNS } from './patterns/station.ts';
+import { WARD_ABOUT, WARD_EXTRAS, WARD_NEEDS, WARD_ON_TOP, WARD_ON_WALLS, WARD_PATTERNS, WARD_TIGHT } from './patterns/ward.ts';
 import { WORK_ABOUT, WORK_EXTRAS, WORK_NEEDS, WORK_ON_TOP, WORK_ON_WALLS, WORK_PATTERNS, WORK_TIGHT } from './patterns/work.ts';
 
 export type { At, Group, Part, Pattern, Role, Rows, Who } from './patterns/kit.ts';
@@ -11,25 +13,25 @@ export { STOCK_OF } from './patterns/work.ts';
 export { KITCHENS_IN, ON_WORKTOPS } from './patterns/home.ts';
 
 /** How rooms are furnished, by what they are to whoever furnishes them. The lists are in `src/content/patterns/`, one for each subject. */
-export const PATTERNS: Partial<Record<Role, readonly Pattern[]>> = { ...HOME_PATTERNS, ...BLOCK_PATTERNS, ...SHOP_PATTERNS, ...FOOD_PATTERNS, ...WORK_PATTERNS };
+export const PATTERNS: Partial<Record<Role, readonly Pattern[]>> = { ...HOME_PATTERNS, ...BLOCK_PATTERNS, ...SHOP_PATTERNS, ...FOOD_PATTERNS, ...WORK_PATTERNS, ...WARD_PATTERNS, ...STATION_PATTERNS };
 
 /** A second part of a room that is too large for one: a large room gets some of these after its pattern. */
 export const ZONES: Partial<Record<Role, readonly Pattern[]>> = { ...HOME_ZONES };
 
 /** What a room must have, whatever becomes of its pattern: the first of each list that finds a place. */
-export const NEEDS: Partial<Record<Role, readonly (readonly PieceId[])[]>> = { ...HOME_NEEDS, ...BLOCK_NEEDS, ...SHOP_NEEDS, ...FOOD_NEEDS, ...WORK_NEEDS };
+export const NEEDS: Partial<Record<Role, readonly (readonly PieceId[])[]>> = { ...HOME_NEEDS, ...BLOCK_NEEDS, ...SHOP_NEEDS, ...FOOD_NEEDS, ...WORK_NEEDS, ...WARD_NEEDS, ...STATION_NEEDS };
 
 /** The same as one tight row, for rooms so small that one after the other would not find a place. */
-export const TIGHT: Partial<Record<Role, readonly (readonly Part[])[]>> = { ...HOME_TIGHT, ...FOOD_TIGHT, ...WORK_TIGHT };
+export const TIGHT: Partial<Record<Role, readonly (readonly Part[])[]>> = { ...HOME_TIGHT, ...FOOD_TIGHT, ...WORK_TIGHT, ...WARD_TIGHT };
 
 /** What else finds its way into a room that has space left: some of these, in an order of luck. */
-export const EXTRAS: Partial<Record<Role, readonly PieceId[]>> = { ...HOME_EXTRAS, ...BLOCK_EXTRAS, ...SHOP_EXTRAS, ...FOOD_EXTRAS, ...WORK_EXTRAS };
+export const EXTRAS: Partial<Record<Role, readonly PieceId[]>> = { ...HOME_EXTRAS, ...BLOCK_EXTRAS, ...SHOP_EXTRAS, ...FOOD_EXTRAS, ...WORK_EXTRAS, ...WARD_EXTRAS, ...STATION_EXTRAS };
 
 /** Pictures and the like, over what stands at a wall or on a bare one. */
-export const ON_WALLS: Partial<Record<Role, readonly PieceId[]>> = { ...HOME_ON_WALLS, ...BLOCK_ON_WALLS, ...SHOP_ON_WALLS, ...FOOD_ON_WALLS, ...WORK_ON_WALLS };
+export const ON_WALLS: Partial<Record<Role, readonly PieceId[]>> = { ...HOME_ON_WALLS, ...BLOCK_ON_WALLS, ...SHOP_ON_WALLS, ...FOOD_ON_WALLS, ...WORK_ON_WALLS, ...WARD_ON_WALLS, ...STATION_ON_WALLS };
 
 /** What lies on tables, worktops and low cupboards. */
-export const ON_TOP: Partial<Record<Role, readonly PieceId[]>> = { ...HOME_ON_TOP, ...BLOCK_ON_TOP, ...SHOP_ON_TOP, ...FOOD_ON_TOP, ...WORK_ON_TOP };
+export const ON_TOP: Partial<Record<Role, readonly PieceId[]>> = { ...HOME_ON_TOP, ...BLOCK_ON_TOP, ...SHOP_ON_TOP, ...FOOD_ON_TOP, ...WORK_ON_TOP, ...WARD_ON_TOP, ...STATION_ON_TOP };
 
 /** What lies about on the floor. The less tidy a place is, the more of it. */
-export const ABOUT: Partial<Record<Role, readonly PieceId[]>> = { ...HOME_ABOUT, ...BLOCK_ABOUT, ...SHOP_ABOUT, ...FOOD_ABOUT, ...WORK_ABOUT };
+export const ABOUT: Partial<Record<Role, readonly PieceId[]>> = { ...HOME_ABOUT, ...BLOCK_ABOUT, ...SHOP_ABOUT, ...FOOD_ABOUT, ...WORK_ABOUT, ...WARD_ABOUT, ...STATION_ABOUT };

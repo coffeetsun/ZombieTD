@@ -12,9 +12,8 @@ export interface Strip {
   to: number;
 }
 
-/** Metres between the middles of a corridor's walls. */
-export const WIDE = 1.6;
-const HALF = WIDE / 2;
+/** Metres between the middles of a corridor's walls, unless somebody asks for wider ones. */
+const WIDE = 1.6;
 /** A room reaches no further than this from its corridor, unless somebody asks for deeper ones. */
 const REACH = 9;
 const SHORTEST = 2;
@@ -33,10 +32,12 @@ export class Corridors {
 
   private readonly reach: number;
   private readonly most: number;
+  private readonly wide: number;
+  private readonly half: number;
 
   /** `most` is how many there may be. */
-  constructor(shape: Shape, cores: readonly Core[], { reach = REACH, most = MOST }: { reach?: number; most?: number } = {}) {
-    [this.reach, this.most] = [reach, most];
+  constructor(shape: Shape, cores: readonly Core[], { reach = REACH, most = MOST, wide = WIDE }: { reach?: number; most?: number; wide?: number } = {}) {
+    [this.reach, this.most, this.wide, this.half] = [reach, most, wide, wide / 2];
     this.cores = cores;
     const quarter = Math.PI / 2;
     const [first] = cores;
@@ -49,7 +50,7 @@ export class Corridors {
       return [[Math.min(...us), Math.min(...vs), Math.max(...us), Math.max(...vs)] as [number, number, number, number]];
     }));
     for (const c of cores) {
-      const [u, v] = g.toOwn(...at(c, -INNER / 2 - HALF, 0));
+      const [u, v] = g.toOwn(...at(c, -INNER / 2 - this.half, 0));
       const along = Math.abs(Math.cos(c.turn - g.turn)) > 0.5 ? 'v' : 'u';
       this.add(along, u, v);
     }
@@ -58,14 +59,14 @@ export class Corridors {
   private add(way: Strip['way'], u: number, v: number): void {
     const [line, spot] = way === 'u' ? [v, u] : [u, v];
     const found = this.free(way, line).find(([a, b]) => a <= spot && b >= spot);
-    if (!found || this.strips.some((s) => s.way === way && Math.abs(s.line - line) < WIDE && s.from < found[1] && s.to > found[0])) return;
+    if (!found || this.strips.some((s) => s.way === way && Math.abs(s.line - line) < this.wide && s.from < found[1] && s.to > found[0])) return;
     this.strips.push({ way, line, from: found[0], to: found[1] });
   }
 
   /** Where a corridor along this line has its full width. */
   private free(way: Strip['way'], line: number): [number, number][] {
     const g = this.ground;
-    const [low, high] = [line - HALF, line + HALF];
+    const [low, high] = [line - this.half, line + this.half];
     const shut: [number, number][] = [];
     const take = (a: number, b: number): void => void shut.push(a < b ? [a, b] : [b, a]);
     for (let i = 0; i < g.lines.length; i += 4) {
@@ -95,7 +96,7 @@ export class Corridors {
   }
 
   private meet(a: Strip, b: Strip): boolean {
-    const box = (s: Strip): [number, number, number, number] => (s.way === 'u' ? [s.from, s.line - HALF, s.to, s.line + HALF] : [s.line - HALF, s.from, s.line + HALF, s.to]);
+    const box = (s: Strip): [number, number, number, number] => (s.way === 'u' ? [s.from, s.line - this.half, s.to, s.line + this.half] : [s.line - this.half, s.from, s.line + this.half, s.to]);
     const [p, q] = [box(a), box(b)];
     return Math.min(p[2], q[2]) - Math.max(p[0], q[0]) > 1.3 && Math.min(p[3], q[3]) - Math.max(p[1], q[1]) > 1.3;
   }
@@ -126,7 +127,7 @@ export class Corridors {
     const way = Math.abs(fu - u) > 0.5 ? 'v' : 'u';
     const [front, spot, ahead] = way === 'v' ? [u, v, fu - u] : [v, u, fv - v];
     for (const s of this.strips) {
-      const gap = (s.line - front) * Math.sign(ahead) - HALF;
+      const gap = (s.line - front) * Math.sign(ahead) - this.half;
       if (s.way !== way || gap <= 0.002 || gap > 1.3 || spot < s.from || spot > s.to) continue;
       const lift = liftBox(c);
       const [v0, v1] = lift ? [Math.min(-c.lane, lift[1]), Math.max(c.lane, lift[3])] : [-c.lane, c.lane];
@@ -152,7 +153,7 @@ export class Corridors {
       const [s0, t0, s1, t1] = s.way === 'u' ? [p[0], p[1], q[0], q[1]] : [p[1], p[0], q[1], q[0]];
       if (Math.abs(t1 - t0) > 0.02) continue;
       const beside = Math.min(s.to, Math.max(s0, s1)) - Math.max(s.from, Math.min(s0, s1)) > 1;
-      for (const side of [-HALF, HALF]) {
+      for (const side of [-this.half, this.half]) {
         const off = t0 - (s.line + side);
         // Or right in line with one further on, or a sliver would be left at its corner.
         if ((beside ? off * side > 0 : Math.abs(off) < 0.4) && Math.abs(off) < near) [by, near] = [off, Math.abs(off)];
@@ -172,7 +173,7 @@ export class Corridors {
     const [u0, v0, u1, v1] = g.box;
     const step = Math.max(1, Math.max(u1 - u0, v1 - v0) / 60);
     for (const [way, a, b] of [['u', v0, v1], ['v', u0, u1]] as const) {
-      for (let line = a + HALF + 0.1; line < b - HALF; line += step) {
+      for (let line = a + this.half + 0.1; line < b - this.half; line += step) {
         for (const [from, to] of this.free(way, line)) tries.push({ way, line, from, to });
         if (tries.length % 12 === 11) yield { done: 0, total: MOST };
       }
@@ -185,12 +186,12 @@ export class Corridors {
       for (const s of tries) {
         const met = new Set(this.strips.flatMap((o, i) => (this.meet(s, o) ? [group[i] as number] : [])));
         if (this.strips.length > 0 && met.size === 0) continue;
-        if (this.strips.some((o) => o.way === s.way && Math.abs(o.line - s.line) < WIDE + 1.5 && o.from < s.to && o.to > s.from)) continue;
+        if (this.strips.some((o) => o.way === s.way && Math.abs(o.line - s.line) < this.wide + 1.5 && o.from < s.to && o.to > s.from)) continue;
         const near = left.reduce((n, p) => n + (this.near(s, ...p) ? 1 : 0), 0) * share;
         const joins = apart > 1 && met.size > 1;
         if (near < WORTH && !joins) continue;
         // A longer way costs floor.
-        const worth = near + (joins ? 400 : 0) - (s.to - s.from) * WIDE * 1.5;
+        const worth = near + (joins ? 400 : 0) - (s.to - s.from) * this.wide * 1.5;
         if (best === null || worth > best.worth + 1e-6) best = { s, worth };
       }
       if (!best || best.worth <= 0) return;
@@ -206,11 +207,11 @@ export class Corridors {
     const [u0, v0, u1, v1] = g.box;
     let best: Strip | null = null;
     for (const [way, a, b] of [['u', v0, v1], ['v', u0, u1]] as const) {
-      for (let line = a + HALF + 0.35; line < b - HALF - 0.3; line += 0.4) {
+      for (let line = a + this.half + 0.35; line < b - this.half - 0.3; line += 0.4) {
         for (const [from, to] of this.free(way, line)) {
           for (const o of this.strips) {
             // From where it leaves a corridor, either way, until it is well inside.
-            const [near, far] = o.way === way ? [o.from, o.to] : [o.line - HALF, o.line + HALF];
+            const [near, far] = o.way === way ? [o.from, o.to] : [o.line - this.half, o.line + this.half];
             for (const s of [1, -1]) {
               const start = s > 0 ? Math.max(from, near) : Math.min(to, far);
               if (start < from - 1e-6 || start > to + 1e-6) continue;
@@ -235,13 +236,13 @@ export class Corridors {
   /** Whether a spot is on a corridor. */
   has(x: number, z: number): boolean {
     const [u, v] = this.ground.toOwn(x, z);
-    return this.bays.some((b) => contains([b.flat()], x, z)) || this.strips.some((s) => (s.way === 'u' ? u > s.from && u < s.to && Math.abs(v - s.line) < HALF : v > s.from && v < s.to && Math.abs(u - s.line) < HALF));
+    return this.bays.some((b) => contains([b.flat()], x, z)) || this.strips.some((s) => (s.way === 'u' ? u > s.from && u < s.to && Math.abs(v - s.line) < this.half : v > s.from && v < s.to && Math.abs(u - s.line) < this.half));
   }
 
   /** The corners of every corridor. */
   boxesOf(): [x: number, z: number][][] {
     const g = this.ground;
     return [...this.bays, ...this.strips.map(({ way, line, from, to }) =>
-      (way === 'u' ? ([[from, line - HALF], [to, line - HALF], [to, line + HALF], [from, line + HALF]] as const) : ([[line - HALF, from], [line + HALF, from], [line + HALF, to], [line - HALF, to]] as const)).map(([u, v]) => g.fromOwn(u, v)))];
+      (way === 'u' ? ([[from, line - this.half], [to, line - this.half], [to, line + this.half], [from, line + this.half]] as const) : ([[line - this.half, from], [line + this.half, from], [line + this.half, to], [line - this.half, to]] as const)).map(([u, v]) => g.fromOwn(u, v)))];
   }
 }

@@ -45,7 +45,13 @@ const SIDE_DEEP = 9;
 /** A floor of a building that lets all of it: shops side by side on the ground floor, a landing with tenants above. */
 export function* shops(frame: Frame, storey: Storey, rng: Rng, whole: Rng): Steps<FloorPlan> {
   if (storey.floor < 0) return yield* bare(frame, storey, rng, whole);
-  return yield* storey.floor === 0 ? street(frame, storey, whole.fork('street')) : above(frame, storey, whole.fork('above', storey.floor));
+  return yield* letFloor(frame, storey, whole, ['shops', SHOPS]);
+}
+
+/** The same for whichever rule asks: a small clinic is cut like a building of practices. With `all` whatever is left of the ground floor is theirs as well. */
+export function* letFloor(frame: Frame, storey: Storey, whole: Rng, rule: readonly [name: string, version: number], all: Trade | null = null): Steps<FloorPlan> {
+  const scheme = yield* storey.floor === 0 ? street(frame, storey, whole.fork('street'), all) : above(frame, storey, whole.fork('above', storey.floor));
+  return yield* roomsOf(frame, storey, scheme, rule);
 }
 
 /** What a rule has made of a floor before it becomes rooms. */
@@ -58,7 +64,7 @@ interface Scheme {
   rest: { ground: Ground; home?: { plot: Plot; draft: Draft }; use: string }[];
 }
 
-function* roomsOf(frame: Frame, storey: Storey, { lines, units, shared, rest }: Scheme): Steps<FloorPlan> {
+function* roomsOf(frame: Frame, storey: Storey, { lines, units, shared, rest }: Scheme, [name, version]: readonly [string, number]): Steps<FloorPlan> {
   const useAt = (x: number, z: number): Use => {
     const own = units.findIndex((u) => u.ground.has(x, z));
     if (own >= 0) return useIn(units[own] as Fitted, own, x, z);
@@ -71,7 +77,7 @@ function* roomsOf(frame: Frame, storey: Storey, { lines, units, shared, rest }: 
     return { use, name: `${use} ${other}` };
   };
   const all = [...lines, ...units.flatMap(linesIn), ...rest.flatMap((r) => (r.home ? r.home.plot.lines(r.home.draft.rects) : []))];
-  return yield* cutFloor(frame, storey, { lines: all, useAt, order: ['hall', 'corridor', 'core', 'store', 'lift'], leads }, 'shops', SHOPS);
+  return yield* cutFloor(frame, storey, { lines: all, useAt, order: ['hall', 'corridor', 'core', 'store', 'lift'], leads }, name, version);
 }
 
 /** Which doors there are: each unit has its own way in, and nobody goes through one to get to another. */
@@ -93,7 +99,7 @@ interface Behind {
   tenant: Tenant;
 }
 
-function* street(frame: Frame, storey: Storey, rng: Rng): Steps<FloorPlan> {
+function* street(frame: Frame, storey: Storey, rng: Rng, all: Trade | null): Steps<Scheme> {
   const cores = coresOn(frame, 0);
   const scheme: Scheme = { lines: [], units: [], shared: () => null, rest: [] };
   const halls: { ground: Ground; at(x: number, z: number): boolean }[] = [];
@@ -146,10 +152,14 @@ function* street(frame: Frame, storey: Storey, rng: Rng): Steps<FloorPlan> {
       const hallOf = frame.doors.find((d) => d.kind === 'bay' && inside(d)) ?? frame.doors.find((d) => d.kind === 'back' && inside(d));
       scheme.units.push(frame.kind === 'supermarket' && b.tenant.trade === 'grocery' ? yield* market(piece, turnOf(b.door), isWay, hallOf ?? null, luck) : yield* fitOut(piece, b.tenant.trade, turnOf(b.door), isWay, luck, passing));
     }
-    for (const piece of found.left) scheme.rest.push({ ground: groundOf(piece), use: 'store' });
+    for (const [n, piece] of found.left.entries()) {
+      if (all && sizeOf(piece) >= ENOUGH) scheme.units.push(yield* fitOut(piece, all, g.turn, isHall, rng.fork('left', n)));
+      else scheme.rest.push({ ground: groundOf(piece), use: 'store' });
+      if (all) scheme.lines.push(...segsOf(piece));
+    }
   }
   scheme.shared = (x, z) => (halls.some((h) => h.at(x, z) && h.ground.has(x, z)) ? 'hall' : null);
-  return yield* roomsOf(frame, storey, scheme);
+  return scheme;
 }
 
 /** Lines drawn on a little at both ends, so that what lies between them and a wall is a piece by itself and joins nothing. */
@@ -164,7 +174,7 @@ const drawnOn = (lines: readonly Seg[]): Seg[] => lines.flatMap(([ax, az, bx, bz
 const beforeOf = (cores: readonly Core[]): [number, number][] => cores.flatMap((c) => [-0.4, -1.1].flatMap((u) => [-c.lane + 0.2, 0, c.lane - 0.2, ...(c.lift === 0 ? [] : [c.lift > 0 ? (liftBox(c) as Box)[3] - 0.3 : (liftBox(c) as Box)[1] + 0.3])].map((v) => at(c, u, v))));
 
 /** Along the wall that a door is in. */
-const turnOf = (d: Door): number => Math.atan2(d.nz, d.nx) + Math.PI / 2;
+export const turnOf = (d: Door): number => Math.atan2(d.nz, d.nx) + Math.PI / 2;
 
 /** The lines between the shops of a ground floor, and whose each spot is by them. */
 function* strips(frame: Frame, storey: Storey, g: Ground, behind: readonly Behind[], mains: readonly Door[], hasHall: boolean, cores: readonly Core[]): Steps<{ lines: Seg[]; nameAt(x: number, z: number): number }> {
@@ -340,7 +350,7 @@ const LARGE = 150;
 /** What a floor is that nobody rents. */
 const EMPTY = ['office', 'office', 'home', 'home', 'store'] as const;
 
-function* above(frame: Frame, storey: Storey, rng: Rng): Steps<FloorPlan> {
+function* above(frame: Frame, storey: Storey, rng: Rng): Steps<Scheme> {
   const cores = coresOn(frame, storey.floor);
   const scheme: Scheme = { lines: [], units: [], shared: () => null, rest: [] };
   const ways: { ground: Ground; at(x: number, z: number): boolean }[] = [];
@@ -404,7 +414,7 @@ function* above(frame: Frame, storey: Storey, rng: Rng): Steps<FloorPlan> {
     }
   }
   scheme.shared = (x, z) => (ways.some((w) => w.at(x, z) && w.ground.has(x, z)) ? 'corridor' : null);
-  return yield* roomsOf(frame, storey, scheme);
+  return scheme;
 }
 
 interface Block {

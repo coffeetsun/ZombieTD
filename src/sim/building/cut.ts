@@ -23,6 +23,8 @@ export interface Cut {
    * null where there must be none. The floor begins at what is `shared` then, and `order` is not asked.
    */
   leads?(from: Use, to: Use): number | null;
+  /** How wide a door between two rooms is, the first that finds room. */
+  widths?(a: Use, b: Use): readonly number[];
 }
 
 export interface Use {
@@ -38,7 +40,8 @@ export interface Use {
   keep?: true;
 }
 
-export const DOOR = 0.9;
+const DOOR = 0.9;
+const NARROWEST = [DOOR] as const;
 /** No side of an inner door is nearer to the end of its wall than this. */
 const FROM_END = 0.3;
 const SMALLEST = 4;
@@ -144,10 +147,12 @@ class Doors {
   private readonly runs: readonly Run[];
   private readonly cores: readonly Core[];
   private readonly coreOf: (room: number) => Use;
+  private readonly widths: NonNullable<Cut['widths']>;
   private readonly known = new Map<string, InnerDoor | null>();
   readonly beside = new Map<number, Map<number, Run[]>>();
 
-  constructor(runs: readonly Run[], cores: readonly Core[], use: (room: number) => Use) {
+  constructor(runs: readonly Run[], cores: readonly Core[], use: (room: number) => Use, widths: Cut['widths'] = () => NARROWEST) {
+    this.widths = widths;
     this.runs = runs;
     this.cores = cores;
     this.coreOf = use;
@@ -207,7 +212,7 @@ class Doors {
       return this.keep(name, spots[0] ?? null);
     }
     // Not right beside the first step, if there is another spot.
-    for (const more of [0.12, 0]) for (const r of runs) for (const door of this.along(r, more)) return this.keep(name, door);
+    for (const width of this.widths(this.coreOf(a), this.coreOf(b))) for (const more of [0.12, 0]) for (const r of runs) for (const door of this.along(r, more, width)) return this.keep(name, door);
     return this.keep(name, null);
   }
 
@@ -217,10 +222,10 @@ class Doors {
   }
 
   /** Every spot for a door in a wall, from its middle outward. */
-  *along(r: Run, more = 0): Generator<InnerDoor> {
+  *along(r: Run, more = 0, width = DOOR): Generator<InnerDoor> {
     const [a, b] = r.a < r.b ? [r.a, r.b] : [r.b, r.a];
     const long = Math.hypot(r.bx - r.ax, r.bz - r.az);
-    const most = long / 2 - DOOR / 2 - FROM_END;
+    const most = long / 2 - width / 2 - FROM_END;
     if (most < 0) return;
     const [dx, dz] = [(r.bx - r.ax) / long, (r.bz - r.az) / long];
     // Left of the way from a to b, seen from above, is where `r.a` lies.
@@ -230,14 +235,14 @@ class Doors {
       for (const off of k === 0 ? [0] : [Math.min(most, k * 0.15), -Math.min(most, k * 0.15)]) {
         const [x, z] = [(r.ax + r.bx) / 2 + dx * off, (r.az + r.bz) / 2 + dz * off];
         const [near, far] = [[x - nx * STEP, z - nz * STEP], [x + nx * STEP, z + nz * STEP]] as [[number, number], [number, number]];
-        if (this.lands(a, ...near) && this.lands(b, ...far) && this.roomy(...near, more) && this.roomy(...far, more) && this.through(r, near, far)) yield { a, b, x, z, nx, nz, width: DOOR, outer: null };
+        if (this.lands(a, ...near) && this.lands(b, ...far) && this.roomy(...near, more) && this.roomy(...far, more) && this.through(r, near, far)) yield { a, b, x, z, nx, nz, width, outer: null };
       }
     }
   }
 }
 
 /** Makes the plan of a floor from a rule's lines. */
-export function* cutFloor(frame: Frame, storey: Storey, { lines, useAt, order, leads }: Cut, rule: string, version: number): Steps<FloorPlan> {
+export function* cutFloor(frame: Frame, storey: Storey, { lines, useAt, order, leads, widths }: Cut, rule: string, version: number): Steps<FloorPlan> {
   const cores = coresOn(frame, storey.floor);
   const grounds = storey.shapes.map(groundOf);
   const outside = storey.floor === 0 ? frame.doors : [];
@@ -312,7 +317,7 @@ export function* cutFloor(frame: Frame, storey: Storey, { lines, useAt, order, l
   for (;;) {
     yield STOP;
     const runs = runsOf(inner, root);
-    const make = new Doors(runs, cores, (i) => piece(i).use);
+    const make = new Doors(runs, cores, (i) => piece(i).use, widths);
     const rooms = faces.map((_, i) => i).filter((i) => pieces[i] && parent[i] === i);
     const rank = (i: number): number => {
       const at = order.indexOf(piece(i).use.use);
