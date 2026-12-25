@@ -19,7 +19,7 @@
 ## Next
 
 - **The owner looks at steps 5 to 7 on the iPad** (lists below).
-- **Part 1, step 8a: insides for shops and food.** It needs a plan first. `CLAUDE.md` says how a kind gets its rooms and its furniture. Shop units on the ground floor of blocks are still bare and wait for it.
+- **Part 1, step 8a: insides for supermarkets, shops, food, hospitals, police and fire stations.** Its plan is `docs/superpowers/plans/2026-12-25-part1-step8a-shops-food-hospitals.md`. It also gives inner doors their leaves, clears the storage out of deep blocks, and gives the doors rule versions.
 
 ## Numbers from step 7
 
