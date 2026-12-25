@@ -58,7 +58,7 @@ export interface FloorPlan {
   fellBack: boolean;
 }
 
-/** Cuts one floor, in steps. It may use nothing but these three. */
-export type FloorRule = (frame: Frame, storey: Storey, rng: Rng) => Steps<FloorPlan>;
+/** Cuts one floor, in steps. It may use nothing but these: `rng` is the floor's own luck and `whole` that of its building, the same on every floor. */
+export type FloorRule = (frame: Frame, storey: Storey, rng: Rng, whole: Rng) => Steps<FloorPlan>;
 
 export const roomAt = (plan: FloorPlan, id: number): Room | undefined => plan.rooms[id];

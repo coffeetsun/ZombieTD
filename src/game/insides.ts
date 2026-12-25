@@ -7,7 +7,9 @@ import { House, type Seen, type Ways } from '../sim/building/house.ts';
 import type { Core } from '../sim/building/cores.ts';
 import { type InsideMesh, insideSteps, type Part } from '../sim/building/insideMesh.ts';
 import { stairsMesh } from '../sim/building/stairsMesh.ts';
-import { facadeOf, type FacadePiece } from '../sim/city/buildings.ts';
+import type { Placed } from '../sim/building/furnish.ts';
+import { homesOf } from '../sim/building/home.ts';
+import { lampsOf, windowsOf } from '../sim/building/windows.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import type { WalkMap } from '../sim/city/walk.ts';
 import type { PlaceFile } from '../sim/place/shape.ts';
@@ -30,6 +32,9 @@ export interface LiveFloor {
   /** The stairs from this floor up, and what stands around the holes in it. */
   stairs: Part | null;
   cores: readonly Core[];
+  /** What stands in its rooms, and when the lamps of each room are lit. */
+  things: readonly Placed[];
+  lamps: readonly number[];
 }
 
 /** The floors that are there when this one is looked at: it, the one above and the one below. */
@@ -51,7 +56,6 @@ export type Visited = Pick<Save, 'floors' | 'stairs'>;
 
 interface Held {
   house: House;
-  pieces: FacadePiece[];
   live: Map<number, LiveFloor>;
 }
 
@@ -96,7 +100,7 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     // Somebody else may have made it meanwhile.
     const by = held.get(building);
     if (by !== undefined) return by?.house ?? null;
-    held.set(building, frame && { house: new House(frame, seed, seenOf(building)), pieces: facadeOf(place, building, seed, doors), live: new Map() });
+    held.set(building, frame && { house: new House(frame, seed, seenOf(building)), live: new Map() });
     return held.get(building)?.house ?? null;
   }
 
@@ -108,8 +112,8 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     const storey = h.house.storey(floor);
     if (!plan || !storey) return;
     const kind = place.buildings[building]?.kind ?? 'misc';
-    const mesh = yield* insideSteps(plan, h.house.frame, storey, kind, h.pieces);
-    h.live.set(floor, { building, floor, base: storey.base, top: storey.base + storey.height, mesh, stairs: stairsMesh(h.house.frame, storey), cores: h.house.frame.cores });
+    const mesh = yield* insideSteps(plan, h.house.frame, storey, kind, seed);
+    h.live.set(floor, { building, floor, base: storey.base, top: storey.base + storey.height, mesh, stairs: stairsMesh(h.house.frame, storey), cores: h.house.frame.cores, things: h.house.things(floor), lamps: lampsOf(plan, windowsOf(h.house.frame, plan), homesOf(plan, h.house.frame)) });
     list = null;
   }
 

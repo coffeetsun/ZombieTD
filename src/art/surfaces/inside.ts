@@ -1,5 +1,8 @@
-import type { InsideId } from '../../content/surfaces.ts';
+import type { InsideId, ThingTile } from '../../content/surfaces.ts';
+import { THING_TILES } from '../../content/surfaces.ts';
+import { drawThings } from '../furniture/pictures.ts';
 import { glass, panels, stone } from './parts.ts';
+import type { RampName } from '../../content/palette.ts';
 import { type Ink, LIT, SIGN, TILE, type Tile } from './tile.ts';
 
 type Paint = (t: Tile) => void;
@@ -14,19 +17,59 @@ const skirting = (t: Tile, ink: Ink, h = 4): void => {
 /** Marks of hands, bags and chairs, low on a wall. */
 const scuffs = (t: Tile, count: number): void => t.wear(count, -1, [0, 52, TILE, 38], 5);
 
-/** Boards of a floor, each of its own tone, with their ends in steps. */
-const planks: Paint = (t) => {
+/** Boards of a floor, each of its own tone, with their ends in steps. `at` is the middle tone of a ramp. */
+const planksOf = (ramp: RampName, at: number): Paint => (t) => {
   for (let y = 0, row = 0; y < TILE; y += 6, row++) {
     const ends = [(row * 29) % TILE, (row * 29 + 51) % TILE] as const;
     ends.forEach((x, i) => {
       const long = ((ends[(i + 1) % 2] as number) - x + TILE) % TILE;
-      const tone = t.rng.next() < 0.18 ? 1 : 2;
-      t.rect(x, y, long, 6, ['wood', tone]);
-      t.rect(x, y + 5, long, 1, ['wood', tone - 1]);
-      t.rect(x, y, 1, 5, ['wood', tone - 1]);
+      const tone = t.rng.next() < 0.18 ? at - 1 : at;
+      t.rect(x, y, long, 6, [ramp, tone]);
+      t.rect(x, y + 5, long, 1, [ramp, tone - 1]);
+      t.rect(x, y, 1, 5, [ramp, tone - 1]);
     });
   }
   t.wear(30, -1, undefined, 7);
+};
+
+const planks = planksOf('wood', 2);
+
+/** Paper with a small pattern on it, over a board along the foot. */
+const papered = (ground: Ink, other: Ink, pattern: 'plain' | 'flowers' | 'stripes', foot: Ink): Paint => (t) => {
+  t.fill(ground);
+  if (pattern === 'stripes') for (let x = 0; x < TILE; x += 12) t.rect(x, 0, 5, TILE, other);
+  if (pattern === 'flowers') {
+    // Rows of the same height as the plain ones that a high wall takes more than once.
+    for (let y = 4; y < TILE; y += 16) {
+      for (let x = (y / 4) % 8 === 1 ? 4 : 12; x < TILE; x += 16) {
+        t.rect(x, y - 1, 1, 3, other);
+        t.rect(x - 1, y, 3, 1, other);
+        t.dot(x, y, [ground[0], ground[1] + 1]);
+      }
+    }
+  }
+  t.wear(10, -1, [0, 30, TILE, 60], 3);
+  skirting(t, foot, 4);
+};
+
+/** Tiles up to the shoulder, with paint over them. */
+const tiled = (ink: Ink, line: Ink, border: Ink, each = 8): Paint => (t) => {
+  t.fill(['paint', 1]);
+  const top = 30;
+  t.rect(0, top, TILE, TILE - top, ink);
+  for (let y = top; y < TILE; y += each) t.rect(0, y, TILE, 1, line);
+  for (let x = 0; x < TILE; x += each) t.rect(x, top, 1, TILE - top, line);
+  for (let i = 0; i < 18; i++) t.rect(t.rng.int(0, TILE / each - 1) * each + 1, top + 1 + t.rng.int(0, Math.floor((TILE - top) / each) - 1) * each, each - 1, each - 1, [ink[0], ink[1] - 1]);
+  t.rect(0, top - 2, TILE, 3, border);
+  t.rect(0, TILE - 1, TILE, 1, ['ink', 0]);
+};
+
+/** Carpet from wall to wall. */
+const carpet = (ramp: RampName, at: number): Paint => (t) => {
+  t.fill([ramp, at]);
+  for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) if ((x * 5 + y * 3) % 7 === 0) t.dot(x, y, [ramp, at - 1]);
+  t.wear(50, 1, undefined, 3);
+  t.wear(40, -1, undefined, 4);
 };
 
 /** Plaster with a coat of paint, quieter than what stands in the rain. */
@@ -35,7 +78,7 @@ const painted = (ramp: 'paint', base: number): Paint => (t) => {
   t.wear(9, -1, [0, 24, TILE, 68], 3);
 };
 
-const PAINTS: Record<InsideId, Paint> = {
+const PAINTS: Record<Exclude<InsideId, ThingTile>, Paint> = {
   'wall-plaster': (t) => {
     painted('paint', 1)(t);
     scuffs(t, 12);
@@ -57,6 +100,24 @@ const PAINTS: Record<InsideId, Paint> = {
     scuffs(t, 14);
     skirting(t, ['tile', 0]);
   },
+  'wall-blue': papered(['glass', 4], ['glass', 3], 'plain', ['paint', 1]),
+  'wall-green': papered(['tile', 3], ['tile', 2], 'plain', ['wood', 1]),
+  'wall-rose': papered(['plaster', 2], ['brick', 3], 'flowers', ['paint', 1]),
+  'wall-white': papered(['paint', 2], ['paint', 1], 'plain', ['paint', 1]),
+  'wall-flowers': papered(['plaster', 3], ['brick', 3], 'flowers', ['wood', 1]),
+  'wall-stripes': papered(['paint', 1], ['tile', 3], 'stripes', ['paint', 1]),
+  'wall-tiles': tiled(['paint', 2], ['paint', 0], ['blue', 2]),
+  'wall-tiles-green': tiled(['tile', 3], ['tile', 1], ['green', 1], 12),
+  'wall-tiles-blue': tiled(['glass', 4], ['paint', 1], ['blue', 1], 6),
+  'wall-board': (t) => {
+    // Boards up to the hip, paper over them.
+    t.fill(['plaster', 3]);
+    t.rect(0, 62, TILE, 34, ['wood', 2]);
+    for (let x = 0; x < TILE; x += 6) t.rect(x, 63, 1, 33, ['wood', 1]);
+    t.rect(0, 60, TILE, 3, ['wood', 1]);
+    t.wear(14, -1, [0, 62, TILE, 30], 3);
+    t.rect(0, TILE - 1, TILE, 1, ['ink', 0]);
+  },
   'wall-block': (t) => {
     stone('concrete', 3, 16, 8)(t);
     scuffs(t, 20);
@@ -71,6 +132,56 @@ const PAINTS: Record<InsideId, Paint> = {
     t.crack(58, 22, 1, 1, 30, ['concrete', 1]);
   },
   'floor-boards': planks,
+  'floor-boards-dark': planksOf('wood', 1),
+  'floor-boards-pale': planksOf('plaster', 2),
+  'floor-parquet': (t) => {
+    // Short boards, crosswise by turns.
+    for (let y = 0; y < TILE; y += 16) {
+      for (let x = 0; x < TILE; x += 16) {
+        const flat = (x + y) % 32 === 0;
+        for (let i = 0; i < 16; i += 4) {
+          const tone = t.rng.next() < 0.3 ? 2 : 3;
+          if (flat) {
+            t.rect(x, y + i, 16, 4, ['earth', tone]);
+            t.rect(x, y + i + 3, 16, 1, ['earth', tone - 1]);
+          } else {
+            t.rect(x + i, y, 4, 16, ['earth', tone]);
+            t.rect(x + i + 3, y, 1, 16, ['earth', tone - 1]);
+          }
+        }
+      }
+    }
+    t.wear(24, -1, undefined, 4);
+  },
+  'floor-carpet-red': carpet('brick', 1),
+  'floor-carpet-sand': carpet('plaster', 1),
+  'floor-lino-brown': (t) => {
+    for (let y = 0; y < TILE; y += 24) for (let x = 0; x < TILE; x += 24) t.rect(x, y, 24, 24, ['earth', (x + y) % 48 === 0 ? 2 : 3]);
+    t.wear(50, -1, undefined, 4);
+  },
+  'floor-check': (t) => {
+    for (let y = 0; y < TILE; y += 12) for (let x = 0; x < TILE; x += 12) t.rect(x, y, 12, 12, (x + y) % 24 === 0 ? ['paint', 1] : ['concrete', 1]);
+    t.wear(26, -1, undefined, 3);
+  },
+  'floor-small-tiles': (t) => {
+    for (let y = 0; y < TILE; y += 6) {
+      for (let x = 0; x < TILE; x += 6) {
+        t.rect(x, y, 6, 6, ['tile', t.rng.next() < 0.2 ? 1 : 2]);
+        t.rect(x + 5, y, 1, 6, ['tile', 3]);
+      }
+      t.rect(0, y + 5, TILE, 1, ['tile', 3]);
+    }
+  },
+  // Mats of straw, 1.5 by 3 m, with a dark hem.
+  'floor-straw': (t) => {
+    for (let x = 0; x < TILE; x += 48) {
+      for (let y = 0; y < TILE; y++) for (let i = 0; i < 48; i++) t.dot(x + i, y, (y % 3 === 0) === (i % 7 < 5) ? ['plaster', 1] : ['plaster', 2]);
+      t.rect(x, 0, 2, TILE, ['green', 0]);
+      t.rect(x + 46, 0, 2, TILE, ['green', 0]);
+    }
+    t.rect(0, 0, TILE, 1, ['plaster', 0]);
+    t.wear(24, -1, undefined, 5);
+  },
   'floor-tile': (t) => {
     for (let y = 0; y < TILE; y += 16) {
       for (let x = 0; x < TILE; x += 16) {
@@ -164,4 +275,6 @@ const PAINTS: Record<InsideId, Paint> = {
   },
 };
 
-export const drawInside = (t: Tile, id: InsideId): void => PAINTS[id](t);
+const isThings = (id: InsideId): id is ThingTile => (THING_TILES as readonly string[]).includes(id);
+
+export const drawInside = (t: Tile, id: InsideId): void => (isThings(id) ? drawThings(t, id) : PAINTS[id](t));

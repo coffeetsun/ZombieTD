@@ -1,4 +1,5 @@
 import { spotIn } from '../../core/planar.ts';
+import { contains } from '../../core/poly.ts';
 import { runAll, type Steps } from '../../core/steps.ts';
 import { type Chart, chartOf, chartSteps } from '../city/chart.ts';
 import { fill, indexAt, isFree, type WalkMap } from '../city/walk.ts';
@@ -13,7 +14,7 @@ const [FINE, COARSE] = [0.2, 0.25];
 const LARGE = 2500;
 const STAIR_CELL = 0.125;
 /** Between walls people turn a shoulder: they come this much nearer than outside. */
-const SHOULDER = 0.07;
+export const SHOULDER = 0.07;
 /** Centimetres. */
 const SEES = 100;
 /** In a doorway people turn a shoulder: it is walked through as if it were this much wider. */
@@ -152,6 +153,28 @@ export function* walkSteps(plan: FloorPlan, frame: Frame): Steps<WalkMap> {
 
 export const floorWalk = (plan: FloorPlan, frame: Frame): WalkMap => runAll(walkSteps(plan, frame));
 
+/** The walk map of a floor with things in its way. Boxes come by their middle, the way their front looks and half their size. */
+export function walkAround(bare: WalkMap, things: readonly { x: number; z: number; c: number; s: number; hw: number; hd: number }[]): WalkMap {
+  const map: WalkMap = { ...bare, clear: bare.clear.slice(), blocked: bare.blocked.slice() };
+  const { cell, originX, originZ, width, height, clear, blocked } = map;
+  const reach = SEES / 100;
+  for (const q of things) {
+    const [ex, ez] = [Math.abs(q.c) * q.hd + Math.abs(q.s) * q.hw + reach, Math.abs(q.s) * q.hd + Math.abs(q.c) * q.hw + reach];
+    for (let r = Math.max(0, Math.floor((q.z - ez - originZ) / cell)); r <= Math.min(height - 1, Math.floor((q.z + ez - originZ) / cell)); r++) {
+      for (let c = Math.max(0, Math.floor((q.x - ex - originX) / cell)); c <= Math.min(width - 1, Math.floor((q.x + ex - originX) / cell)); c++) {
+        const [px, pz] = [originX + (c + 0.5) * cell - q.x, originZ + (r + 0.5) * cell - q.z];
+        const [ou, ov] = [Math.abs(px * q.c + pz * q.s) - q.hd, Math.abs(pz * q.c - px * q.s) - q.hw];
+        const cm = Math.max(-SEES, Math.floor(((ou > 0 && ov > 0 ? Math.sqrt(ou * ou + ov * ov) : Math.max(ou, ov)) + SHOULDER) * 100));
+        const i = r * width + c;
+        if (cm >= (clear[i] as number)) continue;
+        clear[i] = cm;
+        if (cm < 0) blocked[i] = 1;
+      }
+    }
+  }
+  return map;
+}
+
 function writeDisc(map: WalkMap, x: number, z: number, round: number): void {
   const reach = round + SEES / 100;
   const { cell, originX, originZ, width, height, clear } = map;
@@ -224,8 +247,11 @@ function regionNear(map: WalkMap, chart: Chart, x: number, z: number): number {
   return best;
 }
 
-/** Puts in more doors where a stair in the middle of a room cuts one part of it off from another. */
-export function* mend(plan: FloorPlan, frame: Frame): Steps<FloorPlan> {
+/**
+ * Puts in more doors where a stair in the middle of a room cuts one part of it off from another. `allowed` says between
+ * which rooms there may be one.
+ */
+export function* mend(plan: FloorPlan, frame: Frame, allowed: (a: number, b: number) => boolean = () => true): Steps<FloorPlan> {
   const near = new Set([...reaches(plan, frame).cutOff, ...plan.rooms.filter((r) => r.use === 'core').map((r) => r.id)]);
   const map = floorWalk(plan, frame);
   const chart = chartOf(map);
@@ -238,6 +264,7 @@ export function* mend(plan: FloorPlan, frame: Frame): Steps<FloorPlan> {
   let n = 0;
   for (const d of moreDoors(plan, frame, near)) {
     if (n++ % 50 === 49) yield STOP;
+    if (!allowed(d.a, d.b)) continue;
     if ([...plan.doors, ...more].some((o) => Math.hypot(o.x - d.x, o.z - d.z) < d.width / 2 + o.width / 2 + 0.3)) continue;
     const [a, b] = [regionNear(map, chart, d.x - d.nx * 0.6, d.z - d.nz * 0.6), regionNear(map, chart, d.x + d.nx * 0.6, d.z + d.nz * 0.6)];
     if (a < 0 || b < 0 || find(a) === find(b)) continue;
@@ -262,10 +289,10 @@ function regionsIn(map: WalkMap, rings: readonly number[][]): [region: number, s
 
 /**
  * Whether every room of a floor can be walked to. A floor begins at its stairs, and the ground floor at its doors as
- * well: they meet in the street.
+ * well: they meet in the street. `furnished` is its walk map with what stands in the rooms, when that is to be asked.
  */
-export function* reachSteps(plan: FloorPlan, frame: Frame): Steps<{ ok: boolean; cutOff: number[] }> {
-  const map = yield* walkSteps(plan, frame);
+export function* reachSteps(plan: FloorPlan, frame: Frame, furnished?: WalkMap): Steps<{ ok: boolean; cutOff: number[] }> {
+  const map = furnished ?? (yield* walkSteps(plan, frame));
   const chart = yield* chartSteps(map);
   yield STOP;
   const near = (x: number, z: number): number => regionNear(map, chart, x, z);
@@ -315,21 +342,33 @@ function separate(plan: FloorPlan, _frame: Frame, region: number, joined: Readon
   return own >= 0 && !taken.has(own);
 }
 
-/** The spot to stand on that is nearest to another, or without one to the middle of the largest room. */
+/** So many squares of free floor that hang together are more than a corner behind things. */
+const OPEN = 25;
+
+/**
+ * The spot to stand on that is nearest to another, in the same room when there is one, or without one to the middle of
+ * the largest room. It is never one that is shut in by furniture.
+ */
 export function freeIn(plan: FloorPlan, map: WalkMap, near?: { x: number; z: number }): { x: number; z: number } {
-  if (near && isFree(map, near.x, near.z, 0.3)) return near;
-  const rooms = near ? plan.rooms : plan.rooms.filter((r) => r.core === null).sort((a, b) => b.area - a.area).slice(0, 1);
+  const chart = chartOf(map);
+  const open = (i: number): boolean => i >= 0 && (chart.size[chart.regionAt(i, 0)] ?? 0) >= OPEN;
+  if (near && isFree(map, near.x, near.z, 0.3) && open(indexAt(map, near.x, near.z))) return near;
+  const own = near && plan.rooms.filter((r) => contains([r.ring, ...r.holes], near.x, near.z));
+  const largest = plan.rooms.filter((r) => r.core === null).sort((a, b) => b.area - a.area).slice(0, 1);
   let best = { x: 0, z: 0, off: Infinity };
-  for (const room of rooms) {
-    const goal = near ?? spotIn([room.ring, ...room.holes]) ?? { x: 0, z: 0 };
-    fill(map, [room.ring, ...room.holes], (i) => {
-      if ((map.clear[i] as number) < 40) return;
-      const [x, z] = [map.originX + ((i % map.width) + 0.5) * map.cell, map.originZ + (Math.floor(i / map.width) + 0.5) * map.cell];
-      const off = Math.hypot(goal.x - x, goal.z - z);
-      if (off < best.off) best = { x, z, off };
-    });
+  for (const [rooms, clear] of [[own ?? largest, 40], [own ?? largest, 30], [plan.rooms, 40]] as const) {
+    for (const room of rooms) {
+      const goal = near ?? spotIn([room.ring, ...room.holes]) ?? { x: 0, z: 0 };
+      fill(map, [room.ring, ...room.holes], (i) => {
+        if ((map.clear[i] as number) < clear || !open(i)) return;
+        const [x, z] = [map.originX + ((i % map.width) + 0.5) * map.cell, map.originZ + (Math.floor(i / map.width) + 0.5) * map.cell];
+        const off = Math.hypot(goal.x - x, goal.z - z);
+        if (off < best.off) best = { x, z, off };
+      });
+    }
+    if (best.off < Infinity) break;
   }
-  return { x: best.x, z: best.z };
+  return best.off < Infinity || !near ? { x: best.x, z: best.z } : near;
 }
 
 export const offLanes = (c: Core, x: number, z: number): number => offBox(c, [c.land, -c.lane, longOf(c), c.lane] as Box, x, z);

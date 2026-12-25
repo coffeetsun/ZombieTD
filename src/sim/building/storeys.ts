@@ -77,3 +77,5 @@ export function storeysIn(b: Building, seed: number): Storey[] {
   for (let k = 1; k <= basementsOf(b, seed); k++) out.unshift({ ...ground, floor: -k, base: -k * BASEMENT, height: BASEMENT });
   return out;
 }
+
+export const storeyAt = (storeys: readonly Storey[], floor: number): Storey | undefined => storeys.find((s) => s.floor === floor);

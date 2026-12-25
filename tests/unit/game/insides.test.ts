@@ -9,6 +9,7 @@ import { findRoute } from '../../../src/sim/building/route.ts';
 import type { Spot } from '../../../src/sim/city/levels.ts';
 import { propsAndMap } from '../../../src/sim/city/props.ts';
 import { contains } from '../../../src/core/poly.ts';
+import { isFree, type WalkMap } from '../../../src/sim/city/walk.ts';
 import type { Building } from '../../../src/sim/place/shape.ts';
 import { solid, square, street, town } from '../../helpers/places.ts';
 
@@ -39,15 +40,18 @@ function world(b: Building, start: Spot = { x: -20, z: -6, level: 0 }): World {
   };
 }
 const block = (height: number): Building => solid('a', [square(0, 0, 26, 18)], height, { kind: 'flats' });
-const roomSpot = (plan: FloorPlan, use: string): { x: number; z: number; id: number } => {
-  const room = plan.rooms.filter((r) => r.use === use).sort((a, b) => b.area - a.area)[0];
-  if (!room) throw new Error(`no ${use}`);
+const mapOf = (insides: Insides, plan: FloorPlan): WalkMap => insides.house(0)?.mapOf({ building: 0, floor: plan.floor, stair: null }) as WalkMap;
+/** Well inside the largest room of any home. */
+const roomSpot = (plan: FloorPlan, map: WalkMap): { x: number; z: number; id: number } => {
+  const room = plan.rooms.filter((r) => ['living', 'open', 'studio'].includes(r.use)).sort((a, b) => b.area - a.area)[0];
+  if (!room) throw new Error('no room');
   for (let i = 0; i < 2000; i++) {
     const xs = room.ring.filter((_, k) => k % 2 === 0);
     const zs = room.ring.filter((_, k) => k % 2 === 1);
     const [x, z] = [Math.min(...xs) + (Math.max(...xs) - Math.min(...xs)) * ((i * 0.618) % 1), Math.min(...zs) + (Math.max(...zs) - Math.min(...zs)) * ((i * 0.377) % 1)];
-    const deep = [[0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8]].every(([dx, dz]) => contains([room.ring, ...room.holes], x + (dx as number), z + (dz as number)));
-    if (deep) return { x, z, id: room.id };
+    const deep = [[0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8], [0.6, 0.6], [0.6, -0.6], [-0.6, 0.6], [-0.6, -0.6]].every(([dx, dz]) => contains([room.ring, ...room.holes], x + (dx as number), z + (dz as number)));
+    // Not where something stands.
+    if (deep && isFree(map, x, z, 0.4)) return { x, z, id: room.id };
   }
   throw new Error('no spot');
 };
@@ -57,7 +61,7 @@ test('from the street to a room on floor 2: through a door, over the hall, up a 
   const house = runAll(insides.houseSteps(0));
   const plan = house?.floor(2);
   if (!house || !plan) throw new Error('no house');
-  const { x, z } = roomSpot(plan, 'room');
+  const { x, z } = roomSpot(plan, mapOf(insides, plan));
   const from: Spot = { x: -20, z: -6, level: 0 };
   const path = runAll(findRoute(insides, from, { x, z, level: 0, inside: { building: 0, floor: 2, stair: null } }));
   if (!path) throw new Error('no way');
@@ -77,7 +81,7 @@ test('somebody who is sent there arrives, and comes out again by the nearest doo
   const { insides, walk, play } = world(block(9));
   const plan = runAll(insides.houseSteps(0))?.floor(1);
   if (!plan) throw new Error('no plan');
-  const { x, z } = roomSpot(plan, 'room');
+  const { x, z } = roomSpot(plan, mapOf(insides, plan));
   walk.send({ x, z, level: 0, inside: { building: 0, floor: 1, stair: null } });
   let before = { ...walk.at(), y: 0 };
   play(90, still, () => {
@@ -169,7 +173,7 @@ test('nobody walks through walls, wherever they push', () => {
   const house = runAll(insides.houseSteps(0));
   const plan = house?.floor(1);
   if (!house || !plan) throw new Error('no plan');
-  const { x, z, id } = roomSpot(plan, 'room');
+  const { x, z, id } = roomSpot(plan, mapOf(insides, plan));
   const room = plan.rooms[id];
   const doors = plan.doors.filter((d) => d.a === id || d.b === id);
   for (let k = 0; k < 24; k++) {
@@ -187,7 +191,7 @@ test('three floors are there at most, and none after leaving', () => {
   const house = runAll(insides.houseSteps(0));
   const plan = house?.floor(9);
   if (!plan) throw new Error('no plan');
-  const { x, z } = roomSpot(plan, 'room');
+  const { x, z } = roomSpot(plan, mapOf(insides, plan));
   const seen = new Set<number>();
   walk.send({ x, z, level: 0, inside: { building: 0, floor: 9, stair: null } }, { run: true });
   play(75, still, () => {

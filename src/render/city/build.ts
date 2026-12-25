@@ -21,6 +21,8 @@ export interface City {
   setSky(sky: Sky, minute: number): void;
   /** How far it is night, from 0 to 1. */
   night(): number;
+  /** How much is drawn just now. */
+  level(): Quality;
   setQuality(quality: Quality): void;
   /** Call once for each frame, when the camera is where it will be, `dt` seconds after the last. Endless time settles what moves. */
   update(camera: THREE.PerspectiveCamera, focus: { x: number; z: number; y?: number }, dt: number): void;
@@ -238,6 +240,10 @@ class BuiltCity implements City {
       const decks = this.add(geometryOf(meshes.bridges), bridgeMaterial(radius, this.light, this.person, this.landMap));
       decks.castShadow = decks.receiveShadow = true;
     }
+  }
+
+  level(): Quality {
+    return this.quality;
   }
 
   setQuality(quality: Quality): void {

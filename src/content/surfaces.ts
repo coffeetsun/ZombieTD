@@ -134,13 +134,16 @@ export const STYLES_OF: Record<Kind, readonly StyleId[]> = {
  * What is inside buildings has a stack of tiles of its own, because the city's is nearly full. A later step may add to
  * the end of this list. Walls are one storey high like those outside, and their rows 8 to 23 are plain wall as well.
  */
-export const INSIDE_WALLS = ['wall-plaster', 'wall-paper', 'wall-paint', 'wall-block'] as const;
-export const INSIDE_FLOORS = ['floor-concrete', 'floor-boards', 'floor-tile', 'floor-carpet', 'floor-lino'] as const;
+export const INSIDE_WALLS = ['wall-plaster', 'wall-paper', 'wall-paint', 'wall-block', 'wall-blue', 'wall-green', 'wall-rose', 'wall-white', 'wall-flowers', 'wall-stripes', 'wall-tiles', 'wall-tiles-green', 'wall-tiles-blue', 'wall-board'] as const;
+export const INSIDE_FLOORS = ['floor-concrete', 'floor-boards', 'floor-tile', 'floor-carpet', 'floor-lino', 'floor-boards-dark', 'floor-boards-pale', 'floor-parquet', 'floor-carpet-red', 'floor-carpet-sand', 'floor-lino-brown', 'floor-check', 'floor-small-tiles', 'floor-straw'] as const;
 export const INSIDE_THINGS = ['tread', 'stair-side', 'lift-door', 'lift-wall', 'lift-floor', 'door-leaf', 'frame', 'pane', 'handrail'] as const;
+/** The faces of furniture lie side by side in these: `src/art/furniture/pictures.ts` packs them. */
+export const THING_TILES = ['thing-1', 'thing-2', 'thing-3', 'thing-4', 'thing-5', 'thing-6', 'thing-7', 'thing-8', 'thing-9', 'thing-10', 'thing-11', 'thing-12'] as const;
+export type ThingTile = (typeof THING_TILES)[number];
 export type InsideWall = (typeof INSIDE_WALLS)[number];
 export type InsideFloor = (typeof INSIDE_FLOORS)[number];
-export type InsideId = InsideWall | InsideFloor | (typeof INSIDE_THINGS)[number];
-export const INSIDES: readonly InsideId[] = [...INSIDE_WALLS, ...INSIDE_FLOORS, ...INSIDE_THINGS];
+export type InsideId = InsideWall | InsideFloor | (typeof INSIDE_THINGS)[number] | ThingTile;
+export const INSIDES: readonly InsideId[] = [...INSIDE_WALLS, ...INSIDE_FLOORS, ...INSIDE_THINGS, ...THING_TILES];
 
 const INSIDE_LAYERS = new Map(INSIDES.map((id, i) => [id, i]));
 /** Which layer of the inside's stack this tile is. */

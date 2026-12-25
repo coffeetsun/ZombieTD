@@ -222,7 +222,7 @@ function boardOn(e: Edge, out: readonly [number, number], first: number, buildin
 
 const part = (style: StyleId, name: WallPart): number => tileIndex(`${style}-${name}`);
 
-function dress(b: Building, index: number, solids: readonly { rings: number[][]; base: number; height: number }[], doors: readonly Door[], to: { mesh: MeshBuilder; trim: MeshBuilder; signs: SignSpot[]; spill: Foot }, around: Around, seed: number): number {
+function dress(b: Building, index: number, solids: readonly { rings: number[][]; base: number; height: number }[], doors: readonly Door[], to: { mesh: MeshBuilder; trim: MeshBuilder; signs: SignSpot[]; spill: Foot; balconies?: Balcony[] }, around: Around, seed: number): number {
   const { mesh, trim } = to;
   const style = styleOf(b, seed);
   const front = frontOf(b, seed);
@@ -353,7 +353,10 @@ function dress(b: Building, index: number, solids: readonly { rings: number[][];
         // Over a door in a corner the windows stand as on any other wall.
         if (split < top) wear(e.from, e.to, split, top, baysAround(e.long, []));
         if (!look.front || r > 0) return;
-        if (style === 'flats-slab' && base === 0) balconies(trim, e, look.out, storeys, tint, clear, grid.cut ? baysAround(e.long, []) : grid);
+        if (style === 'flats-slab' && base === 0) {
+          const has = balconies(trim, e, look.out, storeys, tint, clear, grid.cut ? baysAround(e.long, []) : grid);
+          if (has) to.balconies?.push(has);
+        }
         if (shopFront && b.name && e.to - e.from > Math.max(2.4, board?.wide ?? 0)) board = boardOn(e, look.out, storeys.first, index, b.name);
         if (shopFront && BLADED.has(style) && e.long > 4 && luck.next() < 0.7) blades(trim, e, look.out, storeys, top - PARAPET, luck.fork('blades', i), clear);
         if (shopFront && e.to - e.from > 2.5) spillLight(to.spill, e, look.out);
@@ -376,9 +379,18 @@ export interface FacadePiece {
   brush: Brush;
 }
 
+/** A stretch of wall with balconies on every floor above the ground. */
+export interface Balcony {
+  ax: number;
+  az: number;
+  bx: number;
+  bz: number;
+}
+
 /** Notes the walls that are put into it, and draws nothing. */
 class Notes extends MeshBuilder {
   readonly pieces: FacadePiece[] = [];
+  readonly balconies: Balcony[] = [];
   override wall(ax: number, az: number, bx: number, bz: number, low: number | readonly [number, number], high: number | readonly [number, number], along?: readonly [number, number]): void {
     if (this.brush.more[2] === SURFACE.wall && along && typeof low === 'number' && typeof high === 'number') this.pieces.push({ ax, az, bx, bz, low, high, along, brush: this.brush });
   }
@@ -387,7 +399,7 @@ class Notes extends MeshBuilder {
 const arounds = new WeakMap<PlaceFile, Around>();
 
 /** The outside walls of one building, exactly as the city draws them. */
-export function facadeOf(place: PlaceFile, building: number, seed: number, doors: readonly Door[]): FacadePiece[] {
+export function facadeOf(place: PlaceFile, building: number, seed: number, doors: readonly Door[]): { pieces: FacadePiece[]; balconies: Balcony[] } {
   const b = place.buildings[building] as Building;
   const around = arounds.get(place) ?? lookAround(place);
   arounds.set(place, around);
@@ -396,8 +408,8 @@ export function facadeOf(place: PlaceFile, building: number, seed: number, doors
     return sound ? [{ rings: sound, base, height }] : [];
   });
   const notes = new Notes();
-  if (solids.length > 0) dress(b, building, solids, doors.filter((d) => d.building === building), { mesh: notes, trim: new MeshBuilder(), signs: [], spill: { positions: [], dark: [], indexes: [] } }, around, seed);
-  return notes.pieces;
+  if (solids.length > 0) dress(b, building, solids, doors.filter((d) => d.building === building), { mesh: notes, trim: new MeshBuilder(), signs: [], spill: { positions: [], dark: [], indexes: [] }, balconies: notes.balconies }, around, seed);
+  return { pieces: notes.pieces, balconies: notes.balconies };
 }
 
 /** Which of the doors stand on each run of edges, and how far along it, in order. */

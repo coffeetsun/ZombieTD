@@ -1,15 +1,18 @@
+import { SHARED } from '../../content/homes.ts';
 import type { Kind } from '../../content/kinds.ts';
-import { type RoomLook, roomLook } from '../../content/insides.ts';
+import type { RoomLook } from '../../content/insides.ts';
 import { insideIndex, type InsideId, leavesOf, SURFACES, tileIndex } from '../../content/surfaces.ts';
-import { WINDOWS } from '../../content/windows.ts';
 import type { Steps } from '../../core/steps.ts';
-import type { FacadePiece } from '../city/buildings.ts';
-import { tileIn } from '../city/facades.ts';
 import { type Brush, CUT, fillArea, fillRings, FLOOR, MeshBuilder, type MeshData, SURFACE } from '../city/mesh.ts';
 import { corners, INNER, longOf, OUTER } from './cores.ts';
 import type { Frame } from './frame.ts';
+import { homesOf } from './home.ts';
+import { looksOf } from './household.ts';
 import type { FloorPlan, InnerDoor, Room, Wall } from './plan.ts';
 import type { Storey } from './storeys.ts';
+import { balconyGlass, LEAST, type Line, lineOf, type Opening, outsideOn, windowsOn } from './windows.ts';
+
+export { type Opening, windowsOn } from './windows.ts';
 
 /** One part of a mesh with, for each corner, the number of the wall it belongs to. 0 is never cut down. */
 export interface Part {
@@ -51,6 +54,8 @@ export interface Leaves {
   wall: number;
   /** For a door to the street its place in the frame's doors. */
   outer: number | null;
+  /** The door of a flat: its picture is one of the inside's. */
+  own?: true;
 }
 
 export interface InsideMesh {
@@ -75,18 +80,6 @@ const GLASS = 0.12;
 const BAR = 0.05;
 /** One bar in the glass for so many metres. */
 const PANE = 1.3;
-const TEXELS = 32;
-/** One that is cut to less than this by the end of its wall is left out. */
-const LEAST = 0.2;
-
-export interface Opening {
-  from: number;
-  to: number;
-  low: number;
-  high: number;
-  kind: 'door' | 'glass';
-  door?: InnerDoor;
-}
 
 const wall = (tile: InsideId, base: number, tall: number, cut: number = CUT.follow, surface: number = SURFACE.wall): Brush => ({
   tint: [255, 255, 255],
@@ -110,66 +103,6 @@ class Builder {
     this.note();
     return { mesh: this.mesh.done(), wallOf: Float32Array.from(this.wallOf) };
   }
-}
-
-interface Line {
-  dx: number;
-  dz: number;
-  long: number;
-  /** Left of the way from a to b. */
-  lx: number;
-  lz: number;
-}
-const lineOf = (w: Pick<Wall, 'ax' | 'az' | 'bx' | 'bz'>): Line => {
-  const long = Math.hypot(w.bx - w.ax, w.bz - w.az) || 1e-9;
-  const [dx, dz] = [(w.bx - w.ax) / long, (w.bz - w.az) / long];
-  return { dx, dz, long, lx: dz, lz: -dx };
-};
-
-/** The pieces of the outside that a stretch of outer wall shows, each with where it begins and ends along the wall. */
-function outsideOn(pieces: readonly FacadePiece[], w: Pick<Wall, 'ax' | 'az' | 'bx' | 'bz'>, base: number, top: number): { piece: FacadePiece; from: number; to: number; u: (along: number) => number }[] {
-  const { dx, dz, long, lx, lz } = lineOf(w);
-  const out: { piece: FacadePiece; from: number; to: number; u: (along: number) => number }[] = [];
-  for (const piece of pieces) {
-    if (piece.high <= base + 0.02 || piece.low >= top - 0.02) continue;
-    const at = (x: number, z: number): [along: number, off: number] => [(x - w.ax) * dx + (z - w.az) * dz, (x - w.ax) * lx + (z - w.az) * lz];
-    const [[a, offA], [b, offB]] = [at(piece.ax, piece.az), at(piece.bx, piece.bz)];
-    // Both lie on one line, give or take what joining the parts moved.
-    if (Math.abs(offA) > 0.2 || Math.abs(offB) > 0.2 || Math.abs(b - a) < 0.02) continue;
-    const [from, to] = [Math.max(0, Math.min(a, b)), Math.min(long, Math.max(a, b))];
-    if (to - from < 0.02) continue;
-    const [ua, ub] = piece.along;
-    out.push({ piece, from, to, u: (along) => ua + ((ub - ua) * (along - a)) / (b - a) });
-  }
-  return out;
-}
-
-/** The windows in a stretch of outer wall between two heights, right where the outside shows them. */
-export function windowsOn(pieces: readonly FacadePiece[], w: Pick<Wall, 'ax' | 'az' | 'bx' | 'bz'>, base: number, top: number): Opening[] {
-  const out: Opening[] = [];
-  for (const { piece, from, to, u } of outsideOn(pieces, w, base, top)) {
-    const { brush } = piece;
-    const [low, first, each, count] = brush.facts;
-    const above = first > 0 ? 1 : 0;
-    const [u0, u1] = [Math.min(u(from), u(to)), Math.max(u(from), u(to))];
-    const slope = (u(to) - u(from)) / (to - from);
-    for (let storey = 0; storey < count + above; storey++) {
-      const onGround = storey === 0 && above === 1;
-      const foot = low + (onGround ? 0 : first + (storey - above) * each);
-      const tall = onGround ? first : each;
-      if (foot >= Math.min(top, piece.high) || foot + tall <= Math.max(base, piece.low)) continue;
-      for (let bay = Math.floor(u0 / 3); bay * 3 < u1; bay++) {
-        const tile = tileIn(brush, bay, storey);
-        for (const [x, y, wide, high] of WINDOWS[SURFACES[tile] as (typeof SURFACES)[number]] ?? []) {
-          const ends = [bay * 3 + x / TEXELS, bay * 3 + (x + wide) / TEXELS].map((v) => from + (v - u(from)) / slope);
-          const [a, b] = [Math.max(from, Math.min(...ends)), Math.min(to, Math.max(...ends))];
-          const [y0, y1] = [Math.max(base + FLOOR, foot + (96 - y - high) / TEXELS), Math.min(top - 0.05, foot + Math.min(tall, (96 - y) / TEXELS))];
-          if (b - a >= LEAST && y1 - y0 >= LEAST) out.push({ from: a, to: b, low: y0, high: y1, kind: 'glass' });
-        }
-      }
-    }
-  }
-  return out.sort((a, b) => a.from - b.from || a.low - b.low);
 }
 
 /** The doors of a plan that are in this wall. */
@@ -201,14 +134,17 @@ function* solidIn(from: number, to: number, low: number, high: number, openings:
   }
 }
 
-/** A floor of a building ready to draw. `pieces` are its outside walls, from `facadeOf`. */
-export function* insideSteps(plan: FloorPlan, frame: Frame, storey: Storey, kind: Kind, pieces: readonly FacadePiece[]): Steps<InsideMesh> {
+/** A floor of a building ready to draw. */
+export function* insideSteps(plan: FloorPlan, frame: Frame, storey: Storey, kind: Kind, seed = 1): Steps<InsideMesh> {
+  const { pieces } = frame;
   const { base, height: tall } = storey;
   const top = base + tall;
   const [rooms, shell] = [new Builder(), new Builder()];
   const walls: Standing[] = [];
   const leaves: Leaves[] = [];
-  const looks = plan.rooms.map((r) => roomLook(kind, r.use, plan.floor));
+  const looks = looksOf(plan, frame, seed, kind);
+  // Every flat has a door to the corridor, and it is shut.
+  const fronts = new Set((frame.rule === 'flats' ? homesOf(plan, frame) : []).flatMap((h) => (h.door ? [h.door] : [])));
 
   for (const [i, room] of plan.rooms.entries()) {
     floorOf(rooms.mesh, room, looks[i] as RoomLook, plan, frame, base + FLOOR + HAIR);
@@ -226,7 +162,7 @@ export function* insideSteps(plan: FloorPlan, frame: Frame, storey: Storey, kind
     walls.push({ ax: w.ax, az: w.az, bx: w.bx, bz: w.bz, base, top, rooms: w.rooms });
     rooms.number = shell.number = walls.length;
     const doors = doorsOn(plan, w, base, tall);
-    const windows = w.outer && plan.floor >= 0 ? windowsOn(pieces, w, base, top).flatMap((o) => without(o, doors)) : [];
+    const windows = plan.floor < 0 ? [] : w.outer ? (onBalcony(w) ? openAir(line, base, top) : windowsOn(pieces, w, base, top).flatMap((o) => without(o, doors))) : balconyGlass(plan, w).map(({ from, to, low, high }): Opening => ({ from, to, low: base + low, high: base + high, kind: 'glass' }));
     raise(w, line, [...doors, ...windows], n);
     for (const { door, high } of doors) if (door) moving(door, high, w);
     rooms.note();
@@ -251,6 +187,10 @@ export function* insideSteps(plan: FloorPlan, frame: Frame, storey: Storey, kind
   }
   yield { done: 1, total: 1 };
   return { plan, rooms: rooms.done(), shell: shell.done(), walls, leaves };
+
+  function onBalcony(w: Wall): boolean {
+    return w.rooms.some((r) => plan.rooms[r]?.use === 'balcony');
+  }
 
   /** The face toward the street, in the city's own tiles. `way` is 1 when the street is left of the way from a to b. */
   function street(w: Pick<Wall, 'ax' | 'az' | 'bx' | 'bz'>, line: Line, openings: readonly Opening[], way: 1 | -1): void {
@@ -297,6 +237,7 @@ export function* insideSteps(plan: FloorPlan, frame: Frame, storey: Storey, kind
       if (!goesOn(o.from)) mesh.wall(...p(o.from, thin), ...p(o.from, thick), o.low, o.high, [0, thick - thin]);
       if (!goesOn(o.to)) mesh.wall(...p(o.to, thick), ...p(o.to, thin), o.low, o.high, [0, thick - thin]);
       level(o, o.high, -1, CUT.gone, 'frame');
+      if (o.kind === 'air') level(o, o.low, 1, CUT.follow, 'frame');
       if (o.kind === 'glass') {
         level(o, o.low, 1, o.low - base >= FOOT ? CUT.gone : CUT.follow, 'frame');
         glazed(o, inLeft ? GLASS : -GLASS);
@@ -340,10 +281,16 @@ export function* insideSteps(plan: FloorPlan, frame: Frame, storey: Storey, kind
 
   function moving(door: InnerDoor, high: number, w: Wall): void {
     const lift = [door.a, door.b].find((r) => plan.rooms[r]?.use === 'lift');
-    if (door.outer === null && lift === undefined) return;
+    if (door.outer === null && lift === undefined && !fronts.has(door)) return;
     // A door in a round front lies over two stretches of wall but moves once.
     if (door.outer !== null && leaves.some((l) => l.outer === door.outer)) return;
     const y = base + FLOOR;
+    if (door.outer === null && lift === undefined) {
+      // It opens into the flat.
+      const way = SHARED.has(plan.rooms[door.a]?.use ?? '') ? -1 : 1;
+      leaves.push({ x: door.x, z: door.z, nx: door.nx * way, nz: door.nz * way, y, width: door.width, high: high - y, kind: 'swing', tile: insideIndex('door-leaf'), box: { from: 0, to: 29, top: 29 }, tint: [255, 255, 255], luck: [0, 0], wall: walls.length, outer: null, own: true });
+      return;
+    }
     if (door.outer === null) {
       const way = lift === door.a ? 1 : -1;
       leaves.push({ x: door.x, z: door.z, nx: door.nx * way, nz: door.nz * way, y, width: door.width, high: high - y, kind: 'slide', tile: null, box: { from: 4, to: 92, top: 29 }, tint: [255, 255, 255], luck: [0, 0], wall: walls.length, outer: null });
@@ -356,6 +303,11 @@ export function* insideSteps(plan: FloorPlan, frame: Frame, storey: Storey, kind
     leaves.push({ x: door.x, z: door.z, nx: door.nx, nz: door.nz, y: 0, width: door.width, high: high - base, kind: door.width > 2 ? 'roll' : 'swing', tile, box: leavesOf(SURFACES[tile] as (typeof SURFACES)[number], door.width), tint: seen?.piece.brush.tint ?? [255, 255, 255], luck: [seen?.piece.brush.walls[1] ?? 0, seen?.piece.brush.door ?? 0], wall: walls.length, outer: door.outer });
   }
 }
+
+/** The side of a balcony that is open to the air, over its rail. */
+const openAir = ({ long }: Line, base: number, top: number): Opening[] =>
+  long < 0.9 ? [] : [{ from: Math.min(0.32, long * 0.2), to: long - Math.min(0.32, long * 0.2), low: base + RAIL, high: Math.min(base + 2.35, top - 0.15), kind: 'air' }];
+const RAIL = 1;
 
 /** A pane without the part where a door is. */
 function without(o: Opening, doors: readonly Opening[]): Opening[] {
@@ -387,7 +339,9 @@ function jointsOf(walls: readonly Wall[]): [start: number, end: number][] {
         const l = lineOf(outer);
         return -Math.min(1, (OUTER - 0.01) / Math.max(0.3, Math.abs(l.dx * dz - l.dz * dx)));
       }
-      return straight ? 0 : INNER / 2;
+      // Where it meets a wall that goes on, it ends short of that wall's far face, or its edge would show through there.
+      const through = others.some((o, k) => others.some((q, j) => j > k && Math.abs(lineOf(o).dx * lineOf(q).dz - lineOf(o).dz * lineOf(q).dx) < 0.01));
+      return straight ? 0 : through ? INNER / 2 - 0.02 : INNER / 2;
     }
     const next = others.find((o) => o.outer);
     if (!next || straight) return 0;

@@ -4,8 +4,9 @@ import { FLOOR } from '../city/mesh.ts';
 import { isFree, move, type WalkMap } from '../city/walk.ts';
 import { at, type Core, liftBox, offBox, within } from './cores.ts';
 import type { Door } from './doors.ts';
-import { heightOnStair, landingWalk, stairWalk, STOOP, turnHeight, walkSteps } from './floorWalk.ts';
+import { heightOnStair, landingWalk, stairWalk, STOOP, turnHeight } from './floorWalk.ts';
 import type { Frame } from './frame.ts';
+import { furnishing, type Placed } from './furnish.ts';
 import type { FloorPlan, InnerDoor } from './plan.ts';
 import { planSteps } from './rules/index.ts';
 import type { Storey } from './storeys.ts';
@@ -19,6 +20,8 @@ export class House {
   private readonly seed: number;
   private readonly seen: Seen;
   private readonly plans = new Map<number, FloorPlan>();
+  /** What stands in the rooms of a plan, and where one can walk between it. */
+  private readonly inside = new WeakMap<FloorPlan, { placed: readonly Placed[]; map: WalkMap }>();
   private readonly stairs = new Map<number, { stair: WalkMap; landing: WalkMap }>();
 
   constructor(frame: Frame, seed: number, seen: Seen = () => null) {
@@ -31,12 +34,12 @@ export class House {
     return this.frame.storeys.find((s) => s.floor === floor);
   }
 
-  /** The plan of a floor with its walk map, made when it is not there yet. */
+  /** The plan of a floor with its furniture and its walk map, made when it is not there yet. */
   *floorSteps(floor: number): Steps<FloorPlan | null> {
     const known = this.plans.get(floor) ?? this.seen(this.frame.id, floor);
     const plan = known ?? (yield* planSteps(this.frame, floor, this.seed));
     if (!plan) return null;
-    yield* walkSteps(plan, this.frame);
+    if (!this.inside.has(plan)) this.inside.set(plan, yield* furnishing(plan, this.frame, this.seed));
     this.plans.set(floor, plan);
     return plan;
   }
@@ -48,6 +51,12 @@ export class House {
   /** The plan of a floor that is known just now. */
   known(floor: number): FloorPlan | undefined {
     return this.plans.get(floor);
+  }
+
+  /** What stands, lies and hangs on a floor that is known just now. */
+  things(floor: number): readonly Placed[] {
+    const plan = this.plans.get(floor);
+    return (plan && this.inside.get(plan)?.placed) ?? [];
   }
 
   floors(): number[] {
@@ -63,7 +72,7 @@ export class House {
   mapOf({ floor, stair }: Inside): WalkMap | null {
     if (!stair) {
       const plan = this.plans.get(floor);
-      return plan ? runAll(walkSteps(plan, this.frame)) : null;
+      return (plan && this.inside.get(plan)?.map) ?? null;
     }
     const core = this.frame.cores[stair.core] as Core;
     const maps = this.stairs.get(core.id) ?? { stair: stairWalk(core), landing: landingWalk(core) };

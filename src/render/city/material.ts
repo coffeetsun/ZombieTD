@@ -589,3 +589,79 @@ export function roomMaterial(radius: number, light: Light, levels: THREE.DataTex
   material.side = THREE.DoubleSide;
   return material;
 }
+
+/**
+ * Furniture: small pictures side by side on a tile, in texels. Light grey takes the colour of the piece; what shines by a
+ * little keeps its own, and what shines a lot is lit once `more.y` says that there is a light in its room.
+ */
+const FURNITURE = `
+  {
+    vec2 at = vUvs;
+    surface = texelOf(at, dFdx(at), dFdy(at), float(vTiles.x));
+    float own;
+    float lit = 0.0;
+    if (vMore.x == 1) {
+      if (surface.a < 0.3) discard;
+      own = step(0.66, surface.a);
+    } else {
+      own = smoothstep(0.02, 0.2, surface.a);
+      lit = max(surface.a * 2.0 - 1.0, 0.0) * step(float(vMore.y) / 255.0, uLit) * uNight;
+    }
+    surface.rgb *= mix(vTint * 1.35, vec3(1.0), own);
+    vec3 way = abs(normalize(cross(dFdx(vAt), dFdy(vAt))));
+    float side = way.y > 0.6 ? 1.06 : mix(0.74, 0.88, way.x * way.x);
+    shine += surface.rgb * uIndoor * side * (1.0 - lit) + surface.rgb * vec3(1.0, 0.84, 0.6) * lit * 1.5;
+    surface = vec4(0.0);
+  }`;
+
+export function furnitureMaterial(radius: number, light: Light, levels: THREE.DataTexture): THREE.MeshLambertMaterial {
+  const material = cityMaterial(radius, light, 'furniture', FURNITURE, (shader) => {
+    shader.uniforms.uLevels = { value: levels };
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float building;\nuniform highp sampler2D uLevels;').replace(
+      '//cut',
+      `int which = int(building + 0.5);
+        int across = textureSize(uLevels, 0).x;
+        float level = texelFetch(uLevels, ivec2(which % across, which / across), 0).r;
+        if (level < 1e4) {
+          if (int(more.w + 0.5) == ${CUT.gone}) transformed = vec3(0.0, -50.0, 0.0);
+          else transformed.y = min(transformed.y, level);
+        }`,
+    );
+    shader.fragmentShader = shader.fragmentShader.replace('//more', 'uniform vec3 uIndoor;');
+  }, 'inside');
+  material.side = THREE.DoubleSide;
+  return material;
+}
+
+/** The light of a lamp on the floor of its room: rings of warm light, by night, where somebody has it on. */
+export function lampMaterial(light: Light): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { uNight: light.uNight, uLit: light.uLit },
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    vertexShader: `
+      attribute vec2 off;
+      attribute float lampAt;
+      varying vec2 vOff;
+      varying float vLamp;
+      void main() {
+        vOff = off;
+        vLamp = lampAt;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform float uNight;
+      uniform float uLit;
+      varying vec2 vOff;
+      varying float vLamp;
+      void main() {
+        // Whole texels, in six steps.
+        float far = length((floor(vOff * 16.0) + 0.5) / 16.0) / 2.6;
+        if (far > 1.0 || vLamp > uLit) discard;
+        float level = floor((1.0 - far) * 6.0 + 0.5) / 6.0;
+        gl_FragColor = vec4(vec3(1.0, 0.62, 0.3) * level * level * 0.34 * uNight, 1.0);
+      }`,
+  });
+}

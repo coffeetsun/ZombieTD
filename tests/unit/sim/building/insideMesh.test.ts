@@ -28,14 +28,13 @@ interface Made {
 function open(place: PlaceFile, building: number, doors = propsAndMap(place, 1).doors): Made {
   const frame = frameOf(place, building, 1, doors);
   if (!frame) throw new Error('no frame');
-  const pieces = facadeOf(place, building, 1, doors);
   return {
     place,
     frame,
     mesh(floor) {
       const storey = frame.storeys.find((s) => s.floor === floor) as Storey;
       const plan = planFloor(frame, floor, 1) as FloorPlan;
-      return { mesh: runAll(insideSteps(plan, frame, storey, (place.buildings[building] as PlaceFile['buildings'][number]).kind, pieces)), plan, storey };
+      return { mesh: runAll(insideSteps(plan, frame, storey, (place.buildings[building] as PlaceFile['buildings'][number]).kind)), plan, storey };
     },
   };
 }
@@ -150,7 +149,7 @@ test('windows inside are where the outside shows them, on 200 walls of the landm
     for (let i = 0; i < place.buildings.length && walls < (name === 'levittown' ? 200 : 140); i += 5) {
       const frame = frameOf(place, i, 1, doors);
       if (!frame) continue;
-      const pieces = facadeOf(place, i, 1, doors);
+      const pieces = facadeOf(place, i, 1, doors).pieces;
       const storey = frame.storeys[Math.min(1, frame.storeys.length - 1)] as Storey;
       const plan = planFloor(frame, storey.floor, 1) as FloorPlan;
       for (const w of plan.walls.filter((o) => o.outer)) {

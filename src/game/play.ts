@@ -252,7 +252,10 @@ function sound(start: Spot, insides: Insides): Spot {
   if (!inside) return start;
   const house = insides.house(inside.building);
   const there = house?.storey(inside.floor) && (!inside.stair || house.frame.cores[inside.stair.core]);
-  return there ? start : { x, z, level: 0 };
+  if (!there) return { x, z, level: 0 };
+  // Something may stand there that was not there when the game was saved.
+  const [plan, map] = inside.stair ? [undefined, null] : [house?.known(inside.floor), house?.mapOf(inside) ?? null];
+  return plan && map ? { ...start, ...freeIn(plan, map, start) } : start;
 }
 
 /** Where the save says that the person is. One in a building that is not there any more is right outside. */
