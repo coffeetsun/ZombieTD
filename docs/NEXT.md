@@ -53,7 +53,7 @@ All 146 mall floors of the landmarks were planned as well: 4,829 shops. **An ord
 
 To stay in the budget no more than 34 patches of furniture are drawn at High and 12 at Medium, the nearest first.
 
-`npm test` takes 4 min 43 s on 4 processors (2,033 tests); the 1,782 tests from before the step take 4 min 24 s on the same day. To stay near that, a landmark's floors over 2,500 m² are looked at on the ground, in the middle and at the top only, and those over 10,000 m² on two floors.
+`npm test` takes 4 min 43 s to 5 min 19 s on 4 processors (2,033 tests); the 1,782 tests from before the step take 4 min 24 s on the same day. To stay near that, a landmark's floors over 2,500 m² are looked at on the ground, in the middle and at the top only, and those over 10,000 m² on two floors.
 
 ## Numbers from the fixes after 8a
 
