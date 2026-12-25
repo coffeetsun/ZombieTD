@@ -101,6 +101,7 @@ class FloorView {
     this.furniture = null;
     if (data.things.length > 0) {
       const materials = { things: furnitureMaterial(radius, light, this.texture), shade: footMaterial(), glow: lampMaterial(light) };
+      Object.assign(materials.shade, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
       this.materials.push(...Object.values(materials));
       this.furniture = new Furniture(laid, materials);
       this.group.add(this.furniture.group);
@@ -128,7 +129,7 @@ class FloorView {
     this.lifts?.update(at, dt, riding);
     if (this.furniture) {
       this.furniture.group.visible = !below;
-      if (!below) this.furniture.update(at, quality, night, dt === Infinity);
+      if (!below) this.furniture.update(at, camera.distanceTo(new THREE.Vector3(at.x, at.y, at.z)), quality, night, dt === Infinity);
     }
   }
 

@@ -42,9 +42,13 @@ export function* furnishing(plan: FloorPlan, frame: Frame, seed: number): Steps<
   const jobs: { room: Room; role: Role; people: Household; at: number }[] = [];
   const done = new Set<number>();
   for (const living of homes) {
+    const count = new Map<Role, number>();
     for (const [id, role] of rolesOf(plan, living)) {
       done.add(id);
-      jobs.push({ room: plan.rooms[id] as Room, role, people: living.people, at: living.home.id });
+      const nth = count.get(role) ?? 0;
+      count.set(role, nth + 1);
+      // A second bedroom begins elsewhere in the list too.
+      jobs.push({ room: plan.rooms[id] as Room, role, people: living.people, at: living.home.id * 2 + nth * 3 });
     }
   }
   for (const room of plan.rooms) {
@@ -79,7 +83,7 @@ const LIVED: ReadonlySet<Role> = new Set(['living', 'open', 'studio', 'bedsit', 
 const FULL: Partial<Record<Role, number>> = { living: 0.3, open: 0.28, studio: 0.32, bedsit: 0.3, bedroom: 0.33, child: 0.33, kitchen: 0.36, dining: 0.3, study: 0.3, utility: 0.35, cellar: 0.16, store: 0.22, landing: 0.1, entry: 0.12, bath: 0.42, lobby: 0.1 };
 
 /** From this many square metres on there is space for one thing more. */
-const ROOMY: Partial<Record<Role, number>> = { living: 21, open: 27, studio: 27, bedroom: 16, child: 13, dining: 17, study: 14 };
+const ROOMY: Partial<Record<Role, number>> = { living: 21, open: 27, studio: 27, bedroom: 16, child: 13, dining: 17, study: 14, store: 22 };
 
 class RoomJob {
   readonly fit: Fit;
@@ -130,7 +134,7 @@ class RoomJob {
     const start = this.fit.snapshot();
     let best: { name: string; pattern: Pattern; count: number } | null = null;
     for (let i = 0; i < Math.min(5, fits.length); i++) {
-      const pattern = fits[(this.at * 2 + i + this.rng.int(0, 1)) % fits.length] as Pattern;
+      const pattern = fits[(this.at + i + this.rng.int(0, 1)) % fits.length] as Pattern;
       const { missed, count } = this.lay(pattern, false);
       if (missed === 0) return pattern.name;
       if (!best || count > best.count) best = { name: pattern.name, pattern, count };
@@ -229,14 +233,16 @@ class RoomJob {
   /** Large rooms are for more than one thing. */
   private *zones(): Steps<void> {
     const most = ROOMY[this.role];
-    const list = shuffled(this.rng, (ZONES[this.role] ?? []).filter((p) => (!p.who || p.who.includes(this.people.who)) && (!p.size || this.room.area >= p.size[0])));
-    let left = most ? Math.min(3, Math.floor((this.room.area - most) / 11) + 1) : 0;
+    // A large store has rack after rack of the same shelves.
+    const again = this.role === 'store' ? Math.min(10, Math.floor(this.room.area / 14)) : 1;
+    const list = shuffled(this.rng, (ZONES[this.role] ?? []).filter((p) => (!p.who || p.who.includes(this.people.who)) && (!p.size || this.room.area >= p.size[0]))).flatMap((p) => Array.from({ length: again }, () => p));
+    let left = most ? Math.min(again > 1 ? again : 3, Math.floor((this.room.area - most) / 11) + 1) : 0;
     for (const pattern of list) {
       if (left <= 0) return;
       const before = this.fit.snapshot();
       if (this.lay(pattern, false).missed > 0) this.fit.restore(before);
       else {
-        this.name += ` + ${pattern.name}`;
+        if (!this.name.endsWith(pattern.name)) this.name += ` + ${pattern.name}`;
         left--;
       }
       yield STOP;

@@ -157,7 +157,7 @@ export function paneLuck(x: number, y: number, z: number): number {
 
 /**
  * For each room the share of windows in the city that has to be lit for its own to be: the same rule as outside, so a
- * lit window has a lamp behind it. A room with no window goes by its home.
+ * lit pane has a lamp behind it. A room with no glass goes by its home.
  */
 export function lampsOf(plan: FloorPlan, glass: readonly Glass[], homes: readonly { rooms: readonly number[] }[]): number[] {
   const out = plan.rooms.map(() => 1);

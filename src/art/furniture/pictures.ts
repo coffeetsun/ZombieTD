@@ -240,7 +240,10 @@ const PICTURES = {
   iron: swatch(['metal', 0], ['metal', 1]),
   black: swatch(['asphalt', 0], ['asphalt', 1]),
   white: swatch(['paint', 2], ['paint', 1]),
-  oak: swatch(['wood', 1], ['wood', 2]),
+  oak: pic(50, 30, (p) => {
+    p.fill(['wood', 1], OWN);
+    for (let i = 0; i < 60; i++) p.own(p.int(0, 49), p.int(0, 29), p.int(4, 11), 1, p.next() < 0.6 ? ['wood', 0] : ['wood', 2]);
+  }),
   pale: swatch(['plaster', 2], ['plaster', 3]),
   water: swatch(['water', 3], ['glass', 4]),
   soil: swatch(['earth', 0], ['earth', 1]),

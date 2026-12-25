@@ -58,6 +58,7 @@ interface Patch {
   x1: number;
   z1: number;
   mesh: THREE.Mesh | null;
+  shade: THREE.Mesh | null;
 }
 
 /** All things of a floor with their models and what they are cut down with. */
@@ -88,6 +89,9 @@ function wallBehind(walls: readonly Standing[], p: Placed, deep: number): number
   }
   return best;
 }
+
+/** Things that stand on legs or wheels: the floor under them is not as dark. */
+const OPEN: ReadonlySet<string> = new Set(['bicycle', 'clothes-horse', 'chair', 'chair-soft', 'chair-office', 'stool', 'bench', 'easel', 'exercise-bike', 'rocking-chair', 'deck-chair', 'shower', 'trolley']);
 
 export function layOut(things: Things): Laid {
   const { placed, walls, base } = things;
@@ -125,31 +129,32 @@ export class Furniture {
     for (const item of items) {
       const { p } = item;
       const name = `${Math.floor(p.x / PATCH)} ${Math.floor(p.z / PATCH)}`;
-      const patch = cells.get(name) ?? { items: [], x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity, mesh: null };
+      const patch = cells.get(name) ?? { items: [], x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity, mesh: null, shade: null };
       cells.set(name, patch);
       patch.items.push(item);
       [patch.x0, patch.z0, patch.x1, patch.z1] = [Math.min(patch.x0, p.x), Math.min(patch.z0, p.z), Math.max(patch.x1, p.x), Math.max(patch.z1, p.z)];
     }
     this.patches.push(...cells.values());
     this.waiting = [...this.patches];
-    this.layShade(materials.shade);
+    for (const patch of this.patches) patch.shade = this.layShade(patch, materials.shade);
     this.layGlow(materials.glow);
   }
 
   /** A soft dark edge on the floor around what stands on it. */
-  private layShade(material: THREE.Material): void {
-    const { placed, base } = this.things;
-    const own = placed.filter((p) => stops(pieceOf(p.piece), p.y));
-    if (own.length === 0) return;
+  private layShade({ items }: Patch, material: THREE.Material): THREE.Mesh | null {
+    const { base } = this.things;
+    const own = items.filter(({ p, piece }) => stops(piece, p.y));
+    if (own.length === 0) return null;
     const [positions, dark, indexes] = [new Float32Array(own.length * 24), new Float32Array(own.length * 8), new Uint32Array(own.length * 30)];
-    own.forEach((p, i) => {
-      const [w, d] = pieceOf(p.piece).size;
+    own.forEach(({ p, piece }, i) => {
+      const [w, d] = piece.size;
+      const full = OPEN.has(p.piece) || piece.is === 'table' ? 0.55 : 1;
       const [c, s] = [Math.cos(p.turn), Math.sin(p.turn)];
       for (const [k, more] of [[0, -0.02], [4, 0.13]] as const) {
         ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).forEach(([a, b], n) => {
           const [u, v] = [a * (w / 2 + more), b * (d / 2 + more)];
-          positions.set([p.x + c * v - s * u, base + LIES + 0.004, p.z + s * v + c * u], (i * 8 + k + n) * 3);
-          dark[i * 8 + k + n] = k === 0 ? 1 : 0;
+          positions.set([p.x + c * v - s * u, base + LIES + 0.006, p.z + s * v + c * u], (i * 8 + k + n) * 3);
+          dark[i * 8 + k + n] = k === 0 ? full : 0;
         });
       }
       const n = i * 8;
@@ -160,7 +165,7 @@ export class Furniture {
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geometry.setAttribute('dark', new THREE.BufferAttribute(dark, 1));
     geometry.setIndex(new THREE.BufferAttribute(indexes, 1));
-    this.lay(geometry, material, 1);
+    return this.lay(geometry, material, 1);
   }
 
   /** The light of each lamp on the floor of its room. The floor is laid out once more for it, so no light goes through a wall. */
@@ -203,10 +208,11 @@ export class Furniture {
   }
 
   /** Makes what is near and not there yet, a little each frame, or all of it when `whole`, and shows what is in reach. */
-  update(at: { x: number; z: number }, quality: Quality, night: number, whole: boolean): void {
+  update(at: { x: number; z: number }, away: number, quality: Quality, night: number, whole: boolean): void {
     const off = (p: Patch): number => Math.hypot(Math.max(p.x0 - at.x, 0, at.x - p.x1), Math.max(p.z0 - at.z, 0, at.z - p.z1));
-    const reach = REACH[quality];
-    for (const p of this.patches) if (p.mesh) p.mesh.visible = off(p) < reach;
+    // From high up more of the floor is in the picture.
+    const reach = REACH[quality] + Math.max(0, away - 14) * (quality === 'high' ? 0.6 : 0.4);
+    for (const p of this.patches) for (const m of [p.mesh, p.shade]) if (m) m.visible = off(p) < reach;
     if (this.glow) this.glow.visible = night > 0.02;
     do {
       if (!this.work) {

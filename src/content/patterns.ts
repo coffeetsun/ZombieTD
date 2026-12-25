@@ -291,6 +291,8 @@ const READING = [one('armchair-wing'), one('armchair')].map((c): Part[] => [...c
 const EATING = [table('table-six', 'chair', [2, 2, 1, 1]), table('table-four', 'chair-soft', [2, 2, 0, 0]), table('table-round', 'chair', [1, 1, 1, 1])];
 /** Freestanding: a sofa with its back to the room. */
 const ISLAND = [sitting('sofa-three', 'table-coffee', ['side-table', null], 'rug'), sitting('sofa-two', 'table-round-low', [], 'rug-round')];
+/** Shelves back to back, so many in a row. */
+const RACKS = (n: number): Part[] => Array.from({ length: n }, (_, i): Part[] => [{ piece: 'shelf-metal', u: (i - (n - 1) / 2) * 0.91, v: 0.21, turn: 0 }, { piece: 'shelf-metal', u: (i - (n - 1) / 2) * 0.91, v: -0.21, turn: 2 }]).flat();
 const PLAYING: Part[] = [{ piece: 'rug', u: 0, v: 0, turn: 0 }, may({ piece: 'toys', u: 0.4, v: 0.2, turn: 0 }), may({ piece: 'beanbag', u: -0.55, v: -0.1, turn: 2 })];
 
 /** A second part of a room that is too large for one: a large room gets some of these after its pattern. */
@@ -334,6 +336,7 @@ export const ZONES: Partial<Record<Role, readonly Pattern[]>> = {
     { name: 'a chair to read in', groups: [g('corner', ...READING)] },
     { name: 'a bench', groups: [g('glass', one('bench'))] },
   ],
+  store: [{ name: 'racks', groups: [g('middle', RACKS(4), RACKS(3), RACKS(2))] }],
   study: [
     { name: 'a sofa', groups: [g('wall', sitting('sofa-two', 'table-coffee'))] },
     { name: 'a table', groups: [g('middle', table('table-round', 'chair', [1, 1, 0, 0]))] },

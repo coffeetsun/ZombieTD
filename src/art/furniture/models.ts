@@ -76,7 +76,7 @@ const MODELS: Record<PieceId, Build> = {
   'bed-bunk': (s, w, d) => {
     for (const y of [0, 0.95]) {
       s.box(-d / 2 + 0.05, y + 0.24, -w / 2 + 0.05, d / 2 - 0.05, y + 0.42, w / 2 - 0.05, { all: 'cloth', top: 'bed-single' });
-      s.box(-d / 2, y + 0.16, -w / 2, d / 2, y + 0.26, w / 2, { all: 'oak', top: null, under: y > 0 ? 'oak' : null });
+      s.box(-d / 2, y + 0.16, -w / 2, d / 2, y + 0.26, w / 2, { all: 'oak', top: null });
     }
     for (const x of [-1, 1]) for (const z of [-1, 1]) s.box(x * (d / 2 - 0.04) - 0.04, 0, z * (w / 2 - 0.04) - 0.04, x * (d / 2 - 0.04) + 0.04, 1.65, z * (w / 2 - 0.04) + 0.04, { all: 'oak' });
     for (const x of [-1, 1]) s.box(x * (d / 2 - 0.02) - 0.02, 1.4, -w / 2, x * (d / 2 - 0.02) + 0.02, 1.6, w / 2, { all: 'oak' });
