@@ -112,9 +112,10 @@ export class Plot {
       const done: [at: number, from: number, to: number][] = [];
       const step = this.cell;
       for (let p = box[0] + step / 2; p < box[2]; p += step) {
-        for (let q = box[1] - step / 2; q < box[3]; q += step) {
-          const at = (v: number): [number, number] => [p * c - v * s, p * s + v * c];
-          if (!isWay(...at(q)) || !g.has(...at(q + step)) || g.has(...at(q))) continue;
+        const at = (v: number): [number, number] => [p * c - v * s, p * s + v * c];
+        for (let q = box[1] - step / 2, here = g.has(...at(q)), next = false; q < box[3]; q += step, here = next) {
+          next = g.has(...at(q + step));
+          if (here || !next || !isWay(...at(q))) continue;
           const row = Math.round((q - box[1]) / step);
           const had = runs.get(row);
           if (had && p - had[2] < step * 1.5) [had[1], had[2]] = [p + step / 2, p];

@@ -67,6 +67,9 @@ export const coreLines = (cores: readonly Core[]): Seg[] =>
 /** Which stair or lift a spot is in. An open stair has no room of its own. */
 export function coreUse(cores: readonly Core[], x: number, z: number): Use | null {
   for (const c of cores) {
+    // Most spots are nowhere near.
+    const reach = longOf(c) + c.lane + 3;
+    if (Math.abs(x - c.x) > reach || Math.abs(z - c.z) > reach) continue;
     const lift = liftBox(c);
     if (lift && offBox(c, lift, x, z) < INNER / 2) return { use: 'lift', name: `lift ${c.id}`, core: c.id };
     if (!c.open && offBox(c, stairBox(c), x, z) < INNER / 2) return { use: 'core', name: `core ${c.id}`, core: c.id };
