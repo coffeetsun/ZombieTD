@@ -84,7 +84,7 @@ export function showNewGame(root: HTMLElement, deps: NewGameDeps, on: { start(sa
   const pinOn = (s: At<'pin' | 'downloading' | 'problem'>): { x: number; z: number } =>
     toMetres(s.map?.centre ?? s.centre, s.centre);
 
-  const draw = liveCanvas(canvas, (ctx, size) => {
+  const live = liveCanvas(canvas, (ctx, size) => {
     if (state.at === 'search' || state.at === 'results' || state.at === 'person') return;
     const shape = `${size.width}x${size.height}`;
     if (!touched && shape !== fittedTo) view = null;
@@ -100,9 +100,9 @@ export function showNewGame(root: HTMLElement, deps: NewGameDeps, on: { start(sa
   });
   const setView = (next: View): void => {
     view = next;
-    draw();
+    live.draw();
   };
-  attachPanZoom(
+  const noPan = attachPanZoom(
     canvas,
     () => view ?? fitView({ width: canvas.clientWidth, height: canvas.clientHeight }, PLACE_RADIUS),
     (next) => {
@@ -124,6 +124,13 @@ export function showNewGame(root: HTMLElement, deps: NewGameDeps, on: { start(sa
       },
     },
   );
+
+  /** These screens are gone for good. */
+  const close = (): void => {
+    live.stop();
+    noPan();
+    maker?.stop();
+  };
 
   /** Moves on, does what the new state asks for, and draws it. */
   function send(event: NewGameEvent): void {
@@ -203,7 +210,7 @@ export function showNewGame(root: HTMLElement, deps: NewGameDeps, on: { start(sa
       const save: Save = { ...newSave(randomId(), newSaveName(listed.ok ? listed.value : []), seed), place, person };
       const written = await deps.store.write(save, deps.now());
       if (written.ok) {
-        maker.stop();
+        close();
         return on.start(save);
       }
     } catch (error) {
@@ -242,7 +249,10 @@ export function showNewGame(root: HTMLElement, deps: NewGameDeps, on: { start(sa
       form,
       ...(s.busy ? [h('p', 'quiet', S.searching)] : s.message === null ? [] : [alert(SEARCH_WORDS[s.message])]),
       ...(s.at === 'results' ? [h('ul', 'results', ...results)] : []),
-      h('div', 'choices', button(S.backToTitle, on.cancel)),
+      h('div', 'choices', button(S.backToTitle, () => {
+        close();
+        on.cancel();
+      })),
     ];
   };
 
@@ -378,7 +388,7 @@ export function showNewGame(root: HTMLElement, deps: NewGameDeps, on: { start(sa
     panel.replaceChildren(...panelFor(state));
     const facts = panel.querySelector('.facts');
     if (facts) facts.scrollTop = scrolled;
-    draw();
+    live.draw();
   }
 
   root.replaceChildren(screen);

@@ -323,8 +323,11 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   document.addEventListener('visibilitychange', onVisibility);
   window.addEventListener('pagehide', onPageHide);
 
+  /** Closes the screen that lies over the game, when there is one. */
+  let over: (() => void) | null = null;
   /** Play stops, and the game stands still. */
   const halt = (): void => {
+    over?.();
     back.disabled = true;
     document.removeEventListener('visibilitychange', onVisibility);
     window.removeEventListener('pagehide', onPageHide);
@@ -355,7 +358,11 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     place &&
     button(S.areaMap, () => {
       stage.stop();
-      showAreaMap(ui, place, world?.walk.at() ?? save.player, { close: () => stage.start(), walk: (x, z) => world?.sendTo(x, z) });
+      const closed = (): void => {
+        over = null;
+        stage.start();
+      };
+      over = showAreaMap(ui, place, world?.walk.at() ?? save.player, { close: closed, walk: (x, z) => world?.sendTo(x, z) });
     });
   const level =
     world &&
@@ -369,6 +376,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     button(S.appearance, () => {
       stage.stop();
       const shut = (): void => {
+        over = null;
         maker.stop();
         maker.element.remove();
         stage.start();
@@ -386,6 +394,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
       maker.element.classList.add('over');
       ui.append(maker.element);
       maker.start();
+      over = shut;
     });
   const time = world?.time;
   const sky = time && lookPanel(time.override(), () => time.shown().minute / 60, (choice) => time.show(choice));

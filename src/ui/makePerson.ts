@@ -83,7 +83,7 @@ export interface Maker {
   busy(is: boolean): void;
   /** A line of warning, or null for none. */
   tell(warning: string | null): void;
-  /** Lets the person walk, and rest. */
+  /** Lets the person walk and the small pictures be painted, and rest. */
   start(): void;
   stop(): void;
 }
@@ -125,12 +125,12 @@ export function makePerson(from: Look | null, rng: Rng, on: { note: string; done
 
   /** Small pictures that are still to be drawn. They come a few at a time, so that a tap is answered at once. */
   let waiting: (() => void)[] = [];
-  let working = false;
+  let working: number | null = null;
   const work = (): void => {
+    working = null;
     const until = performance.now() + 6;
     while (waiting.length > 0 && performance.now() < until) waiting.shift()?.();
-    working = waiting.length > 0;
-    if (working) requestAnimationFrame(work);
+    if (waiting.length > 0) working = requestAnimationFrame(work);
   };
 
   const made = new Map<string, HTMLButtonElement>();
@@ -169,7 +169,7 @@ export function makePerson(from: Look | null, rng: Rng, on: { note: string; done
       });
       if (list.children.length !== options.length || options.some((el, i) => list.children[i] !== el)) list.replaceChildren(...options);
     }
-    if (!working) work();
+    if (working === null) work();
   }
 
   let loop: number | null = null;
@@ -205,10 +205,13 @@ export function makePerson(from: Look | null, rng: Rng, on: { note: string; done
     },
     start() {
       loop ??= requestAnimationFrame(walk);
+      // What was left when they last went away.
+      if (waiting.length > 0) working ??= requestAnimationFrame(work);
     },
     stop() {
       if (loop !== null) cancelAnimationFrame(loop);
-      loop = null;
+      if (working !== null) cancelAnimationFrame(working);
+      [loop, working] = [null, null];
     },
   };
 }

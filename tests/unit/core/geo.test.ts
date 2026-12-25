@@ -48,3 +48,35 @@ test('the corner of the first tile is the top left of the world', () => {
   expect(p.lat).toBeCloseTo(85.0511, 3);
   expect(tileToLatLon(0, 0, 0, 2048, 2048, 4096)).toEqual({ lat: 0, lon: 0 });
 });
+
+test('beside a pole there are few tiles, each of them once, and never none', () => {
+  for (const lat of [84.9, 85.05, 89.99, 90, 91.3, -89.99, -90, -200]) {
+    const tiles = tilesCovering({ lat, lon: 12 }, 800, 14);
+    expect(tiles.length, `${lat}`).toBeGreaterThan(0);
+    // Tiles there are 200 m wide.
+    expect(tiles.length, `${lat}`).toBeLessThan(100);
+    expect(new Set(tiles.map((t) => `${t.x} ${t.y}`)).size).toBe(tiles.length);
+    for (const t of tiles) expect(t.x >= 0 && t.x < 2 ** 14 && t.y >= 0 && t.y < 2 ** 14).toBe(true);
+  }
+});
+
+test('a circle as wide as the world has every column once', () => {
+  const tiles = tilesCovering({ lat: 60, lon: 170 }, 30_000_000, 3);
+  expect(tiles).toHaveLength(64);
+  expect(new Set(tiles.map((t) => `${t.x} ${t.y}`)).size).toBe(64);
+});
+
+test('the pin stays on the map: no further than its top, and round the world as often as one likes', () => {
+  expect(toLatLon({ lat: 85, lon: 0 }, 0, -700_000).lat).toBeCloseTo(85.0511, 3);
+  expect(toLatLon({ lat: -85, lon: 0 }, 0, 700_000).lat).toBeCloseTo(-85.0511, 3);
+  for (const turns of [-3, -1, 1, 2, 5]) {
+    const round = toLatLon({ lat: 0, lon: 20 }, turns * 40_075_016.68557849, 0).lon;
+    expect(round).toBeCloseTo(20, 6);
+  }
+  for (const x of [-9e9, -3e7, 3e7, 9e9]) {
+    const { lat, lon } = toLatLon({ lat: 90, lon: 170 }, x, 0);
+    expect(Math.abs(lon)).toBeLessThanOrEqual(180);
+    expect(Math.abs(lat)).toBeLessThan(85.06);
+  }
+  expect(toLatLon({ lat: 10, lon: 180 }, 0, 0).lon).toBe(180);
+});

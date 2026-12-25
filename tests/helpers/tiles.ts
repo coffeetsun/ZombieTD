@@ -138,7 +138,7 @@ export function fakeBucket(files: Record<string, Uint8Array>, releases?: string[
     const file = url.includes('list-type') ? releases && listing(...releases) : files[url.slice(BUCKET.length + 1)];
     if (!file) return { status: 404, bytes: new ArrayBuffer(0) };
     const part = range ? file.slice(range.from, range.to + 1) : file.slice();
-    return { status: range ? 206 : 200, bytes: part.buffer as ArrayBuffer };
+    return { status: range ? 206 : 200, bytes: part.buffer as ArrayBuffer, fileSize: file.length };
   };
   return { fetcher, asked };
 }

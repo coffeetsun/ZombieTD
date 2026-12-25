@@ -8,9 +8,18 @@ import type { RawFeatures } from './raw.ts';
 export const THEMES = ['buildings', 'transportation', 'base', 'places'] as const;
 export type Theme = (typeof THEMES)[number];
 
+/** What came of one request. `fileSize` is how long the whole file is, when the server says so. */
+export interface Fetched {
+  status: number;
+  bytes: ArrayBuffer;
+  fileSize?: number;
+}
+
 /** One request. It throws when there is no line. `range` counts bytes, both ends included. */
 export interface Fetcher {
-  (url: string, range?: { from: number; to: number }): Promise<{ status: number; bytes: ArrayBuffer }>;
+  (url: string, range?: { from: number; to: number }): Promise<Fetched>;
+  /** What came from there could not be read: whoever keeps it must not hand it out again. */
+  forget?(url: string): void;
 }
 
 export type FetchProblem = 'offline' | 'no-release' | 'failed';

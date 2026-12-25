@@ -293,3 +293,67 @@ test('a building near the rim is read from the next tile too, though the circle 
   };
   expect((await features(town, CENTRE, radius)).buildings).toHaveLength(2);
 });
+
+const bytesOf = (n: number): ArrayBuffer => new Uint8Array(n).fill(7).buffer;
+/** A server whose answers are as long as `lengths` says, one after the other, and then as long as was asked for. */
+function server(lengths: number[], more: object = {}) {
+  const asked: string[] = [];
+  return {
+    asked,
+    fetcher: rememberRanges(async (url, range) => {
+      asked.push(`${url} ${range?.from}-${range?.to}`);
+      return { status: 206, bytes: bytesOf(lengths.shift() ?? (range ? range.to - range.from + 1 : 0)), ...more };
+    }),
+  };
+}
+
+test('an answer that was cut short is not kept, and the next try gets the whole of it', async () => {
+  for (const cut of [0, 4]) {
+    const s = server([cut]);
+    expect((await s.fetcher('a', { from: 0, to: 126 })).bytes.byteLength).toBe(cut);
+    expect((await s.fetcher('a', { from: 0, to: 126 })).bytes.byteLength).toBe(127);
+    expect((await s.fetcher('a', { from: 0, to: 126 })).bytes.byteLength).toBe(127);
+    expect(s.asked).toHaveLength(2);
+  }
+});
+
+test('one that ends with its file is whole, when the server says how long the file is', async () => {
+  const s = server([26, 26], { fileSize: 126 });
+  for (let i = 0; i < 2; i++) expect((await s.fetcher('a', { from: 100, to: 226 })).bytes.byteLength).toBe(26);
+  expect(s.asked).toHaveLength(1);
+  const cut = server([20], { fileSize: 126 });
+  await cut.fetcher('a', { from: 100, to: 226 });
+  await cut.fetcher('a', { from: 100, to: 226 });
+  expect(cut.asked).toHaveLength(2);
+});
+
+test('no more than 32 MB is kept, and what was used last stays', async () => {
+  const MB = 1_000_000;
+  const s = server([]);
+  const get = (n: number) => s.fetcher('a', { from: n * 10 * MB, to: (n + 1) * 10 * MB - 1 });
+  for (const n of [0, 1, 2, 0]) await get(n);
+  expect(s.asked).toHaveLength(3);
+  await get(3);
+  // 1 was the one that nobody had asked for the longest.
+  for (const n of [0, 2, 3]) await get(n);
+  expect(s.asked).toHaveLength(4);
+  await get(1);
+  expect(s.asked).toHaveLength(5);
+  // One that is over the limit alone is handed on and not kept.
+  const huge = { from: 0, to: 40 * MB - 1 };
+  for (let i = 0; i < 2; i++) expect((await s.fetcher('b', huge)).bytes.byteLength).toBe(40 * MB);
+  expect(s.asked).toHaveLength(7);
+});
+
+test('what came whole but cannot be read is forgotten, so that trying again helps', async () => {
+  const bucket = fakeBucket(files(TOWN), [RELEASE]);
+  let broken = true;
+  const remembered = rememberRanges(async (url, range) => {
+    const answer = await bucket.fetcher(url, range);
+    // The right length, and nonsense.
+    return broken && range && url.includes('buildings') ? { ...answer, bytes: new Uint8Array(answer.bytes.byteLength).fill(255).buffer } : answer;
+  });
+  expect((await read(remembered)).ok).toBe(false);
+  broken = false;
+  expect((await read(remembered)).ok).toBe(true);
+});

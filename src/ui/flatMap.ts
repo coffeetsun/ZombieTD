@@ -363,11 +363,12 @@ export function attachPanZoom(
   return () => off.abort();
 }
 
-/** Keeps a canvas as sharp as the screen and draws it at most once a frame. */
-export function liveCanvas(canvas: HTMLCanvasElement, draw: (ctx: CanvasRenderingContext2D, size: Size) => void): () => void {
-  let waiting = false;
+/** Keeps a canvas as sharp as the screen and draws it at most once a frame. Whoever takes the canvas away must stop it. */
+export function liveCanvas(canvas: HTMLCanvasElement, draw: (ctx: CanvasRenderingContext2D, size: Size) => void): { draw(): void; stop(): void } {
+  let waiting: number | null = null;
+  let stopped = false;
   const now = (): void => {
-    waiting = false;
+    waiting = null;
     const size = { width: canvas.clientWidth, height: canvas.clientHeight };
     const ctx = canvas.getContext('2d');
     if (ctx === null || size.width === 0 || size.height === 0) return;
@@ -377,10 +378,17 @@ export function liveCanvas(canvas: HTMLCanvasElement, draw: (ctx: CanvasRenderin
     draw(ctx, size);
   };
   const ask = (): void => {
-    if (waiting) return;
-    waiting = true;
-    requestAnimationFrame(now);
+    if (!stopped) waiting ??= requestAnimationFrame(now);
   };
-  new ResizeObserver(ask).observe(canvas);
-  return ask;
+  const watcher = new ResizeObserver(ask);
+  watcher.observe(canvas);
+  return {
+    draw: ask,
+    stop() {
+      stopped = true;
+      watcher.disconnect();
+      if (waiting !== null) cancelAnimationFrame(waiting);
+      waiting = null;
+    },
+  };
 }
