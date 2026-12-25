@@ -158,6 +158,8 @@ export interface Snapshot {
   stands: readonly Quad[];
   clear: Int16Array;
 }
+/** Metres: nobody asks how much further away something is than this. */
+const SEEN = 9;
 /** Metres before a wall at least to whoever comes in at the door that it looks at. */
 const ACROSS = 2.2;
 
@@ -863,7 +865,13 @@ export class Fit {
     };
     if (!this.off) {
       const fixed = new Float64Array(this.wide * this.high);
-      each((k, x, z) => (fixed[k] = away(this.lanes, x, z, away(this.doorZones, x, z, away(this.walls, x, z, 9)))));
+      // Of a long hall this is one part: most of its walls are nowhere near.
+      const [x1, z1] = [this.x0 + this.wide * this.cell, this.z0 + this.high * this.cell];
+      const near = [...this.walls, ...this.doorZones, ...this.lanes].filter((q) => {
+        const reach = Math.hypot(q.hd, q.hw) + SEEN;
+        return q.x > this.x0 - reach && q.x < x1 + reach && q.z > this.z0 - reach && q.z < z1 + reach;
+      });
+      each((k, x, z) => (fixed[k] = away(near, x, z, SEEN)));
       this.off = { fixed, all: fixed.slice(), known: [] };
     }
     const { fixed, all, known } = this.off;

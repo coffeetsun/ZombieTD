@@ -1,4 +1,4 @@
-import { layOut, type NetEdge, type Seg, type Shape, segsOf, sizeOf, spotIn, straighten, widthOf } from '../../core/planar.ts';
+import { layOutSteps, type NetEdge, type Seg, type Shape, segsOf, sizeOf, spotIn, straighten, widthOf } from '../../core/planar.ts';
 import { contains } from '../../core/poly.ts';
 import type { Steps } from '../../core/steps.ts';
 import { at, type Core, corners, INNER, liftBox, longOf, offBox, OUTER, stairBox, within } from './cores.ts';
@@ -261,7 +261,7 @@ export function* cutFloor(frame: Frame, storey: Storey, { lines, useAt, order, l
   const cores = coresOn(frame, storey.floor);
   const grounds = storey.shapes.map(groundOf);
   const outside = storey.floor === 0 ? frame.doors : [];
-  const laid = layOut([...storey.shapes.flatMap(segsOf), ...coreLines(cores), ...lines]);
+  const laid = yield* layOutSteps([...storey.shapes.flatMap(segsOf), ...coreLines(cores), ...lines]);
   const { faces, edges } = laid;
   yield STOP;
   const pieces = faces.map((face): Piece | null => {

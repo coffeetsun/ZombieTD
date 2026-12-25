@@ -92,7 +92,7 @@ function* above(frame: Frame, storey: Storey, whole: Rng, open: ReadonlySet<numb
     // Everybody on a floor shares its toilets.
     for (let k = 0; k < Math.max(1, Math.round(g.size / 900)); k++) {
       const luck = rng.fork('toilets', n, k);
-      const found = (g.size > 150 ? carveOff(blocks, TWO_TOILETS, cut.turn, cut.isWay, panes, luck, plots) : null) ?? carveOff(blocks, ONE_TOILET, cut.turn, cut.isWay, panes, luck.fork('one'), plots);
+      const found = (g.size > 150 ? yield* carveOff(blocks, TWO_TOILETS, cut.turn, cut.isWay, panes, luck, plots) : null) ?? (yield* carveOff(blocks, ONE_TOILET, cut.turn, cut.isWay, panes, luck.fork('one'), plots));
       yield STOP;
       if (!found && k === 0 && n === 0) alone = true;
       if (!found) break;

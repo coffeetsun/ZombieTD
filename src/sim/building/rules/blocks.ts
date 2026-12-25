@@ -176,7 +176,7 @@ export function* entrances(frame: Frame, g: Ground, cores: readonly Core[], ways
   for (const d of frame.doors) {
     if (d.kind === 'shop' || !only(d) || !g.has(d.x - d.nx * 0.45, d.z - d.nz * 0.45)) continue;
     const main = d.kind === 'main';
-const far = Math.max(1, ...goals.map(([x, z]) => (d.x - x) * d.nx + (d.z - z) * d.nz));
+    const far = Math.max(1, ...goals.map(([x, z]) => (d.x - x) * d.nx + (d.z - z) * d.nz));
     // With room for a shop behind every other door, or at least for somebody to stand there.
     const aheads: Ahead[] = [];
     if (wide !== null) for (const before of [3.4, 1.3]) aheads.push(yield* Ahead.of(d, g, cores, frame.doors.filter((o) => o !== d), far, before));
@@ -192,7 +192,14 @@ const far = Math.max(1, ...goals.map(([x, z]) => (d.x - x) * d.nx + (d.z - z) * 
       // Not through a stair that stands with its back to the door.
       const [ahead] = aheads;
       if (ahead && wide !== null && !(ahead.free(-half, half, 0, deep + 0.75) && (!turn || ahead.free(Math.min(0, side), Math.max(0, side), deep - 0.75, deep + 0.75)))) {
-        const round = aheads.map((o) => aside(d, o, wide, deep, side)).find((o) => o !== null);
+        // Not where even the straightest way would be longer than one that is found.
+        if (best !== null && deep + Math.abs(side) * 1.1 + 3 >= best.cost + 1e-6) continue;
+        let round: ReturnType<typeof aside> = null;
+        for (const o of aheads) {
+          round = aside(d, o, wide, deep, side);
+          yield { done: 0, total: 1 };
+          if (round) break;
+        }
         if (round && (best === null || round.cost < best.cost - 1e-6)) best = { ...round, goal: [gx, gz] };
         continue;
       }

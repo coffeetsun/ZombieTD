@@ -92,7 +92,7 @@ export function* wing(frame: Frame, storey: Storey, { rule, programme, wide, rea
   /** `over`: it lies over a corridor. */
   const halls: { use: HallUse; box: [number, number][]; over?: boolean; behind?: LargeWish['behind'] & { box: [number, number][] } }[] = [];
   for (const wish of ground ? wishes.filter(behindBay) : []) {
-    const box = hallOf(wish, frame, storey, cores, boxes.map((u) => u.corner), () => false);
+    const box = yield* hallOf(wish, frame, storey, cores, boxes.map((u) => u.corner), () => false);
     if (box) halls.push({ use: wish.use, box });
   }
   yield STOP;
@@ -120,8 +120,8 @@ export function* wing(frame: Frame, storey: Storey, { rule, programme, wide, rea
     for (const h of cut) if (large.some((w) => w.use === h.use)) walks.touch(h.box);
     const paths = ground ? yield* entrances(frame, g, own, walks) : [];
     const wish = ground ? wishes.find((w) => !behindBay(w) && g.has(w.door.x - w.door.nx * 0.45, w.door.z - w.door.nz * 0.45)) : undefined;
-    const beside = wish && hallOf(wish, frame, { ...storey, shapes: [rest] }, own, [], (x, z) => walks.has(x, z));
-    const across = wish?.always && (!beside || boxSize(beside) < wish.wide[0] * wish.deep[0]) ? hallOf(wish, frame, { ...storey, shapes: [rest] }, own, [], () => false) : null;
+    const beside = wish && (yield* hallOf(wish, frame, { ...storey, shapes: [rest] }, own, [], (x, z) => walks.has(x, z)));
+    const across = wish?.always && (!beside || boxSize(beside) < wish.wide[0] * wish.deep[0]) ? yield* hallOf(wish, frame, { ...storey, shapes: [rest] }, own, [], () => false) : null;
     const box = across ?? beside;
     walked.push(walks);
     if (wish && box) halls.push({ use: wish.use, box, ...(across ? { over: true } : {}) });
@@ -154,13 +154,14 @@ export function* wing(frame: Frame, storey: Storey, { rule, programme, wide, rea
   for (let i = 0; i < (whole < 600 ? FEW : TRIES); i++) {
     const cells: Cell[] = [];
     for (const [n, block] of blocks.entries()) cells.push(...(yield* cellsOf(block, n, cells.length, programme, doors, rng.fork('block', i, n))));
-    const cost = assign(blocks, cells, must, programme, spots, Math.sqrt(storey.area), rng.fork('uses', i), storey.floor < 0);
+    const cost = yield* assign(blocks, cells, must, programme, spots, Math.sqrt(storey.area), rng.fork('uses', i), storey.floor < 0);
     if (best === null || cost < best.cost) best = { cells, cost };
     if (best.cost < MISSED && i > 3) break;
     yield STOP;
   }
   const cells = best?.cells ?? [];
-  const rects = blocks.map((b, n): Rect[] => carved(b.plot, cells.flatMap((c, i) => (c.block === n ? [{ c, i }] : []))));
+  const rects: Rect[][] = [];
+  for (const [n, b] of blocks.entries()) rects.push(yield* carved(b.plot, cells.flatMap((c, i) => (c.block === n ? [{ c, i }] : []))));
   yield STOP;
   lines.push(...blocks.flatMap((b, n) => b.plot.lines(rects[n] as Rect[])));
 
@@ -267,7 +268,7 @@ function spotsOf(frame: Frame, cores: readonly Core[], ground: boolean): Spots {
 }
 
 /** The largest box behind a door that is wanted and that nothing stands in. */
-function hallOf({ door: d, wide, deep, size }: HallWish, frame: Frame, storey: Storey, cores: readonly Core[], taken: readonly (readonly [number, number][])[], isWay: (x: number, z: number) => boolean): [number, number][] | null {
+function* hallOf({ door: d, wide, deep, size }: HallWish, frame: Frame, storey: Storey, cores: readonly Core[], taken: readonly (readonly [number, number][])[], isWay: (x: number, z: number) => boolean): Steps<[number, number][] | null> {
   const g = storey.shapes.map(groundOf).find((o) => o.has(d.x - d.nx * 0.45, d.z - d.nz * 0.45));
   if (!g) return null;
   const solids = cores.flatMap((c) => [[-1.5, -c.lane - 0.1, longOf(c) + 0.2, c.lane + 0.1] as const, liftBox(c)].flatMap((b) => (b ? [{ c, b: b as [number, number, number, number] }] : [])));
@@ -275,11 +276,15 @@ function hallOf({ door: d, wide, deep, size }: HallWish, frame: Frame, storey: S
   const CELL = 0.2;
   const [cols, rows] = [Math.ceil(wide[1] / CELL), Math.ceil(deep[1] / CELL)];
   // Which squares are free, seen from the door: to both sides of it and into the building.
-  const free = Array.from({ length: rows }, (_, r) => Array.from({ length: cols * 2 }, (_, k): boolean => {
-    const [side, q] = [(k + 0.5 - cols) * CELL, (r + 0.5) * CELL + 0.15];
-    const [x, z] = [d.x - d.nz * side - d.nx * q, d.z + d.nx * side - d.nz * q];
-    return g.has(x, z) && !isWay(x, z) && !solids.some(({ c, b }) => offBox(c, b, x, z) < 0.05) && !others.some((b) => inBox(b, x, z)) && !taken.some((b) => inBox(b, x, z));
-  }));
+  const free: boolean[][] = [];
+  for (let r = 0; r < rows; r++) {
+    if (r % 12 === 11) yield STOP;
+    free.push(Array.from({ length: cols * 2 }, (_, k): boolean => {
+      const [side, q] = [(k + 0.5 - cols) * CELL, (r + 0.5) * CELL + 0.15];
+      const [x, z] = [d.x - d.nz * side - d.nx * q, d.z + d.nx * side - d.nz * q];
+      return g.has(x, z) && !isWay(x, z) && !solids.some(({ c, b }) => offBox(c, b, x, z) < 0.05) && !others.some((b) => inBox(b, x, z)) && !taken.some((b) => inBox(b, x, z));
+    }));
+  }
   let best: { l: number; r: number; q: number; worth: number } | null = null;
   const half = Math.ceil((d.width / 2 + 0.1) / CELL - 1e-6);
   let [least, most] = [cols, cols];
@@ -410,7 +415,7 @@ const PUBLIC: ReadonlySet<WingUse> = new Set<WingUse>(['waiting', 'emergency', '
 const HOPELESS = 15;
 
 /** Gives every room a use, and says how much is wrong with it all. */
-function assign(blocks: readonly Block[], cells: readonly Cell[], must: readonly WingUse[], { more, vast }: Programme, spots: Spots, extent: number, rng: Rng, below: boolean): number {
+function* assign(blocks: readonly Block[], cells: readonly Cell[], must: readonly WingUse[], { more, vast }: Programme, spots: Spots, extent: number, rng: Rng, below: boolean): Steps<number> {
   /** Those with another behind them. */
   const leadsOn = new Set(cells.flatMap((c) => (c.behind === null ? [] : [cells[c.behind] as Cell])));
   /** What a room is that is good for nothing else. */
@@ -432,11 +437,14 @@ function assign(blocks: readonly Block[], cells: readonly Cell[], must: readonly
   };
   const free = new Set(cells.filter((c) => c.behind === null));
   const known = new Map<Cell, Map<WingUse, boolean>>();
+  /** How often a block was measured since the last step. */
+  let asked = 0;
   const whole = (c: Cell, use: WingUse): boolean => {
     const own = known.get(c) ?? new Map<WingUse, boolean>();
     known.set(c, own);
     const had = own.get(use);
     if (had !== undefined) return had;
+    asked++;
     const now = isWhole(c, use);
     own.set(use, now);
     return now;
@@ -454,6 +462,10 @@ function assign(blocks: readonly Block[], cells: readonly Cell[], must: readonly
       if (NEVER_ALONE.has(use) && v < HOPELESS && !whole(c, use)) v += HOPELESS * 4;
       if (NEEDS_BOTH.has(use) && v < (best?.v ?? HOPELESS) && !whole(c, use)) v += LACKING;
       if (best === null || v < best.v) best = { c, v };
+      if (asked > 1) {
+        asked = 0;
+        yield STOP;
+      }
     }
     if (!best || best.v >= HOPELESS) {
       all += MISSED;
@@ -470,6 +482,10 @@ function assign(blocks: readonly Block[], cells: readonly Cell[], must: readonly
       let v = cost(c, use) + (1 + (count.get(use) ?? 0)) * (3 / share) + rng.next();
       if (NEVER_ALONE.has(use) && v < HOPELESS * 3 && !whole(c, use)) v += HOPELESS * 4;
       if (best === null || v < best.v) best = { use, v };
+    }
+    if (asked > 1) {
+      asked = 0;
+      yield STOP;
     }
     c.use = best && best.v < HOPELESS * 3 ? best.use : rest(c);
     count.set(c.use, (count.get(c.use) ?? 0) + 1);
@@ -512,13 +528,14 @@ function corner(plot: Plot, rects: readonly Rect[], c: Cell, i: number, use: Win
 }
 
 /** The boxes of a block, with small rooms cut off the corners of large ones where that leaves a good room. */
-function carved(plot: Plot, list: readonly { c: Cell; i: number }[]): Rect[] {
+function* carved(plot: Plot, list: readonly { c: Cell; i: number }[]): Steps<Rect[]> {
   const plain = list.map(({ c }) => c.rect);
   const out = list.map(({ c, i }): Rect => ({ ...c.rect, use: c.use, room: c.behind === null ? `${i}` : `${c.behind} behind${i}` }));
   for (const { c, i } of list) {
     const small = CARVED[c.use];
     if (!small || c.behind !== null || list.some((o) => o.c.behind === i)) continue;
     const box = corner(plot, plain, c, i, c.use);
+    yield STOP;
     if (box) out.push({ room: `${i} carved`, use: small.use, box });
   }
   return out;

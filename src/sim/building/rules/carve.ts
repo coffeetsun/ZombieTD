@@ -1,5 +1,6 @@
 import { type Seg, type Shape, segsOf, sizeOf } from '../../../core/planar.ts';
 import type { Rng } from '../../../core/rng.ts';
+import type { Steps } from '../../../core/steps.ts';
 import type { Use } from '../cut.ts';
 import { type Pane, Plot } from '../plot.ts';
 import { type Ground, groundOf } from '../room.ts';
@@ -7,6 +8,8 @@ import { around, pieces } from './blocks.ts';
 import { type Block, hasWay } from './shops.ts';
 
 /** Small rooms cut out of the blocks of a floor before those are let: toilets, and whoever looks after the house. */
+
+const STOP = { done: 0, total: 1 };
 
 /** A piece of a floor that says itself what each spot of it is for. */
 export interface Part {
@@ -31,7 +34,7 @@ export const TWO_TOILETS: Wanted = { uses: ['toilet', 'toilet'], wide: [3.8, 1.6
 export const ONE_TOILET: Wanted = { uses: ['toilet'], wide: [1.7, 0.7], deep: [1.9, 0.9], want: 3.8, most: 9, floor: 24 };
 
 /** Two rooms by the landing, or one, away from the windows, and the blocks without them. */
-export function carveOff(blocks: readonly Block[], { uses, wide, deep, want, most, floor }: Wanted, turn: number, isWay: (x: number, z: number) => boolean, panes: readonly Pane[], rng: Rng, plots: Map<Block, Plot>): { blocks: Block[]; part: Part } | null {
+export function* carveOff(blocks: readonly Block[], { uses, wide, deep, want, most, floor }: Wanted, turn: number, isWay: (x: number, z: number) => boolean, panes: readonly Pane[], rng: Rng, plots: Map<Block, Plot>): Steps<{ blocks: Block[]; part: Part } | null> {
   const two = uses.length > 1;
   let best: { b: Block; box: readonly [number, number, number, number]; plot: Plot; cost: number } | null = null;
   for (const b of blocks) {
@@ -39,7 +42,9 @@ export function carveOff(blocks: readonly Block[], { uses, wide, deep, want, mos
     // A floor asks for these many times, and a plot is long in the making.
     const plot = plots.get(b) ?? new Plot(b.shape, turn, isWay, panes, b.plot.size > 220);
     plots.set(b, plot);
+    const often = plot.size > 400 ? 1 : 4;
     for (let i = 0; i < 14; i++) {
+      if (i % often === 0) yield STOP;
       const [w, d] = [wide[0] + rng.next() * wide[1], deep[0] + rng.next() * deep[1]];
       const from = i % 2 === 0 ? plot.from : plot.to - w;
       const at_ = i < 6 ? from : plot.from + (plot.to - plot.from - w) * rng.next();
@@ -56,6 +61,7 @@ export function carveOff(blocks: readonly Block[], { uses, wide, deep, want, mos
     }
   }
   if (!best) return null;
+  yield STOP;
   const { b, box: [p0, , p1, q1], plot } = best;
   const inside = (x: number, z: number): boolean => {
     const [p, q] = plot.toOwn(x, z);

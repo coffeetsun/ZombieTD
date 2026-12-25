@@ -426,7 +426,12 @@ export function* divide(shape: Shape, own: readonly Core[], wanted: number, rng:
     const turn = walks?.ground.turn ?? (own[0] ? (((own[0].turn % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2)) : g.turn);
     const free = regions(shape, drawnOn(lines), (x, z) => (coreUse(own, x, z) !== null || shared(x, z) ? -1 : 0), []).left;
     yield STOP;
-    const blocks = yield* share(free.map((s): Block => ({ shape: s, plot: new Plot(s, turn, isWay, [], true) })), wanted, rng.fork('share', how));
+    const whole: Block[] = [];
+    for (const s of free) {
+      whole.push({ shape: s, plot: new Plot(s, turn, isWay, [], true) });
+      yield STOP;
+    }
+    const blocks = yield* share(whole, wanted, rng.fork('share', how));
     const good = blocks.filter((b) => hasWay(b));
     if (best === null || good.length > best.blocks.filter((b) => hasWay(b)).length) best = { blocks, shared, lines, isWay, turn };
     if (good.length >= wanted) break;

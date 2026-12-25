@@ -19,6 +19,8 @@ import type { Hanging } from './cut.ts';
 const PATCH = 14;
 /** Metres from the person to the nearest edge of a patch that is still drawn. */
 const REACH: Record<Quality, number> = { high: 20, medium: 13, low: 9 };
+/** Patches that are drawn at most, the nearest: each is two calls, one for its things and one for what lies under them. */
+const MOST: Record<Quality, number> = { high: 34, medium: 12, low: 8 };
 /** The floor of a room lies this much over the foot of its storey. */
 const LIES = FLOOR + 0.012;
 /** Metres around a lamp that it shines: `lampMaterial` has the same. */
@@ -247,7 +249,10 @@ export class Furniture {
   update(at: { x: number; z: number }, away: number, quality: Quality, night: number, whole: boolean): void {
     const off = (p: Patch): number => Math.hypot(Math.max(p.x0 - at.x, 0, at.x - p.x1), Math.max(p.z0 - at.z, 0, at.z - p.z1));
     // From high up more of the floor is in the picture.
-    const reach = REACH[quality] + Math.max(0, away - 14) * (quality === 'high' ? 0.6 : 0.4);
+    const wide = REACH[quality] + Math.max(0, away - 14) * (quality === 'high' ? 0.6 : 0.4);
+    // In a mall there are more of them in reach than there may be calls.
+    const inReach = [...this.cells.values()].map(off).filter((o) => o < wide).sort((a, b) => a - b);
+    const reach = inReach.length > MOST[quality] ? (inReach[MOST[quality]] as number) : wide;
     for (const p of this.cells.values()) {
       const seen = off(p) < reach;
       if (p.mesh) p.mesh.visible = seen;

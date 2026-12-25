@@ -85,12 +85,16 @@ export function* largeRoom({ use: _, size, across, behind }: LargeWish, storey: 
         const [cw, rh] = [Math.round(w / CELL), Math.round(h / CELL)];
         if (cw > cols || rh > rows || Math.min(cw, rh) * CELL < across - 0.3) continue;
         for (let r = 0; r + rh <= rows; r += 2) for (let c = 0; c + cw <= cols; c += 2) {
+          if (c === 0 && r % 12 === 10) yield { done: 0, total: 1 };
           if (!free(c, r, c + cw, r + rh)) continue;
+          const [x, z] = g.fromOwn(u0 + (c + cw / 2) * CELL, v0 + (r + rh / 2) * CELL);
+          const far = main ? Math.min(40, Math.hypot(x - main.x, z - main.z)) * 0.12 : 0;
+          // Walls are long in the looking: not where even three of them would not make it the best.
+          if (best !== null && 30 + far - Math.abs(ratio - 1.5) * 2 <= best.worth) continue;
           const walls = ([0, 1, 2, 3] as const).map((s) => atWall(c, r, c + cw, r + rh, s));
           const near = walls.filter((v) => v < Infinity).length;
-          const [x, z] = g.fromOwn(u0 + (c + cw / 2) * CELL, v0 + (r + rh / 2) * CELL);
           // Not all of its sides at walls, or nobody gets in.
-          const worth = (near === 4 ? 0 : near) * 10 + (main ? Math.min(40, Math.hypot(x - main.x, z - main.z)) * 0.12 : 0) - Math.abs(ratio - 1.5) * 2 - walls.reduce((s, v) => s + (v < Infinity ? v : 0), 0) * 0.5;
+          const worth = (near === 4 ? 0 : near) * 10 + far - Math.abs(ratio - 1.5) * 2 - walls.reduce((s, v) => s + (v < Infinity ? v : 0), 0) * 0.5;
           if (best === null || worth > best.worth) best = { b: [c, r, c + cw, r + rh], walls, worth };
         }
       }

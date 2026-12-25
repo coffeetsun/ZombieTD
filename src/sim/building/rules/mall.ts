@@ -125,9 +125,9 @@ function* floorOf(frame: Frame, storey: Storey, whole: Rng): Steps<FloorPlan> {
       yield STOP;
     }
     const plots = new Map<Block, Plot>();
-    const carve = (wanted: readonly Wanted[], own: Rng): void => {
+    const carve = function* (wanted: readonly Wanted[], own: Rng): Steps<void> {
       for (const w of wanted) {
-        const found = carveOff(blocks, w, turn, isWay, panes, own.fork(w.uses.length), plots);
+        const found = yield* carveOff(blocks, w, turn, isWay, panes, own.fork(w.uses.length), plots);
         if (!found) continue;
         blocks = found.blocks;
         parts.push(found.part);
@@ -136,10 +136,10 @@ function* floorOf(frame: Frame, storey: Storey, whole: Rng): Steps<FloorPlan> {
       }
     };
     for (let k = 0; k < Math.max(1, Math.min(5, Math.round(g.size / TOILETS_FOR))); k++) {
-      carve(g.size > 450 ? [TWO_TOILETS, ONE_TOILET] : [ONE_TOILET], luck.fork('toilets', k));
+      yield* carve(g.size > 450 ? [TWO_TOILETS, ONE_TOILET] : [ONE_TOILET], luck.fork('toilets', k));
       yield STOP;
     }
-    if (floor === 0 && n === 0 && g.size > 700) carve([HOUSE, HOUSE_SMALL], luck.fork('house'));
+    if (floor === 0 && n === 0 && g.size > 700) yield* carve([HOUSE, HOUSE_SMALL], luck.fork('house'));
     yield STOP;
     const doors = floor === 0 ? [...frame.tenants.doors.keys()].map((i) => ({ i, d: frame.doors[i] as Door })).filter(({ d }) => g.has(d.x - d.nx * 0.45, d.z - d.nz * 0.45)) : [];
     const doorsIn = (s: Shape): number[] => doors.filter(({ d }) => groundOf(s).has(d.x - d.nx * 0.5, d.z - d.nz * 0.5)).map(({ i }) => i);
@@ -150,7 +150,7 @@ function* floorOf(frame: Frame, storey: Storey, whole: Rng): Steps<FloorPlan> {
       return { shape: b.shape, size: b.plot.size, x, z, doors: doorsIn(b.shape), turn, isWay, ...(large ? { large } : {}) };
     };
     if (anchor) {
-      const found = largest(blocks, blockOf, (s) => doorsIn(s).length, Math.min(ANCHOR_MOST, Math.max(ANCHOR * 1.15, g.size * 0.13)), g);
+      const found = yield* largest(blocks, blockOf, (s) => doorsIn(s).length, Math.min(ANCHOR_MOST, Math.max(ANCHOR * 1.15, g.size * 0.13)), g);
       yield STOP;
       if (found) {
         units.push(unitOf(found.own, true));
@@ -162,12 +162,12 @@ function* floorOf(frame: Frame, storey: Storey, whole: Rng): Steps<FloorPlan> {
     // Shops with a concourse before them and one behind share the depth.
     const halves: Block[] = [];
     for (const b of blocks) {
-      halves.push(...backToBack(b, isWay, blockOf, luck));
+      halves.push(...(yield* backToBack(b, isWay, blockOf, luck)));
       yield STOP;
     }
     blocks = halves;
     if (court) {
-      const found = eatIn(blocks, blockOf, panes, turn, isWay, Math.min(COURT_MOST, Math.max(COURT, g.size * 0.11)), parts.length, luck.fork('eat'));
+      const found = yield* eatIn(blocks, blockOf, panes, turn, isWay, Math.min(COURT_MOST, Math.max(COURT, g.size * 0.11)), parts.length, luck.fork('eat'));
       yield STOP;
       if (found) {
         blocks = found.blocks;
@@ -360,7 +360,7 @@ function frontsOf({ shape, plot }: Block, isWay: (x: number, z: number) => boole
   return out;
 }
 
-function backToBack(b: Block, isWay: (x: number, z: number) => boolean, blockOf: (s: Shape) => Block, rng: Rng): Block[] {
+function* backToBack(b: Block, isWay: (x: number, z: number) => boolean, blockOf: (s: Shape) => Block, rng: Rng): Steps<Block[]> {
   const { plot } = b;
   if (plot.deep - plot.step < BACK_TO_BACK) return [b];
   const { back } = frontsOf(b, isWay);
@@ -368,13 +368,14 @@ function backToBack(b: Block, isWay: (x: number, z: number) => boolean, blockOf:
   for (const share of [0.44 + rng.fork('half').next() * 0.12, 0.5]) {
     const line = plot.step + (plot.deep - plot.step) * share;
     const parts = cutBy(b.shape, plot, [-1, line, plot.wide + 1, line]).map(blockOf);
+    yield STOP;
     if (parts.length === 2 && parts.every(hasWay)) return parts;
   }
   return [b];
 }
 
 /** One large shop, a whole block or an end of one, as far from the middle and with as few doors of others as can be, and the blocks without it. */
-function largest(blocks: readonly Block[], blockOf: (s: Shape) => Block, doorsIn: (s: Shape) => number, wish: number, g: Ground): { own: Block; blocks: Block[] } | null {
+function* largest(blocks: readonly Block[], blockOf: (s: Shape) => Block, doorsIn: (s: Shape) => number, wish: number, g: Ground): Steps<{ own: Block; blocks: Block[] } | null> {
   let best: { own: Block; rest: Block[]; of: Block; cost: number } | null = null;
   const [u0, v0, u1, v1] = g.box;
   const middle = g.fromOwn((u0 + u1) / 2, (v0 + v1) / 2);
@@ -384,6 +385,7 @@ function largest(blocks: readonly Block[], blockOf: (s: Shape) => Block, doorsIn
     const tries: { own: Block; rest: Block[] }[] = [];
     if (plot.size < wish * 1.5) tries.push({ own: of, rest: [] });
     else for (const end of [0, 1]) {
+      yield STOP;
       const long = plot.wide * (wish / plot.size);
       const line = end === 0 ? long : plot.wide - long;
       const parts = cutBy(of.shape, plot, [line, -1, line, plot.deep + 1]).map(blockOf).sort((p, q) => Math.abs(p.plot.size - wish) - Math.abs(q.plot.size - wish));
@@ -403,7 +405,7 @@ function largest(blocks: readonly Block[], blockOf: (s: Shape) => Block, doorsIn
 }
 
 /** Tables before a row of stalls, open to the concourse, and the blocks without them. */
-function eatIn(blocks: readonly Block[], blockOf: (s: Shape) => Block, panes: readonly Pane[], turn: number, isWay: (x: number, z: number) => boolean, wish: number, index: number, rng: Rng): { blocks: Block[]; part: Part } | null {
+function* eatIn(blocks: readonly Block[], blockOf: (s: Shape) => Block, panes: readonly Pane[], turn: number, isWay: (x: number, z: number) => boolean, wish: number, index: number, rng: Rng): Steps<{ blocks: Block[]; part: Part } | null> {
   let best: { own: Block; rest: Block[]; of: Block; cost: number } | null = null;
   for (const of of blocks) {
     const { plot } = of;
@@ -413,6 +415,7 @@ function eatIn(blocks: readonly Block[], blockOf: (s: Shape) => Block, panes: re
     const tries: { own: Block; rest: Block[] }[] = [];
     if (plot.wide < long * 1.45) tries.push({ own: of, rest: [] });
     else for (const line of [long, plot.wide - long]) {
+      yield STOP;
       const parts = cutBy(of.shape, plot, [line, -1, line, plot.deep + 1]).map(blockOf);
       const [own] = parts.filter((p) => { const mid = groundOf(p.shape).spots(1)[0] ?? [0, 0]; return line === long ? plot.toOwn(...mid)[0] < line : plot.toOwn(...mid)[0] > line; });
       if (parts.length === 2 && own && parts.every(hasWay)) tries.push({ own, rest: parts.filter((p) => p !== own) });
@@ -458,12 +461,13 @@ function* sliced(b: Block, front: readonly [number, number], doors: readonly Doo
   // A very large one is better cut into slim ones than not at all.
   const low = Math.min(plot.size > LARGE * 1.6 ? 6.5 : most, Math.max(least, deep / SLIM));
   /** Both sides of a line, if all that comes of it is a shop. */
-  const cut = (line: number, way: 0 | 1): [Block[], Block[]] | null => {
+  const cut = function* (line: number, way: 0 | 1): Steps<[Block[], Block[]] | null> {
     const shapes = cutBy(b.shape, plot, way === 0 ? [line, -1, line, plot.deep + 1] : [-1, line, plot.wide + 1, line]);
     if (shapes.length < 2 || shapes.some((s) => sizeOf(s) < LEAST)) return null;
     const parts: Block[] = [];
     for (const s of shapes) {
       const part = blockOf(s);
+      yield STOP;
       if (!hasWay(part)) return null;
       parts.push(part);
     }
@@ -483,7 +487,7 @@ function* sliced(b: Block, front: readonly [number, number], doors: readonly Doo
     const near = spots.find((s) => Math.abs(s - line) < FROM_DOOR);
     if (near !== undefined) line = near + FROM_DOOR;
     if (plot.to - line < low * 0.85) break;
-    const found = cut(line, 0);
+    const found = yield* cut(line, 0);
     if (!found) continue;
     const out: Block[] = [];
     // One that came out wide may be cut once more, along another of its sides.
@@ -494,7 +498,7 @@ function* sliced(b: Block, front: readonly [number, number], doors: readonly Doo
   // Behind each other, where there is a way to both.
   if (plot.size > LARGE) for (const share of [0.5, 0.4, 0.6, 0.3, 0.7]) {
     yield STOP;
-    const found = cut(plot.step + (plot.deep - plot.step) * share, 1);
+    const found = yield* cut(plot.step + (plot.deep - plot.step) * share, 1);
     if (!found) continue;
     const out: Block[] = [];
     for (const h of found.flat()) out.push(...(yield* sliced(h, front, doors, blockOf, rng)));
