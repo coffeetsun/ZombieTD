@@ -17,7 +17,7 @@ const STILLS: readonly Still[] = [
   ['Shops and places to eat of one corner from above. No two are the same room.', `${SHIBUYA}&building=64&floor=0&distance=42&pitch=78&yaw=20`],
   ['A supermarket in Levittown, with a number over every aisle.', `${LEVITTOWN}&building=7&floor=0&distance=26&pitch=52&yaw=30`],
   ['A hospital’s ward floor in Boston. Beds along the windows, stores and the nurses in the middle.', `${BOSTON}&building=296&floor=3&x=-281&z=-146&distance=52&pitch=80&yaw=0`],
-  ['One of the wards upstairs, for six, and the children’s next door.', `${BOSTON}&building=296&floor=4&x=-286.07&z=-159.88&distance=14&pitch=52&yaw=30`],
+  ['The children’s ward upstairs, and one for grown people next door.', `${BOSTON}&building=296&floor=4&x=-286.07&z=-159.88&distance=14&pitch=52&yaw=30`],
   ['The operating theatre, two floors below.', `${BOSTON}&building=296&floor=1&x=-281.87&z=-146.28&distance=13&pitch=50&yaw=30`],
   ['The cells of a police station. The bars stand open for now.', `${BOSTON}&building=226&floor=0&x=270.78&z=-5.58&distance=19&pitch=60&yaw=200`],
   ['The hall of a fire station, with coats, boots and hoses along the wall.', `${BOSTON}&building=73&floor=0&x=-160.6&z=91.11&distance=20&pitch=50&yaw=30`],
