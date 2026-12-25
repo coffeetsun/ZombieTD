@@ -1,3 +1,5 @@
+import { followFingers } from './fingers.ts';
+
 /** The camera's place around the point it follows. Angles in radians, distance in metres. */
 export interface Orbit {
   yaw: number;
@@ -65,54 +67,48 @@ const LINE = 16;
  * Touches that `skip` says yes to belong to something else.
  */
 export function attachOrbit(el: HTMLElement, get: () => Orbit, set: (o: Orbit) => void, skip: (e: PointerEvent) => boolean = () => false): void {
-  const down = new Map<number, { x: number; y: number }>();
   /** A finger that may still be a tap, and where it went down. */
   let still: { id: number; x: number; y: number; time: number } | null = null;
   const step = (turn: number, tilt: number, zoom: number): void => set(orbitStep(get(), { turn, tilt, zoom }));
 
   el.style.touchAction = 'none';
 
-  el.addEventListener('pointerdown', (e) => {
-    if (skip(e)) return;
-    down.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    still = down.size === 1 ? { id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp } : null;
-    el.setPointerCapture(e.pointerId);
-  });
-
-  el.addEventListener('pointermove', (e) => {
-    const was = down.get(e.pointerId);
-    if (was === undefined) return;
-    const now = { x: e.clientX, y: e.clientY };
-    down.set(e.pointerId, now);
-    let dx = now.x - was.x;
-    let dy = now.y - was.y;
-    if (still?.id === e.pointerId) {
-      const far = Math.hypot(now.x - still.x, now.y - still.y);
-      if (far < TAP_PX && e.timeStamp - still.time <= TAP_MS) return;
-      // Only what goes past the room a tap has turns the camera, so nothing jumps.
-      if (far >= TAP_PX) [dx, dy] = [((now.x - still.x) * (far - TAP_PX)) / far, ((now.y - still.y) * (far - TAP_PX)) / far];
+  const down = followFingers<{ x: number; y: number }>(el, {
+    down(e) {
+      if (skip(e)) return null;
+      still = down.size === 0 ? { id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp } : null;
+      el.setPointerCapture(e.pointerId);
+      return { x: e.clientX, y: e.clientY };
+    },
+    move(e, was) {
+      const now = { x: e.clientX, y: e.clientY };
+      down.set(e.pointerId, now);
+      let dx = now.x - was.x;
+      let dy = now.y - was.y;
+      if (still?.id === e.pointerId) {
+        const far = Math.hypot(now.x - still.x, now.y - still.y);
+        if (far < TAP_PX && e.timeStamp - still.time <= TAP_MS) return;
+        // Only what goes past the room a tap has turns the camera, so nothing jumps.
+        if (far >= TAP_PX) [dx, dy] = [((now.x - still.x) * (far - TAP_PX)) / far, ((now.y - still.y) * (far - TAP_PX)) / far];
+        still = null;
+      }
+      if (down.size === 1) {
+        const rightButton = e.pointerType === 'mouse' && (e.buttons & 2) !== 0;
+        if (rightButton) step(0, dy * DRAG, 0);
+        else step(-dx * DRAG, 0, 0);
+      } else if (down.size === 2) {
+        const other = [...down].find(([id]) => id !== e.pointerId)?.[1];
+        if (other === undefined) return;
+        const before = Math.hypot(was.x - other.x, was.y - other.y);
+        const after = Math.hypot(now.x - other.x, now.y - other.y);
+        // The middle of the two fingers moves half as far as the one that moved.
+        step(0, (dy / 2) * DRAG, before > 0 && after > 0 ? Math.log(before / after) : 0);
+      }
+    },
+    gone() {
       still = null;
-    }
-    if (down.size === 1) {
-      const rightButton = e.pointerType === 'mouse' && (e.buttons & 2) !== 0;
-      if (rightButton) step(0, dy * DRAG, 0);
-      else step(-dx * DRAG, 0, 0);
-    } else if (down.size === 2) {
-      const other = [...down].find(([id]) => id !== e.pointerId)?.[1];
-      if (other === undefined) return;
-      const before = Math.hypot(was.x - other.x, was.y - other.y);
-      const after = Math.hypot(now.x - other.x, now.y - other.y);
-      // The middle of the two fingers moves half as far as the one that moved.
-      step(0, (dy / 2) * DRAG, before > 0 && after > 0 ? Math.log(before / after) : 0);
-    }
+    },
   });
-
-  const lift = (e: PointerEvent): void => {
-    down.delete(e.pointerId);
-    still = null;
-  };
-  el.addEventListener('pointerup', lift);
-  el.addEventListener('pointercancel', lift);
 
   el.addEventListener(
     'wheel',
