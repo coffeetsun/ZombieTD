@@ -123,6 +123,20 @@ export const INNER_DOORS: Readonly<Record<string, InnerDoorFacts>> = {
   'sports-hall': door(4, 0.5, 'swing', 'steel'),
   assembly: door(4, 0.4, 'swing', 'dark'),
   canteen: door(3, 0.3, 'swing', 'glass'),
+  // Hotels: every room is shut, and some are ajar where nobody pulled the door to.
+  'room-single': door(7, 0.85, 'wood', 'dark', 'white'),
+  'room-double': door(7, 0.85, 'wood', 'dark', 'white'),
+  'room-twin': door(7, 0.85, 'wood', 'dark', 'white'),
+  'room-family': door(7, 0.85, 'wood', 'dark', 'white'),
+  suite: door(7, 0.8, 'dark', 'wood'),
+  'hotel-bath': door(9, 0.5, 'white', 'glass'),
+  function: door(5, 0.5, 'dark', 'wood'),
+  luggage: door(6, 0.5, 'white', 'wood'),
+  lounge: door(3, 0.2, 'glass'),
+  breakfast: door(3, 0.2, 'glass', 'wood'),
+  'hotel-bar': door(3, 0.4, 'dark', 'glass'),
+  'restaurant-hall': door(3, 0.3, 'glass'),
+  'pool-hall': door(4, 0.6, 'glass'),
   // Until a kind has rooms of its own.
   room: door(3, 0.5, 'wood', 'white'),
 };

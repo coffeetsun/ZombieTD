@@ -11,6 +11,7 @@ import type { Storey } from '../storeys.ts';
 import { bare, open } from './bare.ts';
 import { clinic } from './clinic.ts';
 import { flats, plainFlat } from './flats.ts';
+import { hotel } from './hotel.ts';
 import { house } from './house.ts';
 import { offices } from './offices.ts';
 import { school } from './school.ts';
@@ -21,14 +22,14 @@ import { station } from './station.ts';
  * How each kind of building is cut into rooms. A later step adds a rule to this list and names it for its kinds. A
  * floor that somebody has seen is kept in the save, so a rule may change: its version goes up then.
  */
-export const RULES: Readonly<Record<string, FloorRule>> = { bare, flats, house, shops, clinic, station, offices, school };
+export const RULES: Readonly<Record<string, FloorRule>> = { bare, flats, house, shops, clinic, station, offices, school, hotel };
 
-const RULE_OF: Partial<Record<Kind, string>> = { flats: 'flats', house: 'house', shop: 'shops', food: 'shops', supermarket: 'shops', hospital: 'clinic', police_fire: 'station', office: 'offices', school: 'school' };
+const RULE_OF: Partial<Record<Kind, string>> = { flats: 'flats', house: 'house', shop: 'shops', food: 'shops', supermarket: 'shops', hospital: 'clinic', police_fire: 'station', office: 'offices', school: 'school', hotel: 'hotel' };
 
 export const ruleFor = (kind: Kind): string => RULE_OF[kind] ?? 'bare';
 
 /** Where a floor of these cannot be mended the first rule cuts it. */
-const GIVES_WAY: ReadonlySet<string> = new Set(['flats', 'shops', 'clinic', 'station', 'offices', 'school']);
+const GIVES_WAY: ReadonlySet<string> = new Set(['flats', 'shops', 'clinic', 'station', 'offices', 'school', 'hotel']);
 
 /** A rule's own plan where all of it can be walked, else the first rule's, and at last one open room around the stairs. */
 export function* planWith(rule: FloorRule, frame: Frame, storey: Storey, seed: number): Steps<FloorPlan> {

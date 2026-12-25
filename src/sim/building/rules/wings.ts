@@ -178,7 +178,7 @@ export function* wing(frame: Frame, storey: Storey, { rule, programme, wide, rea
     const rect = blocks[n]?.plot.rectAt(rects[n] as Rect[], x, z);
     if (!rect) return { use: 'stock', name: `rest ${n}` };
     const [cell, part] = rect.room.split(' ');
-    return { use: rect.use, name: rect.room, home: CELLS + Number(cell), ...(part === undefined ? { entry: true } : {}), keep: true };
+    return { use: rect.use, name: rect.room, home: CELLS + Number(cell), ...(part === undefined ? { entry: true } : {}), ...(rect.use === 'hotel-bath' ? { aside: true } : {}), keep: true };
   };
   const plan = yield* cutFloor(frame, storey, { lines, useAt, order: [], leads, widths }, ...rule);
   // A corner that a stair cut off from its room is a closet.
@@ -204,6 +204,13 @@ function fewStores(plan: FloorPlan, frame: Frame, programme: Programme): FloorPl
     const lacks = wingRoom(r.use)?.light === 'glass' && r.area > 4;
     if (lacks || (r.use === 'stock' && r.area > STORE)) r.use = lacks && r.area <= STORE ? 'stock' : instead(r, r.id);
   }
+  // A stair may also come between somebody's room and its bathroom, or its door.
+  for (const r of rooms) {
+    if (!NEVER_ALONE.has(r.use as WingUse)) continue;
+    const near = beside(r.id).map((o) => rooms[o]?.use ?? '');
+    if (!near.includes(CARVED[r.use as WingUse]?.use ?? '') || !near.some((u) => u === 'corridor' || u === 'core' || HALLS.has(u))) r.use = r.area < 12 ? 'stock' : 'lounge';
+  }
+  for (const r of rooms) if (r.use === 'hotel-bath' && !beside(r.id).some((o) => NEVER_ALONE.has(rooms[o]?.use as WingUse))) r.use = 'toilet';
   for (const r of rooms) {
     const near = beside(r.id);
     if (r.use !== 'stock' || near.length === 0 || !near.every((o) => rooms[o]?.use === 'stock')) continue;
@@ -316,7 +323,7 @@ const NEAR = 2.2;
 const CUTS = 10;
 
 /** Cuts a block into rooms side by side along its corridor. */
-function* cellsOf({ plot }: Block, block: number, first: number, { lit, dark, area, mixed = 0, deep: tooDeep = DEEP, large: tooLarge = VAST }: Programme, doors: readonly Door[], rng: Rng): Steps<Cell[]> {
+function* cellsOf({ plot }: Block, block: number, first: number, { lit, dark, area, mixed = 0, least: thin, deep: tooDeep = DEEP, large: tooLarge = VAST }: Programme, doors: readonly Door[], rng: Rng): Steps<Cell[]> {
   const { wide, deep } = plot;
   const own = doors.map((d) => ({ d, spot: plot.toOwn(d.x - d.nx * 0.5, d.z - d.nz * 0.5) })).filter(({ spot: [p, q] }) => plot.holds(p, q));
   let best: { cells: Cell[]; cost: number } | null = null;
@@ -327,12 +334,12 @@ function* cellsOf({ plot }: Block, block: number, first: number, { lit, dark, ar
     const way = (i % 5 === 4 && plot.size > 25) || plot.way === 0 && i % 2 === 1 ? 'q' : 'p';
     const [long, across] = way === 'p' ? [wide, deep] : [deep, wide];
     // Rooms that are asked for by their size are the wider the less deep they are.
-    const [least, most] = !bright ? dark : area ? [Math.max(area[0] > 40 ? 5.2 : 3.6, area[0] / across), Math.max(area[0] > 40 ? 6 : 4.6, Math.min(12, area[1] / across))] : lit;
+    const [least, most] = !bright ? dark : area ? [Math.max(thin ?? (area[0] > 40 ? 5.2 : 3.6), area[0] / across), Math.max(thin !== undefined ? thin + 0.6 : area[0] > 40 ? 6 : 4.6, Math.min(12, area[1] / across))] : lit;
     // A shallow block has wider rooms.
     const wider = across < 4 ? 1.25 : 1;
     const ends: number[] = [];
     for (let t = 0; ;) {
-      const slim = mixed > 0 && rng.next() < mixed;
+      const slim = mixed > 0 && !(bright && thin !== undefined) && rng.next() < mixed;
       const next = t + (slim ? 2.9 + 1.2 * rng.next() : least + (most - least) * rng.next()) * wider;
       if (next > long - (mixed > 0 ? 2.8 : least * 0.8)) break;
       let v = plot.free(next, way);
@@ -395,6 +402,8 @@ function* cellsOf({ plot }: Block, block: number, first: number, { lit, dark, ar
 }
 
 const NEEDS_BOTH: ReadonlySet<WingUse> = new Set<WingUse>(['dispensary', 'theatre']);
+/** These are nothing at all without it. */
+const NEVER_ALONE: ReadonlySet<WingUse> = new Set<WingUse>(['room-single', 'room-double', 'room-twin', 'room-family', 'suite']);
 const LACKING = 9;
 const PUBLIC: ReadonlySet<WingUse> = new Set<WingUse>(['waiting', 'emergency', 'dispensary', 'consult', 'bureau']);
 /** What suits a room least is worth this much. */
@@ -422,9 +431,19 @@ function assign(blocks: readonly Block[], cells: readonly Cell[], must: readonly
     return v;
   };
   const free = new Set(cells.filter((c) => c.behind === null));
+  const known = new Map<Cell, Map<WingUse, boolean>>();
   const whole = (c: Cell, use: WingUse): boolean => {
+    const own = known.get(c) ?? new Map<WingUse, boolean>();
+    known.set(c, own);
+    const had = own.get(use);
+    if (had !== undefined) return had;
+    const now = isWhole(c, use);
+    own.set(use, now);
+    return now;
+  };
+  const isWhole = (c: Cell, use: WingUse): boolean => {
     const i = cells.indexOf(c);
-    return cells.some((o) => o.behind === i) || corner((blocks[c.block] as Block).plot, cells.filter((o) => o.block === c.block).map((o) => o.rect), c, i, use) !== null;
+    return (!NEVER_ALONE.has(use) && cells.some((o) => o.behind === i)) || corner((blocks[c.block] as Block).plot, cells.filter((o) => o.block === c.block).map((o) => o.rect), c, i, use) !== null;
   };
   let all = 0;
   for (const use of must) {
@@ -432,6 +451,7 @@ function assign(blocks: readonly Block[], cells: readonly Cell[], must: readonly
     for (const c of free) {
       let v = cost(c, use);
       // Some rooms are only half of what they are without the one behind them.
+      if (NEVER_ALONE.has(use) && v < HOPELESS && !whole(c, use)) v += HOPELESS * 4;
       if (NEEDS_BOTH.has(use) && v < (best?.v ?? HOPELESS) && !whole(c, use)) v += LACKING;
       if (best === null || v < best.v) best = { c, v };
     }
@@ -447,7 +467,8 @@ function assign(blocks: readonly Block[], cells: readonly Cell[], must: readonly
   for (const c of [...free].sort((a, b) => b.size - a.size)) {
     let best: { use: WingUse; v: number } | null = null;
     for (const [use, share] of Object.entries(more) as [WingUse, number][]) {
-      const v = cost(c, use) + (1 + (count.get(use) ?? 0)) * (3 / share) + rng.next();
+      let v = cost(c, use) + (1 + (count.get(use) ?? 0)) * (3 / share) + rng.next();
+      if (NEVER_ALONE.has(use) && v < HOPELESS * 3 && !whole(c, use)) v += HOPELESS * 4;
       if (best === null || v < best.v) best = { use, v };
     }
     c.use = best && best.v < HOPELESS * 3 ? best.use : rest(c);
@@ -473,6 +494,7 @@ function corner(plot: Plot, rects: readonly Rect[], c: Cell, i: number, use: Win
   const [w, d] = small.box;
   const tries: Rect['box'][] = small.end ? [[box[0], box[1], p0 + w, box[3]], [p1 - w, box[1], box[2], box[3]]] : small.far
     ? [0, -0.5, 0.6].flatMap((more): Rect['box'][] => [[box[0], q1 - d - more, box[2], box[3]], [p1 - d - 0.3 - more, box[1], box[2], box[3]], [box[0], box[1], p0 + d + 0.3 + more, box[3]], [box[0], box[1], box[2], q0 + d + more]])
+    : small.keeps ? [plot.step, 0].flatMap((s): Rect['box'][] => [w, w - 0.15, w + 0.3].flatMap((wide): Rect['box'][] => [[box[0], box[1], p0 + wide, Math.max(q0, s) + d], [p1 - wide, box[1], box[2], Math.max(q0, s) + d]]))
     : [...[plot.step, 0].flatMap((s): Rect['box'][] => [[box[0], box[1], p0 + w, Math.max(q0, s) + d], [p1 - w, box[1], box[2], Math.max(q0, s) + d]]), [box[0], q1 - d, p0 + w, box[3]], [p1 - w, q1 - d, box[2], box[3]]];
   if (i % 2 === 1 && !small.far) tries.reverse();
   const [own, cut] = [wingRoom(use), wingRoom(small.use)];
@@ -483,7 +505,7 @@ function corner(plot: Plot, rects: readonly Rect[], c: Cell, i: number, use: Win
     if (k < 0 || n < 0) continue;
     const [size, square] = [m.size[n] as number, m.square[n] as number];
     if (size < cut.size[0] || size > cut.size[1] * 1.3 || square < cut.across - 0.3 || (m.shared[k * m.rooms.length + n] as number) < FRONT) continue;
-    if ((m.front[k] as number) < 2.1 || (m.loose[k] as number) > 1.5 || (m.square[k] as number) < own.across - 0.1 || (own.light === 'glass' && (m.glass[k] as number) < 1.5)) continue;
+    if ((m.front[k] as number) < (small.keeps ?? 2.1) || (m.loose[k] as number) > 1.5 || (m.square[k] as number) < own.across - 0.1 || (own.light === 'glass' && (m.glass[k] as number) < 1.5)) continue;
     return b;
   }
   return null;

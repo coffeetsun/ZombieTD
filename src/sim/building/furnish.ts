@@ -1,6 +1,6 @@
 import { type Is, type Piece, type PieceId, pieceOf, stops } from '../../content/furniture.ts';
 import { DESK_LIGHT, DESKS, firmOfRoom } from '../../content/firms.ts';
-import { ABOUT, type At, EXTRAS, type Group, KITCHENS_IN, NEEDS, OFFICE_FULL, ON_TOP, ON_WALLS, ON_WORKTOPS, type Part, type Pattern, PATTERNS, type Role, type Rows, SCHOOL_FULL, STOCK_OF, TIGHT, ZONES } from '../../content/patterns.ts';
+import { ABOUT, type At, EXTRAS, type Group, HOTEL_FULL, KITCHENS_IN, NEEDS, OFFICE_FULL, ON_TOP, ON_WALLS, ON_WORKTOPS, type Part, type Pattern, PATTERNS, type Role, type Rows, SCHOOL_FULL, STOCK_OF, TIGHT, ZONES } from '../../content/patterns.ts';
 import { COMMON, SHARED } from '../../content/homes.ts';
 import { LOTS } from '../../content/pieces/shelves.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
@@ -13,6 +13,7 @@ import type { Frame } from './frame.ts';
 import { cornersOfPart, HALL_FROM, type HallPart, isLarge, partsOf } from './halls.ts';
 import { type Household, livingOn, rolesOf } from './household.ts';
 import type { FloorPlan, Room } from './plan.ts';
+import { roomsOf } from './rooms.ts';
 import { shopsOn } from './shop.ts';
 import { lets } from './tenants.ts';
 import { type Glass, windowsOf } from './windows.ts';
@@ -220,7 +221,7 @@ export function* fillingOf(plan: FloorPlan, frame: Frame, seed: number): Steps<F
     if (role) add(room, role, shared, room.id);
   }
   yield STOP;
-  return new Filling(plan, frame, bare, map, list, numbers(plan, homes.map((l) => l.home), frame.storeys.find((s) => s.floor === plan.floor)?.height ?? 3), begin);
+  return new Filling(plan, frame, bare, map, list, numbers(plan, wing?.house === 'hotel' ? roomsOf(plan).map((r) => ({ ...r, rooms: [r.room, r.bath] })) : homes.map((l) => l.home), frame.storeys.find((s) => s.floor === plan.floor)?.height ?? 3), begin);
 }
 
 const isList = (rows: Rows | readonly Rows[]): rows is readonly Rows[] => Array.isArray(rows);
@@ -240,10 +241,13 @@ const SHOPS_FULL: Partial<Record<Role, number>> = {
   'front-desk': 0.2, interview: 0.24, records: 0.4, mess: 0.3, bunks: 0.36, gear: 0.4, workshop: 0.38, showers: 0.3, engines: 0.42, 'gear-hall': 0.24,
 };
 /** Square metres of furniture for each of floor that a room is filled up to. */
-const FULL: Partial<Record<Role, number>> = { living: 0.3, open: 0.28, studio: 0.32, bedsit: 0.3, bedroom: 0.33, child: 0.33, kitchen: 0.36, dining: 0.3, study: 0.3, utility: 0.35, cellar: 0.16, store: 0.22, landing: 0.1, entry: 0.12, bath: 0.42, lobby: 0.1, residents: 0.18, washing: 0.3, lockers: 0.4, plant: 0.2, cycles: 0.4, ...SHOPS_FULL, ...OFFICE_FULL, ...SCHOOL_FULL };
+const FULL: Partial<Record<Role, number>> = { living: 0.3, open: 0.28, studio: 0.32, bedsit: 0.3, bedroom: 0.33, child: 0.33, kitchen: 0.36, dining: 0.3, study: 0.3, utility: 0.35, cellar: 0.16, store: 0.22, landing: 0.1, entry: 0.12, bath: 0.42, lobby: 0.1, residents: 0.18, washing: 0.3, lockers: 0.4, plant: 0.2, cycles: 0.4, ...SHOPS_FULL, ...OFFICE_FULL, ...SCHOOL_FULL, ...HOTEL_FULL };
 
 /** From this many square metres on there is space for one thing more. */
 const ROOMY: Partial<Record<Role, number>> = { living: 21, open: 27, studio: 27, bedroom: 16, child: 13, dining: 17, study: 14, store: 22 };
+
+/** Halls with islands of things all over them, for as long as there is not enough. */
+const SPREADS: ReadonlySet<Role> = new Set<Role>(['hotel-lobby', 'restaurant-hall', 'function', 'lounge', 'breakfast', 'library', 'office-lobby']);
 
 class RoomJob {
   readonly fit: Fit;
@@ -350,7 +354,7 @@ class RoomJob {
     }
     const fill = always ?? (units < 4 ? spare : undefined);
     // As many again as there is space for, by turns. In a hall the rows have filled it, but on a floor of desks there are dark corners for other things.
-    const firm = firmOfRoom(this.role) !== null;
+    const firm = firmOfRoom(this.role) !== null || SPREADS.has(this.role);
     for (let i = 0, gone = 0; fill && area < (firm ? HALL_FROM : FILL_TO) && gone < fill.length && i < 40; i++) {
       yield STOP;
       if (firm && this.filled() >= (FULL[this.role] ?? 1)) break;
@@ -555,7 +559,7 @@ class RoomJob {
     const first = rng.int(0, Math.max(0, walls.length - 1));
     if (this.aid) this.place('blank', this.alone('first-aid'), 1, true);
     for (let i = 0; i < many; i++) this.hang(walls[(first + i) % walls.length] as PieceId);
-    if (role === 'bath' || role === 'wc' || role === 'toilet') {
+    if (role === 'bath' || role === 'wc' || role === 'toilet' || role === 'hotel-bath') {
       for (const basin of fit.standing.filter((s) => s.piece.is === 'sink')) this.over('mirror', basin.placed);
       if (role === 'bath') this.place('wall', this.alone('towel-rail'));
       if (role === 'bath' && people.wealth < 2) this.place('blank', this.alone('heater'));

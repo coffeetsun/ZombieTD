@@ -104,6 +104,21 @@ export const WING_ROOMS = {
   'sick-room': room(8, 26, 2.4, { near: 'door' }),
   /** Where whoever learns after school says that they are there. */
   'desk-hall': room(9, 40, 2.4, { near: 'door', open: true }),
+  // Hotels: a room is as large as this together with its bathroom.
+  'room-single': room(12, 20, 2.9, { light: 'glass' }),
+  'room-double': room(17, 29, 2.9, { light: 'glass' }),
+  'room-twin': room(18, 31, 2.9, { light: 'glass' }),
+  'room-family': room(27, 46, 3.2, { light: 'glass' }),
+  suite: room(40, 86, 4, { light: 'glass' }),
+  'hotel-bath': room(2.9, 9, 1.45),
+  lounge: room(10, 80, 2.8, { light: 'glass' }),
+  /** Ice and something cold to drink. */
+  nook: room(3, 16, 1.6, { open: true }),
+  /** For weddings and for talks. */
+  function: room(24, 110, 4),
+  luggage: room(7, 34, 2.2, { near: 'door' }),
+  breakfast: room(20, 130, 3.4, { light: 'glass' }),
+  'hotel-bar': room(26, 130, 4),
   // Either.
   toilet: { ...back(toilet, { light: 'dark' }), size: [2.8, 15], across: 1.5 },
   changing: { ...back(changing, { light: 'dark' }), size: [8, 48] },
@@ -113,7 +128,7 @@ export const WING_ROOMS = {
 } as const satisfies Record<string, WingRoom>;
 export type WingUse = keyof typeof WING_ROOMS;
 /** The room behind the main door, and halls behind bays. */
-export const HALL_USES = ['reception', 'front-desk', 'engines', 'gear-hall', 'office-lobby', 'school-hall', 'sports-hall', 'assembly', 'canteen'] as const;
+export const HALL_USES = ['reception', 'front-desk', 'engines', 'gear-hall', 'office-lobby', 'school-hall', 'sports-hall', 'assembly', 'canteen', 'hotel-lobby', 'restaurant-hall', 'pool-hall'] as const;
 export type HallUse = (typeof HALL_USES)[number];
 export const wingRoom = (use: string): WingRoom | undefined => (WING_ROOMS as Readonly<Record<string, WingRoom>>)[use];
 
@@ -137,6 +152,8 @@ export interface Programme {
   area?: readonly [least: number, most: number];
   /** The share of rooms with windows that are small all the same. */
   mixed?: number;
+  /** Metres across that such a room has at least. */
+  least?: number;
 }
 
 const programme = (must: readonly WingUse[], again: readonly WingUse[], more: Programme['more'], lit: Programme['lit'] = [3.2, 6], dark: Programme['dark'] = [2.8, 5.4], vast: Programme['vast'] = ['exercise', 'waiting', 'staffroom']): Programme => ({ must, again, more, lit, dark, vast });
@@ -201,12 +218,36 @@ export const SCHOOL_FLOORS = {
   below: programme(['plant', 'stock', 'stock', 'cycles'], ['stock', 'plant'], { stock: 4, plant: 0.6, archive: 0.8 }, [4, 8], [4, 8], ['staffroom', 'archive']),
 } as const;
 
+const nights = (must: readonly WingUse[], again: readonly WingUse[], more: Programme['more'], area: Programme['area'], least: number): Programme => ({ ...programme(must, again, more, [3.4, 4.8], [4.4, 7.6], ['function', 'exercise']), deep: 99, mixed: 0.3, large: 40, area, least });
+export const HOTEL_FLOORS = {
+  hotel: {
+    ground: programme(['bureau', 'luggage', 'toilet', 'toilet', 'hotel-bar', 'staffroom', 'meeting'], ['toilet', 'meeting', 'lounge', 'staffroom'], { lounge: 2, meeting: 2, bureau: 1.4, stock: 0.5, staffroom: 0.5, luggage: 0.4, breakfast: 0.4, function: 3, exercise: 0.6, treat: 0.5 }, [3.8, 7.6], [3.4, 7.4], ['function', 'exercise', 'staffroom']),
+    rooms: nights(['linen', 'room-double', 'room-twin', 'nook'], ['linen', 'nook'], { 'room-double': 6, 'room-twin': 4, 'room-single': 2.4, 'room-family': 1.2, linen: 0.3, stock: 0.3, function: 1.6, treat: 0.9, exercise: 0.6, staffroom: 0.3 }, [20, 29], 3.8),
+    /** The top of a tall one. */
+    suites: nights(['suite', 'suite', 'linen', 'lounge'], ['linen'], { suite: 8, 'room-double': 1, linen: 0.3, stock: 0.3, function: 1.6, treat: 0.9, exercise: 0.6, staffroom: 0.3 }, [42, 62], 4.6),
+    /** One floor low down, to swim, to train or to meet. */
+    pool: programme(['changing', 'changing', 'exercise', 'toilet', 'toilet'], ['toilet', 'lounge'], { lounge: 2, exercise: 1, treat: 1.6, stock: 0.6 }, [4, 7], [2.6, 5.4], ['staffroom', 'exercise']),
+    training: programme(['exercise', 'changing', 'changing', 'lounge', 'treat', 'toilet'], ['exercise', 'toilet'], { exercise: 1.2, treat: 2, lounge: 2, stock: 0.6 }, [5, 9], [2.6, 5.4], ['staffroom', 'exercise']),
+    meetings: programme(['meeting', 'meeting', 'toilet', 'toilet', 'pantry', 'lounge', 'boardroom'], ['meeting', 'toilet', 'pantry'], { meeting: 6, boardroom: 1, lounge: 1.6, bureau: 1, stock: 0.6 }, [4.4, 8.6], [2.8, 6], ['staffroom', 'meeting']),
+    below: programme(['washhouse', 'linen', 'changing', 'staffroom', 'plant', 'stock'], ['stock', 'plant', 'linen'], { stock: 3, linen: 1, plant: 0.6, archive: 0.4 }, [4, 8], [4, 8], ['staffroom', 'archive']),
+  },
+  guesthouse: {
+    ground: nights(['breakfast', 'bureau', 'pantry', 'room-double', 'toilet'], [], { 'room-double': 4, 'room-single': 3, 'room-twin': 2, stock: 0.5, lounge: 0.3 }, [17, 26], 3.85),
+    rooms: nights(['linen', 'room-double', 'room-single'], [], { 'room-double': 4, 'room-single': 3, 'room-twin': 3, 'room-family': 0.6, stock: 0.3 }, [16, 25], 3.85),
+  },
+} as const satisfies Record<string, Record<string, Programme>>;
+
 /** What lies behind another room, with no way in but through it. What is not here has a store. */
 export const BEHIND_OF: Readonly<Partial<Record<WingUse, WingUse>>> = { dispensary: 'medicines', theatre: 'scrub', ward: 'ward-bath', consult: 'treat', waiting: 'toilet', bureau: 'records', science: 'prep', mess: 'stock', bunks: 'showers', armoury: 'stock', cells: 'interview' };
-/** A piece cut off a corner of a large room, beside its door, at its far side, or all along one end. */
-export const CARVED: Readonly<Partial<Record<WingUse, { use: WingUse; from: number; box: readonly [wide: number, deep: number]; far?: true; end?: true }>>> = {
+/** A piece cut off a corner of a large room, beside its door, at its far side, or all along one end. `keeps` is how many metres of corridor the large room has left at least. */
+export const CARVED: Readonly<Partial<Record<WingUse, { use: WingUse; from: number; box: readonly [wide: number, deep: number]; far?: true; end?: true; keeps?: number }>>> = {
   ward: { use: 'ward-bath', from: 25, box: [2, 2.3] },
   dispensary: { use: 'medicines', from: 13, box: [99, 2.2], far: true },
   theatre: { use: 'scrub', from: 30, box: [2.5, 2.3] },
+  'room-single': { use: 'hotel-bath', from: 10, box: [2.15, 2.6], keeps: 1.55 },
+  'room-double': { use: 'hotel-bath', from: 13, box: [2.15, 2.6], keeps: 1.55 },
+  'room-twin': { use: 'hotel-bath', from: 13, box: [2.15, 2.6], keeps: 1.55 },
+  'room-family': { use: 'hotel-bath', from: 20, box: [2, 2.6], keeps: 1.55 },
+  suite: { use: 'hotel-bath', from: 30, box: [2.5, 2.9], keeps: 1.55 },
   science: { use: 'prep', from: 56, box: [3, 99], end: true },
 };

@@ -13,7 +13,7 @@ export type Role =
   | 'living' | 'open' | 'studio' | 'bedsit' | 'bedroom' | 'child' | 'kitchen' | 'bath' | 'wc' | 'dining' | 'study' | 'utility'
   | 'closet' | 'entry' | 'landing' | 'balcony' | 'cellar' | 'corridor' | 'lobby' | 'store'
   | 'washing' | 'cycles' | 'lockers' | 'plant' | 'residents' | 'refuse' | 'passage'
-  | 'hallway' | 'landing-work' | 'meeting-room' | 'school-way'
+  | 'hallway' | 'landing-work' | 'meeting-room' | 'school-way' | 'hotel-way'
   | Trade | BackUse | WingUse | HallUse;
 
 /**

@@ -3,7 +3,7 @@ import type { RoomLook } from './insides.ts';
 import type { InsideFloor, InsideWall } from './surfaces.ts';
 
 /** Large houses with a purpose. */
-export type HouseKind = 'hospital' | 'station' | 'office' | 'school';
+export type HouseKind = 'hospital' | 'station' | 'office' | 'school' | 'hotel';
 
 /** What the rooms of such a house wear: one of each list for a floor, so that one knows where one is. */
 interface WingLook {
@@ -85,6 +85,26 @@ const SCHOOL: Readonly<Record<string, WingLook>> = {
   galley: looks(['tiles', 'steel', 'kitchen'], ['tile', 'red-tiles']),
   pantry: looks(['kitchen', 'tiles'], ['check', 'tile']),
 };
+/** Behind the doors that guests do not open every hotel looks the same. */
+const HOTEL: Readonly<Record<string, WingLook>> = {
+  'hotel-bath': looks(['tiles', 'tiles-blue', 'tiles-green'], ['small-tiles', 'hex', 'dark-tiles']),
+  galley: looks(['tiles', 'steel', 'kitchen'], ['tile', 'red-tiles']),
+  'pool-hall': looks(['tiles-blue', 'tiles', 'slats'], ['small-tiles', 'tile', 'hex']),
+  nook: looks(['white', 'tiles'], ['tile', 'dark-tiles']),
+  luggage: looks(['plaster', 'board'], ['lino', 'boards']),
+  office: looks(['white', 'plaster'], ['carpet', 'lino']),
+  'meeting-room': looks(['slats', 'white', 'navy'], ['carpet', 'carpet-red']),
+  boardroom: looks(['slats', 'dark', 'navy'], ['parquet', 'carpet-red']),
+  pantry: looks(['white', 'kitchen'], ['tile', 'check']),
+};
+/** The rooms of guests: old and plain, for people on business, or grand. */
+const GUESTS: readonly { rooms: WingLook; ways: WingLook; halls: WingLook }[] = [
+  { rooms: looks(['flowers', 'stripes', 'paper', 'plaster'], ['boards', 'carpet-sand', 'lino-brown', 'boards-dark']), ways: looks(['stripes', 'plaster', 'paper'], ['carpet-red', 'lino-brown', 'carpet-sand']), halls: looks(['board', 'plaster', 'paper'], ['check', 'boards-dark', 'tile']) },
+  { rooms: looks(['white', 'teal', 'slats', 'blue'], ['carpet', 'boards-pale', 'carpet-sand']), ways: looks(['white', 'slats', 'blue'], ['carpet', 'carpet-sand']), halls: looks(['slats', 'white', 'teal'], ['polished', 'terrazzo', 'dark-tiles']) },
+  { rooms: looks(['navy', 'rose', 'board', 'green'], ['carpet-red', 'parquet', 'carpet-sand']), ways: looks(['board', 'rose', 'navy'], ['carpet-red', 'carpet-red', 'parquet']), halls: looks(['board', 'dark', 'red'], ['hex', 'polished', 'dark-tiles']) },
+];
+const SLEEPS: ReadonlySet<string> = new Set(['room-single', 'room-double', 'room-twin', 'room-family', 'suite', 'lounge']);
+const GUEST_HALLS: ReadonlySet<string> = new Set(['hotel-lobby', 'restaurant-hall', 'breakfast', 'function', 'bar']);
 /** What tells one firm from the next: its walls and its floor, everywhere but where they would get wet. */
 const FIRM: Readonly<Record<FirmType, WingLook>> = {
   open: looks(['white', 'blue', 'paint'], ['carpet', 'carpet', 'lino']),
@@ -117,7 +137,7 @@ const EITHER: Readonly<Record<string, WingLook>> = {
   mortuary: looks(['tiles', 'tiles-green'], ['tile', 'small-tiles']),
 };
 
-const LOOKS: Readonly<Record<HouseKind, Readonly<Record<string, WingLook>>>> = { hospital: HOSPITAL, station: STATION, office: OFFICE, school: SCHOOL };
+const LOOKS: Readonly<Record<HouseKind, Readonly<Record<string, WingLook>>>> = { hospital: HOSPITAL, station: STATION, office: OFFICE, school: SCHOOL, hotel: HOTEL };
 const from = <T>(list: readonly T[], i: number): T => list[i % list.length] as T;
 /** `turn` is the same for all rooms of a kind on a floor. Null for what has no look of its own. */
 export function wingLook(role: string, house: HouseKind, turn: number): RoomLook | null {
@@ -129,4 +149,10 @@ export function firmLook(type: FirmType, role: string, { wall, floor }: { wall: 
   if (PLAINLY.has(role)) return wingLook(role, 'office', wall);
   const { walls, floors } = FIRM[type];
   return { wall: from(walls, role === 'cell' || role === 'manager' || role === 'meeting-room' ? wall + (room % 3 === 0 ? 1 : 0) : wall), floor: from(floors, floor) };
+}
+/** All rooms of a hotel wear the same, so that one never knows on which floor one is. */
+export function hotelLook(role: string, { wall, floor, wealth }: { wall: number; floor: number; wealth: 0 | 1 | 2 }): RoomLook | null {
+  const own = GUESTS[wealth] as (typeof GUESTS)[number];
+  const look = SLEEPS.has(role) ? own.rooms : role === 'hotel-way' ? own.ways : GUEST_HALLS.has(role) ? own.halls : null;
+  return look ? { wall: from(look.walls, wall), floor: from(look.floors, floor) } : wingLook(role, 'hotel', wall);
 }
