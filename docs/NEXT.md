@@ -30,12 +30,12 @@ In the cloud, on one core of a busy machine, which is slower than the iPad. All 
 | | Shibuya | Sapporo | Levittown | Marina Bay Sands | Boston |
 |---|---|---|---|---|---|
 | Floors by rule (shops, hospital, station), and fallen back | 1,051, 9, 0; 1 | 120, 0, 0; 1 | 13, 0, 0; 0 | 19, 0, 0; 0 | 43, 29, 7; 1 |
-| Shops, practices and offices, and things in each | 2,119, 87 | 372, 163 | 30, 515 | 39, 281 | 159, 197 |
+| Shops, practices and offices, and things in each | 2,091, 88 | 369, 166 | 30, 521 | 39, 291 | 159, 203 |
 | Points of those buildings with no floor | 50 of 1,555 | 12 of 163 | 0 of 27 | 0 of 14 | 0 of 49 |
-| Plan: half under, mean, worst | 22, 41, 565 ms | 41, 71, 545 ms | 17, 62, 221 ms | 37, 75, 366 ms | 73, 98, 493 ms |
-| Furniture: half under, mean, worst | 22, 89, 1,405 ms | 114, 293, 6,297 ms | 160, 824, 5,867 ms | 151, 411, 2,537 ms | 139, 254, 2,210 ms |
+| Plan: half under, mean, worst | 23, 43, 573 ms | 35, 71, 512 ms | 19, 66, 198 ms | 38, 61, 237 ms | 87, 106, 415 ms |
+| Furniture: half under, mean, worst | 23, 89, 1,520 ms | 106, 305, 7,338 ms | 284, 1,056, 7,300 ms | 199, 441, 2,269 ms | 147, 305, 2,622 ms |
 
-The worst are halls of 2,700 to 10,300 m². The work is spread over frames, 4 ms of each and 8 for somebody at a door, and the longest single step of furnishing is 50 ms here. A hall of 10,000 m² may need some ten seconds after one comes to its door. About one room in a hundred lacks what it is for. A floor of flats of 11,600 m² takes 8 s to plan (the largest there is; it was 17 until its search was made quicker).
+The worst are halls of 2,700 to 10,300 m². The work is spread over frames, 4 ms of each and 8 for somebody at a door, and nearly every step is under 30 ms here: 35 of 715 floors have a longer one while they are planned and 12 while they are furnished, the longest about 120 ms. A hall of 10,000 m² may need some ten seconds after one comes to its door. About one room in a hundred lacks what it is for. A floor of flats of 11,600 m² takes 8 s to plan (the largest there is; it was 17 until its search was made quicker).
 
 | Inside | High: triangles / calls | Medium: triangles / calls |
 |---|---|---|
@@ -127,7 +127,7 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 
 ## To know
 
-- **What looks weakest in shops, hospitals and stations, in order.** Very large hospitals have big stores and meeting rooms far from any window, now and then one behind the other. Where a stair stands in the middle of a small floor the shop goes around it and is crooked. In some narrow blocks the stairs are reached only through a shop (105 of 277 in Shibuya), because there is one door. Large halls are only lit evenly.
+- **What looks weakest in shops, hospitals and stations, in order.** Very large hospitals have big stores and meeting rooms far from any window, now and then one behind the other. Where a stair stands in the middle of a small floor the shop goes around it and is crooked. In some narrow blocks the stairs are reached only through a shop (105 of 277 in Shibuya), because there is one door. One place to eat in sixteen, of an awkward shape, has no kitchen behind its counter. Large halls are only lit evenly.
 - **What looks weakest in homes:** Some large rooms in very large houses are half empty. Curtains hang on one side where the wall is short. `docs/look/homes.html` was made before inner doors had leaves.
 - Nothing can be opened, taken or used yet, and nobody is there. The cells of a police station stand open; they are furniture, so that one sees through the bars.
 - The things in a room that `holds` something say what (`goods`): medicine in pharmacies, clinics and hospitals, weapons in the armoury, food, tools, clothes.
