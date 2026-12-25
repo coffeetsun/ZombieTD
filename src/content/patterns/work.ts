@@ -50,10 +50,12 @@ export const WORK_PATTERNS: Partial<Record<Role, readonly Pattern[]>> = {
   ],
 
   toilet: [
-    { name: 'the plain one', groups: [g('blank', one('toilet')), g('blank', one('basin'), one('basin-small')), maybe('corner', one('bin-paper')), maybe('corner', one('mop'))] },
-    { name: 'with a cupboard', groups: [g('blank', one('basin-cabinet'), one('basin-small')), g('blank', one('toilet')), maybe('corner', one('plant')), maybe('corner', one('bin-paper'))] },
-    { name: 'for more than one', size: [5, 99], groups: [g('blank', stalls(2), one('toilet')), g('blank', row('basin', 'basin?')), maybe('blank', urinals(3), urinals(2)), maybe('corner', one('bin-paper'))] },
-    { name: 'basins in a row', size: [6, 99], groups: [g('blank', row('basin', 'basin', 'basin?')), g('blank', stalls(3), stalls(2), one('toilet')), maybe('blank', urinals(2)), maybe('corner', one('mop'))] },
+    { name: 'the plain one', size: [0, 12], groups: [g('blank', one('toilet')), g('blank', one('basin'), one('basin-small')), maybe('corner', one('bin-paper')), maybe('corner', one('mop'))] },
+    { name: 'with a cupboard', size: [0, 12], groups: [g('blank', one('basin-cabinet'), one('basin-small')), g('blank', one('toilet')), maybe('corner', one('plant')), maybe('corner', one('bin-paper'))] },
+    { name: 'a row of doors', size: [12, 999], groups: [g('blank', stalls(6), stalls(5), stalls(4), stalls(3), stalls(2)), g('blank', row('basin', 'basin', 'basin', 'basin?', 'basin?'), row('basin', 'basin')), maybe('blank', urinals(5), urinals(4), urinals(3)), maybe('blank', stalls(4), stalls(3), stalls(2)), maybe('corner', one('bin-paper')), maybe('corner', one('mop')), maybe('corner', one('radiator'))] },
+    { name: 'both sides', size: [12, 999], groups: [g('blank', stalls(5), stalls(4), stalls(3), stalls(2)), maybe('facing', stalls(5), stalls(4), stalls(3), stalls(2)), g('blank', row('basin', 'basin', 'basin', 'basin?'), row('basin', 'basin')), maybe('blank', urinals(4), urinals(3)), maybe('corner', one('bin-paper'))] },
+    { name: 'for more than one', size: [5, 15], groups: [g('blank', stalls(2), one('toilet')), g('blank', row('basin', 'basin?')), maybe('blank', urinals(3), urinals(2)), maybe('corner', one('bin-paper'))] },
+    { name: 'basins in a row', size: [6, 15], groups: [g('blank', row('basin', 'basin', 'basin?')), g('blank', stalls(3), stalls(2), one('toilet')), maybe('blank', urinals(2)), maybe('corner', one('mop'))] },
   ],
 
   stock: [

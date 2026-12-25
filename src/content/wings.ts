@@ -63,7 +63,7 @@ export const WING_ROOMS = {
   /** To train in, or to learn to walk again. */
   exercise: room(24, 90, 3.6),
   // Either.
-  toilet: { ...back(toilet, { light: 'dark' }), size: [2.8, 20], across: 1.5 },
+  toilet: { ...back(toilet, { light: 'dark' }), size: [2.8, 15], across: 1.5 },
   changing: { ...back(changing, { light: 'dark' }), size: [8, 48] },
   meeting: { ...back(meeting, { light: 'glass' }), size: [10, 44] },
   staffroom: { ...back(staffroom), size: [9, 42] },
