@@ -18,10 +18,31 @@
 
 - **Part 1, step 8a: shops, food, hospitals, police and fire stations.** Branch `claude/part1-step8a-shops`. Every point on the map is a shop, a bar, a doctor or whatever else it really is, on a floor of its own, and its rooms are full of that: 28 trades, some 300 new things. Shops have stock, a kitchen or an office behind them; supermarkets have aisles, tills and cold rooms. Hospitals have wards, a theatre, X-ray, a pharmacy and a mortuary; police stations cells and an armoury; fire stations engines behind their bay. Doors between rooms swing. The middle of deep blocks is laundries, bicycles and common rooms in place of storage. New games have a few doors more (doors rule 2); no door of an old save has moved, and its floors stay as they were and are furnished (save version 5). Sixteen pictures: `docs/look/shops.html`.
 
+- **Part 1, fixes after 8a.** Branch `claude/part1-fixes-review`. All 12 findings of `docs/review/report.md` are put right; each says there what became of it. Play is kept while it goes on, not only when the game is left. A save open in two tabs belongs to one of them, and the other can take it over (在这里继续). A touch that iPadOS takes away spoils nothing after it. Houses are planned three times as fast, a city opens in short steps, and whoever waits at a door is served first. Nothing looks different, and the same seed gives the same place. The tests take 4 minutes in place of 9.
+
 ## Next
 
 - **The owner looks at steps 5 to 8a on the iPad** (lists below).
 - **Part 1, step 8b: insides for offices, schools, hotels and malls.** It needs a plan. `rules/wings.ts` was made so that such buildings need only a programme of rooms, furniture and looks. Industry, stations, public buildings, car parks and the rest are 8c.
+
+## Numbers from the fixes after 8a
+
+In the cloud, one thing at a time on a quiet machine. The older tables below were made before this. Every plan and the furniture of every fourth building were compared before and after on all five landmarks (6,868 lines): all the same.
+
+| All house floors, plan and furniture | Before: half under, 90% under, worst | After |
+|---|---|---|
+| Levittown, 175 | 397, 883, 1,434 ms | 118, 237, 368 ms |
+| Marina Bay Sands, 159 | 196, 825, 7,407 ms | 32, 220, 776 ms |
+| Sapporo, 9 | 85, 966, 966 ms | 76, 186, 186 ms |
+| Boston, 51 | not measured | 38, 134, 405 ms |
+
+| The longest step while a place opens | Before | After |
+|---|---|---|
+| Shibuya | 47 ms | 17 ms |
+| Marina Bay Sands | 211 ms | 19 ms |
+| 6,000 made-up buildings | 519 ms | 20 ms |
+
+The shortest of three runs of each step counts there: a busy machine holds up any step now and then. The largest hall (10,301 m² in Levittown) takes 4.7 s to furnish in place of 7.9 s, the one of 5,908 m² in Sapporo 4.6 s in place of 8.0 s. Keeping a game with 200 visited floors takes about 1 ms of a frame, whatever the size of the place. `npm test` takes 251 s on 4 processors, where it was 549 s.
 
 ## Numbers from step 8a
 
@@ -35,7 +56,7 @@ In the cloud, on one core of a busy machine, which is slower than the iPad. All 
 | Plan: half under, mean, worst | 23, 43, 573 ms | 35, 71, 512 ms | 19, 66, 198 ms | 38, 61, 237 ms | 87, 106, 415 ms |
 | Furniture: half under, mean, worst | 23, 89, 1,520 ms | 106, 305, 7,338 ms | 284, 1,056, 7,300 ms | 199, 441, 2,269 ms | 147, 305, 2,622 ms |
 
-The worst are halls of 2,700 to 10,300 m². The work is spread over frames, 4 ms of each and 8 for somebody at a door, and nearly every step is under 30 ms here: 35 of 715 floors have a longer one while they are planned and 12 while they are furnished, the longest about 120 ms. A hall of 10,000 m² may need some ten seconds after one comes to its door. About one room in a hundred lacks what it is for. A floor of flats of 11,600 m² takes 8 s to plan (the largest there is; it was 17 until its search was made quicker).
+The worst are halls of 2,700 to 10,300 m². The work is spread over frames, 4 ms of each and 8 for somebody at a door, and nearly every step is under 30 ms here: 35 of 715 floors have a longer one while they are planned and 12 while they are furnished, the longest about 120 ms. A hall of 10,000 m² may need some five seconds after one comes to its door (it was ten). About one room in a hundred lacks what it is for. A floor of flats of 11,600 m² takes 8 s to plan (the largest there is; it was 17 until its search was made quicker).
 
 | Inside | High: triangles / calls | Medium: triangles / calls |
 |---|---|---|
@@ -62,7 +83,7 @@ In the cloud with one processor for each landmark, which is slower than the iPad
 | Furniture: half under, mean, worst | 12, 33, 939 ms | 14, 31, 374 ms | 21, 65, 509 ms | 14, 20, 113 ms |
 | Plan, furniture and mesh: half under | 41 ms | 34 ms | 70 ms | 431 ms |
 
-An ordinary floor of a block is under the 50 ms that the plan asked for, except the first floor of each outline, where the flats are cut: later floors use the same cut. **Houses are not**: finding a good cut takes about 0.4 s. All of it is spread over frames, 4 ms of each, and the longest single step of furnishing is 24 ms.
+An ordinary floor of a block is under the 50 ms that the plan asked for, except the first floor of each outline, where the flats are cut: later floors use the same cut. **Houses were not**: finding a good cut took about 0.4 s, and takes about 0.1 s since the fixes after 8a. All of it is spread over frames, 4 ms of each, and the longest single step of furnishing is 24 ms.
 
 Of twenty flats side by side in the largest block of Shibuya, Sapporo and Marina Bay Sands, all twenty differ in plan and patterns, and no two have the same things in the same colours. About one room in a hundred has no space for its bed, toilet or cooker, all in crooked outlines.
 
@@ -117,6 +138,7 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 
 ## For the owner, whenever they like
 
+- **The fixes after 8a, on the iPad:** swipe up from the bottom with a finger on the game, come back, and tap: does the person walk, and does one finger still only turn the camera? Play a few minutes, throw the app away from the app switcher, and open it again: are you where you were? Open the game twice side by side: does the second one offer to go on there? Does 下载文件 give a file? None of this could be tried in Safari from the cloud.
 - **Step 8a:** open `docs/look/shops.html`, then on the iPad walk along a street of shops and into five of them, up a narrow block of bars and places to eat, through a supermarket, and in a place with a hospital from its entrance to a ward. Can you tell at once what each place is? Do any two feel like the same room? Do the doors between rooms swing as you expect, or are they in the way? Is it smooth in a supermarket at 画质 高? **A new game is needed for the engines behind their bay**: old saves keep their doors.
 - **Step 7:** open `docs/look/homes.html`, then on the iPad walk into a house, and up a block into five or six flats on one floor. Do they feel like different people's homes? Is there too much in them, or too little? Is anything in the way when you walk? Does a house open quickly enough after the first tap?
 - **Step 6, on the iPad:** is going in by a second tap what you expect? Is it always clear where you are, on the stairs too? Does it stay smooth when you come near many doors, or climb a tower? Are the lift's buttons easy to hit? Is the camera inside close enough, or too close?
@@ -169,7 +191,9 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 - Signs use the device's own font, so they differ a little between devices. So do the kept pictures with a name in them (`city-long-wall`, `city-night`).
 
 - Buildings with no data are mostly guessed to be 住宅楼 near towers, so pavilions in a park can come out as tall flats.
-- The list of saves reads every save whole, and leaving the game writes the whole save again. A place is about 1 MB as text. Fine for a few saves.
+- A save written before the fixes after 8a is read whole for the list of saves until it is played again: its place is put into a store of its own then.
+- An older build of the app cannot open storage that a newer one has opened (database version 3). It says so, and loses nothing.
+- If a save is deleted in one tab while it is played in another, the next write there brings it back.
 - Without storage a new game cannot be started, because the place cannot be kept.
 - Turning back during a download stops waiting for it, but the download goes on, and the place is still made from it before it is dropped.
 - If the device's clock moves back, search says 太频繁 until it catches up or the page is opened again.
@@ -177,6 +201,6 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 - 复制 puts a save on the clipboard, but 导入存档 takes only a file. A paste box would close the loop.
 - After importing an old backup, 继续 points at the backup, and the two rows can share a name.
 - If the last write fails when leaving the game, the player still returns to the title, with a notice. That costs only played time today; it must be stricter once position and changes are saved.
-- Check on the iPad: a pinch on the title may zoom the page, and a touch the system takes over may leave a finger "down" in `src/render/orbit.ts`.
-- The app does not ask Safari to keep its storage (`navigator.storage.persist()`).
+- Check on the iPad: a pinch on the title may zoom the page.
+- The app asks Safari to keep its storage after the first save. Whether Safari agrees cannot be seen from the cloud.
 - The purity guard does not catch `import 'three'` without a name, `localStorage`, `crypto` or `self`.
