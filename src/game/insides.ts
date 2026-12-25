@@ -19,6 +19,8 @@ const [FRAME, GROUND, GONE] = [30, 9, 40];
 const BUDGET = 4;
 /** The same for somebody within so many metres of a door. */
 const [HURRY, AT_DOOR] = [8, 6];
+/** And for somebody right before a door with nothing behind it yet, or on a floor that is not there yet: they are waiting. */
+const [WAITED_FOR, BEFORE_DOOR] = [12, 2.5];
 /** The most ground floors that are there while somebody walks along a street. */
 const MOST_GROUNDS = 3;
 
@@ -122,7 +124,8 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     list = null;
   }
 
-  let work: { name: string; steps: Steps<unknown> } | null = null;
+  /** Work that has begun, by the building and the floor. The most urgent goes on first, and the others wait where they are. */
+  const begun = new Map<string, { building: number; steps: Steps<unknown> }>();
   let list: LiveFloor[] | null = null;
 
   /** What is needed at a spot, the most urgent first: a whole building, or one floor of it. */
@@ -146,6 +149,7 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
         if (off < GROUND + 3) close.add(door.building);
       }
     }
+    for (const [name, { building }] of begun) if (at.inside ? at.inside.building !== building : !about.has(building)) begun.delete(name);
     for (const [building, h] of held) {
       if (at.inside?.building === building) {
         const keep = needs.map((n) => n.floor as number);
@@ -166,19 +170,37 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     }
   };
 
+  /** The most urgent of what is not there yet. */
+  const missing = (at: Spot): { building: number; floor: number | null } | undefined =>
+    wanted(at).find(({ building, floor }) => {
+      const h = held.get(building);
+      return h === undefined || (h !== null && floor !== null && !h.live.has(floor));
+    });
+
   const run = (at: Spot, until: () => boolean): void => {
-    for (;;) {
-      if (!work) {
-        const next = wanted(at).find(({ building, floor }) => {
-          const h = held.get(building);
-          return h === undefined || (h !== null && floor !== null && !h.live.has(floor));
-        });
-        if (!next) return;
-        work = { name: `${next.building}/${next.floor}`, steps: next.floor === null ? houseSteps(next.building) : floorSteps(next.building, next.floor) };
+    for (let next = missing(at); next; ) {
+      const { building, floor } = next;
+      const name = `${building}/${floor}`;
+      const work = begun.get(name) ?? { building, steps: floor === null ? houseSteps(building) : floorSteps(building, floor) };
+      begun.set(name, work);
+      if (work.steps.next().done) {
+        begun.delete(name);
+        next = missing(at);
       }
-      if (work.steps.next().done) work = null;
       if (until()) return;
     }
+  };
+
+  /** Whether somebody stands and waits for what is being made. */
+  const waits = (at: Spot): boolean => {
+    if (at.inside) {
+      const h = held.get(at.inside.building);
+      return h === undefined || (h !== null && !h.live.has(h.house.looksAt(at)));
+    }
+    const first = near(at.x, at.z, BEFORE_DOOR)[0]?.door.building;
+    if (first === undefined) return false;
+    const h = held.get(first);
+    return h === undefined || (h !== null && !h.live.has(0));
   };
 
   const update = (at: Spot, until: () => boolean): void => {
@@ -196,7 +218,7 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     update(at) {
       const began = now();
       // Whoever stands at a door is about to go in.
-      const most = at.inside || near(at.x, at.z, AT_DOOR).length > 0 ? HURRY : BUDGET;
+      const most = waits(at) ? WAITED_FOR : at.inside || near(at.x, at.z, AT_DOOR).length > 0 ? HURRY : BUDGET;
       update(at, () => now() - began > most);
     },
     settle: (at) => {

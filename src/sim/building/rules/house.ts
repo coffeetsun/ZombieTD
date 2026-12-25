@@ -7,16 +7,16 @@ import { coresOn, cutFloor, type Use } from '../cut.ts';
 import type { Door } from '../doors.ts';
 import type { Frame } from '../frame.ts';
 import type { FloorPlan } from '../plan.ts';
-import { Plot, type Rect } from '../plot.ts';
+import { type Measured, Plot, type Rect } from '../plot.ts';
 import { groundOf } from '../room.ts';
 import type { Storey } from '../storeys.ts';
 import { bare } from './bare.ts';
 import { cameOut, flats, panesFor } from './flats.ts';
 import { roomy, type Search, search, share, type Wanted } from './freeCut.ts';
-import { type Draft, judge, type Verdict } from './judge.ts';
+import { type Draft, judge, type Limits, type Verdict } from './judge.ts';
 
 /** A house: rooms around the hall that its stair stands in, floor by floor. */
-export const HOUSE = 1;
+export const HOUSE = 2;
 
 /** Square metres. A house no larger than this is one room. */
 const HUT = 30;
@@ -67,7 +67,7 @@ export function* cutHouse(frame: Frame, storey: Storey, rng: Rng, whole: Rng): S
   for (const [i, shape] of storey.shapes.entries()) {
     const g = groundOf(shape);
     const own = cores.filter((c) => g.has(...at(c, c.land / 2, 0)));
-    const plot = new Plot(shape, g.turn, () => false, panesFor(frame, storey), false, (x, z) => own.some((c) => offBox(c, lanes(c), x, z) === 0));
+    const plot = new Plot(shape, g.turn, null, panesFor(frame, storey), false, (x, z) => own.some((c) => offBox(c, lanes(c), x, z) === 0));
     const doors = storey.floor === 0 ? frame.doors.filter((d) => g.has(d.x - d.nx * 0.45, d.z - d.nz * 0.45)) : [];
     yield STOP;
     const drafts = yield* cutPart(plot, storey, frame.storeys.some((s) => s.floor > 0), own, doors, luck.fork(i));
@@ -97,8 +97,8 @@ export function* cutHouse(frame: Frame, storey: Storey, rng: Rng, whole: Rng): S
       for (const p of parts) p.at = Math.min(p.at + 1, p.drafts.length - 1);
       continue;
     }
-    // None came out well: other ones, a few times.
-    if (best.lost < BAD || ++rounds > 2) return best;
+    // None came out well: other ones, a few times. Where a score of searches found nothing at all, more find nothing either.
+    if (best.lost < BAD || ++rounds > 2 || parts.every((p) => p.drafts.every((d) => d.way === ONE))) return best;
     for (const [i, p] of parts.entries()) [p.drafts, p.at] = [yield* cutPart(p.plot, storey, frame.storeys.some((s) => s.floor > 0), p.own, p.doors, luck.fork(i, rounds)), 0];
   }
 }
@@ -149,29 +149,45 @@ function* cutPart(plot: Plot, storey: Storey, stairs: boolean, cores: readonly C
     const path = from ? plot.toOwn(from.x - from.nx * 0.85, from.z - from.nz * 0.85) : null;
     const [core] = cores;
     const foot = core ? plot.toOwn(...at(core, -APRON / 2, 0)) : null;
-    const halls = (): readonly Rect[] => {
-      if (way.hall === 'in') return landings.map((l) => (ground ? { ...l, room: 'living', use: 'open' } : { ...l, room: 'bedsit0', use: 'bedsit' }));
-      const out: Rect[] = [...landings];
-      if (way.hall === 'porch' && path) out.push({ room: 'entry', use: 'entry', box: [path[0] - 0.95, path[1] - 0.95, path[0] + 0.95, path[1] + 0.95] });
-      // The way from the front door to the stair is one hall with the floor before it.
-      const [start, name] = path && ground ? [path, way.hall === 'through' ? 'landing0' : 'entry'] : [foot, 'landing0'];
-      if ((way.hall === 'through' || way.hall === 'on') && start) {
-        const tree = plot.halls(...start);
-        const goal = way.hall === 'through' ? foot : null;
-        const ends = goal
-          ? tree.ends.map((e) => ({ e, off: tree.off(e.i, ...goal) })).sort((a, b) => a.off - b.off || a.e.long - b.e.long).slice(0, 1).map((o) => o.e)
-          : tree.ends.filter((e) => e.long > 8 && e.long < 16 + free * 0.4);
-        // The longer it goes straight on, the more rooms can lie on it.
-        const legs = goal ? ends.map((e) => tree.legs(e.i)) : Array.from({ length: ends.length > 0 ? 5 : 0 }, () => tree.legs(rng.pick(ends).i));
-        const reach = (list: readonly Rect['box'][]): number => Math.max(...list.map((b) => Math.max(b[2] - b[0], b[3] - b[1])));
-        for (const b of legs.sort((x, y) => reach(y) - reach(x))[0] ?? []) out.push({ room: name, use: name === 'entry' ? 'entry' : 'landing', box: b });
-      }
-      return out;
+    const fixed: Rect[] = way.hall === 'in' ? landings.map((l) => (ground ? { ...l, room: 'living', use: 'open' } : { ...l, room: 'bedsit0', use: 'bedsit' })) : [...landings];
+    if (way.hall === 'porch' && path) fixed.push({ room: 'entry', use: 'entry', box: [path[0] - 0.95, path[1] - 0.95, path[0] + 0.95, path[1] + 0.95] });
+    // The way from the front door to the stair is one hall with the floor before it.
+    const [start, name] = path && ground ? [path, way.hall === 'through' ? 'landing0' : 'entry'] : [foot, 'landing0'];
+    /** The same halls are always the same list, so that what was worked out for them once will do. */
+    const lists = new Map<readonly Rect['box'][], readonly Rect[]>();
+    const withLegs = (legs: readonly Rect['box'][]): readonly Rect[] => {
+      const known = lists.get(legs) ?? [...fixed, ...legs.map((b): Rect => ({ room: name, use: name === 'entry' ? 'entry' : 'landing', box: b }))];
+      lists.set(legs, known);
+      return known;
     };
-    const verdict = (m: ReturnType<Plot['measure']>): Verdict => {
+    const reach = (list: readonly Rect['box'][]): number => Math.max(...list.map((b) => Math.max(b[2] - b[0], b[3] - b[1])));
+    let straight: readonly Rect[] | null = null;
+    let ends: readonly number[] | null = null;
+    const halls = (): readonly Rect[] => {
+      if (way.hall === 'through' && start && foot) {
+        if (straight) return straight;
+        const tree = plot.halls(...start);
+        const [near] = tree.ends.map((e) => ({ e, off: tree.off(e.i, ...foot) })).sort((a, b) => a.off - b.off || a.e.long - b.e.long);
+        return (straight = near ? withLegs(tree.legs(near.e.i)) : fixed);
+      }
+      if ((way.hall !== 'through' && way.hall !== 'on') || !start) return fixed;
+      const tree = plot.halls(...start);
+      ends ??= tree.ends.filter((e) => e.long > 8 && e.long < 16 + free * 0.4).map((e) => e.i);
+      if (ends.length === 0) return fixed;
+      // The longer it goes straight on, the more rooms can lie on it.
+      let [best, far] = [null as readonly Rect['box'][] | null, -Infinity];
+      for (let n = 0; n < 5; n++) {
+        const legs = tree.legs(rng.pick(ends));
+        const long = reach(legs);
+        if (long > far) [best, far] = [legs, long];
+      }
+      return best ? withLegs(best) : fixed;
+    };
+    const verdict = (m: Measured, limits: Limits): Verdict => {
       const begins = starts.map((s) => plot.roomAt(m, ...s)).filter((i) => i >= 0);
       const needs: string[][] = ground ? [way.kitchen ? ['kitchen'] : ['open'], ...(stairs ? [] : [['bath'], ['bedroom']])] : [[way.hall === 'in' ? 'bedsit' : 'bedroom']];
-      const out = judge(m, { dark: !light, begins, needs, suite: !ground, snug: few ? (heat > 20 ? 0.45 : 0.2) : 0.12, wide: few ? 3 : free > 90 ? 1.5 : 1.15 });
+      const out = judge(m, { dark: !light, begins, needs, suite: !ground, snug: few ? (heat > 20 ? 0.45 : 0.2) : 0.12, wide: few ? 3 : free > 90 ? 1.5 : 1.15, limits });
+      if (out.part) return out;
       const wrong = (flaw: string, cost: number): void => {
         out.flaw ??= flaw;
         out.cost += cost;

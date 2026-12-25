@@ -57,11 +57,14 @@ export const quadOf = (p: Pick<Placed, 'x' | 'z' | 'y' | 'turn'>, { size: [w, d,
 
 /** Whether two boxes lie over each other, seen from above, by more than `slack`. */
 export function meet(a: Quad, b: Quad, slack = TOUCH): boolean {
-  const [dx, dz] = [b.x - a.x, b.z - a.z];
+  // Asked millions of times in a hall, so no lists here.
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
   // Most are nowhere near each other.
   const reach = a.hw + a.hd + b.hw + b.hd;
   if (dx > reach || dx < -reach || dz > reach || dz < -reach) return false;
-  const [cc, cs] = [Math.abs(a.c * b.c + a.s * b.s), Math.abs(a.c * b.s - a.s * b.c)];
+  const cc = Math.abs(a.c * b.c + a.s * b.s);
+  const cs = Math.abs(a.c * b.s - a.s * b.c);
   // Along the front of each, and across it.
   if (Math.abs(dx * a.c + dz * a.s) >= a.hd + b.hd * cc + b.hw * cs - slack) return false;
   if (Math.abs(dz * a.c - dx * a.s) >= a.hw + b.hw * cc + b.hd * cs - slack) return false;
@@ -125,13 +128,19 @@ class Buckets {
     });
   }
   private each(q: Quad, see: (key: number) => boolean): boolean {
-    const [ex, ez] = [Math.abs(q.c) * q.hd + Math.abs(q.s) * q.hw, Math.abs(q.s) * q.hd + Math.abs(q.c) * q.hw];
-    const at = (v: number): number => Math.floor(v / Buckets.CELL);
-    for (let c = at(q.x - ex); c <= at(q.x + ex); c++) for (let r = at(q.z - ez); r <= at(q.z + ez); r++) if (see(c * 100_003 + r)) return true;
+    const ex = Math.abs(q.c) * q.hd + Math.abs(q.s) * q.hw;
+    const ez = Math.abs(q.s) * q.hd + Math.abs(q.c) * q.hw;
+    const c1 = Math.floor((q.x + ex) / Buckets.CELL);
+    const r1 = Math.floor((q.z + ez) / Buckets.CELL);
+    for (let c = Math.floor((q.x - ex) / Buckets.CELL); c <= c1; c++) for (let r = Math.floor((q.z - ez) / Buckets.CELL); r <= r1; r++) if (see(c * 100_003 + r)) return true;
     return false;
   }
   meets(q: Quad): boolean {
-    return this.each(q, (key) => this.cells.get(key)?.some((o) => meet(o, q, 0)) ?? false);
+    return this.each(q, (key) => {
+      const list = this.cells.get(key);
+      if (list) for (const o of list) if (meet(o, q, 0)) return true;
+      return false;
+    });
   }
 }
 
@@ -616,16 +625,30 @@ export class Fit {
     const spot = (way: 0 | 1, s: number, t: number): [number, number] => g.fromOwn(...(way === 0 ? ([s, t] as const) : ([t, s] as const)));
     const turn = (way: 0 | 1): number => g.turn + (way === 0 ? 0 : Math.PI / 2);
     const inWay = new Buckets([...this.walls, ...this.standing.filter((o) => stops(o.piece, o.quad.y0)).map((o) => o.quad)]);
+    /** For each way of lying: the way of the room's own line through it, and a slice of a row, with its aisles and with only a little before a door. */
+    const slices = ([0, 1] as const).map((way) => {
+      const [c, d] = [Math.cos(turn(way)), Math.sin(turn(way))];
+      const slice: Quad = { x: 0, z: 0, c: -d, s: c, hw: 0.06, hd: deep + aisle - 0.06, y0: 0, y1: 2 };
+      return { slice, short: { ...slice, hd: deep + 0.35 } };
+    });
+    const [gc, gs] = [Math.cos(g.turn), Math.sin(g.turn)];
     /** Whether a slice of a row could be here with its aisles on both sides. */
     const clear = (way: 0 | 1, s: number, t: number): boolean => {
-      const [x, z] = spot(way, s, t);
+      // As `spot` says it, without making a list of it.
+      const u = way === 0 ? s : t;
+      const v = way === 0 ? t : s;
+      const x = u * gc - v * gs;
+      const z = u * gs + v * gc;
       // By its squares: walls are asked about below.
       const k = this.squareOf(x, z);
       if (k < 0 || this.inside[k] === 0) return false;
       if (front > 0 && door && (x - door.x) * door.c + (z - door.z) * door.s + door.hd < front) return false;
-      const [c, d] = [Math.cos(turn(way)), Math.sin(turn(way))];
-      const q: Quad = { x, z, c: -d, s: c, hw: 0.06, hd: deep + aisle - 0.06, y0: 0, y1: 2 };
-      return !inWay.meets(q) && !this.doorZones.some((o) => meet(o, { ...q, hd: deep + 0.35 }, 0));
+      const { slice, short } = slices[way] as (typeof slices)[number];
+      slice.x = short.x = x;
+      slice.z = short.z = z;
+      if (inWay.meets(slice)) return false;
+      for (const o of this.doorZones) if (meet(o, short, 0)) return false;
+      return true;
     };
     const lay = (way: 0 | 1, phase: number): { runs: Run[]; count: number } => {
       const [s0, s1, t0, t1] = way === 0 ? [u0, u1, v0, v1] : [v0, v1, u0, u1];
@@ -709,28 +732,22 @@ export class Fit {
     const [c, s] = [Math.cos(this.ground.turn), Math.sin(this.ground.turn)];
     const quarter = rng.next() < 0.5;
     const out: { o: Origin; clear: number }[] = [];
+    const stand = this.standing.filter((o) => stops(o.piece, o.quad.y0)).map((o) => o.quad);
     for (const k of this.cells) {
       const clear = this.clear[k] as number;
       if (clear < 25 || (k % this.wide) % 2 !== Math.floor(k / this.wide) % 2) continue;
       const [x, z] = [this.x0 + ((k % this.wide) + 0.5) * this.cell, this.z0 + (Math.floor(k / this.wide) + 0.5) * this.cell];
-      for (const way of [quarter, !quarter]) out.push({ o: { x, z, nx: way ? c : -s, nz: way ? s : c }, clear: this.away(x, z) + rng.next() * 0.25 - (way === quarter ? 0 : 0.1) });
+      // Walls and doors stay where they are, so how far they are is worked out once for each square.
+      let fixed = this.fixed.get(k);
+      if (fixed === undefined) this.fixed.set(k, (fixed = away(this.doorZones, x, z, away(this.walls, x, z, 9))));
+      const far = away(stand, x, z, fixed);
+      for (const way of [quarter, !quarter]) out.push({ o: { x, z, nx: way ? c : -s, nz: way ? s : c }, clear: far + rng.next() * 0.25 - (way === quarter ? 0 : 0.1) });
     }
     return out.sort((a, b) => b.clear - a.clear).slice(0, 14).map((v) => v.o);
   }
 
-  /** Metres to the nearest wall, or to anything that stands. */
-  private away(x: number, z: number): number {
-    let least = 9;
-    const to = (q: Quad): void => {
-      const [px, pz] = [x - q.x, z - q.z];
-      const [ou, ov] = [Math.abs(px * q.c + pz * q.s) - q.hd, Math.abs(pz * q.c - px * q.s) - q.hw];
-      least = Math.min(least, ou > 0 && ov > 0 ? Math.hypot(ou, ov) : Math.max(ou, ov));
-    };
-    for (const w of this.walls) to(w);
-    for (const d of this.doorZones) to(d);
-    for (const o of this.standing) if (stops(o.piece, o.quad.y0)) to(o.quad);
-    return least;
-  }
+  /** Metres from squares to the nearest wall or door. */
+  private readonly fixed = new Map<number, number>();
 
   atDoor(x: number, z: number): boolean {
     const here: Quad = { x, z, c: 1, s: 0, hw: 0.2, hd: 0.2, y0: 0, y1: 1 };
@@ -755,4 +772,18 @@ export class Fit {
     const turn = rng.next() * Math.PI * 2;
     return { x: this.x0 + ((k % this.wide) + 0.5) * this.cell, z: this.z0 + (Math.floor(k / this.wide) + 0.5) * this.cell, nx: Math.cos(turn), nz: Math.sin(turn) };
   }
+}
+
+/** Metres to the nearest of these, or `least` when none is that near. */
+function away(quads: readonly Quad[], x: number, z: number, least: number): number {
+  let near = least;
+  for (const q of quads) {
+    const px = x - q.x;
+    const pz = z - q.z;
+    const ou = Math.abs(px * q.c + pz * q.s) - q.hd;
+    const ov = Math.abs(pz * q.c - px * q.s) - q.hw;
+    const off = ou > 0 && ov > 0 ? Math.hypot(ou, ov) : Math.max(ou, ov);
+    if (off < near) near = off;
+  }
+  return near;
 }
