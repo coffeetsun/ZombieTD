@@ -1,6 +1,7 @@
 import { layOut, type Seg, type Shape, segsOf, sizeOf, spotIn } from '../../../core/planar.ts';
 import { contains } from '../../../core/poly.ts';
 import { at, type Box, type Core, corners, INNER, liftBox, longOf, offBox, stairBox } from '../cores.ts';
+import type { Steps } from '../../../core/steps.ts';
 import type { Corridors } from '../corridors.ts';
 import { clipLine, coreUse } from '../cut.ts';
 import type { Door } from '../doors.ts';
@@ -70,22 +71,30 @@ class Ahead {
   private readonly rows: number;
   private readonly sums: Int32Array;
 
-  constructor(d: Door, g: Ground, cores: readonly Core[], others: readonly Door[], deep: number, before: number) {
+  private constructor(rows: number) {
+    this.rows = rows;
+    this.sums = new Int32Array((this.cols + 1) * (rows + 1));
+  }
+
+  /** Many squares are asked about, so a large one takes a few steps. */
+  static *of(d: Door, g: Ground, cores: readonly Core[], others: readonly Door[], deep: number, before: number): Steps<Ahead> {
     const { CELL, SIDE } = Ahead;
-    this.rows = Math.ceil((deep + 1.5) / CELL);
-    this.sums = new Int32Array((this.cols + 1) * (this.rows + 1));
+    const out = new Ahead(Math.ceil((deep + 1.5) / CELL));
+    const { rows, cols, sums } = out;
     const solids = cores.flatMap((c) => [[c.land, -c.lane, longOf(c), c.lane] satisfies Box, liftBox(c)].flatMap((b) => (b ? [{ c, b }] : [])));
     // Nor past the inside of somebody else's door.
     const kept = others.map((o) => boxAt(o, -0.95, 0.95, 0, before));
-    for (let r = 0; r < this.rows; r++) {
+    for (let r = 0; r < rows; r++) {
+      if (r % 8 === 7) yield { done: r, total: rows };
       let line = 0;
-      for (let k = 0; k < this.cols; k++) {
+      for (let k = 0; k < cols; k++) {
         const [side, q] = [(k + 0.5) * CELL - SIDE, (r + 0.5) * CELL];
         const [x, z] = [d.x - d.nx * q - d.nz * side, d.z - d.nz * q + d.nx * side];
         if (!g.has(x, z) || solids.some(({ c, b }) => offBox(c, b, x, z) < 0.05) || kept.some((b) => inBox(b, x, z))) line++;
-        this.sums[(r + 1) * (this.cols + 1) + k + 1] = (this.sums[r * (this.cols + 1) + k + 1] as number) + line;
+        sums[(r + 1) * (cols + 1) + k + 1] = (sums[r * (cols + 1) + k + 1] as number) + line;
       }
     }
+    return out;
   }
 
   /** Whether nothing is in a box, but for a hair along its edges. */
@@ -118,7 +127,7 @@ function aside(d: Door, ahead: Ahead, half: number, deep: number, side: number):
 }
 
 /** From each door of the ground floor to the nearest corridor or stair: a lobby behind the main one, passages behind others. */
-export function entrances(frame: Frame, g: Ground, cores: readonly Core[], ways: Corridors | null, { half: wide = null, only = () => true }: { half?: number | null; only?: (d: Door) => boolean } = {}): Hall[] {
+export function* entrances(frame: Frame, g: Ground, cores: readonly Core[], ways: Corridors | null, { half: wide = null, only = () => true }: { half?: number | null; only?: (d: Door) => boolean } = {}): Steps<Hall[]> {
   const out: Hall[] = [];
   const before = cores.filter((c) => !c.open).map((c) => ({ c, goal: at(c, -APRON / 2, 0) }));
   const goals: [number, number][] = [
@@ -134,7 +143,8 @@ export function entrances(frame: Frame, g: Ground, cores: readonly Core[], ways:
     const main = d.kind === 'main';
 const far = Math.max(1, ...goals.map(([x, z]) => (d.x - x) * d.nx + (d.z - z) * d.nz));
     // With room for a shop behind every other door, or at least for somebody to stand there.
-    const aheads = wide === null ? [] : [3.4, 1.3].map((before) => new Ahead(d, g, cores, frame.doors.filter((o) => o !== d), far, before));
+    const aheads: Ahead[] = [];
+    if (wide !== null) for (const before of [3.4, 1.3]) aheads.push(yield* Ahead.of(d, g, cores, frame.doors.filter((o) => o !== d), far, before));
     let best: { boxes: [number, number][][]; cost: number; goal: readonly [number, number] } | null = null;
     const half = main ? (wide ?? (g.size < ONE ? 0.85 : 1.7)) : Math.max(PASSAGE / 2, d.width / 2 + 0.35);
     for (const [gx, gz] of goals.length > 0 ? goals : [[d.x - d.nx * 3, d.z - d.nz * 3] as [number, number]]) {

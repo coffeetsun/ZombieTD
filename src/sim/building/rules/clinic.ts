@@ -33,7 +33,8 @@ export function* clinic(frame: Frame, storey: Storey, _: Rng, whole: Rng): Steps
 function programmeOf(frame: Frame, storey: Storey, luck: Rng): Programme {
   const { ground, wards, theatres, practices, below } = HOSPITAL_FLOORS;
   if (storey.floor < 0) return below;
-  if (storey.floor === 0) return ground;
+  // Nothing on the map says that there is a floor below.
+  if (storey.floor === 0) return frame.storeys.some((s) => s.floor < 0) ? ground : { ...ground, must: [...ground.must, 'mortuary', 'washhouse'] };
   const large = frame.storeys.filter((s) => s.floor > 0 && s.area > SMALL).map((s) => s.floor);
   // Where there are three floors or more, one is for operations, low down but not always the same.
   const theatre = large.length >= 2 ? (large[large.length > 3 ? luck.int(0, 1) : 0] as number) : null;

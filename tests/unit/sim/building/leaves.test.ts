@@ -5,8 +5,10 @@ import { contains } from '../../../../src/core/poly.ts';
 import { runAll } from '../../../../src/core/steps.ts';
 import { type Frame, frameOf } from '../../../../src/sim/building/frame.ts';
 import { furnishing, type Placed } from '../../../../src/sim/building/furnish.ts';
-import { type Leaf, leafLine, leavesIn, OPEN } from '../../../../src/sim/building/leaves.ts';
+import { insideSteps } from '../../../../src/sim/building/insideMesh.ts';
+import { type Leaf, leafLine, leavesIn, OPEN, WIDE_OPEN } from '../../../../src/sim/building/leaves.ts';
 import type { FloorPlan } from '../../../../src/sim/building/plan.ts';
+import { homesOf } from '../../../../src/sim/building/home.ts';
 import { planFloor } from '../../../../src/sim/building/rules/index.ts';
 import { propsAndMap } from '../../../../src/sim/city/props.ts';
 import type { Building } from '../../../../src/sim/place/shape.ts';
@@ -58,6 +60,31 @@ export function leafFlaws(plan: FloorPlan, placed: readonly Placed[], leaves: re
   return [...new Set(out)];
 }
 
+/** How the doors that the mesh draws itself swing: into a flat, or in from the street. As `DoorLeaves` lays them. */
+function drawnFlaws(plan: FloorPlan, frame: Frame, seed: number, placed: readonly Placed[]): string[] {
+  const storey = frame.storeys.find((s) => s.floor === plan.floor);
+  if (!storey) return ['no storey'];
+  const mesh = runAll(insideSteps(plan, frame, storey, frame.kind, seed, placed));
+  const own = leavesIn(plan, frame, seed, placed);
+  const out: string[] = [];
+  for (const l of mesh.leaves) {
+    if (l.kind !== 'swing') continue;
+    const [rx, rz] = [l.nz, -l.nx];
+    const sides = l.width > 1 ? [-1, 1] : [-1];
+    const wide = l.width / sides.length;
+    for (const side of sides) for (const angle of [0, 0.3, 0.6, 0.9, 1.2, 1.5, WIDE_OPEN]) {
+      const [hx, hz] = [l.x + (rx * side * l.width) / 2, l.z + (rz * side * l.width) / 2];
+      const [ax, az] = [-rx * side * Math.cos(angle) - l.nx * Math.sin(angle), -rz * side * Math.cos(angle) - l.nz * Math.sin(angle)];
+      const q: P[] = [[hx - az * 0.02, hz + ax * 0.02], [hx + ax * wide - az * 0.02, hz + az * wide + ax * 0.02], [hx + ax * wide + az * 0.02, hz + az * wide - ax * 0.02], [hx + az * 0.02, hz - ax * 0.02]];
+      for (const o of own) {
+        const d = plan.doors[o.door] as FloorPlan['doors'][number];
+        if (Math.hypot(d.x - l.x, d.z - l.z) < 3 && swings(o).some((a) => lap(q, box(plan, o, a)))) out.push(`${l.outer === null ? 'a front door' : 'a door to the street'} meets leaf ${o.door}`);
+      }
+    }
+  }
+  return [...new Set(out)];
+}
+
 const FLATS: [string, Building] = ['a block', solid('a', [square(0, 0, 44, 15)], 15, { kind: 'flats' })];
 const DEEP: [string, Building] = ['a deep block', solid('a', [square(0, 0, 34, 30)], 15, { kind: 'flats' })];
 const HOUSE: [string, Building] = ['a house', solid('a', [square(0, 0, 13, 10)], 6, { kind: 'house' })];
@@ -74,6 +101,7 @@ describe.each([FLATS, DEEP, HOUSE, OFFICE, HOSPITAL, STATION, SHOP])('%s', (_, b
     for (const { floor } of frame.storeys.slice(0, 3)) {
       const { plan, placed, leaves } = full(frame, floor, seed);
       expect(leafFlaws(plan, placed, leaves)).toEqual([]);
+      expect(drawnFlaws(plan, frame, seed, placed), `floor ${floor}`).toEqual([]);
       plan.doors.forEach((d, i) => {
         if (d.outer !== null || !doorOf(plan.rooms[d.a]?.use ?? '', plan.rooms[d.b]?.use ?? '')) return;
         wanted++;
@@ -119,4 +147,29 @@ test('no leaf is in the way of anything on a floor of each landmark', () => {
     expect(leaves.length).toBeGreaterThan(name === 'levittown' ? 1 : 20);
     expect(leafFlaws(plan, placed, leaves), name).toEqual([]);
   }
+}, 60_000);
+
+test('nobody’s front door meets another, on real floors with other seeds', () => {
+  for (const [name, building, floor, seed] of [['bowdoin-square', 80, 2, 2], ['sapporo-station', 18, 2, 3], ['shibuya-crossing', 195, 1, 2], ['shibuya-crossing', 9, 2, 3]] as const) {
+    const place = placeOf(name, seed);
+    const frame = frameOf(place, building, seed, propsAndMap(place, seed).doors) as Frame;
+    const { plan, placed } = full(frame, floor, seed);
+    expect(drawnFlaws(plan, frame, seed, placed), `${name} ${building}/${floor}`).toEqual([]);
+  }
+}, 60_000);
+
+test('a flat over a shop has a front door', () => {
+  let homes = 0;
+  for (const [building, floor] of [[45, 2], [57, 1]] as const) {
+    const place = placeOf('shibuya-crossing', 3);
+    const frame = frameOf(place, building, 3, propsAndMap(place, 3).doors) as Frame;
+    const { plan, placed } = full(frame, floor, 3);
+    const storey = frame.storeys.find((s) => s.floor === floor) as Frame['storeys'][number];
+    const mesh = runAll(insideSteps(plan, frame, storey, frame.kind, 3, placed));
+    for (const h of homesOf(plan, frame)) {
+      homes++;
+      expect(mesh.leaves.some((l) => l.own && Math.hypot(l.x - (h.door?.x ?? 0), l.z - (h.door?.z ?? 0)) < 0.1), `${building}/${floor}`).toBe(true);
+    }
+  }
+  expect(homes).toBeGreaterThan(0);
 }, 60_000);

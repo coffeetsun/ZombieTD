@@ -1,5 +1,8 @@
 import { type Shape, sizeOf } from '../../core/planar.ts';
 
+/** Shapes with more walls than this have them sorted. */
+const MANY = 24;
+
 /** A shape laid out for asking many questions about it quickly. Its own way of lying is along its longest walls. */
 export class Ground {
   readonly shape: Shape;
@@ -41,12 +44,33 @@ export class Ground {
 
   has(x: number, z: number): boolean {
     const { lines } = this;
+    // Of a shape with many walls only those are looked at that pass as far north or south as this.
+    const bands = lines.length > MANY * 4 ? (this.bands ??= this.banded()) : null;
+    const band = bands && bands.lists[Math.floor((z - bands.from) / bands.each)];
+    if (bands && !band) return false;
     let inside = false;
-    for (let i = 0; i < lines.length; i += 4) {
+    const n = band ? band.length : lines.length / 4;
+    for (let k = 0; k < n; k++) {
+      const i = band ? (band[k] as number) : k * 4;
       const [az, bz] = [lines[i + 1] as number, lines[i + 3] as number];
       if (az > z !== bz > z && x < (((lines[i + 2] as number) - (lines[i] as number)) * (z - az)) / (bz - az) + (lines[i] as number)) inside = !inside;
     }
     return inside;
+  }
+
+  private bands: { from: number; each: number; lists: number[][] } | null = null;
+  private banded(): { from: number; each: number; lists: number[][] } {
+    const { lines } = this;
+    let [from, to] = [Infinity, -Infinity];
+    for (let i = 1; i < lines.length; i += 2) [from, to] = [Math.min(from, lines[i] as number), Math.max(to, lines[i] as number)];
+    const count = Math.min(200, Math.ceil(lines.length / 8));
+    const each = (to - from) / count + 1e-9;
+    const lists = Array.from({ length: count + 1 }, (): number[] => []);
+    for (let i = 0; i < lines.length; i += 4) {
+      const [a, b] = [lines[i + 1] as number, lines[i + 3] as number];
+      for (let k = Math.floor((Math.min(a, b) - from) / each); k <= Math.floor((Math.max(a, b) - from) / each); k++) lists[k]?.push(i);
+    }
+    return { from, each, lists };
   }
 
   /** Metres to the nearest wall, from either side of it. */

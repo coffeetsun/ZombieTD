@@ -13,7 +13,7 @@ import { type Shop, shopLook, shopsOn } from '../../../../src/sim/building/shop.
 import { propsAndMap } from '../../../../src/sim/city/props.ts';
 import type { Building, PlacePoint } from '../../../../src/sim/place/shape.ts';
 import { furnitureFlaws } from '../../../helpers/furniture.ts';
-import { solid, square, street, town } from '../../../helpers/places.ts';
+import { placeOf, solid, square, street, town } from '../../../helpers/places.ts';
 
 /** A building of shops of these trades along the street. */
 function made(ring: number[], floors: number, trades: readonly Trade[], wide: number, seed = 1, more: Partial<Building> = {}): Frame {
@@ -135,3 +135,14 @@ test('behind a shopfront a light burns all night', () => {
   const lamps = litOf(plan, frame, 1);
   for (const s of shops) for (const id of s.rooms.keys()) expect(lamps[id]).toBeLessThan(0.05);
 });
+
+test('a room behind two shops is one of them’s, and furnished once', () => {
+  const place = placeOf('marina-bay-sands');
+  const frame = frameOf(place, 192, 1, propsAndMap(place, 1).doors) as Frame;
+  const plan = planFloor(frame, 0, 1) as FloorPlan;
+  const shops = shopsOn(plan, frame, 1);
+  const rooms = shops.flatMap((s) => [...s.rooms.keys()]);
+  expect(new Set(rooms).size).toBe(rooms.length);
+  const { placed, map } = runAll(furnishing(plan, frame, 1));
+  expect(furnitureFlaws(plan, frame, placed, map)).toEqual([]);
+}, 60_000);

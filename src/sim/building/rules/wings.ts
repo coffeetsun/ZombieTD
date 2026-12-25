@@ -105,7 +105,7 @@ export function* wing(frame: Frame, storey: Storey, { rule, programme, wide, rea
     const walks = new Corridors(rest, own, { reach, most: 22, wide });
     // A small piece of floor beside a hall opens into the hall.
     if (own.length > 0 || g.size > 70) yield* walks.grow(true);
-    const paths = ground ? entrances(frame, g, own, walks) : [];
+    const paths = ground ? yield* entrances(frame, g, own, walks) : [];
     const wish = ground ? wishes.find((w) => (w.use === 'reception' || w.use === 'front-desk') && g.has(w.door.x - w.door.nx * 0.45, w.door.z - w.door.nz * 0.45)) : undefined;
     const box = wish && hallOf(wish, frame, { ...storey, shapes: [rest] }, own, [], (x, z) => walks.has(x, z));
     walked.push(walks);

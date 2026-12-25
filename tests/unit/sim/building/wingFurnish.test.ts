@@ -7,6 +7,7 @@ import { litOf } from '../../../../src/sim/building/lamps.ts';
 import type { FloorPlan } from '../../../../src/sim/building/plan.ts';
 import { planFloor } from '../../../../src/sim/building/rules/index.ts';
 import { propsAndMap } from '../../../../src/sim/city/props.ts';
+import { wingOn } from '../../../../src/sim/building/wing.ts';
 import type { Building } from '../../../../src/sim/place/shape.ts';
 import type { WalkMap } from '../../../../src/sim/city/walk.ts';
 import { furnitureFlaws, lackingShops } from '../../../helpers/furniture.ts';
@@ -123,3 +124,14 @@ test('halls and corridors of a hospital are lit all night, and wards are not', (
     if (wards.length > 0) expect(Math.max(...wards)).toBeGreaterThan(0.2);
   }
 });
+
+test('a police station with three floors below ground is furnished all the way down', () => {
+  for (const seed of [1, 2, 3, 4]) for (const kind of ['police_fire', 'hospital'] as const) {
+    const f = made(kind, square(0, 0, 30, 21), 2, seed, { name: 'Police Station', basements: 3 });
+    for (const a of every(f, seed)) {
+      expect(a.placed.length).toBeGreaterThan(5);
+      // Every place in a list of colours is counted from nought, whatever the seed.
+      for (let s = 1; s < 150; s++) expect(wingOn(a.plan, f, s)?.people.wall).toBeGreaterThanOrEqual(0);
+    }
+  }
+}, 60_000);

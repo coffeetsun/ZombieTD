@@ -6,10 +6,9 @@ import type { Steps } from '../../core/steps.ts';
 import { type Brush, CUT, fillArea, fillRings, FLOOR, MeshBuilder, type MeshData, SURFACE } from '../city/mesh.ts';
 import { corners, INNER, longOf, OUTER } from './cores.ts';
 import type { Frame } from './frame.ts';
-import { homesOf } from './home.ts';
 import type { Placed } from './furnish.ts';
 import { looksOf } from './household.ts';
-import { type Leaf, leavesIn } from './leaves.ts';
+import { frontsOf, type Leaf, leafSteps } from './leaves.ts';
 import type { FloorPlan, InnerDoor, Room, Wall } from './plan.ts';
 import type { Storey } from './storeys.ts';
 import { balconyGlass, LEAST, type Line, lineOf, type Opening, outsideOn, windowsOn } from './windows.ts';
@@ -160,11 +159,11 @@ export function* insideSteps(plan: FloorPlan, frame: Frame, storey: Storey, kind
   const walls: Standing[] = [];
   const leaves: Leaves[] = [];
   const inner: InnerLeaf[] = [];
-  const between = new Map(leavesIn(plan, frame, seed, things).map((l) => [plan.doors[l.door], l]));
+  const between = new Map((yield* leafSteps(plan, frame, seed, things)).map((l) => [plan.doors[l.door], l]));
   yield { done: 0, total: 1 };
   const looks = looksOf(plan, frame, seed, kind);
-  // Every flat has a door to the corridor, and it is shut.
-  const fronts = new Set((frame.rule === 'flats' ? homesOf(plan, frame) : []).flatMap((h) => (h.door ? [h.door] : [])));
+  // Every home has a door to the corridor or the landing, and it is shut.
+  const fronts = frontsOf(plan, frame);
 
   for (const [i, room] of plan.rooms.entries()) {
     floorOf(rooms.mesh, room, looks[i] as RoomLook, plan, frame, base + FLOOR + HAIR);

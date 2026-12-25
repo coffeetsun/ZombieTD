@@ -248,7 +248,7 @@ function* schemeOf(frame: Frame, storey: Storey, cores: readonly Core[], rng: Rn
         ways = new Corridors(shape, own, { ...(reach === undefined ? {} : { reach }), most: 14 + Math.floor(g.size / 1200) });
         yield* ways.grow(true);
       }
-      const halls = storey.floor === 0 ? entrances(frame, g, own, ways) : [];
+      const halls = storey.floor === 0 ? yield* entrances(frame, g, own, ways) : [];
       // Where the main door opens right into the corridor, all of that is the lobby.
       const through = storey.floor === 0 && frame.doors.some((d) => d.kind === 'main' && (ways?.has(d.x - d.nx * 0.5, d.z - d.nz * 0.5) ?? false));
       const shared = (x: number, z: number): string | null => {

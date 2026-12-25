@@ -2,15 +2,13 @@ import * as THREE from 'three';
 import { insideIndex } from '../../content/surfaces.ts';
 import { PLACES } from '../../art/furniture/pictures.ts';
 import type { InnerLeaf, Leaves } from '../../sim/building/insideMesh.ts';
-import { OPEN } from '../../sim/building/leaves.ts';
+import { OPEN, WIDE_OPEN } from '../../sim/building/leaves.ts';
 import { SURFACE } from '../../sim/city/mesh.ts';
 
 /** Metres from a door at which it opens, and seconds that takes. */
 const [NEAR, SWING] = [1.5, 0.28];
 /** Metres to its side at which somebody is still before it. */
 const ASIDE = 0.35;
-/** Radians. */
-const WIDE_OPEN = 1.75;
 const TEXELS = 32;
 
 /** How far open each door is. Pure, for tests: `y` is the height of the feet. */

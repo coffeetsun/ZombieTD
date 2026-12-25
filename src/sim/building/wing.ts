@@ -37,7 +37,7 @@ export function wingOn(plan: FloorPlan, frame: Frame, seed: number): WingOn | nu
   const luck = createRng(seed).fork('wing', frame.id);
   const turn = (): number => luck.int(0, 59);
   // A whole house buys the same of everything; each floor has walls of its own.
-  const people: Household = { who: 'one', tidy: luck.pick([1, 1, 2] as const), wealth: 1, era: 'new', wood: turn(), cloth: turn(), paint: turn(), wall: turn() + plan.floor + 1, floor: turn(), tiles: turn() };
+  const people: Household = { who: 'one', tidy: luck.pick([1, 1, 2] as const), wealth: 1, era: 'new', wood: turn(), cloth: turn(), paint: turn(), wall: turn() + Math.abs(plan.floor), floor: turn(), tiles: turn() };
   return { trade: clinic ? 'hospital' : (frame.station ?? 'police'), rooms, people };
 }
 

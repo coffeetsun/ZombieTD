@@ -100,3 +100,13 @@ describe.each(Object.entries(BIG))('a hospital of six floors in %s', (_, ring) =
     });
   });
 });
+
+test('without a floor below, the mortuary and the laundry are on the ground floor', () => {
+  for (const seed of [1, 2, 3]) {
+    const f = made(square(0, 0, 48, 25), 5, seed);
+    expect(f.storeys.some((s) => s.floor < 0)).toBe(false);
+    const p = plan(f, 0, seed);
+    expect(planFlaws(p, f)).toEqual([]);
+    for (const use of ['mortuary', 'washhouse', 'emergency', 'medicines']) expect(count(p, use), use).toBeGreaterThanOrEqual(1);
+  }
+});

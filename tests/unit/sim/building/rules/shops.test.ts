@@ -2,11 +2,11 @@ import { describe, expect, test } from 'vitest';
 import type { Trade } from '../../../../../src/content/trades.ts';
 import { type Frame, frameOf } from '../../../../../src/sim/building/frame.ts';
 import type { FloorPlan } from '../../../../../src/sim/building/plan.ts';
-import { planFloor } from '../../../../../src/sim/building/rules/index.ts';
+import { planFloor, planSteps } from '../../../../../src/sim/building/rules/index.ts';
 import { propsAndMap } from '../../../../../src/sim/city/props.ts';
 import type { Building, PlacePoint } from '../../../../../src/sim/place/shape.ts';
 import { planFlaws } from '../../../../helpers/floors.ts';
-import { solid, square, street, town } from '../../../../helpers/places.ts';
+import { placeOf, solid, square, street, town } from '../../../../helpers/places.ts';
 import { shopFlaws, shopsOf } from '../../../../helpers/shops.ts';
 
 const TRADES: Trade[] = ['clothes', 'noodles', 'pharmacy', 'cafe', 'salon', 'convenience', 'restaurant', 'books', 'bar', 'hardware', 'office', 'clinic'];
@@ -99,3 +99,30 @@ test('shops under flats and in malls have back rooms where there is space', () =
     for (const s of shops) if (s.area >= 40) expect(s.rooms.length, `${kind} ${s.trade} ${s.area}`).toBeGreaterThan(1);
   }
 });
+
+test('a shop at the side of a building is large enough to be one, or none', () => {
+  const place = placeOf('shibuya-crossing');
+  const { doors } = propsAndMap(place, 1);
+  let [all, tiny] = [0, 0];
+  for (const [i, b] of place.buildings.entries()) {
+    if (!['shop', 'food'].includes(b.kind) || i % 3 !== 0) continue;
+    const frame = frameOf(place, i, 1, doors);
+    if (!frame || (frame.storeys.find((s) => s.floor === 0)?.area ?? 0) < 60) continue;
+    for (const s of shopsOf(plan(frame, 0))) {
+      all++;
+      if (s.room.area < 6) tiny++;
+    }
+  }
+  expect(all).toBeGreaterThan(50);
+  expect(tiny / all).toBeLessThan(0.02);
+}, 60_000);
+
+test('no single step of cutting a large ground floor takes long', () => {
+  const place = placeOf('shibuya-crossing');
+  const frame = frameOf(place, 73, 1, propsAndMap(place, 1).doors) as Frame;
+  let steps = 0;
+  const it = planSteps(frame, 0, 1);
+  while (!it.next().done) steps++;
+  // It was 112: the ways in from the doors were all looked for in one go.
+  expect(steps).toBeGreaterThan(150);
+}, 60_000);

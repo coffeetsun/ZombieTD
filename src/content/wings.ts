@@ -47,8 +47,8 @@ export const WING_ROOMS = {
   scrub: room(3.6, 12, 1.7),
   recovery: room(22, 74, 3.6, { door: BED }),
   laboratory: room(16, 54, 3, { light: 'glass' }),
-  mortuary: room(16, 64, 3.2, { door: BED }),
-  washhouse: room(16, 70, 3),
+  mortuary: room(16, 64, 3.2, { light: 'dark', near: 'bay', door: BED }),
+  washhouse: room(16, 70, 3, { near: 'bay' }),
   // Stations.
   bureau: room(11, 68, 2.7, { light: 'glass' }),
   interview: room(7.5, 17, 2.3, { light: 'dark' }),

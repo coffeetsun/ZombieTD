@@ -16,7 +16,7 @@ import type { Storey } from '../storeys.ts';
 import type { Tenant } from '../tenants.ts';
 import { bare, unitSteps } from './bare.ts';
 import { around, cutBy, entrances, type Hall, inBox, wellOf } from './blocks.ts';
-import { boxAt } from './boxes.ts';
+import { boxAt, overlap } from './boxes.ts';
 import { cutFlat } from './flatCuts.ts';
 import { panesFor } from './flats.ts';
 import type { Draft } from './judge.ts';
@@ -110,17 +110,17 @@ function* street(frame: Frame, storey: Storey, rng: Rng, all: Trade | null): Ste
     const behind = [...frame.tenants.doors].map(([index, tenant]): Behind => ({ index, tenant, door: frame.doors[index] as Door })).filter((b) => inside(b.door));
     const mains = frame.doors.filter((d, i) => d.kind === 'main' && !frame.tenants.doors.has(i) && inside(d));
     // The way to the stairs, unless the main door is a shop's own.
-    let hall: Hall[] = own.length > 0 && behind.length > 0 ? entrances(frame, g, own, null, { half: HALL, only: (d) => mains.includes(d) }) : [];
+    let hall: Hall[] = own.length > 0 && behind.length > 0 ? yield* entrances(frame, g, own, null, { half: HALL, only: (d) => mains.includes(d) }) : [];
     const [only] = behind;
     // One door for a shop and for all who live and work above it: a passage to the stairs, where enough is left beside it.
     let beside: Shape | null = null;
     if (only && behind.length === 1 && only.door.kind === 'main' && own.length > 0 && frame.kind !== 'supermarket' && frame.storeys.some((s) => s.floor > 0)) {
-      const passage = entrances(frame, g, own, null, { half: HALL, only: (d) => d === only.door });
+      const passage = yield* entrances(frame, g, own, null, { half: HALL, only: (d) => d === only.door });
       const taken = (x: number, z: number): boolean => coreUse(own, x, z) !== null || passage.some((h) => inBox(h.box, x, z));
       const free = regions(shape, drawnOn([...coreLines(own), ...passage.flatMap((h) => around(h.box))]), (x, z) => (taken(x, z) ? -1 : 0), []).left.sort((a, b) => sizeOf(b) - sizeOf(a));
       const [most] = free;
       const all = free.reduce((sum, f) => sum + sizeOf(f), 0);
-      if (most && sizeOf(most) > Math.max(ENOUGH, all * 0.62) && new Plot(most, turnOf(only.door), (x, z) => passage.some((h) => inBox(h.box, x, z)), []).way > FRONT) [hall, beside] = [passage, most];
+      if (most && sizeOf(most) > Math.max(ENOUGH, all * 0.62) && new Plot(most, turnOf(only.door), (x, z) => passage.some((h) => inBox(h.box, x, z)), [], sizeOf(most) > 130).way > FRONT) [hall, beside] = [passage, most];
     }
     const wells = own.filter((c) => c.open);
     const well = (x: number, z: number): boolean => hall.length > 0 && wells.some((c) => offBox(c, wellOf(c), x, z) < INNER / 2);
@@ -230,10 +230,12 @@ function* strips(frame: Frame, storey: Storey, g: Ground, behind: readonly Behin
       boxes.push({ i, box: u.corner });
       lines.push(...around(u.corner));
     }
-    // Where no box fits, at least nobody's wall ends in the door.
+    // Where none fits beside the others, as much of their floor as makes a shop. Failing that the door is a second one of theirs.
     for (const i of side) {
       if (boxes.some((b) => b.i === i)) continue;
-      const box = boxAt((behind[i] as Behind).door, -1.1, 1.1, -1, 2.2);
+      const box = squeezed(g, (behind[i] as Behind).door, frame.doors, cores, boxes.map((b) => b.box));
+      yield STOP;
+      if (!box) continue;
       boxes.push({ i, box });
       lines.push(...around(box));
     }
@@ -249,6 +251,26 @@ function* strips(frame: Frame, storey: Storey, g: Ground, behind: readonly Behin
   };
   return { lines: lines.filter((l) => touches(g, l)), nameAt };
 }
+
+/** The box behind a door that is nearest to a small shop in size and in shape, clear of stairs and of what is behind other doors. */
+function squeezed(g: Ground, d: Door, doors: readonly Door[], cores: readonly Core[], taken: readonly [number, number][][]): [number, number][] | null {
+  const shut = [...doors.filter((o) => o !== d).map((o) => boxAt(o, -o.width / 2 - 0.6, o.width / 2 + 0.6, 0, 1.8)), ...taken, ...cores.flatMap((c) => [corners(c, [-1.2, -c.lane, longOf(c), c.lane], 0.1), ...(liftBox(c) ? [corners(c, [-1.2, ...(liftBox(c) as Box).slice(1)] as Box, 0.1)] : [])])];
+  let best: { box: [number, number][]; cost: number } | null = null;
+  for (const left of SIDES) for (const right of SIDES) for (let deep = 2.4; deep <= SIDE_DEEP; deep += 0.6) {
+    const area = (left + right) * deep;
+    if (area < KIOSK) continue;
+    const cost = Math.abs(area - SMALL_SHOP) / SMALL_SHOP + Math.abs(Math.log((left + right) / deep)) * 0.4 + Math.abs(left - right) * 0.05;
+    if (best !== null && cost >= best.cost) continue;
+    const inner = boxAt(d, -left + 0.05, right - 0.05, 0.35, deep - 0.05);
+    if (!g.holds(inner) || shut.some((o) => overlap(inner, o))) continue;
+    best = { box: boxAt(d, -left, right, -1, deep), cost };
+  }
+  return best && best.box;
+}
+/** Square metres: the least that is a shop, and what is wished for where there is little. */
+const [KIOSK, SMALL_SHOP] = [10, 20];
+/** Metres to one side of its door. */
+const SIDES = [0.9, 1.4, 1.9, 2.5, 3.2, 4] as const;
 
 const touches = (g: Ground, [ax, az, bx, bz]: Seg): boolean => {
   const long = Math.hypot(bx - ax, bz - az);

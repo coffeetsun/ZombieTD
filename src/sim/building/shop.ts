@@ -52,6 +52,8 @@ export function shopsOn(plan: FloorPlan, frame: Frame, seed: number): Shop[] {
   fronts.sort((a, b) => along(a.room) - along(b.room) || a.room.id - b.room.id);
   const base = Array.from({ length: 6 }, () => luck.int(0, 59));
   const old = isOld(frame);
+  // A back room with a way to two shops is the first one's.
+  const claimed = new Set<number>();
   const out = fronts.map(({ room, trade }, id): Shop => {
     const own = luck.fork('shop', room.id);
     const turn = (i: number): number => (base[i] as number) + id;
@@ -59,7 +61,9 @@ export function shopsOn(plan: FloorPlan, frame: Frame, seed: number): Shop[] {
     for (const [r] of rooms) for (const d of plan.doors) {
       const other = d.a === r ? d.b : d.b === r ? d.a : -1;
       const use = plan.rooms[other]?.use ?? '';
-      if (backOf(use) && !rooms.has(other)) rooms.set(other, use as BackUse);
+      if (!backOf(use) || claimed.has(other)) continue;
+      claimed.add(other);
+      rooms.set(other, use as BackUse);
     }
     return {
       id,
