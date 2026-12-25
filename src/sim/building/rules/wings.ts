@@ -96,7 +96,8 @@ export function* wing(frame: Frame, storey: Storey, { rule, programme, wide, rea
   const walked: Corridors[] = [];
   const lacking: WingUse[] = [];
   const blocks: Block[] = [];
-  const panes = panesFor(frame, storey);
+  // Each floor is cut by itself, so only its own windows count.
+  const panes = panesFor({ ...frame, storeys: [storey] }, storey);
   const rests = kept.length === 0 ? storey.shapes : storey.shapes.flatMap((s) => pieces(s, kept, (x, z) => (taken(x, z) ? 1 : 0)).filter((p) => p.name === 0).map((p) => p.shape));
   for (const rest of rests) {
     const g = groundOf(rest);
@@ -159,7 +160,9 @@ export function* wing(frame: Frame, storey: Storey, { rule, programme, wide, rea
     const [cell, part] = rect.room.split(' ');
     return { use: rect.use, name: rect.room, home: CELLS + Number(cell), ...(part === undefined ? { entry: true } : {}), keep: true };
   };
-  return yield* cutFloor(frame, storey, { lines, useAt, order: [], leads, widths }, ...rule);
+  const plan = yield* cutFloor(frame, storey, { lines, useAt, order: [], leads, widths }, ...rule);
+  // A corner that a stair cut off from its room is a closet.
+  return { ...plan, rooms: plan.rooms.map((r) => (r.area < (wingRoom(r.use)?.size[0] ?? 0) * 0.6 ? { ...r, use: 'stock' } : r)) };
 }
 
 const HALLS: ReadonlySet<string> = new Set(HALL_USES);
@@ -349,7 +352,8 @@ function assign(blocks: readonly Block[], cells: readonly Cell[], must: readonly
     const [least, most] = room.size;
     let v = c.size < least ? 5 + (14 * (least - c.size)) / least : c.size > most ? (5 * (c.size - most)) / most : 0;
     v += Math.max(0, room.across - 0.2 - c.square) * 14;
-    if (room.light === 'glass' && c.glass < 1) v += HOPELESS * 2;
+    if (room.door && c.front < room.door + 0.9) v += HOPELESS * 2;
+    if (room.light === 'glass' && c.glass < 1.5) v += HOPELESS * 2;
     if (room.light === 'dark' && c.glass > 1) v += 2.6;
     if (room.near) v += near(c, room.near) * 7;
     if (c.street && !PUBLIC.has(use)) v += HOPELESS * 2;
@@ -393,7 +397,7 @@ function assign(blocks: readonly Block[], cells: readonly Cell[], must: readonly
     const before = cells[c.behind]?.use;
     const use = (before && BEHIND_OF[before]) ?? 'stock';
     // Too large for what usually is there: what is in front goes on behind it.
-    c.use = cost(c, use) < HOPELESS ? use : cost(c, 'stock') < HOPELESS || !before ? 'stock' : before;
+    c.use = cost(c, use) < HOPELESS ? use : cost(c, 'stock') < HOPELESS || !before || cost(c, before) >= HOPELESS ? 'stock' : before;
   }
   return all;
 }
@@ -417,7 +421,7 @@ function corner(plot: Plot, rects: readonly Rect[], c: Cell, i: number, use: Win
     if (k < 0 || n < 0) continue;
     const [size, square] = [m.size[n] as number, m.square[n] as number];
     if (size < cut.size[0] || size > cut.size[1] * 1.3 || square < cut.across - 0.3 || (m.shared[k * m.rooms.length + n] as number) < FRONT) continue;
-    if ((m.front[k] as number) < 2 || (m.loose[k] as number) > 1.5 || (m.square[k] as number) < own.across - 0.1 || (own.light === 'glass' && (m.glass[k] as number) < 1)) continue;
+    if ((m.front[k] as number) < 2.1 || (m.loose[k] as number) > 1.5 || (m.square[k] as number) < own.across - 0.1 || (own.light === 'glass' && (m.glass[k] as number) < 1.5)) continue;
     return b;
   }
   return null;

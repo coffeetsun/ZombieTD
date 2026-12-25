@@ -57,7 +57,7 @@ export const WARD_PIECES = {
   'table-steel-long': piece('table', 0.78, 2.1, 0.92, 'own', STEEL, { stand: 'any' }),
   'washer-hall': piece('machine', 1.15, 1.1, 1.82, 'own', STEEL, { stand: 'front' }),
   'press-roll': piece('machine', 2.2, 0.9, 1.22, 'own', ['paint 2', 'tile 3'], { stand: 'front' }),
-  'cart-sacks': store(1.0, 0.6, 1.08, 'own', ['metal 3'], { goods: 'clothes', stand: 'any' }),
+  'cart-sacks': store(1.0, 0.6, 1.08, 'own', STEEL, { goods: 'clothes', stand: 'any' }),
 
   'bars-walk': piece('decor', 2.6, 0.74, 0.95, 'own', ['wood 2', 'metal 3'], { stand: 'any' }),
   'ball-large': piece('decor', 0.65, 0.65, 0.65, 'own', ['blue 2', 'green 1', 'red 1']),

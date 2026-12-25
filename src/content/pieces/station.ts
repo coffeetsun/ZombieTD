@@ -10,7 +10,7 @@ export const STATION_PIECES = {
   'bars-open': piece('wall', 0.82, 0.07, 2.25, 'own', DARK),
   'wall-cell': piece('wall', 1.15, 0.12, 2.25, 'own', ['plaster 2', 'tile 3', 'paint 1']),
   'bunk-cell': piece('bed', 0.74, 1.95, 0.6, 'own', ['blue 1', 'asphalt 2', 'green 0'], { stand: 'any' }),
-  'toilet-steel': piece('toilet', 0.4, 0.56, 0.92, 'own', ['metal 3'], { stand: 'front' }),
+  'toilet-steel': piece('toilet', 0.4, 0.56, 0.92, 'own', ['metal 3', 'metal 2'], { stand: 'front' }),
   'bench-wait': piece('seat', 1.8, 0.5, 0.86, 'own', ['wood 2', 'wood 1', 'metal 2']),
   'rack-guns': store(1.15, 0.42, 1.95, 'own', DARK, { goods: 'weapons' }),
   'cupboard-rounds': store(0.7, 0.45, 1.3, 'own', PAINT, { goods: 'weapons' }),
@@ -42,5 +42,5 @@ export const STATION_PIECES = {
   'pole-slide': piece('decor', 0.8, 0.8, 2.5, 'own', ['metal 3', 'yellow 1']),
   'boots-row': piece('decor', 1.2, 0.34, 0.36, 'own', ['asphalt 1', 'yellow 0']),
   'tool-chest': store(0.8, 0.48, 1.05, 'own', ['red 1', 'blue 1', 'metal 1'], { goods: 'tools' }),
-  'lamp-alarm': piece('light', 0.32, 0.2, 0.32, 'own', ['red 1'], { hangs: 2.05 }),
+  'lamp-alarm': piece('light', 0.32, 0.2, 0.32, 'own', ['red 1', 'red 0'], { hangs: 2.05 }),
 } as const satisfies Record<string, Piece>;

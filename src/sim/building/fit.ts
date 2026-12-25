@@ -254,7 +254,12 @@ export class Fit {
     }
     for (const g of glass) {
       if (g.room !== id) continue;
+      const wall = plan.walls[g.wall];
+      const way = wall && wall.rooms[0] === id ? 1 : -1;
+      const line = wall && lineOf(wall);
       const face = this.faces.find((f) => {
+        // Two walls may lie back to back where the map's outline doubles over.
+        if (line && (f.nx * line.lx + f.nz * line.lz) * way < 0.9) return false;
         const [px, pz] = [(g.ax + g.bx) / 2 - f.x, (g.az + g.bz) / 2 - f.z];
         const t = px * f.ax + pz * f.az;
         return Math.abs(px * f.nx + pz * f.nz + (f.outer ? OUTER : INNER / 2)) < 0.05 && t > 0 && t < f.long;
