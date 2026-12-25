@@ -16,10 +16,38 @@
 
 - **Part 1, step 7: insides for homes.** Branch `claude/part1-step7-homes`. Blocks of flats have corridors, flats with numbers beside their doors, and lobbies with letter boxes; flats are cut in a dozen ways, houses in ten. 142 kinds of furniture and small things are fitted to every room by pattern, by who lives there, how tidy they are and how old the building is. Balconies are open to the air. Lamps are lit at night where the windows are. Floors in older saves stay as they were and are furnished. Twelve pictures: `docs/look/homes.html`.
 
+- **Part 1, step 8a: shops, food, hospitals, police and fire stations.** Branch `claude/part1-step8a-shops`. Every point on the map is a shop, a bar, a doctor or whatever else it really is, on a floor of its own, and its rooms are full of that: 28 trades, some 300 new things. Shops have stock, a kitchen or an office behind them; supermarkets have aisles, tills and cold rooms. Hospitals have wards, a theatre, X-ray, a pharmacy and a mortuary; police stations cells and an armoury; fire stations engines behind their bay. Doors between rooms swing. The middle of deep blocks is laundries, bicycles and common rooms in place of storage. New games have a few doors more (doors rule 2); no door of an old save has moved, and its floors stay as they were and are furnished (save version 5). Sixteen pictures: `docs/look/shops.html`.
+
 ## Next
 
-- **The owner looks at steps 5 to 7 on the iPad** (lists below).
-- **Part 1, step 8a: insides for supermarkets, shops, food, hospitals, police and fire stations.** Its plan is `docs/superpowers/plans/2026-12-25-part1-step8a-shops-food-hospitals.md`. It also gives inner doors their leaves, clears the storage out of deep blocks, and gives the doors rule versions.
+- **The owner looks at steps 5 to 8a on the iPad** (lists below).
+- **Part 1, step 8b: insides for offices, schools, hotels and malls.** It needs a plan. `rules/wings.ts` was made so that such buildings need only a programme of rooms, furniture and looks. Industry, stations, public buildings, car parks and the rest are 8c.
+
+## Numbers from step 8a
+
+In the cloud, on one core of a busy machine, which is slower than the iPad. All floors up to the third and the highest, of buildings with shops, hospitals and stations.
+
+| | Shibuya | Sapporo | Levittown | Marina Bay Sands | Boston |
+|---|---|---|---|---|---|
+| Floors by rule (shops, hospital, station), and fallen back | 1,051, 9, 0; 1 | 120, 0, 0; 1 | 13, 0, 0; 0 | 19, 0, 0; 0 | 43, 29, 7; 1 |
+| Shops, practices and offices, and things in each | 2,119, 87 | 372, 163 | 30, 515 | 39, 281 | 159, 197 |
+| Points of those buildings with no floor | 50 of 1,555 | 12 of 163 | 0 of 27 | 0 of 14 | 0 of 49 |
+| Plan: half under, mean, worst | 22, 41, 565 ms | 41, 71, 545 ms | 17, 62, 221 ms | 37, 75, 366 ms | 73, 98, 493 ms |
+| Furniture: half under, mean, worst | 22, 89, 1,405 ms | 114, 293, 6,297 ms | 160, 824, 5,867 ms | 151, 411, 2,537 ms | 139, 254, 2,210 ms |
+
+The worst are halls of 2,700 to 10,300 m². The work is spread over frames, 4 ms of each and 8 for somebody at a door, and the longest single step of furnishing is 50 ms here. A hall of 10,000 m² may need some ten seconds after one comes to its door. About one room in a hundred lacks what it is for. A floor of flats of 11,600 m² takes 8 s to plan (the largest there is; it was 17 until its search was made quicker).
+
+| Inside | High: triangles / calls | Medium: triangles / calls |
+|---|---|---|
+| A supermarket of 4,851 m² | 140,991 / 76 | 60,316 / 50 |
+| A ward corridor | 107,099 / 81 | 49,918 / 54 |
+| The largest hospital floor, from 60 m | 174,389 / 96 | 97,168 / 71 |
+| A police station | 96,722 / 84 | 46,933 / 61 |
+| A mall floor of 4,156 m² | 75,649 / 60 | 30,785 / 37 |
+| A street in Shibuya | 167,646 / 70 | 69,689 / 46 |
+| The largest block of Sapporo, from 60 m | 159,308 / 97 | 86,528 / 71 |
+
+All are inside the budget, the last one too, which was 9 calls over it at Medium: furniture is drawn in patches of 14 m now. Script is about 1 ms a frame.
 
 ## Numbers from step 7
 
@@ -89,6 +117,7 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 
 ## For the owner, whenever they like
 
+- **Step 8a:** open `docs/look/shops.html`, then on the iPad walk along a street of shops and into five of them, up a narrow block of bars and places to eat, through a supermarket, and in a place with a hospital from its entrance to a ward. Can you tell at once what each place is? Do any two feel like the same room? Do the doors between rooms swing as you expect, or are they in the way? Is it smooth in a supermarket at 画质 高? **A new game is needed for the engines behind their bay**: old saves keep their doors.
 - **Step 7:** open `docs/look/homes.html`, then on the iPad walk into a house, and up a block into five or six flats on one floor. Do they feel like different people's homes? Is there too much in them, or too little? Is anything in the way when you walk? Does a house open quickly enough after the first tap?
 - **Step 6, on the iPad:** is going in by a second tap what you expect? Is it always clear where you are, on the stairs too? Does it stay smooth when you come near many doors, or climb a tower? Are the lift's buttons easy to hit? Is the camera inside close enough, or too close?
 - **Step 5, on the iPad:** does a tap ever turn the camera, or a drag ever walk? Is walking to a far spot smooth? Do the doors read as doors? Is 随机 fun, and is anything missing from the person's lists?
@@ -98,8 +127,10 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 
 ## To know
 
-- **What looks weakest in homes:** the middle of a very deep block has no windows, so it is storage, and there can be a lot of it. Some large rooms in very large houses are half empty. Doors between rooms are open frames; only front doors have a leaf. Curtains hang on one side where the wall is short.
-- Nothing in homes can be opened, taken or used yet, and nobody is at home.
+- **What looks weakest in shops, hospitals and stations, in order.** Very large hospitals have big stores and meeting rooms far from any window, now and then one behind the other. Where a stair stands in the middle of a small floor the shop goes around it and is crooked. In some narrow blocks the stairs are reached only through a shop (105 of 277 in Shibuya), because there is one door. Large halls are only lit evenly.
+- **What looks weakest in homes:** Some large rooms in very large houses are half empty. Curtains hang on one side where the wall is short. `docs/look/homes.html` was made before inner doors had leaves.
+- Nothing can be opened, taken or used yet, and nobody is there. The cells of a police station stand open; they are furniture, so that one sees through the bars.
+- The things in a room that `holds` something say what (`goods`): medicine in pharmacies, clinics and hospitals, weapons in the armoury, food, tools, clothes.
 - The lens is 40 degrees (`LENS` in `src/render/stage.ts`), so that the person, who is drawn leaning back to face the camera, fills a sixth of the screen's height at the default view.
 - A new version of the app waits until the game is fully closed and opened again.
 
@@ -111,7 +142,7 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 - **From step 6, what looks weakest, in order.** Rooms are empty, so large ones are plain floors. Rooms on deep floors are long and narrow: the bare rule only cuts blocks into strips. Halls in malls have few features. The sun does not come in through windows.
 - A place file says nothing about basements, so the frame decides: half of the flat blocks, offices and malls of 600 m² and more have one level.
 - A building that says it has one floor but is over 9 m tall, and is no hall, gets the floors that its windows show.
-- One wing of a mall at Marina Bay Sands (2,629 m²) has no door of its own, because the map gives two pieces 17 m apart as one building and the doors are fixed. It cannot be entered. The same for three of four small houses in one outline.
+- In saves from before step 8a one wing of a mall at Marina Bay Sands (2,629 m²) has no door of its own, and cannot be entered. The same for three of four small houses in one outline. New games have doors there.
 - Where a building is too small or narrow for a stair 1.2 m wide, the stair is narrower and steeper, down to 0.7 m, and some have no lift though they have five floors.
 - The reach check asks that the largest part of each room can be walked to. Corners cut off by a stair or a sharp angle are about 0.1% of the floor (0.5% in Shibuya).
 - Where the map puts one building inside another, the inner one stands in the rooms of the outer one.
@@ -123,7 +154,7 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 - A mall or station has a door for each shop the map lists in it, as far as they fit, so long fronts are rows of doors 3 m apart.
 - A door on a building whose every part begins above the ground (none in the landmarks) has a place but is not drawn. The same for outlines under 1 square metre.
 - Under a bridge lower than 1.9 m nobody passes, except where a street runs there: then the person's head goes through the deck.
-- Car parks show a door for people and no way in for cars. That is for step 8c.
+- Car parks have a way in for cars since step 8a, in new games. What is behind it is for step 8c.
 - The person's eye colour and the shape of their face are kept but not shown; the person screen does not offer them.
 - A new game that starts in a closed courtyard is moved to the nearest open ground.
 - Railway land is walkable; only the tracks block. A street drawn over water can be walked on even if the map did not call it a bridge.

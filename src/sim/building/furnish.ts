@@ -394,7 +394,10 @@ class RoomJob {
         // In a shop every table is laid.
         if (list === other && other.length === 0 && this.trade !== null) other.push(...shuffled(rng, small));
         const id = list.length > 0 && rng.next() < chance ? list.shift() : undefined;
-        if (id) this.setOn(id, placed, piece, slots === 1 ? 0 : ((i + 0.5) / slots - 0.5) * piece.size[0]);
+        if (!id) continue;
+        this.setOn(id, placed, piece, slots === 1 ? 0 : ((i + 0.5) / slots - 0.5) * piece.size[0]);
+        // In a hall there are hundreds of tables.
+        yield STOP;
       }
     }
     yield STOP;
