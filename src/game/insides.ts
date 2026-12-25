@@ -50,6 +50,8 @@ export interface Insides extends Ways {
   floors(): readonly LiveFloor[];
   /** Every floor that somebody has stepped onto, for the save. */
   visited(): Visited;
+  /** How many those are. */
+  steppedOn(): number;
 }
 
 /** What the save keeps of insides. */
@@ -64,6 +66,7 @@ interface Held {
 export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonly Door[], seed: number, before: Visited = { floors: {}, stairs: {} }, now: () => number = () => performance.now()): Insides {
   const held = new Map<number, Held | null>();
   const visited: Visited = { floors: { ...before.floors }, stairs: { ...before.stairs } };
+  let steppedOn = Object.keys(visited.floors).length;
   const seenOf = (building: number): Seen => (id, floor) => {
     const stored = visited.floors[floorName(id, floor)];
     return stored ? unpackFloor(stored, building, floor) : null;
@@ -77,6 +80,7 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     const name = floorName(house.frame.id, inside.floor);
     if (visited.floors[name]) return;
     visited.floors[name] = packFloor(plan);
+    steppedOn++;
     visited.stairs[house.frame.id] ??= storedCores(house.frame.cores);
   };
   const CELL = 40;
@@ -200,6 +204,7 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
       for (let i = 0; i < 3; i++) update(at, () => false);
     },
     visited: () => visited,
+    steppedOn: () => steppedOn,
     floors: () => (list ??= [...held.values()].flatMap((h) => [...(h?.live.values() ?? [])])),
   };
 }

@@ -25,6 +25,7 @@ import type { Look } from '../sim/person/look.ts';
 import type { PlaceFile } from '../sim/place/shape.ts';
 import type { Clock } from '../sim/world/clock.ts';
 import type { Save } from '../sim/save/shape.ts';
+import type { Hold } from '../sim/save/store.ts';
 import { showAreaMap } from '../ui/areaMap.ts';
 import { button, h } from '../ui/dom.ts';
 import { notify } from '../ui/notice.ts';
@@ -38,6 +39,7 @@ import { createInsides, type Insides, type Visited } from './insides.ts';
 import { createRide, type Ride } from './lift.ts';
 import { createPlayClock } from './playClock.ts';
 import type { SaveStore } from './saves.ts';
+import { createKeeper } from './keeper.ts';
 import { createWalk, LONGEST, type Walk } from './walker.ts';
 import { createWorldTime, type WorldTime } from './worldTime.ts';
 
@@ -235,6 +237,8 @@ export interface PlayDeps {
   ui: HTMLElement;
   store: SaveStore;
   save: Save;
+  /** This tab has the save to itself, until it is let go or another tab takes it. */
+  hold: Hold;
   quality: Quality;
   /** The player chose another level. */
   setQuality(quality: Quality): void;
@@ -242,8 +246,8 @@ export interface PlayDeps {
   setStick(stick: Stick | null): void;
   /** Tells tests and the curious what is there. */
   setWorld(world: World | null): void;
-  /** Back to the title. Everything of this game is gone by then. */
-  leave(): void;
+  /** Back to the title, which says why when there is a reason. Everything of this game is gone by then. */
+  leave(note?: string): void;
 }
 
 /** The same spot, or right outside when there is no such floor or stair in that building. */
@@ -273,7 +277,7 @@ export const playerAt = ({ x, z, level, inside }: Spot, place: PlaceFile): Save[
 
 /** The game itself: the player's own place, or the grey scene for saves from before there were places. */
 export async function startPlay(deps: PlayDeps): Promise<void> {
-  const { stage, view, canvas, ui, store, save } = deps;
+  const { stage, view, canvas, ui, store, save, hold } = deps;
   const { place } = save;
   let world: World | null = null;
   let look: Look = save.person;
@@ -288,38 +292,63 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
       world = await openWorld(stage, view, { place, look, start: startOf(save, place), doorsRule: save.doorsRule, visited: { floors: save.floors, stairs: save.stairs }, quality: deps.quality, seed: save.seed, clock: save.clock, onShort: () => notify(S.cannotReach) }, tell);
     } catch {
       notify(S.buildFailed);
+      hold.release();
       deps.leave();
       return;
     }
   }
 
   const clock = createPlayClock(save.playedSeconds, performance.now());
-  const keep = async (): Promise<void> => {
+  /** Once another tab has the save, or the game is left, nothing more is written. */
+  let left = false;
+  const write = async (): Promise<void> => {
+    if (left) return;
     const at = world?.walk.at();
     const player = at && place ? playerAt(at, place) : save.player;
     const kept = await store.write({ ...save, ...world?.insides.visited(), person: look, player, clock: world ? { ...world.time.clock() } : save.clock, playedSeconds: clock.seconds(performance.now()) }, Date.now());
     // Without storage the title already says that nothing is kept.
-    if (!kept.ok && store.usable) notify(S.notSaved);
+    if (kept.ok || !store.usable) return;
+    if (kept.error === 'changed-elsewhere') lost();
+    else notify(S.notSaved);
   };
+  const steppedOn = (): number => world?.insides.steppedOn() ?? 0;
+  const { keep, tick } = createKeeper(write, clock.seconds(performance.now()), steppedOn());
   const onVisibility = (): void => {
     if (document.visibilityState === 'visible') return clock.resume(performance.now());
     clock.pause(performance.now());
     void keep();
   };
+  // Not every way of closing the page hides it first.
+  const onPageHide = (): void => void keep();
   document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('pagehide', onPageHide);
 
-  const back = button(S.backToTitle, () => {
+  /** Play stops, and the game stands still. */
+  const halt = (): void => {
     back.disabled = true;
     document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('pagehide', onPageHide);
     stage.onFrame(null);
     stick?.remove();
     noTaps?.();
     deps.setStick(null);
-    void keep().then(() => {
-      deps.setWorld(null);
-      world?.dispose();
-      deps.leave();
-    });
+  };
+  const leave = (note?: string): void => {
+    if (left) return;
+    left = true;
+    deps.setWorld(null);
+    world?.dispose();
+    hold.release();
+    deps.leave(note);
+  };
+  /** Another tab goes on with this save. */
+  const lost = (): void => {
+    halt();
+    leave(S.takenOver);
+  };
+  const back = button(S.backToTitle, () => {
+    halt();
+    void keep().then(() => leave());
   });
   // The map covers the whole screen, so the 3D picture behind it rests.
   const openMap =
@@ -374,7 +403,10 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     stage.onFrame((dt) => {
       frame(dt, steer(stick.read(), view.orbit().yaw));
       lift?.show(world?.lift() ?? null);
+      tick(clock.seconds(performance.now()), steppedOn());
     });
   }
   stage.start();
+  hold.onAsked(keep);
+  hold.onLost(lost);
 }

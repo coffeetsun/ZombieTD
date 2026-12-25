@@ -4,6 +4,8 @@ import { err, ok } from '../../../src/core/result.ts';
 import { type ListedSave, openSaves, type SaveStore } from '../../../src/game/saves.ts';
 import { defaultLook } from '../../../src/sim/person/look.ts';
 import { newSave } from '../../../src/sim/save/shape.ts';
+import type { PlaceFile } from '../../../src/sim/place/shape.ts';
+import { twoBuildings } from '../sim/place/twoBuildings.ts';
 import v0Fixture from '../sim/save/fixtures/v0.json' with { type: 'json' };
 
 afterEach(() => vi.restoreAllMocks());
@@ -306,4 +308,178 @@ test('without storage a setting is simply not kept', async () => {
   const store = await openSaves();
   await store.writeSetting('quality', 'low');
   expect(await store.readSetting('quality')).toBeNull();
+});
+
+/** What lies in one store of the database, by its keys. */
+async function rawOf(factory: IDBFactory, store: string): Promise<Record<string, any>> {
+  const db = await new Promise<IDBDatabase>((resolve) => {
+    const request = factory.open('moshi');
+    request.onsuccess = () => resolve(request.result as unknown as IDBDatabase);
+  });
+  const from = db.transaction(store).objectStore(store);
+  const [keys, values] = [from.getAllKeys(), from.getAll()];
+  await new Promise((resolve) => (values.onsuccess = resolve));
+  db.close();
+  return Object.fromEntries(keys.result.map((k, i) => [String(k), values.result[i]]));
+}
+const placeA: PlaceFile = twoBuildings();
+const withPlace = { ...saveA, place: placeA };
+
+test('a tab never writes over what another one has written since', async () => {
+  const factory = new IDBFactory();
+  const [one, two] = [await openSaves(factory), await openSaves(factory)];
+  await one.write(withPlace, 1);
+  await two.load('a');
+  await two.write({ ...withPlace, playedSeconds: 500 }, 2);
+  expect(await one.write({ ...withPlace, playedSeconds: 3 }, 3)).toEqual(err('changed-elsewhere'));
+  expect(await one.write({ ...withPlace, playedSeconds: 4 }, 4)).toEqual(err('changed-elsewhere'));
+  expect(await two.load('a')).toEqual(ok({ ...withPlace, playedSeconds: 500 }));
+  // Whoever reads it again goes on from there.
+  await one.load('a');
+  expect(await one.write({ ...withPlace, playedSeconds: 600 }, 5)).toEqual(ok(undefined));
+  expect(await two.write({ ...withPlace, playedSeconds: 501 }, 6)).toEqual(err('changed-elsewhere'));
+});
+
+test('two writes of one tab right after each other are both its own', async () => {
+  const store = await openSaves(new IDBFactory());
+  await store.write(saveA, 1);
+  expect(await Promise.all([2, 3, 4].map((t) => store.write({ ...saveA, playedSeconds: t }, t)))).toEqual([ok(undefined), ok(undefined), ok(undefined)]);
+  expect(await store.load('a')).toEqual(ok({ ...saveA, playedSeconds: 4 }));
+});
+
+test('the place of a save is written once, and always comes back with it', async () => {
+  const factory = new IDBFactory();
+  const store = await openSaves(factory);
+  const put = vi.spyOn(IDBObjectStore.prototype, 'put');
+  await store.write(withPlace, 1);
+  expect(put).toHaveBeenCalledTimes(2);
+  await store.write({ ...withPlace, playedSeconds: 9 }, 2);
+  expect(put).toHaveBeenCalledTimes(3);
+  const later = await openSaves(factory);
+  const read = await later.load('a');
+  expect(read).toEqual(ok({ ...withPlace, playedSeconds: 9 }));
+  put.mockClear();
+  await later.write({ ...(read.ok ? read.value : saveA), playedSeconds: 10 }, 3);
+  expect(put).toHaveBeenCalledTimes(1);
+  expect((await rawOf(factory, 'saves')).a).toMatchObject({ apart: true, save: { place: null, playedSeconds: 10 } });
+  expect(JSON.parse(await exported(later, 'a'))).toEqual({ game: 'moshi', version: 5, save: { ...withPlace, playedSeconds: 10 } });
+  await later.remove('a');
+  expect([await rawOf(factory, 'saves'), await rawOf(factory, 'places')]).toEqual([{}, {}]);
+});
+
+test('a save that was kept in one piece is read, and its place is put apart by the next write', async () => {
+  const factory = new IDBFactory();
+  await new Promise<void>((resolve) => {
+    const request = factory.open('moshi', 2);
+    request.onupgradeneeded = () => {
+      request.result.createObjectStore('saves', { keyPath: 'id' });
+      request.result.createObjectStore('settings');
+    };
+    request.onsuccess = () => {
+      request.result.close();
+      resolve();
+    };
+  });
+  await putRaw(factory, { id: 'a', savedAt: 1, save: withPlace });
+  const store = await openSaves(factory);
+  expect(await store.load('a')).toEqual(ok(withPlace));
+  expect(await store.write({ ...withPlace, playedSeconds: 1 }, 2)).toEqual(ok(undefined));
+  expect((await rawOf(factory, 'places')).a).toEqual(placeA);
+  expect(await (await openSaves(factory)).load('a')).toEqual(ok({ ...withPlace, playedSeconds: 1 }));
+});
+
+test('a save deleted in another tab while it is played is whole again after the next write', async () => {
+  const factory = new IDBFactory();
+  const [one, two] = [await openSaves(factory), await openSaves(factory)];
+  await one.write(withPlace, 1);
+  await two.remove('a');
+  expect(await one.write({ ...withPlace, playedSeconds: 2 }, 2)).toEqual(ok(undefined));
+  expect(await two.load('a')).toEqual(ok({ ...withPlace, playedSeconds: 2 }));
+});
+
+test('a save whose place is gone is damaged, not one without a place', async () => {
+  const factory = new IDBFactory();
+  const store = await openSaves(factory);
+  await putRaw(factory, { id: 'a', savedAt: 1, apart: true, save: saveA });
+  expect(await store.load('a')).toEqual(err('damaged'));
+});
+
+/** A factory that notes every connection it gave out. */
+function counted(): { factory: IDBFactory; opened: IDBDatabase[]; closed: () => number } {
+  const factory = new IDBFactory();
+  const opened: IDBDatabase[] = [];
+  let closed = 0;
+  const real = factory.open.bind(factory);
+  vi.spyOn(factory, 'open').mockImplementation((...args) => {
+    const request = real(...args);
+    request.addEventListener('success', () => {
+      const db = request.result as unknown as IDBDatabase;
+      opened.push(db);
+      const close = db.close.bind(db);
+      db.close = () => {
+        closed++;
+        close();
+      };
+    });
+    return request;
+  });
+  return { factory, opened, closed: () => closed };
+}
+
+test('there is one connection at a time, and none is left open', async () => {
+  const { factory, opened, closed } = counted();
+  const store = await openSaves(factory);
+  await store.write(saveA, 1);
+  // The browser dropped it: everybody who asks at once shares the next one.
+  opened[0]?.close();
+  await Promise.all([store.list(), store.load('a'), store.writeSetting('quality', 'low'), store.writeSetting('x', 'y'), store.write({ ...saveA, playedSeconds: 1 }, 2)]);
+  expect(opened).toHaveLength(2);
+  expect(closed()).toBeGreaterThanOrEqual(1);
+  expect(await store.readSetting('quality')).toBe('low');
+});
+
+test('storage that did not answer at the start is said so, not shown as a list with nothing in it, and trying again reads it', async () => {
+  const factory = new IDBFactory();
+  await (await openSaves(factory)).write(saveA, 1);
+  const real = factory.open.bind(factory);
+  vi.spyOn(factory, 'open').mockImplementationOnce(() => ({}) as never).mockImplementation(real);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const opening = openSaves(factory);
+  await vi.advanceTimersByTimeAsync(5_000);
+  const store = await opening;
+  // The title is not kept waiting a second time.
+  expect(await store.list()).toEqual(err('storage-failed'));
+  vi.useRealTimers();
+  expect((await listOf(store)).map((l) => l.id)).toEqual(['a']);
+  expect(store.usable).toBe(true);
+});
+
+test('storage that failed at the start is a failure for a save too, not a save that is gone', async () => {
+  const factory = new IDBFactory();
+  await (await openSaves(factory)).write(saveA, 1);
+  const real = factory.open.bind(factory);
+  const failing = () => {
+    const request: { onerror?: () => void; error: Error } = { error: new Error('lost') };
+    queueMicrotask(() => request.onerror?.());
+    return request as never;
+  };
+  vi.spyOn(factory, 'open').mockImplementationOnce(failing).mockImplementationOnce(failing).mockImplementation(real);
+  const store = await openSaves(factory);
+  expect(await store.load('a')).toEqual(err('storage-failed'));
+  expect(await store.load('a')).toEqual(ok(saveA));
+});
+
+test('the browser is asked once to keep our storage, after the first save', async () => {
+  let asked = 0;
+  const persist = async (): Promise<boolean> => ++asked > 0;
+  const store = await openSaves(new IDBFactory(), { persist });
+  await store.writeSetting('quality', 'low');
+  expect(asked).toBe(0);
+  await store.write(saveA, 1);
+  await store.write(saveA, 2);
+  expect(asked).toBe(1);
+  // One that throws or is not there does no harm.
+  const throwing = { persist: () => { throw new Error('no'); } };
+  expect(await (await openSaves(new IDBFactory(), throwing)).write(saveA, 1)).toEqual(ok(undefined));
+  expect(await (await openSaves(new IDBFactory(), {})).write(saveA, 1)).toEqual(ok(undefined));
 });

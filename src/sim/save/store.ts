@@ -12,12 +12,16 @@ export interface ListedSave {
 }
 
 export interface SaveStore {
-  /** False while storage is missing or has not opened. A write tries again, and may turn it true. */
+  /** False while storage is missing or has not opened. Whatever needs it tries again, and may turn it true. */
   readonly usable: boolean;
-  /** Empty when storage is not usable. An error means there may be saves that could not be read just now. */
+  /**
+   * Empty when this device has no storage for us at all: then `usable` is false. An error means there may be saves that
+   * could not be read just now, and asking again is worth it.
+   */
   list(): Promise<Result<ListedSave[], 'storage-failed'>>;
   load(id: string): Promise<Result<Save, SaveProblem | 'missing' | 'storage-failed'>>;
-  write(save: Save, now: number): Promise<Result<void, 'storage-failed'>>;
+  /** Nothing is written over what somebody else has written since this store last read or wrote that save. */
+  write(save: Save, now: number): Promise<Result<void, 'storage-failed' | 'changed-elsewhere'>>;
   remove(id: string): Promise<void>;
   exportText(id: string): Promise<Result<string, 'missing' | 'storage-failed'>>;
   importText(text: string, newId: string, now: number): Promise<Result<Save, SaveProblem | 'storage-failed'>>;
@@ -25,4 +29,21 @@ export interface SaveStore {
   readSetting(key: string): Promise<string | null>;
   /** One that cannot be kept is let go: it only has to be chosen again. */
   writeSetting(key: string, value: string): Promise<void>;
+}
+
+/** A save that this tab has to itself. */
+export interface Hold {
+  /** What to do when another tab asks for it: keep the last of the play. Only then is it let go. */
+  onAsked(keep: () => Promise<unknown>): void;
+  /** Told once it belongs to another tab, also when that was so already: nothing may be written here from then on. */
+  onLost(act: () => void): void;
+  release(): void;
+}
+
+/** Which tab has which save. A tab that is gone has none. */
+export interface Holds {
+  /** Null when another tab has it. */
+  hold(id: string): Promise<Hold | null>;
+  /** The same, but whoever has it must let go of it, and is waited for only a moment. */
+  take(id: string): Promise<Hold>;
 }
