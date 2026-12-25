@@ -25,6 +25,7 @@
 - **The owner looks at steps 5 to 8a on the iPad** (lists below).
 - **Part 1, step 8b: insides for offices, schools, hotels and malls.** Plan: `docs/superpowers/plans/2026-12-25-part1-step8b-offices-schools-hotels-malls.md`. `rules/wings.ts` was made so that such buildings need only a programme of rooms, furniture and looks. Industry, stations, public buildings, car parks and the rest are 8c.
 - **Part 1, step 8c: industry, stations, public buildings, car parks, small buildings and basements.** Plan: `docs/superpowers/plans/2026-12-25-part1-step8c-everything-else.md`. It starts after step 8b is merged.
+- **Part 1, step 9: finishing.** Plan: `docs/superpowers/plans/2026-12-25-part1-step9-finish.md`. Thin-data places, variety, Medium, export and import, and the weak spots seen most. It starts after step 8c is merged. After it, part 2 needs a design with the owner.
 
 ## Numbers from the fixes after 8a
 
