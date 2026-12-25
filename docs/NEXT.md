@@ -53,6 +53,8 @@ All 146 mall floors of the landmarks were planned as well: 4,829 shops. **An ord
 
 To stay in the budget no more than 34 patches of furniture are drawn at High and 12 at Medium, the nearest first.
 
+`npm test` takes 4 min 43 s on 4 processors (2,033 tests); the 1,782 tests from before the step take 4 min 24 s on the same day. To stay near that, a landmark's floors over 2,500 m² are looked at on the ground, in the middle and at the top only, and those over 10,000 m² on two floors.
+
 ## Numbers from the fixes after 8a
 
 In the cloud, one thing at a time on a quiet machine. The older tables below were made before this. Every plan and the furniture of every fourth building were compared before and after on all five landmarks (6,868 lines), and the houses of Marina Bay Sands with two more seeds: all the same.
@@ -178,7 +180,7 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 
 ## To know
 
-- **What looks weakest in offices, schools, hotels and malls, in order.** In a mall that is a bent ring or two streets long (four at Marina Bay Sands, 9 of 146 floors) straight concourses do not reach every stair: one goes through a shop. Where the map draws a mall over a hotel (Marina Bay Sands 1 and 109) a patch of the mall's floor lies in the hotel's lobby, and where it runs a railway through an office (Sapporo 102) the rails are seen through the floor. The deep middle of a large hotel floor is function rooms, treatment rooms and gyms, which is more of them than a hotel has. Large open offices have many sofas. A department store is one room in one colour from end to end. Lecture halls are flat.
+- **What looks weakest in offices, schools, hotels and malls, in order.** In a mall that is a bent ring or two streets long (four at Marina Bay Sands, 9 of 146 floors) straight concourses do not reach every stair: one goes through a shop. In one school (Harvard 74, an arm that narrows to a point) the second stair is reached through a classroom, and on some ground floors through the gym or by the street. Where the map draws a mall over a hotel (Marina Bay Sands 1 and 109) a patch of the mall's floor lies in the hotel's lobby, and where it runs a railway through an office (Sapporo 102) the rails are seen through the floor. The deep middle of a large hotel floor is function rooms, treatment rooms and gyms, which is more of them than a hotel has. Large open offices have many sofas. Large fitness rooms have their machines along the walls and an empty middle. A department store is one room in one colour from end to end. Lecture halls are flat.
 - The map's finer words (law firm, preschool) are not in a place file, so which firm or school a building has comes from its size, its shops and the seed.
 - **What looks weakest in shops, hospitals and stations, in order.** Very large hospitals have meeting rooms far from any window, one beside the other. Where a stair stands in the middle of a small floor the shop goes around it and is crooked. In some narrow blocks the stairs are reached only through a shop (95 of 277 in Shibuya), because there is one door. One place to eat in sixteen, of an awkward shape, has no kitchen behind its counter. Large halls are only lit evenly.
 - **What looks weakest in homes:** Some large rooms in very large houses are half empty. Curtains hang on one side where the wall is short. `docs/look/homes.html` was made before inner doors had leaves.
