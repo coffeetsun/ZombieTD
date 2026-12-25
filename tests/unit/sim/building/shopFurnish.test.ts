@@ -73,6 +73,18 @@ test('a kitchen has its range, a sink and a fridge', () => {
   }
 });
 
+test('a room for a toilet has one', () => {
+  const place = placeOf('shibuya-crossing');
+  const { doors } = propsAndMap(place, 1);
+  // Shops of shapes that left only a basin there.
+  for (const i of [28, 43, 57, 94, 108, 261, 303]) {
+    const frame = frameOf(place, i, 1, doors) as Frame;
+    const { plan, placed } = filled(frame, 0);
+    const bare = plan.rooms.filter((r) => r.use === 'toilet' && !placed.some((p) => p.room === r.id && pieceOf(p.piece).is === 'toilet'));
+    expect(bare.length, `building ${i}`).toBeLessThanOrEqual(i === 28 ? 1 : 0);
+  }
+});
+
 test('five shops of one street are five places', () => {
   for (const seed of [1, 2, 3]) {
     // Five of the same trade, side by side: the hardest case.

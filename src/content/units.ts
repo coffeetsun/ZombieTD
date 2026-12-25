@@ -19,7 +19,8 @@ export const BACK_ROOMS = {
   galley: room(7.5, 90, 2.1),
   /** Behind a thick door, for meat and milk. */
   cold: room(5, 45, 1.9),
-  toilet: room(2.6, 9, 1.4),
+  /** Any narrower, with its door in the middle, and no place is left for the toilet. */
+  toilet: room(2.9, 9, 1.65),
   'back-office': room(5.5, 22, 2),
   staffroom: room(8, 34, 2.2),
   changing: room(8, 40, 2.2),
@@ -33,6 +34,8 @@ export const BACK_ROOMS = {
   armoury: room(3.6, 9, 1.6),
 } as const satisfies Record<string, BackRoom>;
 export type BackUse = keyof typeof BACK_ROOMS;
+/** Where many rooms share little space, as in a practice or a police post, a toilet takes less. */
+export const SMALL_TOILET: BackRoom = room(2.6, 9, 1.4);
 
 const TRADE_SET: ReadonlySet<string> = new Set(TRADES);
 export const isTrade = (use: string): use is Trade => TRADE_SET.has(use);

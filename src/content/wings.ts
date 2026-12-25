@@ -1,4 +1,4 @@
-import { BACK_ROOMS } from './units.ts';
+import { BACK_ROOMS, SMALL_TOILET } from './units.ts';
 
 /**
  * The rooms of large buildings with a purpose, hospitals and stations so far: how large each is, whether it wants
@@ -19,7 +19,8 @@ export interface WingRoom {
   open?: true;
 }
 const room = (least: number, most: number, across: number, more: Omit<WingRoom, 'size' | 'across'> = {}): WingRoom => ({ size: [least, most], across, ...more });
-const { consult, treat, toilet, stock, staffroom, changing, meeting, dispensary } = BACK_ROOMS;
+const { consult, treat, stock, staffroom, changing, meeting, dispensary } = BACK_ROOMS;
+const toilet = SMALL_TOILET;
 const back = ({ size: [least, most], across }: { size: readonly [number, number]; across: number }, more: Omit<WingRoom, 'size' | 'across'> = {}): WingRoom => room(least, most, across, more);
 /** A bed is wheeled through these. */
 const BED = 1.2;
