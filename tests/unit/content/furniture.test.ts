@@ -29,7 +29,7 @@ test('things are as large as they are', () => {
 
 test('there are enough patterns for each kind of room', () => {
   const least: Partial<Record<Role, number>> = { living: 10, bedroom: 10, child: 4, kitchen: 8, bath: 6, entry: 4, balcony: 4, dining: 3, utility: 3, corridor: 3, lobby: 3 };
-  for (const [role, n] of Object.entries(least)) expect(PATTERNS[role as Role].length, role).toBeGreaterThanOrEqual(n);
+  for (const [role, n] of Object.entries(least)) expect(PATTERNS[role as Role]?.length, role).toBeGreaterThanOrEqual(n);
   for (const list of [...Object.values(PATTERNS), ...Object.values(ZONES), KITCHENS_IN]) expect(new Set(list.map((p) => p.name)).size).toBe(list.length);
 });
 

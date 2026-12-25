@@ -27,8 +27,11 @@ const PASS = 5;
 /** Metres of wall that a door between two rooms needs, by the coarse count of squares. */
 export const DOOR_RUN = 1.5;
 
-/** A pane: its two ends on the line of the outside. */
-export type Pane = readonly [ax: number, az: number, bx: number, bz: number];
+/**
+ * A pane: its two ends on the line of the outside. Where several floors are cut alike, on which of them it is there, one
+ * bit for each, and how many floors that is about.
+ */
+export type Pane = readonly [ax: number, az: number, bx: number, bz: number, on?: number, of?: number];
 
 /** What came of one way of cutting, for each room. */
 export interface Measured {
@@ -49,6 +52,8 @@ export interface Measured {
 
 export class Plot {
   readonly shape: Shape;
+  private readonly turn: number;
+  private readonly isWay: (x: number, z: number) => boolean;
   readonly size: number;
   /** How wide and how deep. */
   readonly wide: number;
@@ -70,6 +75,8 @@ export class Plot {
   readonly rows: number;
   private readonly base: Uint8Array;
   private readonly glass: { i: number; long: number }[] = [];
+  private on = 0;
+  private of = 1;
   /** Stretches with glass, along p and along q: no wall should end there. */
   readonly panesP: [number, number, side: number][] = [];
   readonly panesQ: [number, number, side: number][] = [];
@@ -82,6 +89,7 @@ export class Plot {
 
   constructor(shape: Shape, turn: number, isWay: (x: number, z: number) => boolean, panes: readonly Pane[], rough = false, solid: (x: number, z: number) => boolean = () => false) {
     this.shape = shape;
+    [this.turn, this.isWay] = [turn, isWay];
     this.rough = rough;
     this.cell = rough ? COARSE : FINE;
     this.size = groundOf(shape).size;
@@ -143,7 +151,7 @@ export class Plot {
         if (q > 1 && q < this.deep - 1) this.turnsQ.push(q);
       }
     }
-    for (const [ax, az, bx, bz] of panes) {
+    for (const [ax, az, bx, bz, on = 1, of = 1] of panes) {
       const long = Math.hypot(bx - ax, bz - az);
       const n = Math.max(1, Math.round(long / this.cell));
       const [nx, nz] = [(bz - az) / long, -(bx - ax) / long];
@@ -152,13 +160,27 @@ export class Plot {
       if (way === 0) continue;
       for (let i = 0; i < n; i++) {
         const t = (i + 0.5) / n;
-        const square = this.squareAt(ax + (bx - ax) * t + nx * way * 0.2, az + (bz - az) * t + nz * way * 0.2);
-        if (square >= 0 && this.base[square] === 0) this.glass.push({ i: square, long: long / n });
+        // Along a wall that is a little slanted the squares begin further in.
+        for (const deep of rough ? [0.2, 0.5] : [0.2]) {
+          const square = this.squareAt(ax + (bx - ax) * t + nx * way * deep, az + (bz - az) * t + nz * way * deep);
+          if (square < 0 || this.base[square] !== 0) continue;
+          let share = 0;
+          for (let bit = 0; bit < of; bit++) share += (on >> bit) & 1;
+          this.glass.push({ i: square, long: ((long / n) * share) / of });
+          this.on |= on;
+          this.of = Math.max(this.of, of);
+          break;
+        }
       }
       const [a, b, m] = [this.toOwn(ax, az), this.toOwn(bx, bz), this.toOwn(mx, mz)];
       if (Math.abs(a[0] - b[0]) > Math.abs(a[1] - b[1])) this.panesP.push([Math.min(a[0], b[0]), Math.max(a[0], b[0]), m[1]]);
       else this.panesQ.push([Math.min(a[1], b[1]), Math.max(a[1], b[1]), m[0]]);
     }
+  }
+
+  /** A part of it, to be cut on: the same way in, no glass. */
+  like(part: Shape): Plot {
+    return new Plot(part, this.turn, this.isWay, [], true);
   }
 
   toOwn(x: number, z: number): [p: number, q: number] {
@@ -187,6 +209,13 @@ export class Plot {
     const [p, q] = this.toOwn(x, z);
     const [k, r] = [Math.floor(p / this.cell) + 1, Math.floor(q / this.cell) + 1];
     return k < 0 || r < 0 || k >= this.cols || r >= this.rows ? -1 : r * this.cols + k;
+  }
+
+  /** The share of the floors cut like this that have some glass here. */
+  get lit(): number {
+    let floors = 0;
+    for (let bit = 0; bit < this.of; bit++) floors += (this.on >> bit) & 1;
+    return floors / this.of;
   }
 
   /** Metres of glass in the whole of it. */

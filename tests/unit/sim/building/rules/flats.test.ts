@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { COMMON } from '../../../../../src/content/homes.ts';
 import { homesOf } from '../../../../../src/sim/building/home.ts';
 import { type Frame, frameOf } from '../../../../../src/sim/building/frame.ts';
 import type { FloorPlan, Room } from '../../../../../src/sim/building/plan.ts';
@@ -59,7 +60,8 @@ test('floors of one outline share their walls, and another seed cuts them anothe
   for (const rings of [SHAPES.slab, SHAPES.deep, SHAPES.L] as number[][][]) {
     const walls = (floor: number, seed: number): string => {
       const { rooms, walls: w, doors } = planned(made(block(rings, 30), 1), floor, seed);
-      return JSON.stringify([rooms.map((r) => [r.use, r.ring]), w, doors.filter((d) => d.outer === null)]);
+      // What a room is that everybody shares may differ from floor to floor.
+      return JSON.stringify([rooms.map((r) => [r.use in COMMON ? 'common' : r.use, r.ring]), w, doors.filter((d) => d.outer === null)]);
     };
     expect(walls(3, 1)).toBe(walls(7, 1));
     expect(walls(3, 1)).not.toBe(walls(3, 2));

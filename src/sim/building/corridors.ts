@@ -15,7 +15,7 @@ export interface Strip {
 /** Metres between the middles of a corridor's walls. */
 export const WIDE = 1.6;
 const HALF = WIDE / 2;
-/** A room reaches no further than this from its corridor. */
+/** A room reaches no further than this from its corridor, unless somebody asks for deeper ones. */
 const REACH = 9;
 const SHORTEST = 2;
 /** Square metres of floor that a corridor must bring near to be worth it. */
@@ -31,7 +31,12 @@ export class Corridors {
   private readonly cores: readonly Core[];
   private readonly boxes: [u0: number, v0: number, u1: number, v1: number][];
 
-  constructor(shape: Shape, cores: readonly Core[]) {
+  private readonly reach: number;
+  private readonly most: number;
+
+  /** `most` is how many there may be. */
+  constructor(shape: Shape, cores: readonly Core[], { reach = REACH, most = MOST }: { reach?: number; most?: number } = {}) {
+    [this.reach, this.most] = [reach, most];
     this.cores = cores;
     const quarter = Math.PI / 2;
     const [first] = cores;
@@ -111,7 +116,7 @@ export class Corridors {
 
   private near(s: Strip, u: number, v: number): boolean {
     const [along, across] = s.way === 'u' ? [u, v] : [v, u];
-    return Math.abs(across - s.line) < REACH && along > s.from - 3 && along < s.to + 3;
+    return Math.abs(across - s.line) < this.reach && along > s.from - 3 && along < s.to + 3;
   }
 
   private bay(c: Core): void {
@@ -172,8 +177,8 @@ export class Corridors {
         if (tries.length % 12 === 11) yield { done: 0, total: MOST };
       }
     }
-    while (this.strips.length < MOST) {
-      yield { done: this.strips.length, total: MOST };
+    while (this.strips.length < this.most) {
+      yield { done: this.strips.length, total: this.most };
       const group = this.groups();
       const apart = new Set(group).size;
       let best: { s: Strip; worth: number } | null = null;

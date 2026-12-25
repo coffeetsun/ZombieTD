@@ -52,5 +52,19 @@ export const LEADS: Readonly<Record<string, Readonly<Record<string, number>>>> =
   study: { closet: 7 },
 };
 
+/**
+ * What a block makes of floor that no window reaches: rooms for everybody who lives there. Square metres, from and to.
+ * Which of them is where is another matter on every floor. `store` comes last: nobody wants to see it twice.
+ */
+export const COMMON: Readonly<Record<string, readonly [from: number, to: number]>> = {
+  residents: [22, 170],
+  cycles: [13, 130],
+  laundry: [9, 75],
+  lockers: [9, 130],
+  plant: [8, 130],
+  refuse: [3, 15],
+  store: [0, 36],
+};
+
 /** Rooms that are no part of a home. */
-export const SHARED: ReadonlySet<string> = new Set(['corridor', 'lobby', 'core', 'lift', 'store', 'unit', 'hall']);
+export const SHARED: ReadonlySet<string> = new Set(['corridor', 'lobby', 'core', 'lift', 'unit', 'hall', ...Object.keys(COMMON)]);

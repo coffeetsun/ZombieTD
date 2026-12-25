@@ -1,5 +1,6 @@
 import { type Is, type Piece, type PieceId, pieceOf, stops } from '../../content/furniture.ts';
 import { ABOUT, type At, EXTRAS, type Group, KITCHENS_IN, NEEDS, ON_TOP, ON_WALLS, ON_WORKTOPS, type Part, type Pattern, PATTERNS, type Role, TIGHT, ZONES } from '../../content/patterns.ts';
+import { COMMON, SHARED } from '../../content/homes.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
 import type { Steps } from '../../core/steps.ts';
 import type { WalkMap } from '../city/walk.ts';
@@ -53,7 +54,7 @@ export function* furnishing(plan: FloorPlan, frame: Frame, seed: number): Steps<
   }
   for (const room of plan.rooms) {
     if (done.has(room.id)) continue;
-    const role: Role | null = room.use === 'corridor' || room.use === 'hall' ? 'corridor' : room.use === 'lobby' ? 'lobby' : room.use === 'store' ? 'store' : null;
+    const role: Role | null = room.use === 'corridor' || room.use === 'hall' ? 'corridor' : room.use === 'lobby' || room.use in COMMON ? (room.use as Role) : null;
     if (role) jobs.push({ room, role: plan.floor === 0 && room.use === 'hall' ? 'lobby' : role, people: shared, at: room.id });
   }
   for (const { room, role, people, at } of jobs) {
@@ -111,7 +112,7 @@ class RoomJob {
     const { role } = this;
     if (this.fit.faces.length === 0) return;
     if (role === 'open' || role === 'studio') this.name = yield* this.pattern(KITCHENS_IN, 'kitchen');
-    const list = role === 'bedsit' ? PATTERNS.studio : PATTERNS[role];
+    const list = (role === 'bedsit' ? PATTERNS.studio : PATTERNS[role]) ?? [];
     this.name = [this.name, yield* this.pattern(list, role)].filter((n) => n !== '').join(' + ');
     yield STOP;
     yield* this.needs();
@@ -146,7 +147,7 @@ class RoomJob {
     return best.name;
   }
 
-  private *lay({ groups }: Pattern, anyway: boolean): Steps<{ missed: number; count: number }> {
+  private *lay({ groups, rows }: Pattern, anyway: boolean): Steps<{ missed: number; count: number }> {
     let [missed, count] = [0, 0];
     this.last = null;
     for (const group of groups) {
@@ -157,6 +158,7 @@ class RoomJob {
         if (!anyway) return { missed, count };
       }
     }
+    if (rows) count += Math.min(3, yield* this.fit.rows(rows, this.rng, this.finish));
     return { missed, count };
   }
 
@@ -379,7 +381,7 @@ class RoomJob {
   private mats(every = true): void {
     for (const d of this.plan.doors) {
       if (d.a !== this.room.id && d.b !== this.room.id) continue;
-      if (every ? d.outer !== null || ['core', 'lift', 'store', 'lobby', 'hall', 'corridor'].includes(this.plan.rooms[d.a === this.room.id ? d.b : d.a]?.use ?? '') : d.outer === null) continue;
+      if (every ? d.outer !== null || SHARED.has(this.plan.rooms[d.a === this.room.id ? d.b : d.a]?.use ?? '') : d.outer === null) continue;
       if (this.rng.next() < (every ? 0.3 : 0.15)) continue;
       const way = d.a === this.room.id ? -1 : 1;
       const off = d.outer !== null ? 0.62 : 0.36;

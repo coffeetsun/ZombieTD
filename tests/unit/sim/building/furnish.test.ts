@@ -80,10 +80,11 @@ test('the same floor is furnished the same each time, from the save too', () => 
 
 test('homes beside each other are not alike', () => {
   const frame = made(square(0, 0, 60, 16), 'flats', 15);
-  const { plan, placed, patterns } = filled(frame, 2, 1);
-  const homes = homesOf(plan, frame);
-  expect(homes.length).toBeGreaterThan(5);
-  const looks = homes.map((h) => h.rooms.map((r) => `${plan.rooms[r]?.use}: ${patterns.get(r)}: ${placed.filter((p) => p.room === r).map((p) => `${p.piece} ${p.finish}`).join()}`).join('; '));
+  const looks = [1, 2, 3].flatMap((floor) => {
+    const { plan, placed, patterns } = filled(frame, floor, 1);
+    return homesOf(plan, frame).map((h) => h.rooms.map((r) => `${plan.rooms[r]?.use}: ${patterns.get(r)}: ${placed.filter((p) => p.room === r).map((p) => `${p.piece} ${p.finish}`).join()}`).join('; '));
+  });
+  expect(looks.length).toBeGreaterThan(12);
   expect(new Set(looks).size).toBe(looks.length);
 });
 

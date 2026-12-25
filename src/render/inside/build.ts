@@ -9,7 +9,7 @@ import type { Quality } from '../quality.ts';
 import { Furniture, layOut } from './furniture.ts';
 import type { Standing } from '../../sim/building/insideMesh.ts';
 import { wallsToCut, WallLevels, WHOLE } from './cut.ts';
-import { DoorLeaves } from './doors.ts';
+import { DoorLeaves, InnerLeaves } from './doors.ts';
 
 /** A floor as `game` hands it over. */
 export interface FloorToDraw {
@@ -49,6 +49,7 @@ class FloorView {
   private readonly stairs: THREE.Mesh | null;
   private readonly street: DoorLeaves | null;
   private readonly lifts: DoorLeaves | null;
+  private readonly inner: InnerLeaves | null;
   private readonly levels: WallLevels;
   private readonly texture: THREE.DataTexture;
   private readonly materials: THREE.Material[];
@@ -98,11 +99,15 @@ class FloorView {
     };
     this.street = leaves(false, outer);
     this.lifts = leaves(true, plain);
+    const things = furnitureMaterial(radius, light, this.texture);
+    this.materials.push(things);
+    this.inner = mesh.inner.length > 0 ? new InnerLeaves(mesh.inner, things) : null;
+    if (this.inner) this.group.add(this.inner.mesh);
     this.furniture = null;
     if (data.things.length > 0) {
-      const materials = { things: furnitureMaterial(radius, light, this.texture), shade: footMaterial(), glow: lampMaterial(light) };
+      const materials = { things, shade: footMaterial(), glow: lampMaterial(light) };
       Object.assign(materials.shade, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
-      this.materials.push(...Object.values(materials));
+      this.materials.push(materials.shade, materials.glow);
       this.furniture = new Furniture(laid, materials);
       this.group.add(this.furniture.group);
     }
@@ -127,6 +132,10 @@ class FloorView {
     if (this.stairs?.visible) this.cutStairs(camera, at);
     this.street?.update(at, dt);
     this.lifts?.update(at, dt, riding);
+    if (this.inner) {
+      this.inner.mesh.visible = !below;
+      this.inner.update(at, dt);
+    }
     if (this.furniture) {
       this.furniture.group.visible = !below;
       if (!below) this.furniture.update(at, camera.distanceTo(new THREE.Vector3(at.x, at.y, at.z)), quality, night, dt === Infinity);
@@ -166,6 +175,7 @@ class FloorView {
     for (const m of [this.rooms, this.shell, this.stairs]) m?.geometry.dispose();
     this.street?.dispose();
     this.lifts?.dispose();
+    this.inner?.dispose();
     this.furniture?.dispose();
     for (const m of this.materials) m.dispose();
     this.texture.dispose();

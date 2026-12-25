@@ -7,7 +7,9 @@ import { type Brush, CUT, fillArea, fillRings, FLOOR, MeshBuilder, type MeshData
 import { corners, INNER, longOf, OUTER } from './cores.ts';
 import type { Frame } from './frame.ts';
 import { homesOf } from './home.ts';
+import type { Placed } from './furnish.ts';
 import { looksOf } from './household.ts';
+import { type Leaf, leavesIn } from './leaves.ts';
 import type { FloorPlan, InnerDoor, Room, Wall } from './plan.ts';
 import type { Storey } from './storeys.ts';
 import { balconyGlass, LEAST, type Line, lineOf, type Opening, outsideOn, windowsOn } from './windows.ts';
@@ -58,6 +60,20 @@ export interface Leaves {
   own?: true;
 }
 
+/** The leaf of a door between two rooms. It wears a picture of the furniture's. */
+export interface InnerLeaf extends Pick<Leaf, 'look' | 'hinge' | 'rest' | 'into'> {
+  x: number;
+  z: number;
+  /** From its first room into its second. */
+  nx: number;
+  nz: number;
+  y: number;
+  width: number;
+  high: number;
+  /** Number of the wall it is in. */
+  wall: number;
+}
+
 export interface InsideMesh {
   plan: FloorPlan;
   /** Floors, the inner faces of walls, frames of glass: in tiles of the inside's stack. */
@@ -66,6 +82,7 @@ export interface InsideMesh {
   shell: Part;
   walls: Standing[];
   leaves: Leaves[];
+  inner: InnerLeaf[];
 }
 
 /** A door inside is this high, and one for lorries. */
@@ -135,13 +152,16 @@ function* solidIn(from: number, to: number, low: number, high: number, openings:
 }
 
 /** A floor of a building ready to draw. */
-export function* insideSteps(plan: FloorPlan, frame: Frame, storey: Storey, kind: Kind, seed = 1): Steps<InsideMesh> {
+export function* insideSteps(plan: FloorPlan, frame: Frame, storey: Storey, kind: Kind, seed = 1, things: readonly Placed[] = []): Steps<InsideMesh> {
   const { pieces } = frame;
   const { base, height: tall } = storey;
   const top = base + tall;
   const [rooms, shell] = [new Builder(), new Builder()];
   const walls: Standing[] = [];
   const leaves: Leaves[] = [];
+  const inner: InnerLeaf[] = [];
+  const between = new Map(leavesIn(plan, frame, seed, things).map((l) => [plan.doors[l.door], l]));
+  yield { done: 0, total: 1 };
   const looks = looksOf(plan, frame, seed, kind);
   // Every flat has a door to the corridor, and it is shut.
   const fronts = new Set((frame.rule === 'flats' ? homesOf(plan, frame) : []).flatMap((h) => (h.door ? [h.door] : [])));
@@ -186,7 +206,7 @@ export function* insideSteps(plan: FloorPlan, frame: Frame, storey: Storey, kind
     shell.note();
   }
   yield { done: 1, total: 1 };
-  return { plan, rooms: rooms.done(), shell: shell.done(), walls, leaves };
+  return { plan, rooms: rooms.done(), shell: shell.done(), walls, leaves, inner };
 
   function onBalcony(w: Wall): boolean {
     return w.rooms.some((r) => plan.rooms[r]?.use === 'balcony');
@@ -280,6 +300,13 @@ export function* insideSteps(plan: FloorPlan, frame: Frame, storey: Storey, kind
   }
 
   function moving(door: InnerDoor, high: number, w: Wall): void {
+    const own = between.get(door);
+    if (own) {
+      const { look, hinge, rest, into } = own;
+      between.delete(door);
+      inner.push({ look, hinge, rest, into, x: door.x, z: door.z, nx: door.nx, nz: door.nz, y: base + FLOOR, width: door.width, high: high - base - FLOOR, wall: walls.length });
+      return;
+    }
     const lift = [door.a, door.b].find((r) => plan.rooms[r]?.use === 'lift');
     if (door.outer === null && lift === undefined && !fronts.has(door)) return;
     // A door in a round front lies over two stretches of wall but moves once.

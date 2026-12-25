@@ -112,7 +112,7 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     const storey = h.house.storey(floor);
     if (!plan || !storey) return;
     const kind = place.buildings[building]?.kind ?? 'misc';
-    const mesh = yield* insideSteps(plan, h.house.frame, storey, kind, seed);
+    const mesh = yield* insideSteps(plan, h.house.frame, storey, kind, seed, h.house.things(floor));
     h.live.set(floor, { building, floor, base: storey.base, top: storey.base + storey.height, mesh, stairs: stairsMesh(h.house.frame, storey), cores: h.house.frame.cores, things: h.house.things(floor), lamps: lampsOf(plan, windowsOf(h.house.frame, plan), homesOf(plan, h.house.frame)) });
     list = null;
   }

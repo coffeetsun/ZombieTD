@@ -25,11 +25,11 @@ const [name = 'shibuya-crossing', kind = 'flats', floorText = '1', file = 'out/p
 export const COLOURS: Record<string, [number, number, number]> = {
   corridor: [120, 120, 126], lobby: [150, 140, 170], core: [70, 72, 80], lift: [50, 52, 60], store: [96, 92, 84], unit: [180, 170, 90], hall: [110, 110, 110],
   entry: [214, 206, 188], landing: [214, 206, 188], living: [240, 178, 96], open: [246, 150, 84], kitchen: [232, 92, 84], studio: [238, 196, 130], bedsit: [220, 190, 120], dining: [226, 128, 120],
-  bedroom: [126, 176, 226], study: [120, 200, 190], bath: [96, 214, 214], wc: [150, 226, 220], utility: [170, 200, 140], closet: [150, 130, 110], balcony: [150, 220, 130], cellar: [100, 96, 92], room: [200, 200, 200],
+  bedroom: [126, 176, 226], study: [120, 200, 190], bath: [96, 214, 214], wc: [150, 226, 220], utility: [170, 200, 140], closet: [150, 130, 110], balcony: [150, 220, 130], cellar: [100, 96, 92], room: [200, 200, 200], laundry: [120, 190, 220], cycles: [150, 170, 110], lockers: [170, 150, 120], plant: [130, 140, 160], residents: [230, 190, 150], refuse: [130, 120, 90],
 };
 const THINGS: Record<Is, [number, number, number]> = {
   bed: [70, 110, 200], storage: [150, 100, 60], seat: [70, 160, 90], table: [200, 150, 80], cooker: [220, 60, 50], fridge: [210, 225, 235], sink: [80, 190, 220],
-  toilet: [235, 235, 245], bath: [150, 215, 240], screen: [40, 40, 50], light: [255, 220, 90], decor: [200, 110, 170],
+  toilet: [235, 235, 245], bath: [150, 215, 240], screen: [40, 40, 50], light: [255, 220, 90], decor: [200, 110, 170], till: [250, 90, 160], counter: [180, 120, 200], machine: [90, 130, 140], engine: [230, 40, 40], wall: [60, 60, 70],
 };
 const [WIDE, SIZE, COLS] = [12, 420, 4];
 const png = new PNG({ width: SIZE * COLS, height: SIZE * 3 });

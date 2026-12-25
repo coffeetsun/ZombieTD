@@ -1,6 +1,7 @@
 import { type Piece, pieceOf, stops } from '../../content/furniture.ts';
-import type { At, Part } from '../../content/patterns.ts';
+import type { At, Part, Rows } from '../../content/patterns.ts';
 import type { Rng } from '../../core/rng.ts';
+import type { Steps } from '../../core/steps.ts';
 import { fill, type WalkMap } from '../city/walk.ts';
 import { at as inCore, type Core, INNER, longOf, OUTER } from './cores.ts';
 import { SHOULDER } from './floorWalk.ts';
@@ -423,7 +424,7 @@ export class Fit {
   }
 
   /** Puts a set at a spot. Null when what it cannot do without does not fit, or shuts a way. Else what was put there. */
-  put(parts: readonly Part[], o: Origin, mirror: 1 | -1, finish: (piece: Piece) => number, all = true): Placed[] | null {
+  put(parts: readonly Part[], o: Origin, mirror: 1 | -1, finish: (piece: Piece) => number, all = true, ask = true): Placed[] | null {
     const turn = Math.atan2(o.nz, o.nx);
     const before = this.snapshot();
     const out: Placed[] = [];
@@ -458,7 +459,7 @@ export class Fit {
       out.push(placed);
     }
     if (out.length === 0) return null;
-    if (!blocks && !out.some((p) => pieceOf(p.piece).stand)) return out;
+    if (!ask || (!blocks && !out.some((p) => pieceOf(p.piece).stand))) return out;
     if (this.walks()) return out;
     this.restore(before);
     return all && parts.some((p) => p.may) ? this.put(parts, o, mirror, finish, false) : null;
@@ -533,6 +534,103 @@ export class Fit {
     }
     return out.sort((a, b) => a.cost - b.cost)
       .slice(0, everywhere ? 400 : 40).map((s) => s.o);
+  }
+
+  /**
+   * Fills the open floor with rows. Every row lies along the walls of the room, whole aisles from the next and from
+   * everything else, and one that shuts a way is taken out again. Gives back how many units stand.
+   */
+  *rows({ units, aisle, end = aisle, front = 0, gap = 11, most = Infinity, lie = 'in' }: Rows, rng: Rng, finish: (piece: Piece) => number): Steps<number> {
+    const { ground: g } = this;
+    let [half, deep] = [0, 0];
+    for (const p of units.flat()) {
+      const [w, d] = pieceOf(p.piece).size;
+      const [along, across] = p.turn % 2 === 1 ? [d / 2, w / 2] : [w / 2, d / 2];
+      [half, deep] = [Math.max(half, Math.abs(p.u) + along), Math.max(deep, Math.abs(p.v) + across)];
+    }
+    const wide = half * 2 + 0.004;
+    const door = this.doorZones[0];
+    const [u0, v0, u1, v1] = g.box;
+    // 0 is along the room's own first way, 1 across it.
+    const inward = door && Math.abs(door.c * Math.cos(g.turn) + door.s * Math.sin(g.turn)) < 0.7 ? 1 : 0;
+    const wish = lie === 'long' || !door ? (u1 - u0 >= v1 - v0 ? 0 : 1) : lie === 'in' ? inward : 1 - inward;
+    const spot = (way: 0 | 1, s: number, t: number): [number, number] => g.fromOwn(...(way === 0 ? ([s, t] as const) : ([t, s] as const)));
+    const turn = (way: 0 | 1): number => g.turn + (way === 0 ? 0 : Math.PI / 2);
+    const near = this.standing.filter((o) => stops(o.piece, o.quad.y0));
+    /** Whether a slice of a row could be here with its aisles on both sides. */
+    const clear = (way: 0 | 1, s: number, t: number): boolean => {
+      const [x, z] = spot(way, s, t);
+      if (!g.has(x, z)) return false;
+      if (front > 0 && door && (x - door.x) * door.c + (z - door.z) * door.s + door.hd < front) return false;
+      const [c, k] = [Math.cos(turn(way)), Math.sin(turn(way))];
+      const q: Quad = { x, z, c: -k, s: c, hw: 0.06, hd: deep + aisle - 0.06, y0: 0, y1: 2 };
+      return !this.walls.some((w) => meet(w, q, 0)) && !near.some((o) => meet(o.quad, q, 0)) && !this.doorZones.some((d) => meet(d, { ...q, hd: deep + 0.35 }, 0));
+    };
+    interface Run {
+      t: number;
+      from: number;
+      count: number;
+    }
+    const lay = (way: 0 | 1, phase: number): { runs: Run[]; count: number } => {
+      const [s0, s1, t0, t1] = way === 0 ? [u0, u1, v0, v1] : [v0, v1, u0, u1];
+      const runs: Run[] = [];
+      let count = 0;
+      for (let t = t0 + deep + 0.3 + phase; t < t1 - deep && runs.length < 60; t += deep * 2 + aisle) {
+        let from: number | null = null;
+        for (let s = s0 + 0.1; s <= s1 + 0.12; s += 0.12) {
+          const ok = s < s1 && clear(way, s, t);
+          if (ok && from === null) from = s;
+          if (ok || from === null) continue;
+          let [a, b] = [from + end, s - 0.12 - end];
+          from = null;
+          // A long row is broken by a way through, once or more.
+          const parts = Math.max(1, Math.ceil((b - a) / gap));
+          const each = (b - a - (parts - 1) * aisle) / parts;
+          for (let k = 0; k < parts; k++, a += each + aisle) {
+            const n = Math.floor(each / wide + 1e-6);
+            if (n < 1) continue;
+            // All rows end on the same lines, so that they stand in rank.
+            b = a + each;
+            runs.push({ t, from: a + (each - n * wide) / 2, count: n });
+            count += n;
+          }
+        }
+      }
+      return { runs, count };
+    };
+    let best: { way: 0 | 1; runs: Run[]; worth: number } | null = null;
+    for (const way of [wish, 1 - wish] as (0 | 1)[]) {
+      for (let phase = 0; phase < deep * 2 + aisle; phase += 0.24) {
+        yield { done: 0, total: 1 };
+        const { runs, count } = lay(way, phase);
+        const worth = count * (way === wish ? 1.5 : 1) - runs.length * 0.05;
+        if (count > 0 && (best === null || worth > best.worth + 1e-6)) best = { way, runs, worth };
+      }
+    }
+    if (!best) return 0;
+    const { way, runs } = best;
+    const [nx, nz] = [-Math.sin(turn(way)), Math.cos(turn(way))];
+    let stand = 0;
+    let row = 0;
+    for (const { t, from, count } of runs) {
+      if (row >= most) break;
+      const before = this.snapshot();
+      let [put, kind, left] = [0, rng.int(0, units.length - 1), rng.int(2, 4)];
+      for (let k = 0; k < count; k++) {
+        // The same goods for a few metres, then the next.
+        if (left-- <= 0) [kind, left] = [kind + 1, rng.int(1, 3)];
+        const [x, z] = spot(way, from + (k + 0.5) * wide, t);
+        if (this.put(units[kind % units.length] as readonly Part[], { x, z, nx, nz }, 1, finish, true, false)) put++;
+      }
+      yield { done: 0, total: 1 };
+      if (put === 0) continue;
+      if (!this.walks()) this.restore(before);
+      else {
+        stand += put;
+        row++;
+      }
+    }
+    return stand;
   }
 
   /** Spots in the open, those with the most space around them first, lying as the walls do. */
