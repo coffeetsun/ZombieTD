@@ -1,4 +1,4 @@
-import { partOf, runAll, type Steps } from '../../core/steps.ts';
+import { fillAll, partOf, runAll, type Steps } from '../../core/steps.ts';
 import type { PlaceFile, Street } from '../place/shape.ts';
 import { type DeckLine, deckSteps, pierHalf, piersOf } from './bridges.ts';
 import { solidsOf } from './buildings.ts';
@@ -51,6 +51,8 @@ const COSTS = { lane: 15, street: 25, main: 60, crossing: 12, rail: 40 } as cons
 const CROSSING = 3.4;
 /** Distances are written along pieces of wall no longer than this. */
 const PIECE = 4;
+/** An outline is filled in with a stop after about so many squares and corners. */
+const FILLED = 50_000;
 
 /** How far the whole of it is, as every stop says. */
 type Done = { done: number; total: number };
@@ -59,8 +61,10 @@ export function* walkSteps(place: PlaceFile): Steps<WalkMap> {
   const { radius } = place;
   const width = Math.ceil((radius * 2) / CELL) + 2;
   const origin = (-width * CELL) / 2;
-  const map: WalkMap = { cell: CELL, originX: origin, originZ: origin, width, height: width, blocked: new Uint8Array(width * width), clear: new Int8Array(width * width).fill(SEES), cost: new Uint8Array(width * width).fill(EASY), decks: null, version: 0 };
   const total = place.buildings.length + place.streets.length;
+  const clear = yield* fillAll(new Int8Array(width * width), SEES, { done: 0, total });
+  const cost = yield* fillAll(new Uint8Array(width * width), EASY, { done: 0, total });
+  const map: WalkMap = { cell: CELL, originX: origin, originZ: origin, width, height: width, blocked: new Uint8Array(width * width), clear, cost, decks: null, version: 0 };
   yield { done: 0, total };
 
   const ways = place.streets.filter((s) => s.level === 'ground' && s.cls !== 'rail');
@@ -78,12 +82,11 @@ export function* walkSteps(place: PlaceFile): Steps<WalkMap> {
 
   const wet = new Uint8Array(water.length > 0 ? width * width : 0);
   for (const { rings } of water) {
-    fill(map, rings, (i) => (wet[i] = 1));
-    yield { done: 0, total };
+    yield* fillSteps(map, rings, { done: 0, total }, (i) => (wet[i] = 1));
   }
   const railed = new Uint8Array(rails.length > 0 ? width * width : 0);
-  for (const [n, s] of rails.entries()) {
-    if (n % 5 === 4) yield { done: 0, total };
+  for (const s of rails) {
+    yield { done: 0, total };
     fillStrip(map, s.pts, s.width, (i) => (railed[i] = 1));
   }
   yield { done: 0, total };
@@ -105,9 +108,9 @@ export function* walkSteps(place: PlaceFile): Steps<WalkMap> {
     }
     yield { done: ways.length, total };
   };
-  if (pier.length > 0) yield* each(paved, 10, ({ rings }) => fill(map, rings, (i) => (pier[i] = 1)));
+  if (pier.length > 0) for (const { rings } of paved) yield* fillSteps(map, rings, { done: ways.length, total }, (i) => (pier[i] = 1));
   for (let i = 0; i < street.length; i++) {
-    if (i % 400_000 === 0) yield { done: ways.length, total };
+    if (i % 50_000 === 0) yield { done: ways.length, total };
     if (street[i]) continue;
     if (railed[i]) map.blocked[i] = RAIL;
     else if (wet[i] && !pier[i]) map.blocked[i] = WATER;
@@ -118,7 +121,7 @@ export function* walkSteps(place: PlaceFile): Steps<WalkMap> {
     const crossed = (x: number, z: number): boolean => near(street, x, z) || near(pier, x, z);
     for (const { rings } of water) for (const ring of rings) yield* edgeSteps(ring, { done: ways.length, total }, (a, b, c, d) => stamp(map, a, b, c, d, (x, z) => !crossed(x, z)));
     const overWater = (x: number, z: number): boolean => near(wet, x, z) && !crossed(x, z);
-    yield* each(ways, 8, (s) => sides(s.pts, wayWidth(s), (a, b, c, d, nx, nz) => stamp(map, a, b, c, d, (x, z) => overWater(x + nx * 0.3, z + nz * 0.3))));
+    yield* each(ways, 2, (s) => sides(s.pts, wayWidth(s), (a, b, c, d, nx, nz) => stamp(map, a, b, c, d, (x, z) => overWater(x + nx * 0.3, z + nz * 0.3))));
     for (const { rings } of paved) {
       for (const ring of rings) {
         yield* edgeSteps(ring, { done: ways.length, total }, (a, b, c, d) => {
@@ -130,7 +133,7 @@ export function* walkSteps(place: PlaceFile): Steps<WalkMap> {
     }
   }
   if (railed.length > 0) {
-    yield* each(rails, 2, (s) => {
+    yield* each(rails, 1, (s) => {
       sides(s.pts, s.width, (a, b, c, d) => stamp(map, a, b, c, d, (x, z) => !near(street, x, z)));
       // Their ends and bends are round.
       for (let i = 0; i + 1 < s.pts.length; i += 2) {
@@ -139,7 +142,7 @@ export function* walkSteps(place: PlaceFile): Steps<WalkMap> {
       }
     });
     const overRail = (x: number, z: number): boolean => near(railed, x, z) && !near(street, x, z);
-    yield* each(ways, 8, (s) => sides(s.pts, wayWidth(s), (a, b, c, d, nx, nz) => stamp(map, a, b, c, d, (x, z) => overRail(x + nx * 0.3, z + nz * 0.3))));
+    yield* each(ways, 2, (s) => sides(s.pts, wayWidth(s), (a, b, c, d, nx, nz) => stamp(map, a, b, c, d, (x, z) => overRail(x + nx * 0.3, z + nz * 0.3))));
   }
 
   yield { done: ways.length, total };
@@ -150,7 +153,8 @@ export function* walkSteps(place: PlaceFile): Steps<WalkMap> {
   yield { done: ways.length, total };
 
   for (let n = 0; n < place.buildings.length; n++) {
-    yield { done: place.streets.length + n, total };
+    const now = { done: place.streets.length + n, total };
+    yield now;
     for (const solid of solidsOf(place.buildings[n] as PlaceFile['buildings'][number])) {
       const sound = decks || solid.base < HEADROOM ? (solid.height > solid.base ? soundRings(solid.rings) : null) : null;
       if (sound && decks) {
@@ -159,21 +163,21 @@ export function* walkSteps(place: PlaceFile): Steps<WalkMap> {
           const high = decks.high[i] ?? -1;
           return high >= 0 && solid.height * 100 > high + 20 && solid.base * 100 < high + 200;
         };
-        fill(map, sound, (i) => {
+        yield* fillSteps(map, sound, now, (i) => {
           if (inWay(i)) decks.clear[i] = -SEES;
         });
-        for (const ring of sound) edges(ring, true, (a, b, c, d) => stamp(map, a, b, c, d, (x, z) => inWay(indexAt(map, x, z)), decks.clear));
+        for (const ring of sound) yield* edgeSteps(ring, now, (a, b, c, d) => stamp(map, a, b, c, d, (x, z) => inWay(indexAt(map, x, z)), decks.clear));
       }
       const rings = solid.base < HEADROOM ? sound : null;
       if (!rings) continue;
-      fill(map, rings, (i) => (map.blocked[i] = BUILDING));
-      for (const ring of rings) edges(ring, true, (a, b, c, d) => stamp(map, a, b, c, d));
+      yield* fillSteps(map, rings, now, (i) => (map.blocked[i] = BUILDING));
+      for (const ring of rings) yield* edgeSteps(ring, now, (a, b, c, d) => stamp(map, a, b, c, d));
     }
   }
   yield { done: total, total };
 
   for (let row = 0; row < width; row++) {
-    if (row % 50 === 0) yield { done: total, total };
+    if (row % 5 === 0) yield { done: total, total };
     const z = origin + (row + 0.5) * CELL;
     // Between these the edge of the place is out of sight.
     const inner = Math.sqrt(Math.max(0, (radius - SEES / 100) ** 2 - z * z));
@@ -221,14 +225,15 @@ function* prices(map: WalkMap, place: PlaceFile, now: Done): Steps<void> {
 /** Puts the decks of bridges over the ground, and closes the room under their ramps. Gives the squares where a deck and the ground are one. */
 function* layDecks(map: WalkMap, bridges: readonly { street: Street; line: DeckLine }[], street: Uint8Array, now: Done): Steps<number[]> {
   const n = map.clear.length;
-  const decks: Decks = { high: new Int16Array(n).fill(-1), clear: new Int8Array(n).fill(-SEES), cost: new Uint8Array(n) };
+  const high = yield* fillAll(new Int16Array(n), -1, now);
+  const clear = yield* fillAll(new Int8Array(n), -SEES, now);
+  const decks: Decks = { high, clear, cost: new Uint8Array(n) };
   map.decks = decks;
-  const { high } = decks;
   type Piece = { a: DeckLine[number]; b: DeckLine[number]; long: number; half: number };
   const pieces: Piece[] = [];
-  for (const [n, { street: s, line }] of bridges.entries()) {
-    if (n % 3 === 0) yield now;
+  for (const { street: s, line } of bridges) {
     for (const [k, b] of line.slice(1).entries()) {
+      yield now;
       const a = line[k] as DeckLine[number];
       const long = Math.hypot(b[0] - a[0], b[2] - a[2]);
       const half = Math.max(NARROWEST_WAY, s.width) / 2;
@@ -248,7 +253,7 @@ function* layDecks(map: WalkMap, bridges: readonly { street: Street; line: DeckL
     return h >= JOIN && h < DUCK && street[i] !== 1;
   };
   for (const [n, { a, b, long, half }] of pieces.entries()) {
-    if (n % 10 === 0) yield now;
+    if (n % 3 === 0) yield now;
     const bits = Math.max(1, Math.ceil(long / CELL));
     const [nx, nz] = [(b[2] - a[2]) / long, -(b[0] - a[0]) / long];
     for (let k = 0; k < bits; k++) {
@@ -271,7 +276,7 @@ function* layDecks(map: WalkMap, bridges: readonly { street: Street; line: DeckL
   }
   const low: number[] = [];
   for (let i = 0; i < n; i++) {
-    if (i % 400_000 === 0) yield now;
+    if (i % 50_000 === 0) yield now;
     const h = high[i] as number;
     if (h < 0) continue;
     if (h < JOIN) low.push(i);
@@ -291,7 +296,7 @@ function* layDecks(map: WalkMap, bridges: readonly { street: Street; line: DeckL
 function* aprons(map: WalkMap, decks: Decks, low: readonly number[], now: Done): Steps<void> {
   const { high, clear, cost } = decks;
   for (const [n, i] of low.entries()) {
-    if (n % 5000 === 4999) yield now;
+    if (n % 1000 === 999) yield now;
     const [col, row] = [i % map.width, Math.floor(i / map.width)];
     for (let r = Math.max(0, row - APRON); r <= Math.min(map.height - 1, row + APRON); r++) {
       for (let c = Math.max(0, col - APRON); c <= Math.min(map.width - 1, col + APRON); c++) {
@@ -305,7 +310,7 @@ function* aprons(map: WalkMap, decks: Decks, low: readonly number[], now: Done):
   }
   // Along the sides of a wide bridge people walk as on a pavement.
   for (let i = 0; i < high.length; i++) {
-    if (i % 1_000_000 === 0) yield now;
+    if (i % 200_000 === 0) yield now;
     if ((high[i] as number) >= JOIN && (clear[i] as number) < SEES) cost[i] = EASY;
   }
 }
@@ -372,11 +377,36 @@ export const indexAt = (map: WalkMap, x: number, z: number): number => {
 
 /** Every square whose middle is inside the outline and in none of its holes. */
 export function fill(map: WalkMap, rings: readonly (readonly number[])[], mark: (index: number) => void): void {
+  const [first, last] = rowsOf(map, rings);
+  fillRows(map, rings, first, last, mark);
+}
+
+/** The same with a stop now and then: a sea covers half the map, and its shore has thousands of corners. */
+function* fillSteps(map: WalkMap, rings: readonly (readonly number[])[], now: Done, mark: (index: number) => void): Steps<void> {
+  const [first, last] = rowsOf(map, rings);
+  let [corners, low, high] = [0, Infinity, -Infinity];
+  for (const ring of rings) {
+    corners += ring.length / 2;
+    for (let i = 0; i < ring.length; i += 2) [low, high] = [Math.min(low, ring[i] as number), Math.max(high, ring[i] as number)];
+  }
+  // About what one row takes: every corner is asked, and every square marked.
+  const each = corners + Math.min(map.width, (high - low) / map.cell);
+  const rows = Math.max(1, Math.floor(FILLED / each));
+  for (let row = first; row <= last; row += rows) {
+    if (row > first) yield now;
+    fillRows(map, rings, row, Math.min(last, row + rows - 1), mark);
+  }
+}
+
+/** The first and the last row that an outline touches. */
+function rowsOf(map: WalkMap, rings: readonly (readonly number[])[]): [first: number, last: number] {
   let [low, high] = [Infinity, -Infinity];
   for (const ring of rings) for (let i = 1; i < ring.length; i += 2) [low, high] = [Math.min(low, ring[i] as number), Math.max(high, ring[i] as number)];
   // A hair more than the outline: which of two neighbours has a row on their line is decided below, by the same sum for both.
-  const first = Math.max(0, Math.ceil((low - map.originZ) / map.cell - 0.5 - 1e-6));
-  const last = Math.min(map.height - 1, Math.floor((high - map.originZ) / map.cell - 0.5 + 1e-6));
+  return [Math.max(0, Math.ceil((low - map.originZ) / map.cell - 0.5 - 1e-6)), Math.min(map.height - 1, Math.floor((high - map.originZ) / map.cell - 0.5 + 1e-6))];
+}
+
+function fillRows(map: WalkMap, rings: readonly (readonly number[])[], first: number, last: number, mark: (index: number) => void): void {
   const cuts: number[] = [];
   for (let row = first; row <= last; row++) {
     const z = map.originZ + (row + 0.5) * map.cell;
@@ -435,7 +465,7 @@ function* edgeSteps(ring: readonly number[], now: Done, each: Edge): Steps<void>
     const j = (i + 2) % n;
     const side = [ring[i], ring[i + 1], ring[j], ring[j + 1]] as [number, number, number, number];
     done += 1 + Math.ceil(Math.hypot(side[2] - side[0], side[3] - side[1]) / PIECE);
-    if (done > 200) {
+    if (done > 50) {
       done = 0;
       yield now;
     }

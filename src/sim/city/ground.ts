@@ -6,7 +6,7 @@ import { partOf, runAll, type Steps } from '../../core/steps.ts';
 import type { Ground, PlaceFile, Street } from '../place/shape.ts';
 import { type DeckLine, deckSteps, pierHalf, piersOf } from './bridges.ts';
 import { type Junction, junctionSteps } from './junctions.ts';
-import { type LandUse, landUse } from './landUse.ts';
+import { type LandUse, landSteps } from './landUse.ts';
 import { type Brush, fillArea, MeshBuilder, type MeshData, plain, type Point, soundRings, SURFACE, TILE_METRES } from './mesh.ts';
 import { inset } from './roofs.ts';
 
@@ -93,19 +93,19 @@ export function* groundSteps(place: PlaceFile): Steps<GroundMeshes> {
   const { radius } = place;
   land(meshes.ground, radius + SKIRT);
   for (const [n, piece] of place.ground.entries()) {
-    if (done++ % 5 === 0) yield { done, total };
+    yield { done: done++, total };
     layArea(meshes, piece, radius, n);
   }
   const junctions = yield* partOf(junctionSteps(place), { done, total });
   yield { done, total };
   const crossings = yield* partOf(crossingSteps(place), { done, total });
-  const bare = bareStretches(place, junctions, crossings);
+  const bare = yield* bareStretches(place, junctions, crossings, { done, total });
   const level = ORDER.map((cls) => place.streets.flatMap((s, i) => (s.cls === cls && s.level === 'ground' ? [{ s, i }] : [])));
   const kerbed = level.flat().filter(({ s }) => s.cls === 'main' || s.cls === 'street');
 
   const slabs = (s: Street): Brush => road(['pavement-a', 'pavement-b', 'pavement-b'], s.width + PAVEMENT_WIDTH * 2, MARKS.none);
   /** The same for each of them, with a stop now and then. */
-  const each = function* <T>(list: readonly T[], act: (item: T) => void, every = 20): Steps<void> {
+  const each = function* <T>(list: readonly T[], act: (item: T) => void, every = 5): Steps<void> {
     for (const [n, item] of list.entries()) {
       if (n % every === every - 1) yield { done, total };
       act(item);
@@ -120,7 +120,7 @@ export function* groundSteps(place: PlaceFile): Steps<GroundMeshes> {
   for (const same of level) {
     yield* each(same, ({ s }) => joints(streets, line(s, ROAD), s.width, plain(t(SURFACES_OF[s.cls][0]), TINTS[s.cls])));
     for (const { s, i } of same) {
-      if (done++ % 20 === 0) yield { done, total };
+      if (done++ % 5 === 0) yield { done, total };
       const marks = s.cls === 'main' ? MARKS.main : s.cls === 'street' && s.width >= 6 ? MARKS.street : MARKS.none;
       strip(streets, line(s, ROAD), s.width, road(SURFACES_OF[s.cls], s.width, marks, TINTS[s.cls]), marks === MARKS.none ? [] : bare.get(i));
     }
@@ -128,13 +128,15 @@ export function* groundSteps(place: PlaceFile): Steps<GroundMeshes> {
   for (const c of crossings) zebra(streets, c);
   yield { done, total };
   const lines = yield* partOf(deckSteps(place), { done, total });
-  yield* each(lines, (bridge) => deck(meshes.bridges, bridge.line, bridge.street, lines), 3);
+  yield* each(lines, (bridge) => deck(meshes.bridges, bridge.line, bridge.street, lines), 1);
   const { ground, water, waterMask, bridges } = meshes;
-  const green = landUse(place, radius + SKIRT);
+  const green = yield* partOf(landSteps(place, radius + SKIRT), { done, total });
   yield { done, total };
-  const flat = { ground: ground.done(), streets: streets.done() };
+  const fields = ground.done();
   yield { done, total };
-  return { ...flat, water: water.done(), waterMask: waterMask.done(), bridges: bridges.done(), land: green };
+  const roads = streets.done();
+  yield { done, total };
+  return { ground: fields, streets: roads, water: water.done(), waterMask: waterMask.done(), bridges: bridges.done(), land: green };
 }
 
 export const buildGround = (place: PlaceFile): GroundMeshes => runAll(groundSteps(place));
@@ -206,9 +208,10 @@ function line({ pts }: Street, y: number): DeckLine {
 type Stretch = readonly [from: number, to: number];
 
 /** For each road with lines on it, the stretches where there are none because others cross, in metres along it. */
-function bareStretches(place: PlaceFile, junctions: readonly Junction[], crossings: readonly Crossing[]): Map<number, Stretch[]> {
+function* bareStretches(place: PlaceFile, junctions: readonly Junction[], crossings: readonly Crossing[], now: { done: number; total: number }): Steps<Map<number, Stretch[]>> {
   const bare = new Map<number, Stretch[]>();
-  for (const { x, z, arms } of junctions) {
+  for (const [n, { x, z, arms }] of junctions.entries()) {
+    if (n % 300 === 299) yield now;
     const real = arms.filter((a) => place.streets[a.street]?.cls !== 'lane');
     if (real.length < 3) continue;
     const seen = new Set<number>();
@@ -226,7 +229,8 @@ function bareStretches(place: PlaceFile, junctions: readonly Junction[], crossin
   }
   // Lines stop short of a crossing.
   const roads = place.streets.flatMap((s, i) => (s.level === 'ground' && (s.cls === 'main' || s.cls === 'street') ? [{ s, i }] : []));
-  for (const { s, i } of roads) {
+  for (const [n, { s, i }] of roads.entries()) {
+    if (n % 20 === 0) yield now;
     let along = 0;
     for (const p of pairs(s.pts)) {
       for (const c of crossings) {
@@ -388,7 +392,7 @@ function* findCrossings(place: PlaceFile, junctions: readonly Junction[]): Steps
   const paths = place.streets.filter((s) => s.level === 'ground' && s.cls === 'footpath');
   const pieces = roads.flatMap((s) => pairs(s.pts).map((p) => ({ ...p, width: s.width })));
   for (const [n, path] of paths.entries()) {
-    if (n % 25 === 24) yield { done: total, total };
+    if (n % 5 === 4) yield { done: total, total };
     for (const f of pairs(path.pts)) {
       for (const r of pieces) {
         if (Math.max(f.ax, f.bx) < Math.min(r.ax, r.bx) || Math.min(f.ax, f.bx) > Math.max(r.ax, r.bx) || Math.max(f.az, f.bz) < Math.min(r.az, r.bz) || Math.min(f.az, f.bz) > Math.max(r.az, r.bz)) continue;
@@ -402,7 +406,7 @@ function* findCrossings(place: PlaceFile, junctions: readonly Junction[]): Steps
     }
   }
   for (const [n, { x, z, arms }] of junctions.entries()) {
-    if (n % 500 === 499) yield { done: total, total };
+    if (n % 100 === 99) yield { done: total, total };
     const mains = arms.filter((a) => place.streets[a.street]?.cls === 'main');
     for (const arm of arms) {
       const s = place.streets[arm.street] as Street;

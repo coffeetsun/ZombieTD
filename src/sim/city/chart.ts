@@ -43,7 +43,7 @@ export class Chart {
     const total = this.blocks * 2;
     for (const level of [0, 1] as const) {
       for (let b = 0; b < this.blocks; b++) {
-        if (b % 1500 === 0) yield { done: level * this.blocks + b, total };
+        if (b % 500 === 0) yield { done: level * this.blocks + b, total };
         this.start[level * this.blocks + b] = this.count;
         if (level === 0 || this.map.decks) this.split(b, level);
       }
@@ -144,7 +144,7 @@ export class Chart {
       queue[0] = start;
       this.region[start] = id;
       for (let head = 0; head < tail; head++) {
-        if (looked++ % 4000 === 3999) yield { done: total, total };
+        if (looked++ % 1500 === 1499) yield { done: total, total };
         const piece = queue[head] as number;
         squares += this.squares[piece] as number;
         this.links(piece, false, (next) => {
@@ -188,7 +188,7 @@ export class Chart {
     const label = this.label[0];
     const total = this.start[this.blocks] as number;
     for (let piece = 0; piece < total; piece++) {
-      if (piece % 3000 === 2999) yield { done: piece, total };
+      if (piece % 1000 === 999) yield { done: piece, total };
       if (this.region[piece] !== region) continue;
       const b = this.blockOf[piece] as number;
       const name = piece - (this.start[b] as number) + 1;

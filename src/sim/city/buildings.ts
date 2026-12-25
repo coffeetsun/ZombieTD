@@ -65,8 +65,6 @@ export interface Chunk {
   spill: Strip;
 }
 
-/** Buildings made between two stops. */
-const EACH_STEP = 3;
 /** A street further than this from a wall, in metres, is not one the wall stands on. */
 const FACES = 16;
 /** Houses taller than this are blocks of flats in all but name. */
@@ -109,7 +107,7 @@ export function* buildingSteps(place: PlaceFile, chunkSize: number, seed = 1, do
   const around = yield* partOf(aroundSteps(place), { done: 0, total });
   const doorsBy = Map.groupBy(doors, (d) => d.building);
   for (let index = 0; index < total; index++) {
-    if (index % EACH_STEP === 0) yield { done: index, total };
+    yield { done: index, total };
     const b = place.buildings[index] as Building;
     const solids = solidsOf(b).flatMap(({ rings, base, height }) => {
       const sound = height > base ? soundRings(rings) : null;

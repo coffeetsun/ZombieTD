@@ -1,4 +1,5 @@
 import { area, contains } from './poly.ts';
+import { runAll, type Steps } from './steps.ts';
 
 /**
  * Straight lines laid over each other, and the faces between them. Everything is rounded to a millimetre, so lines that
@@ -122,14 +123,19 @@ export interface Laid extends Net {
   join(names: readonly number[]): Net;
 }
 
-export function layOut(lines: readonly Seg[]): Laid {
+export const layOut = (lines: readonly Seg[]): Laid => runAll(layOutSteps(lines));
+
+/** The same in steps, for many lines at once. */
+export function* layOutSteps(lines: readonly Seg[]): Steps<Laid> {
   const points = new Points();
   let pairs: Pair[] = lines.map(([ax, az, bx, bz]): Pair => [points.at(ax, az), points.at(bx, bz)]).filter(([a, b]) => a !== b);
   for (let turn = 0; turn < 6; turn++) {
+    yield { done: 0, total: 1 };
     const next = split(points, pairs);
     pairs = next.pairs;
     if (!next.changed) break;
   }
+  yield { done: 0, total: 1 };
   const first = trace(points, pairs, sidesOf(points, pairs));
   return {
     ...first,

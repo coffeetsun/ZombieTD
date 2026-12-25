@@ -69,7 +69,7 @@ function* findJunctions(place: PlaceFile): Steps<Junction[]> {
     }
   };
   for (const [n, { s, i }] of roads.entries()) {
-    if (n % 200 === 199) yield { done: i, total };
+    if (n % 50 === 49) yield { done: i, total };
     for (let at = 0; at < s.pts.length / 2; at++) {
       const node = nodeAt(s.pts[at * 2] as number, s.pts[at * 2 + 1] as number);
       arm(node, i, s.pts, at, 1);
@@ -79,7 +79,7 @@ function* findJunctions(place: PlaceFile): Steps<Junction[]> {
   // Ends that lie on the side of another road.
   const pieces = new Map<string, { i: number; k: number; ax: number; az: number; dx: number; dz: number; long: number }[]>();
   for (const [n, { s, i }] of roads.entries()) {
-    if (n % 200 === 199) yield { done: i, total };
+    if (n % 50 === 49) yield { done: i, total };
     for (let k = 0; k + 3 < s.pts.length; k += 2) {
       const [ax, az, bx, bz] = [s.pts[k], s.pts[k + 1], s.pts[k + 2], s.pts[k + 3]] as [number, number, number, number];
       const long = Math.hypot(bx - ax, bz - az);
@@ -95,7 +95,7 @@ function* findJunctions(place: PlaceFile): Steps<Junction[]> {
     }
   }
   for (const [n, node] of nodes.entries()) {
-    if (n % 1000 === 999) yield { done: total, total };
+    if (n % 300 === 299) yield { done: total, total };
     if (node.arms.length !== 1) continue;
     for (const { i, k, ax, az, dx, dz, long } of pieces.get(`${Math.floor(node.x / CELL)},${Math.floor(node.z / CELL)}`) ?? []) {
       if (i === node.arms[0]?.street) continue;

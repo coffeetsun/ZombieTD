@@ -42,7 +42,7 @@ function* lookAround(place: PlaceFile): Steps<Around> {
     }
   };
   for (const [building, b] of place.buildings.entries()) {
-    if (building % 200 === 199) yield { done: building, total };
+    if (building % 100 === 99) yield { done: building, total };
     for (const { rings, base, height } of solidsOf(b)) {
       const ring = rings[0] ?? [];
       const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
@@ -61,7 +61,7 @@ function* lookAround(place: PlaceFile): Steps<Around> {
   const pieces: { street: Street; ax: number; az: number; dx: number; dz: number; long: number }[] = [];
   const pieceCells = new Map<number, number[]>();
   for (const [n, street] of place.streets.entries()) {
-    if (n % 200 === 0) yield { done: place.buildings.length + n, total };
+    if (n % 100 === 0) yield { done: place.buildings.length + n, total };
     if (street.level !== 'ground') continue;
     for (let i = 0; i + 3 < street.pts.length; i += 2) {
       const [ax, az, bx, bz] = [street.pts[i], street.pts[i + 1], street.pts[i + 2], street.pts[i + 3]] as [number, number, number, number];

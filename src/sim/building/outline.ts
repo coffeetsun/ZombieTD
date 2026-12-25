@@ -1,5 +1,6 @@
-import { type Shape, layOut, segsOf, sizeOf, spotIn, straighten } from '../../core/planar.ts';
+import { type Shape, layOutSteps, segsOf, sizeOf, spotIn, straighten } from '../../core/planar.ts';
 import { area, contains } from '../../core/poly.ts';
+import { runAll, type Steps } from '../../core/steps.ts';
 import { soundRings } from '../city/mesh.ts';
 
 /** Parts whose edges run this near to each other, in metres, meet. A tile's edge cuts a building with an error of this size. */
@@ -7,6 +8,7 @@ const WELD = 0.12;
 /** Holes and islands smaller than this, in square metres, or thinner than `THIN` metres, are left over from joining. */
 const CRUMB = 1;
 const THIN = 0.2;
+const STOP = { done: 0, total: 1 };
 
 const thin = (ring: readonly number[]): boolean => {
   let round = 0;
@@ -61,7 +63,10 @@ function weld(rings: Shape, others: readonly Shape[]): Shape {
 }
 
 /** Everything that some solids cover, as shapes that do not touch: each an outline with its holes. The largest comes first. */
-export function joined(solids: readonly Shape[]): Shape[] {
+export const joined = (solids: readonly Shape[]): Shape[] => runAll(joinSteps(solids));
+
+/** The same in steps: a mall may be drawn from twenty parts. */
+export function* joinSteps(solids: readonly Shape[]): Steps<Shape[]> {
   const sound: Shape[] = [];
   const names = new Set<string>();
   for (const solid of solids) {
@@ -71,12 +76,15 @@ export function joined(solids: readonly Shape[]): Shape[] {
     if (!rings || names.has(name)) continue;
     names.add(name);
     sound.push(weld(rings, sound));
+    yield STOP;
   }
-  const laid = layOut(sound.flatMap(segsOf));
+  const laid = yield* layOutSteps(sound.flatMap(segsOf));
+  yield STOP;
   const { faces } = laid.join(laid.faces.map((face) => {
     const spot = spotIn(face);
     return spot && sound.some((s) => contains(s, spot.x, spot.z)) ? 0 : -1;
   }));
+  yield STOP;
   const outlines: Shape[] = [];
   const holes: number[][] = [];
   for (const ring of faces[0] ?? []) {
