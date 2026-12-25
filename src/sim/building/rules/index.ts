@@ -9,14 +9,17 @@ import { rounded } from '../stored.ts';
 import type { Storey } from '../storeys.ts';
 import { bare, open } from './bare.ts';
 import { flats, plainFlat } from './flats.ts';
+import { house } from './house.ts';
 
 /**
  * How each kind of building is cut into rooms. A later step adds a rule to this list and names it for its kinds. A
  * floor that somebody has seen is kept in the save, so a rule may change: its version goes up then.
  */
-export const RULES: Readonly<Record<string, FloorRule>> = { bare, flats };
+export const RULES: Readonly<Record<string, FloorRule>> = { bare, flats, house };
 
-export const ruleFor = (kind: Kind): string => (kind === 'flats' ? 'flats' : 'bare');
+const RULE_OF = { flats: 'flats', house: 'house' } as const;
+
+export const ruleFor = (kind: Kind): string => (kind === 'flats' || kind === 'house' ? RULE_OF[kind] : 'bare');
 
 /** A rule's own plan where all of it can be walked, else the first rule's, and at last one open room around the stairs. */
 export function* planWith(rule: FloorRule, frame: Frame, storey: Storey, seed: number): Steps<FloorPlan> {

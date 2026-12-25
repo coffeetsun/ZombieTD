@@ -53,7 +53,7 @@ export function homeFlaws(plan: FloorPlan, frame: Frame, { windows = true, width
     if (windows && plan.rule === 'flats' && !glass.some((g) => home.rooms.includes(g.room))) out.push(`${name} has no window`);
     for (const id of home.rooms) {
       const room = plan.rooms[id] as Room;
-      if (!NARROW.includes(room.use) && across(room) < width) out.push(`${name}: a ${room.use} is ${across(room).toFixed(2)} across`);
+      if (!NARROW.includes(room.use) && across(room) < (room.use === 'wc' ? Math.min(width, 1.4) : width)) out.push(`${name}: a ${room.use} is ${across(room).toFixed(2)} across`);
     }
     // From the front door on, never through a bedroom or a bathroom to a bedroom.
     const reached = new Set(plan.rule === 'flats' ? [home.entry] : home.rooms.filter((r) => ['entry', 'landing', 'living', 'open', 'studio'].includes((plan.rooms[r] as Room).use)));

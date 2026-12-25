@@ -111,7 +111,6 @@ function* fromScheme(frame: Frame, storey: Storey, { lines, flats: homes, shared
     homes.forEach((f, i) => {
       const wanted = [...new Map(rectsOf(f).map((r) => [r.room, r.use])).values()].sort().join();
       if ((found[i] as string[]).sort().join() === wanted || f.at + 1 >= f.drafts.length) return;
-      if ((globalThis as any).__m) console.log(i, Math.round(f.ground.size), (f.drafts[f.at] as Draft).way, 'wanted', wanted, 'found', (found[i] as string[]).join());
       f.at++;
       again = true;
     });
@@ -237,7 +236,7 @@ function* schemeOf(frame: Frame, storey: Storey, cores: readonly Core[], rng: Rn
       if (use === 'store') continue;
       yield STOP;
       const plot = new Plot(s, turn, isWay, panes);
-      const drafts = cutFlat(plot, rng.fork('flat', i), storey.floor > 0 ? balconyOf(frame, plot) : null, used);
+      const drafts = yield* cutFlat(plot, rng.fork('flat', i), storey.floor > 0 ? balconyOf(frame, plot) : null, used);
       const [first] = drafts as [Draft];
       used.set(first.way, (used.get(first.way) ?? 0) + 1);
       out.flats.push({ plot, ground: groundOf(s), drafts, at: 0 });

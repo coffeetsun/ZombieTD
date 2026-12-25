@@ -1,4 +1,5 @@
 import type { Rng } from '../../../core/rng.ts';
+import type { Steps } from '../../../core/steps.ts';
 import { DOOR_RUN, type Plot, type Rect } from '../plot.ts';
 import { programme, type Search, search } from './freeCut.ts';
 import { type Draft, FLAT_NEEDS, judge, type Verdict } from './judge.ts';
@@ -100,7 +101,7 @@ function lay(queue: Wet[], from: number, to: number, deep: number, box: (a: numb
 }
 
 /** Any rooms anywhere, around a hall that begins at the front door: for flats bent around a stair or with a corner cut off. */
-function free({ plot, rng, size, q }: Site, dark: boolean): { rects: Rect[]; cost: number } | null {
+function free({ plot, rng, size, q }: Site, dark: boolean): Steps<{ rects: Rect[]; cost: number }[]> {
   const kitchen = size > 44 && rng.next() < 0.45;
   const beds = size < 38 ? 0 : Math.max(1, Math.min(4, Math.round((size - (kitchen ? 34 : 28)) / between(rng, 16, 30))));
   const more = size > 82 ? shuffled(rng, ['bath', 'utility', 'closet', 'dining']).slice(0, rng.int(1, 2)) : [];
@@ -122,6 +123,7 @@ function free({ plot, rng, size, q }: Site, dark: boolean): { rects: Rect[]; cos
     // Without a hall one comes in through the living room.
     halls: open ? () => [] : halls,
     finish: open ? (rects) => rects.map((r) => (r.room === 'living' || r.room === 'studio' ? { ...r, entry: true } : r)) : undefined,
+    rows: size > 60 && !open ? 0.4 : 0,
     judge: (m) => judge(m, { dark, needs: FLAT_NEEDS }),
   } as Search, 340);
 }
@@ -356,7 +358,7 @@ export function withBalcony(plot: Plot, rects: readonly Rect[], at: readonly [nu
 }
 
 /** The ways of cutting that suit a flat, the best first. `used` are ways its neighbours have. There is always one. */
-export function cutFlat(plot: Plot, rng: Rng, balcony: readonly [number, number] | null, used: ReadonlyMap<string, number> = new Map()): Draft[] {
+export function* cutFlat(plot: Plot, rng: Rng, balcony: readonly [number, number] | null, used: ReadonlyMap<string, number> = new Map()): Steps<Draft[]> {
   const site: Site = { plot, rng, w: plot.wide, d: plot.deep - plot.step, q: plot.step, size: plot.size };
   let dark = plot.light < 0.6;
   const found: (Draft & { cost: number })[] = [];
@@ -376,12 +378,14 @@ export function cutFlat(plot: Plot, rng: Rng, balcony: readonly [number, number]
     const open = out ? judgeWith(plot, out, dark) : null;
     found.push(out && open?.flaw === null ? { way, rects: out, cost: open.cost } : { way, rects, cost: cost + (balcony ? 0.3 : 0) });
   };
-  for (const [way, { from, to, make }] of Object.entries(WAYS)) if (plot.size >= from * 0.92 && plot.size <= to * 1.05) attempt(way, make, 12);
+  for (const [way, { from, to, make }] of Object.entries(WAYS)) if (plot.size >= from * 0.92 && plot.size <= to * 1.05) {
+    attempt(way, make, 12);
+    yield { done: 0, total: 1 };
+  }
   // An awkward one: whatever will do, at last with rooms that have no light.
   for (let tries = 0; found.length < 2 && tries < 5 && plot.size > 18; tries++) {
     dark ||= tries >= 3 && found.length === 0;
-    const some = free(site, dark);
-    if (some) keep(`free ${tries}`, some.rects, some.cost + 0.4);
+    for (const some of yield* free(site, dark)) keep(`free ${tries}`, some.rects, some.cost + 0.4);
   }
   // Those that are about as good take turns by luck, so that not all flats of a size are alike.
   const drafts = found

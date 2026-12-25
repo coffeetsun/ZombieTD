@@ -47,7 +47,7 @@ const roomSpot = (plan: FloorPlan): { x: number; z: number; id: number } => {
     const xs = room.ring.filter((_, k) => k % 2 === 0);
     const zs = room.ring.filter((_, k) => k % 2 === 1);
     const [x, z] = [Math.min(...xs) + (Math.max(...xs) - Math.min(...xs)) * ((i * 0.618) % 1), Math.min(...zs) + (Math.max(...zs) - Math.min(...zs)) * ((i * 0.377) % 1)];
-    const deep = [[0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8]].every(([dx, dz]) => contains([room.ring, ...room.holes], x + (dx as number), z + (dz as number)));
+    const deep = [[0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8], [0.6, 0.6], [0.6, -0.6], [-0.6, 0.6], [-0.6, -0.6]].every(([dx, dz]) => contains([room.ring, ...room.holes], x + (dx as number), z + (dz as number)));
     if (deep) return { x, z, id: room.id };
   }
   throw new Error('no spot');

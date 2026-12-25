@@ -18,8 +18,13 @@ export interface Verdict {
 }
 const WRONG = 10;
 
-/** How good a cut home is. `begins` are the rooms that one comes into, where that is not the one behind the front door. */
-export function judge(m: Measured, { dark = false, begins = null, needs = [] }: { dark?: boolean; begins?: readonly number[] | null; needs?: readonly (readonly string[])[] } = {}): Verdict {
+/**
+ * How good a cut home is. `begins` are the rooms that one comes into, where that is not the one
+ * behind the front door. In a `wide` house rooms may be so many times larger. `suite` lets
+ * the only bedroom have the bathroom to itself. `snug` rooms may be so
+ * many metres narrower.
+ */
+export function judge(m: Measured, { dark = false, begins = null, needs = [], wide = 1, suite = false, snug = 0.12 }: { snug?: number; wide?: number; suite?: boolean; dark?: boolean; begins?: readonly number[] | null; needs?: readonly (readonly string[])[] } = {}): Verdict {
   const { rooms } = m;
   const out: Verdict = { cost: 0, flaw: null };
   const wrong = (flaw: string, much = 0): void => {
@@ -35,11 +40,12 @@ export function judge(m: Measured, { dark = false, begins = null, needs = [] }: 
       wrong(`${use} is not there`, WRONG);
       continue;
     }
-    const [least, from, to, most] = facts.size;
+    const [least, from, to] = facts.size;
+    const most = facts.size[3] * wide;
     const across = m.square[i] as number;
     if (size < least) wrong(`${use} is too small`, (1 - size / least) * 8);
     else if (size > most) wrong(`${use} is too large`, (size / most - 1) * 5);
-    if (across < facts.across - 0.12) wrong(`${use} is too narrow`, (facts.across - across) * 4);
+    if (across < facts.across - snug) wrong(`${use} is too narrow`, (facts.across - across) * 4);
     if ((m.loose[i] as number) > 0.4) wrong(`${use} is in pieces`, m.loose[i]);
     if (facts.light && !dark && (m.glass[i] as number) < 0.55) wrong(`${use} has no light`, 4);
     if (entry && begins === null && (m.front[i] as number) < DOOR_RUN) wrong('no front door', 5);
@@ -70,7 +76,7 @@ export function judge(m: Measured, { dark = false, begins = null, needs = [] }: 
       const on = LEADS[useOf(i)] ?? {};
       for (let k = 0; k < n; k++) if (!reached.has(k) && on[useOf(k)] !== undefined && (m.shared[i * n + k] as number) >= DOOR_RUN) reached.add(k);
     }
-    if (!through && rooms.some((_, i) => washes(i)) && ![...reached].some(washes)) wrong('no way to a bath');
+    if (!through && !(suite && rooms.filter((r) => r.use === 'bedroom').length === 1) && rooms.some((_, i) => washes(i)) && ![...reached].some(washes)) wrong('no way to a bath');
   }
   for (let i = 0; i < n; i++) if (!reached.has(i)) wrong(`no way to a ${useOf(i)}`);
   return out;
