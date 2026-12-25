@@ -21,12 +21,16 @@ const AS: Readonly<Record<string, Role>> = { bureau: 'office' };
 const HALLS: ReadonlySet<string> = new Set(HALL_USES);
 
 export function wingOn(plan: FloorPlan, frame: Frame, seed: number): WingOn | null {
-  if (plan.rule !== 'clinic' && plan.rule !== 'station') return null;
+  const clinic = frame.kind === 'hospital';
+  if (!clinic && frame.kind !== 'police_fire') return null;
   const rooms = new Map<number, Role>();
   // What belongs to a small practice is furnished with it.
-  const practice = plan.rooms.some((r) => isTrade(r.use) && (r.use === 'hospital' || r.use === 'police'));
+  const practice = plan.rooms.some((r) => isTrade(r.use) && (r.use === 'hospital' || r.use === 'police') && plan.rule !== 'bare');
   for (const r of plan.rooms) {
-    if (r.use === 'corridor' || r.use === 'hall') rooms.set(r.id, plan.rule === 'clinic' ? 'hallway' : 'passage');
+    // A floor from before these had rooms of their own: bare ones, and one hall behind the door.
+    if (r.use === 'room' && r.core === null) rooms.set(r.id, clinic ? (plan.floor > 0 && r.area > 16 ? 'ward' : 'consult') : r.area > 45 ? 'mess' : 'office');
+    else if (r.use === 'hall' && plan.rule === 'bare' && plan.floor === 0 && r.area > 18) rooms.set(r.id, clinic ? 'reception' : 'front-desk');
+    else if (r.use === 'corridor' || r.use === 'hall') rooms.set(r.id, clinic ? 'hallway' : 'passage');
     else if (!practice && (wingRoom(r.use) || HALLS.has(r.use))) rooms.set(r.id, AS[r.use] ?? (r.use as Role));
     else if (r.use === 'store') rooms.set(r.id, 'stock');
   }
@@ -34,7 +38,7 @@ export function wingOn(plan: FloorPlan, frame: Frame, seed: number): WingOn | nu
   const turn = (): number => luck.int(0, 59);
   // A whole house buys the same of everything; each floor has walls of its own.
   const people: Household = { who: 'one', tidy: luck.pick([1, 1, 2] as const), wealth: 1, era: 'new', wood: turn(), cloth: turn(), paint: turn(), wall: turn() + plan.floor + 1, floor: turn(), tiles: turn() };
-  return { trade: plan.rule === 'clinic' ? 'hospital' : (frame.station ?? 'police'), rooms, people };
+  return { trade: clinic ? 'hospital' : (frame.station ?? 'police'), rooms, people };
 }
 
 /** What a room of it wears. Rooms of one kind that lie beside each other are not all alike. */

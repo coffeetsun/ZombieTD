@@ -63,7 +63,11 @@ const DEEP: [string, Building] = ['a deep block', solid('a', [square(0, 0, 34, 3
 const HOUSE: [string, Building] = ['a house', solid('a', [square(0, 0, 13, 10)], 6, { kind: 'house' })];
 const OFFICE: [string, Building] = ['an office', solid('a', [square(0, 0, 30, 14)], 12, { kind: 'office' })];
 
-describe.each([FLATS, DEEP, HOUSE, OFFICE])('%s', (_, b) => {
+const HOSPITAL: [string, Building] = ['a hospital', solid('a', [square(0, 0, 40, 25)], 12, { kind: 'hospital' })];
+const STATION: [string, Building] = ['a police station', solid('a', [square(0, 0, 30, 21)], 12, { kind: 'police_fire', name: 'Police Station' })];
+const SHOP: [string, Building] = ['a shop', solid('a', [square(0, 0, 14, 16)], 12, { kind: 'shop' })];
+
+describe.each([FLATS, DEEP, HOUSE, OFFICE, HOSPITAL, STATION, SHOP])('%s', (_, b) => {
   test.each([1, 2, 3])('its rooms have doors that swing clear of everything, seed %i', (seed) => {
     const frame = made(b, seed);
     let [wanted, had] = [0, 0];
