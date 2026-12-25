@@ -56,7 +56,7 @@ export const SCHOOL_PIECES = {
   'table-low': piece('table', 1.1, 1.1, 0.5, 'own', ['yellow 1', 'blue 2', 'wood 2', 'green 1'], { stand: 'any', top: 0.5 }),
   'mat-nap': piece('decor', 0.62, 1.3, 0.05, 'own', BRIGHT, { flat: true }),
   'rug-play': piece('decor', 2.4, 1.8, 0.02, 'own', ['blue 1', 'red 1', 'yellow 1'], { flat: true }),
-  'toilet-low': piece('toilet', 0.34, 0.52, 0.52, 'own', ['paint 2']),
+  'toilet-low': piece('toilet', 0.34, 0.52, 0.52, 'own', ['paint 2', 'plaster 3']),
   'basin-low': piece('sink', 1.2, 0.42, 0.72, 'own', ['paint 2', 'tile 3'], { stand: 'front' }),
   'house-play': piece('decor', 1.2, 1.1, 1.35, 'own', ['red 1', 'yellow 1', 'blue 2']),
   slide: piece('decor', 0.6, 1.7, 1.15, 'own', BRIGHT),
