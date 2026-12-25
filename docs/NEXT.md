@@ -17,7 +17,7 @@
 ## Next
 
 - **The owner looks at steps 5 and 6 on the iPad** (lists below).
-- **Part 1, step 7: insides for homes**, flat blocks and houses with their rooms and furniture. It needs a plan. It adds rules beside `src/sim/building/rules/bare.ts` and does not touch the frame.
+- **Part 1, step 7: insides for homes**, flat blocks and houses with their rooms and furniture. Its plan is `docs/superpowers/plans/2026-12-25-part1-step7-homes.md`. It adds rules beside `src/sim/building/rules/bare.ts` and does not touch the frame.
 
 ## Numbers from step 6
 
