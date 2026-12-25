@@ -187,6 +187,9 @@ class RoomJob {
     return (base + odd) % n;
   };
 
+  /** All curtains of a room are of one cloth. */
+  private readonly colourOfCurtains = (piece: Piece): number => (this.people.cloth + this.room.id + 1) % piece.finishes.length;
+
   private has(is: Is): boolean {
     return this.fit.standing.some((s) => s.piece.is === is);
   }
@@ -266,9 +269,12 @@ class RoomJob {
         for (const g of f.glass) {
           if (g.to - g.from < 0.5) continue;
           for (const [t, way] of [[g.from - 0.05, 1], [g.to + 0.05, -1]] as const) {
-            // On a short bit of wall it hangs a little before the glass.
-            const u = Math.max(0.22, Math.min(f.long - 0.22, t + way * 0.02));
-            fit.put(this.alone('curtain'), { x: f.x + f.ax * u, z: f.z + f.az * u, nx: f.nx, nz: f.nz }, 1, this.finish);
+            for (const id of ['curtain', 'curtain-slim'] as const) {
+              // It hangs mostly beside the glass, and a little before it where the wall is short.
+              const half = pieceOf(id).size[0] / 2 + 0.01;
+              const u = Math.max(half, Math.min(f.long - half, t - way * (half - 0.16)));
+              if (fit.put(this.alone(id), { x: f.x + f.ax * u, z: f.z + f.az * u, nx: f.nx, nz: f.nz }, 1, this.colourOfCurtains)) break;
+            }
           }
         }
       }

@@ -25,6 +25,8 @@ export interface Piece {
   flat?: boolean;
   /** It is small enough to lie on something else. */
   small?: boolean;
+  /** It hangs before glass, as only curtains do. */
+  drape?: boolean;
 }
 
 const WOOD = ['wood 2', 'wood 1', 'plaster 2', 'earth 3'] as const;
@@ -34,7 +36,7 @@ const PALE = ['paint 2', 'tile 3', 'plaster 3'] as const;
 const STEEL = ['metal 3', 'metal 1'] as const;
 const BRIGHT = ['red 1', 'blue 2', 'yellow 1', 'green 1'] as const;
 
-type More = Partial<Pick<Piece, 'stand' | 'holds' | 'hangs' | 'top' | 'flat' | 'small'>>;
+type More = Partial<Pick<Piece, 'stand' | 'holds' | 'hangs' | 'top' | 'flat' | 'small' | 'drape'>>;
 const piece = (is: Is, wide: number, deep: number, high: number, wears: Wears, finishes: readonly string[], more: More = {}): Piece => ({ size: [wide, deep, high], is, holds: false, stand: null, wears, finishes, ...more });
 const store = (wide: number, deep: number, high: number, wears: Wears, finishes: readonly string[], more: More = {}): Piece => piece('storage', wide, deep, high, wears, finishes, { holds: true, stand: 'front', ...more });
 
@@ -156,7 +158,8 @@ export const FURNITURE = {
   'rug-round': piece('decor', 1.5, 1.5, 0.015, 'cloth', CLOTH, { flat: true }),
   'rug-long': piece('decor', 0.7, 1.8, 0.015, 'cloth', CLOTH, { flat: true }),
   doormat: piece('decor', 0.7, 0.42, 0.02, 'own', ['earth 2', 'green 0', 'red 0', 'asphalt 2'], { flat: true }),
-  curtain: piece('decor', 0.42, 0.12, 2.15, 'cloth', CLOTH, { hangs: 0.08 }),
+  curtain: piece('decor', 0.42, 0.12, 2.15, 'cloth', CLOTH, { hangs: 0.08, drape: true }),
+  'curtain-slim': piece('decor', 0.24, 0.1, 2.15, 'cloth', CLOTH, { hangs: 0.08, drape: true }),
   picture: piece('decor', 0.7, 0.03, 0.5, 'own', ['blue 2', 'leaf 3', 'red 1', 'warmLight 0'], { hangs: 1.35 }),
   'picture-tall': piece('decor', 0.42, 0.03, 0.62, 'own', ['water 2', 'plaster 2', 'green 1', 'brick 2'], { hangs: 1.3 }),
   photos: piece('decor', 0.9, 0.03, 0.6, 'own', ['wood 1', 'paint 2', 'metal 1'], { hangs: 1.25 }),

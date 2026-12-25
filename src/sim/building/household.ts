@@ -1,3 +1,5 @@
+import { homeLook, type RoomLook, roomLook } from '../../content/insides.ts';
+import type { Kind } from '../../content/kinds.ts';
 import type { Role, Who } from '../../content/patterns.ts';
 import { SURFACES } from '../../content/surfaces.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
@@ -89,6 +91,21 @@ export function rolesOf(plan: FloorPlan, { home, people }: Living): Map<number, 
       out.set(r.id, r.area < 6 ? (r.area > 3.2 ? 'bath' : 'closet') : house ? (first && plan.floor === 0 ? 'open' : plains === 1 && plan.floor === 0 ? 'study' : 'bedroom') : first && r.area >= 13 ? 'studio' : 'bedroom');
       plains++;
     } else out.set(r.id, r.use as Role);
+  }
+  return out;
+}
+
+/** What the walls and the floor of each room of a floor wear. */
+export function looksOf(plan: FloorPlan, frame: Frame, seed: number, kind: Kind): RoomLook[] {
+  const out = plan.rooms.map((r) => roomLook(kind, r.use, plan.floor));
+  if (kind !== 'flats' && kind !== 'house') return out;
+  for (const { home, people } of livingOn(plan, frame, seed)) {
+    let beds = 0;
+    for (const id of home.rooms) {
+      const { use } = plan.rooms[id] as Room;
+      out[id] = homeLook(plan.floor < 0 ? 'cellar' : use, people, beds);
+      if (use === 'bedroom') beds++;
+    }
   }
   return out;
 }

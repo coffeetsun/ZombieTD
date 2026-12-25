@@ -83,7 +83,7 @@ export function furnitureFlaws(plan: FloorPlan, frame: Frame, placed: readonly P
           const at = (side: number, far: number): P => [d.x + d.nx * way * far - d.nz * side, d.z + d.nz * way * far + d.nx * side];
           if (lap(q, [at(-d.width / 2, 0), at(d.width / 2, 0), at(d.width / 2, deep - 0.02), at(-d.width / 2, deep - 0.02)])) wrong(t, 'is in the way of a door');
         }
-        if (piece.is !== 'bed' && piece.is !== 'seat' && top > 0.91) {
+        if (piece.is !== 'bed' && piece.is !== 'seat' && !piece.drape && top > 0.91) {
           for (const g of glass) {
             if (g.room !== room.id || top <= g.low + 0.01 || p.y >= g.high) continue;
             const w = plan.walls[g.wall] as Wall;

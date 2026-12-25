@@ -45,3 +45,33 @@ export function roomLook(kind: Kind, use: string, floor: number): RoomLook {
   const { room, shared, unit } = INSIDE_LOOKS[kind];
   return use === 'unit' ? unit : SHARED.has(use) ? shared : room;
 }
+
+/** What homes wear, by how old the building is: rooms, and those that get wet. Each home takes one of a list, and its bedrooms another. */
+export const HOME_WALLS: Record<'old' | 'new', readonly InsideWall[]> = {
+  new: ['wall-white', 'wall-blue', 'wall-plaster', 'wall-stripes', 'wall-rose', 'wall-paper', 'wall-green'],
+  old: ['wall-paper', 'wall-flowers', 'wall-green', 'wall-board', 'wall-blue', 'wall-rose'],
+};
+export const HOME_FLOORS: Record<'old' | 'new', readonly InsideFloor[]> = {
+  new: ['floor-boards', 'floor-boards-pale', 'floor-parquet', 'floor-carpet-sand', 'floor-boards-dark', 'floor-lino'],
+  old: ['floor-boards-dark', 'floor-straw', 'floor-lino-brown', 'floor-parquet', 'floor-carpet-red', 'floor-boards'],
+};
+const BED_FLOORS: readonly InsideFloor[] = ['floor-carpet-sand', 'floor-carpet', 'floor-carpet-red'];
+const WET_WALLS: readonly InsideWall[] = ['wall-tiles', 'wall-tiles-green', 'wall-tiles-blue'];
+const WET_FLOORS: readonly InsideFloor[] = ['floor-tile', 'floor-small-tiles', 'floor-check', 'floor-lino'];
+
+const from = <T>(list: readonly T[], i: number): T => list[i % list.length] as T;
+
+/** What a room of a home wears. `beds` counts its bedrooms so far, so that no two are alike. */
+export function homeLook(use: string, home: { era: 'old' | 'new'; wall: number; floor: number; tiles: number }, beds: number): RoomLook {
+  const [walls, floors] = [HOME_WALLS[home.era], HOME_FLOORS[home.era]];
+  if (use === 'balcony') return look('wall-plaster', home.tiles % 2 === 0 ? 'floor-tile' : 'floor-concrete');
+  if (use === 'cellar') return STAIRS;
+  if (use === 'bath' || use === 'wc' || use === 'kitchen' || use === 'utility') {
+    // The kitchen has other tiles than the bathroom.
+    const other = use === 'kitchen' ? 1 : use === 'utility' ? 2 : 0;
+    return look(from(WET_WALLS, home.tiles + other), from(WET_FLOORS, home.tiles + home.floor + other));
+  }
+  if (use === 'bedroom') return look(from(walls, home.wall + 1 + beds), home.floor % 3 === 0 ? from(BED_FLOORS, home.floor + beds) : from(floors, home.floor));
+  if (use === 'study') return look(from(walls, home.wall + 3), from(floors, home.floor));
+  return look(from(walls, home.wall), from(floors, home.floor));
+}

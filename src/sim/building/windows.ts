@@ -18,7 +18,7 @@ export interface Opening {
   to: number;
   low: number;
   high: number;
-  kind: 'door' | 'glass';
+  kind: 'door' | 'glass' | 'air';
   door?: InnerDoor;
   /** For glass: its bay, its storey and its building's own number, as the walls count. */
   seen?: readonly [bay: number, storey: number, own: number];
@@ -85,6 +85,20 @@ export function windowsOn(pieces: readonly FacadePiece[], w: Pick<Wall, 'ax' | '
 }
 
 
+/** The glass between a balcony and the room behind it: all of that wall but for the door, in metres along it and over the floor. */
+export function balconyGlass(plan: FloorPlan, w: Wall): { from: number; to: number; low: number; high: number }[] {
+  if (w.outer || w.rooms.filter((r) => plan.rooms[r]?.use === 'balcony').length !== 1) return [];
+  const { dx, dz, long } = lineOf(w);
+  let free = [{ from: 0.42, to: long - 0.42 }];
+  for (const d of plan.doors) {
+    const [px, pz] = [d.x - w.ax, d.z - w.az];
+    if (d.outer !== null || Math.abs(px * dz - pz * dx) > 0.05 || Math.abs(d.nx * dx + d.nz * dz) > 0.5) continue;
+    const at = px * dx + pz * dz;
+    free = free.flatMap((f) => [{ from: f.from, to: Math.min(f.to, at - d.width / 2 - 0.12) }, { from: Math.max(f.from, at + d.width / 2 + 0.12), to: f.to }]);
+  }
+  return free.filter((f) => f.to - f.from > 0.5).map((f) => ({ ...f, low: 0.35, high: 2.1 }));
+}
+
 /** Glass as somebody in the room sees it. */
 export interface Glass {
   room: number;
@@ -114,8 +128,14 @@ export function windowsOf(frame: Frame, plan: FloorPlan): Glass[] {
   const out: Glass[] = [];
   if (storey && plan.floor >= 0) {
     plan.walls.forEach((w, wall) => {
-      if (!w.outer) return;
       const { dx, dz } = lineOf(w);
+      if (!w.outer) {
+        for (const { from, to, low, high } of balconyGlass(plan, w)) {
+          const room = w.rooms.find((r) => plan.rooms[r]?.use !== 'balcony') ?? 0;
+          out.push({ room, wall, ax: w.ax + dx * from, az: w.az + dz * from, bx: w.ax + dx * to, bz: w.az + dz * to, low, high, bay: 0, storey: 0, own: -1 });
+        }
+        return;
+      }
       for (const o of windowsOn(frame.pieces, w, storey.base, storey.base + storey.height)) {
         const p = (along: number): [number, number] => [w.ax + dx * along, w.az + dz * along];
         const [[ax, az], [bx, bz]] = [p(o.from), p(o.to)];
@@ -124,5 +144,28 @@ export function windowsOf(frame: Frame, plan: FloorPlan): Glass[] {
     });
   }
   known.set(plan, out);
+  return out;
+}
+
+/** The same numbers as the shader's `luck`, by which each pane of the outside has a light behind it or not. */
+export function paneLuck(x: number, y: number, z: number): number {
+  let h = (Math.imul(x, 374761393) + Math.imul(y + 911, 668265263) + Math.imul(z + 577, 2246822519)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h & 0xffff) / 65536;
+}
+
+/**
+ * For each room the share of windows in the city that has to be lit for its own to be: the same rule as outside, so a
+ * lit window has a lamp behind it. A room with no window goes by its home.
+ */
+export function lampsOf(plan: FloorPlan, glass: readonly Glass[], homes: readonly { rooms: readonly number[] }[]): number[] {
+  const out = plan.rooms.map(() => 1);
+  // Behind a balcony there is no pane of the outside: that room goes by its home.
+  for (const g of glass) if (g.own >= 0) out[g.room] = Math.min(out[g.room] as number, paneLuck(Math.round(g.own) + 7, g.bay, g.storey));
+  for (const { rooms } of homes) {
+    const least = Math.min(...rooms.map((r) => out[r] as number));
+    for (const r of rooms) if (!glass.some((g) => g.room === r && g.own >= 0)) out[r] = least;
+  }
   return out;
 }
