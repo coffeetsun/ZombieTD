@@ -39,8 +39,8 @@ In the cloud, one thing at a time on a quiet machine. The older tables below wer
 | The longest step while a place opens | Before | After |
 |---|---|---|
 | Shibuya | 47 ms | 5 ms |
-| Marina Bay Sands | 211 ms | 7 ms |
-| 6,000 made-up buildings | 519 ms | 5 ms |
+| Marina Bay Sands | 211 ms | 6 ms |
+| 6,000 made-up buildings | 519 ms | 7 ms |
 
 The shortest of three runs of each step counts there: a busy machine holds up any step now and then. The largest hall (10,301 m² in Levittown) takes 4.7 s to furnish in place of 7.9 s, the one of 5,908 m² in Sapporo 4.6 s in place of 8.0 s. Keeping a game with 200 visited floors takes about 1 ms of a frame, whatever the size of the place. `npm test` takes about 4 minutes on 4 processors, where it was 549 s.
 

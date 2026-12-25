@@ -158,8 +158,7 @@ class Doorman {
       // They come out into the street.
       yield* this.bay((n) => faces[n] === true);
     }
-    yield STOP;
-    const shapes = shapesOnGround(b);
+    const shapes = yield* shapesOnGround(b);
     yield STOP;
     if (shapes.length < 2) return;
     for (const shape of shapes) {

@@ -2,9 +2,10 @@ import { KIND_TABLE, type Kind } from '../../content/kinds.ts';
 import { type Shape, sizeOf } from '../../core/planar.ts';
 import { area } from '../../core/poly.ts';
 import { createRng } from '../../core/rng.ts';
+import { runAll, type Steps } from '../../core/steps.ts';
 import { solidsOf } from '../city/solids.ts';
 import type { Building } from '../place/shape.ts';
-import { joined } from './outline.ts';
+import { joinSteps } from './outline.ts';
 
 /** One floor of a building with what it stands on. Floor 0 is the ground floor and floors below it are negative. */
 export interface Storey {
@@ -48,14 +49,14 @@ export function basementsOf(b: Building, seed: number): number {
 }
 
 /** What a building covers on each floor above ground, worked out when it is asked for. */
-function coverOf(b: Building): (floor: number, base: number, height: number) => Shape[] {
+function coverOf(b: Building): (floor: number, base: number, height: number) => Steps<Shape[]> {
   const solids = solidsOf(b);
   const lowest = Math.min(...solids.map((s) => s.base));
   const known = new Map<string, Shape[]>();
-  const shapesAt = (y: number): Shape[] => {
+  const shapesAt = function* (y: number): Steps<Shape[]> {
     const here = solids.flatMap((s, i) => (s.base <= y && s.height >= y ? [i] : []));
     const name = here.join();
-    const shapes = known.get(name) ?? joined(here.map((i) => (solids[i] as (typeof solids)[number]).rings));
+    const shapes = known.get(name) ?? (yield* joinSteps(here.map((i) => (solids[i] as (typeof solids)[number]).rings)));
     known.set(name, shapes);
     return shapes;
   };
@@ -67,11 +68,11 @@ function coverOf(b: Building): (floor: number, base: number, height: number) => 
 }
 
 /** What the ground floor stands on, as `storeysIn` says it, without the work of all the other floors. */
-export function shapesOnGround(b: Building): Shape[] {
+export function* shapesOnGround(b: Building): Steps<Shape[]> {
   const cover = coverOf(b);
   let base = 0;
   for (const [floor, height] of heightsOf(b).entries()) {
-    const shapes = cover(floor, base, height);
+    const shapes = yield* cover(floor, base, height);
     if (shapes.length > 0) return shapes;
     base += height;
   }
@@ -84,7 +85,7 @@ export function storeysIn(b: Building, seed: number): Storey[] {
   const out: Storey[] = [];
   let base = 0;
   heightsOf(b).forEach((height, floor) => {
-    const shapes = cover(floor, base, height);
+    const shapes = runAll(cover(floor, base, height));
     out.push({ floor, base, height, shapes, area: shapes.reduce((sum, s) => sum + sizeOf(s), 0) });
     base += height;
   });
