@@ -17,6 +17,8 @@ import type { PlaceFile } from '../sim/place/shape.ts';
 const [FRAME, GROUND, GONE] = [30, 9, 40];
 /** Milliseconds of a frame that making insides may take. */
 const BUDGET = 4;
+/** The same for somebody within so many metres of a door. */
+const [HURRY, AT_DOOR] = [8, 6];
 /** The most ground floors that are there while somebody walks along a street. */
 const MOST_GROUNDS = 3;
 
@@ -189,7 +191,9 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     doorsNear: (x, z, within) => near(x, z, within).map((d) => d.door),
     update(at) {
       const began = now();
-      update(at, () => now() - began > BUDGET);
+      // Whoever stands at a door is about to go in.
+      const most = at.inside || near(at.x, at.z, AT_DOOR).length > 0 ? HURRY : BUDGET;
+      update(at, () => now() - began > most);
     },
     settle: (at) => {
       // Once for the house, and again for the floors that it turns out to have.

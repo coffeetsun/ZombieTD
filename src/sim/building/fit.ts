@@ -170,6 +170,8 @@ export class Fit {
   private readonly z0: number;
   private readonly cell: number;
   private readonly cells: number[] = [];
+  /** 1 for each square of the room. */
+  private readonly inside: Uint8Array;
   /** How many squares each piece of free floor has, by its number. */
   private readonly sizes: number[] = [0];
   /** Squares that nobody gets to even without furniture. */
@@ -196,11 +198,13 @@ export class Fit {
     this.clear = new Int16Array(n).fill(-100);
     this.region = new Int16Array(n);
     this.queue = new Int32Array(n);
+    this.inside = new Uint8Array(n);
     fill(map, rings, (i) => {
       const [c, r] = [(i % map.width) - c0, Math.floor(i / map.width) - r0];
       const k = r * this.wide + c;
       this.clear[k] = map.clear[i] as number;
       this.cells.push(k);
+      this.inside[k] = 1;
     });
     this.layWalls(plan, cores, glass);
     this.layGoals(plan, cores);
@@ -615,11 +619,13 @@ export class Fit {
     /** Whether a slice of a row could be here with its aisles on both sides. */
     const clear = (way: 0 | 1, s: number, t: number): boolean => {
       const [x, z] = spot(way, s, t);
-      if (!g.has(x, z)) return false;
+      // By its squares: walls are asked about below.
+      const k = this.squareOf(x, z);
+      if (k < 0 || this.inside[k] === 0) return false;
       if (front > 0 && door && (x - door.x) * door.c + (z - door.z) * door.s + door.hd < front) return false;
-      const [c, k] = [Math.cos(turn(way)), Math.sin(turn(way))];
-      const q: Quad = { x, z, c: -k, s: c, hw: 0.06, hd: deep + aisle - 0.06, y0: 0, y1: 2 };
-      return !inWay.meets(q) && !this.doorZones.some((d) => meet(d, { ...q, hd: deep + 0.35 }, 0));
+      const [c, d] = [Math.cos(turn(way)), Math.sin(turn(way))];
+      const q: Quad = { x, z, c: -d, s: c, hw: 0.06, hd: deep + aisle - 0.06, y0: 0, y1: 2 };
+      return !inWay.meets(q) && !this.doorZones.some((o) => meet(o, { ...q, hd: deep + 0.35 }, 0));
     };
     const lay = (way: 0 | 1, phase: number): { runs: Run[]; count: number } => {
       const [s0, s1, t0, t1] = way === 0 ? [u0, u1, v0, v1] : [v0, v1, u0, u1];
