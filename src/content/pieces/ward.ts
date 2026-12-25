@@ -5,13 +5,13 @@ const CLOTHS = ['blue 2', 'green 1', 'tile 3', 'plaster 2'] as const;
 const ENAMEL = ['paint 2', 'metal 3', 'tile 3'] as const;
 const STEEL = ['metal 3', 'metal 2'] as const;
 export const WARD_PIECES = {
-  'bed-ward': piece('bed', 0.98, 2.12, 1.06, 'room', CLOTHS, { stand: 'any' }),
+  'bed-ward': piece('bed', 0.98, 2.12, 1.06, 'room', CLOTHS, { stand: 'any', apart: 0.7 }),
   /** Its head is raised, and somebody got up in a hurry. */
-  'bed-ward-up': piece('bed', 0.98, 2.12, 1.3, 'room', CLOTHS, { stand: 'any' }),
+  'bed-ward-up': piece('bed', 0.98, 2.12, 1.3, 'room', CLOTHS, { stand: 'any', apart: 0.7 }),
   /** Made of nothing but its frame and a bare mattress. */
-  'bed-ward-bare': piece('bed', 0.98, 2.12, 0.98, 'room', CLOTHS, { stand: 'any' }),
-  'cot-ward': piece('bed', 0.72, 1.3, 1.18, 'own', ['yellow 1', 'blue 2', 'green 1'], { stand: 'any' }),
-  stretcher: piece('bed', 0.64, 1.95, 0.98, 'own', ['blue 1', 'green 1', 'asphalt 2'], { stand: 'any' }),
+  'bed-ward-bare': piece('bed', 0.98, 2.12, 0.98, 'room', CLOTHS, { stand: 'any', apart: 0.7 }),
+  'cot-ward': piece('bed', 0.72, 1.3, 1.18, 'own', ['yellow 1', 'blue 2', 'green 1'], { stand: 'any', apart: 0.7 }),
+  stretcher: piece('bed', 0.64, 1.95, 0.98, 'own', ['blue 1', 'green 1', 'asphalt 2'], { stand: 'any', apart: 0.7 }),
   'locker-bed': store(0.46, 0.45, 0.84, 'own', ENAMEL, { goods: 'medicine', top: 0.84 }),
   'table-over': piece('table', 0.85, 0.42, 0.92, 'own', ['wood 2', 'plaster 3'], { top: 0.92 }),
   'panel-bed': piece('light', 1.15, 0.09, 0.32, 'own', ['paint 2', 'tile 3', 'wood 2'], { hangs: 1.28 }),

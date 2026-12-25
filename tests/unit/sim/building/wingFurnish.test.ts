@@ -61,12 +61,19 @@ test('medicine is kept where it should be, in small clinics and in hospitals', (
 
 test('wards have two to six beds, or one with something to sit on, and differ', () => {
   const [names, counts] = [new Set<string>(), new Set<number>()];
-  for (const seed of [1, 2, 3]) {
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
     const f = made('hospital', square(0, 0, 48, 25), 4, seed);
     for (const a of every(f, seed)) for (const r of a.plan.rooms.filter((o) => o.use === 'ward')) {
       const beds = a.placed.filter((p) => p.room === r.id && pieceOf(p.piece).is === 'bed').length;
       expect(beds, `ward ${r.id} of ${r.area.toFixed(0)}`).toBeGreaterThanOrEqual(r.area > 30 ? 2 : 1);
       expect(beds).toBeLessThanOrEqual(8);
+      // Room for somebody between any two that stand side by side.
+      const list = a.placed.filter((p) => p.room === r.id && pieceOf(p.piece).is === 'bed');
+      for (const p of list) for (const o of list) {
+        if (o === p || Math.abs(Math.cos(p.turn) * Math.cos(o.turn) + Math.sin(p.turn) * Math.sin(o.turn)) < 0.9) continue;
+        const [ahead, aside] = [Math.abs((o.x - p.x) * Math.cos(p.turn) + (o.z - p.z) * Math.sin(p.turn)), Math.abs((o.z - p.z) * Math.cos(p.turn) - (o.x - p.x) * Math.sin(p.turn))];
+        if (ahead < 1.6) expect(aside, `beds of ward ${r.id}`).toBeGreaterThan(1.4);
+      }
       counts.add(beds);
       names.add(a.patterns.get(r.id) ?? '');
     }
