@@ -44,6 +44,7 @@ export const TRADE_LOOKS: Readonly<Record<Trade, TradeLook>> = {
   police: looks(w('paint', 'blue', 'white'), w('lino', 'tile')),
   fire: looks(w('paint', 'block', 'white'), w('lino', 'concrete')),
   office: looks(w('white', 'blue', 'plaster', 'green', 'navy', 'slats'), w('carpet', 'carpet-sand', 'lino', 'boards-pale')),
+  department: looks(w('white', 'slats', 'plaster', 'rose'), w('polished', 'terrazzo', 'white', 'boards-pale')),
 };
 
 /** Rooms behind. What is not here wears what its shop does. */

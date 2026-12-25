@@ -9,7 +9,7 @@ import { type Build, cupboard } from './kit.ts';
 const counter = (s: Shape, d: number, z0: number, z1: number, h: number, front: PictureId = 'panels', top: PictureId = 'paint'): Shape =>
   s.box(-d / 2 + 0.03, 0, z0, d / 2 - 0.04, h - 0.05, z1, { all: 'paint', front, back: 'black', top: null }).box(-d / 2, h - 0.05, z0, d / 2, h, z1, { all: top, under: null });
 /** What one types the price into: its screen looks at whoever stands behind. */
-const register = (s: Shape, z: number, y: number): Shape =>
+export const register = (s: Shape, z: number, y: number): Shape =>
   s.box(-0.2, y, z - 0.2, 0.16, y + 0.1, z + 0.2, { all: 'black', top: 'till-keys' }).box(-0.02, y + 0.1, z - 0.05, 0.04, y + 0.18, z + 0.05, { all: 'black' })
     .box(-0.03, y + 0.16, z - 0.19, 0.05, y + 0.42, z + 0.19, { all: 'black', back: 'till-screen' }).box(0.05, y + 0.28, z - 0.08, 0.07, y + 0.38, z + 0.08, { all: 'black', front: 'till-screen' });
 const legs4 = (s: Shape, d: number, w: number, y: number, skin: PictureId = 'steel'): Shape => s.legs(d, w, y, 0.04, skin, 0.02);
@@ -18,7 +18,7 @@ export const wheels = (s: Shape, d: number, w: number, r = 0.05): Shape => {
   return s;
 };
 /** Somebody without a face, to hang clothes on. */
-const figure = (skirt: 'legs' | 'dress' | 'coat'): Build => (s, _w, _d, h) => {
+export const figure = (skirt: 'legs' | 'dress' | 'coat'): Build => (s, _w, _d, h) => {
   s.round(0, 0, 0, 0.03, 0.2, 0.2, 8, 'steel').round(0, 0, 0.03, 0.2, 0.02, 0.02, 4, 'steel', null);
   if (skirt === 'legs') for (const z of [-0.09, 0.09]) s.box(-0.08, 0.12, z - 0.075, 0.08, 0.88, z + 0.075, { all: 'black', top: null });
   if (skirt === 'dress') s.round(0, 0, 0.5, 1.0, 0.27, 0.13, 8, 'cloth', null).round(0, 0, 0.12, 0.5, 0.05, 0.06, 5, 'pale', null);

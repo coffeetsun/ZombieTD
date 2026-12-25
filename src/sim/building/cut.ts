@@ -1,4 +1,4 @@
-import { layOut, type NetEdge, type Seg, type Shape, segsOf, sizeOf, spotIn, straighten, widthOf } from '../../core/planar.ts';
+import { layOutSteps, type NetEdge, type Seg, type Shape, segsOf, sizeOf, spotIn, straighten, widthOf } from '../../core/planar.ts';
 import { contains } from '../../core/poly.ts';
 import type { Steps } from '../../core/steps.ts';
 import { at, type Core, corners, INNER, liftBox, longOf, offBox, OUTER, stairBox, within } from './cores.ts';
@@ -38,6 +38,8 @@ export interface Use {
   entry?: boolean;
   /** It stays a room of its own though it is small: a landing. */
   keep?: true;
+  /** So small that its door is at the end of a wall: the rest of it is in one piece then. */
+  aside?: true;
 }
 
 const DOOR = 0.9;
@@ -218,6 +220,12 @@ class Doors {
       const spots = runs.flatMap((r) => [...this.along(r)]).sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z));
       return this.keep(name, spots[0] ?? null);
     }
+    if (this.coreOf(a).aside || this.coreOf(b).aside) {
+      const spots = runs.slice(0, 1).flatMap((r) => [...this.along(r)]);
+      const [first] = spots;
+      const last = first && spots.reduce((far, d) => (Math.hypot(d.x - first.x, d.z - first.z) > Math.hypot(far.x - first.x, far.z - first.z) + 0.01 ? d : far));
+      if (last) return this.keep(name, last);
+    }
     // Not right beside the first step, if there is another spot.
     for (const width of this.widths(this.coreOf(a), this.coreOf(b))) for (const more of [0.12, 0]) for (const r of runs) for (const door of this.along(r, more, width)) return this.keep(name, door);
     return this.keep(name, null);
@@ -253,7 +261,7 @@ export function* cutFloor(frame: Frame, storey: Storey, { lines, useAt, order, l
   const cores = coresOn(frame, storey.floor);
   const grounds = storey.shapes.map(groundOf);
   const outside = storey.floor === 0 ? frame.doors : [];
-  const laid = layOut([...storey.shapes.flatMap(segsOf), ...coreLines(cores), ...lines]);
+  const laid = yield* layOutSteps([...storey.shapes.flatMap(segsOf), ...coreLines(cores), ...lines]);
   const { faces, edges } = laid;
   yield STOP;
   const pieces = faces.map((face): Piece | null => {

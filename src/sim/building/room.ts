@@ -52,7 +52,8 @@ export class Ground {
     const n = band ? band.length : lines.length / 4;
     for (let k = 0; k < n; k++) {
       const i = band ? (band[k] as number) : k * 4;
-      const [az, bz] = [lines[i + 1] as number, lines[i + 3] as number];
+      const az = lines[i + 1] as number;
+      const bz = lines[i + 3] as number;
       if (az > z !== bz > z && x < (((lines[i + 2] as number) - (lines[i] as number)) * (z - az)) / (bz - az) + (lines[i] as number)) inside = !inside;
     }
     return inside;

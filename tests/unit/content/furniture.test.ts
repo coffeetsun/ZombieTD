@@ -36,6 +36,6 @@ test('there are enough patterns for each kind of room', () => {
 test('every kind of thing is used by some pattern or list', async () => {
   const text = JSON.stringify([PATTERNS, ZONES, KITCHENS_IN, EXTRAS, NEEDS, await import('../../../src/content/patterns.ts')]);
   // Curtains, mats, mirrors and the numbers of doors are put in by rule.
-  const byRule = ['curtain', 'curtain-slim', 'mirror', 'towel-rail', 'heater', 'doormat', 'rug-long', 'figure', 'bath-mat'];
+  const byRule = ['curtain', 'curtain-slim', 'mirror', 'towel-rail', 'heater', 'doormat', 'rug-long', 'figure', 'bath-mat', 'first-aid'];
   expect(PIECES.filter((id) => !text.includes(`"${id}"`) && !byRule.includes(id))).toEqual([]);
 });

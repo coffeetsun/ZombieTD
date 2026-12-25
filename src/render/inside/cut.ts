@@ -28,6 +28,9 @@ export function wallsToCut(walls: readonly Standing[], eye: At, person: At, room
     // Further toward the camera than this the line of sight passes over the wall.
     const reach = Math.min(far + 1, (w.top - person.y - FEET) / steep + 0.5);
     const long = Math.hypot(w.bx - w.ax, w.bz - w.az) || 1e-6;
+    // Thousands of things stand in a large hall, and most are nowhere near the line of sight.
+    const [mx, mz] = [(w.ax + w.bx) / 2 - person.x, (w.az + w.bz) / 2 - person.z];
+    if (Math.abs(mx) + Math.abs(mz) > (far + 2 + BESIDE + far * WIDER + long) * 1.5) return;
     const n = Math.max(1, Math.ceil(long / LOOK));
     let own = false;
     if (room !== null && w.rooms.includes(room) && w.rooms[0] !== w.rooms[1]) {
@@ -44,6 +47,41 @@ export function wallsToCut(walls: readonly Standing[], eye: At, person: At, room
         return;
       }
     }
+  });
+  return out;
+}
+
+/** Something that hangs from the ceiling: its middle, half as far as it is across, and from where to where it is high. */
+export interface Hanging {
+  x: number;
+  z: number;
+  half: number;
+  foot: number;
+  top: number;
+}
+/** Metres: half of somebody's width with a little around it, and their height from the waist up. */
+const [SHOULDERS, WAIST, HEAD] = [0.55, 0.8, 1.85];
+
+/** Which of these come between the camera and the person from the waist up. By their place in the list. */
+export function hangingToCut(hanging: readonly Hanging[], eye: At, person: At): number[] {
+  const out: number[] = [];
+  const [dx, dz] = [person.x - eye.x, person.z - eye.z];
+  const far = dx * dx + dz * dz;
+  hanging.forEach((o, i) => {
+    // The two lines of sight to the waist and to the crown pass its height between these shares of the way.
+    let [from, to] = [1, 0];
+    for (const high of [WAIST, HEAD]) {
+      const drop = person.y + high - eye.y;
+      if (Math.abs(drop) < 1e-3) [from, to] = [0, 1];
+      else for (const y of [o.foot, o.top]) {
+        const t = Math.max(0, Math.min(1, (y - eye.y) / drop));
+        [from, to] = [Math.min(from, t), Math.max(to, t)];
+      }
+    }
+    if (to <= from) return;
+    // How near the line comes to it over that stretch.
+    const near = far < 1e-6 ? from : Math.max(from, Math.min(to, ((o.x - eye.x) * dx + (o.z - eye.z) * dz) / far));
+    if (Math.hypot(eye.x + dx * near - o.x, eye.z + dz * near - o.z) < o.half * Math.SQRT2 + SHOULDERS) out.push(i);
   });
   return out;
 }

@@ -11,7 +11,11 @@ import type { Storey } from '../storeys.ts';
 import { bare, open } from './bare.ts';
 import { clinic } from './clinic.ts';
 import { flats, plainFlat } from './flats.ts';
+import { hotel } from './hotel.ts';
 import { house } from './house.ts';
+import { mall } from './mall.ts';
+import { offices } from './offices.ts';
+import { school } from './school.ts';
 import { shops } from './shops.ts';
 import { station } from './station.ts';
 
@@ -19,19 +23,41 @@ import { station } from './station.ts';
  * How each kind of building is cut into rooms. A later step adds a rule to this list and names it for its kinds. A
  * floor that somebody has seen is kept in the save, so a rule may change: its version goes up then.
  */
-export const RULES: Readonly<Record<string, FloorRule>> = { bare, flats, house, shops, clinic, station };
+export const RULES: Readonly<Record<string, FloorRule>> = { bare, flats, house, shops, clinic, station, offices, school, hotel, mall };
 
-const RULE_OF: Partial<Record<Kind, string>> = { flats: 'flats', house: 'house', shop: 'shops', food: 'shops', supermarket: 'shops', hospital: 'clinic', police_fire: 'station' };
+const RULE_OF: Partial<Record<Kind, string>> = { flats: 'flats', house: 'house', shop: 'shops', food: 'shops', supermarket: 'shops', hospital: 'clinic', police_fire: 'station', office: 'offices', school: 'school', hotel: 'hotel', mall: 'mall' };
 
 export const ruleFor = (kind: Kind): string => RULE_OF[kind] ?? 'bare';
 
 /** Where a floor of these cannot be mended the first rule cuts it. */
-const GIVES_WAY: ReadonlySet<string> = new Set(['flats', 'shops', 'clinic', 'station']);
+const GIVES_WAY: ReadonlySet<string> = new Set(['flats', 'shops', 'clinic', 'station', 'offices', 'school', 'hotel', 'mall']);
+
+/** Rules with rooms so large that one may reach around a corner or a stair, and end where nobody gets to. */
+const OPENS_HALVES: ReadonlySet<string> = new Set(['offices', 'school', 'hotel', 'mall']);
+/** What everybody walks through. */
+const WAYS: ReadonlySet<string> = new Set(['corridor', 'core', 'food-court', 'school-hall', 'office-lobby', 'hotel-lobby']);
+
+/** The plan with a door to every end of a room that is shut off: from a way that everybody uses, or else from a room of the same people. A whole school is that. */
+function* halvesOpened(plan: FloorPlan, frame: Frame): Steps<FloorPlan> {
+  const isWay = (i: number): boolean => WAYS.has(plan.rooms[i]?.use ?? '');
+  const group = plan.rooms.map((r) => r.id);
+  const find = (i: number): number => (group[i] === i ? i : find(group[i] as number));
+  for (const d of plan.doors) if (d.outer === null && !isWay(d.a) && !isWay(d.b)) group[find(d.a)] = find(d.b);
+  let best = plan;
+  for (const allowed of [(a: number, b: number) => isWay(a) !== isWay(b), (a: number, b: number) => plan.rule === 'school' || find(a) === find(b)]) {
+    const more = rounded(yield* mend(best, frame, allowed));
+    const { ok, halves } = yield* reachSteps(more, frame);
+    if (ok) best = more;
+    if (ok && halves.length === 0) break;
+  }
+  return best;
+}
 
 /** A rule's own plan where all of it can be walked, else the first rule's, and at last one open room around the stairs. */
 export function* planWith(rule: FloorRule, frame: Frame, storey: Storey, seed: number): Steps<FloorPlan> {
   const plan = rounded(yield* rule(frame, storey, createRng(seed).fork('floor', frame.id, storey.floor), createRng(seed).fork('building', frame.id)));
-  if ((yield* reachSteps(plan, frame)).ok) return plan;
+  const { ok, halves } = yield* reachSteps(plan, frame);
+  if (ok) return halves.length > 0 && OPENS_HALVES.has(plan.rule) ? yield* halvesOpened(plan, frame) : plan;
   if (GIVES_WAY.has(plan.rule)) {
     // Not from one home into the next, if it can be helped.
     const home = homeOfRooms(plan);

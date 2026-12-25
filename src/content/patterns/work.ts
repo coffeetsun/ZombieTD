@@ -3,18 +3,18 @@ import { back, counters, g, may, maybe, one, type Part, type Pattern, type Role,
 
 /** Offices and practices, and the rooms behind shops where nobody buys anything. */
 
-/** A desk with a chair and what one works at. */
-const place = (chair: PieceId = 'chair-office'): Part[] => [{ piece: 'desk-office', u: 0, v: 0.35, turn: 0 }, may({ piece: 'computer', u: 0.12, v: 0.22, turn: 0, y: 0.74 }), may({ piece: chair, u: 0.1, v: 1, turn: 2 })];
+/** A desk with a chair and what one works at. The chair stands a little aside, so that somebody else gets to the drawers. */
+const place = (chair: PieceId = 'chair-office'): Part[] => [{ piece: 'desk-office', u: 0, v: 0.35, turn: 0 }, may({ piece: 'computer', u: 0.12, v: 0.22, turn: 0, y: 0.74 }), may({ piece: chair, u: 0.24, v: 1, turn: 2 })];
 /** Four desks together, two against two, with a screen between them. */
 const four: Part[] = [-0.704, 0.704].flatMap((u): Part[] => [
   { piece: 'desk-office', u, v: 0.38, turn: 0 }, { piece: 'desk-office', u, v: -0.38, turn: 2 },
   may({ piece: 'computer', u: u + 0.1, v: 0.24, turn: 0, y: 0.74 }), may({ piece: 'computer', u: u - 0.1, v: -0.24, turn: 2, y: 0.74 }),
-  may({ piece: 'chair-office', u: u + 0.1, v: 1.03, turn: 2 }), may({ piece: 'chair-office', u: u - 0.1, v: -1.03, turn: 0 }),
+  may({ piece: 'chair-office', u: u + 0.24, v: 1.03, turn: 2 }), may({ piece: 'chair-office', u: u - 0.24, v: -1.03, turn: 0 }),
 ]);
-const pair: Part[] = [{ piece: 'desk-office', u: 0, v: 0.38, turn: 0 }, { piece: 'desk-office', u: 0, v: -0.38, turn: 2 }, may({ piece: 'computer', u: 0.1, v: 0.24, turn: 0, y: 0.74 }), may({ piece: 'computer', u: -0.1, v: -0.24, turn: 2, y: 0.74 }), may({ piece: 'chair-office', u: 0.1, v: 1.03, turn: 2 }), may({ piece: 'chair-office', u: -0.1, v: -1.03, turn: 0 })];
+const pair: Part[] = [{ piece: 'desk-office', u: 0, v: 0.38, turn: 0 }, { piece: 'desk-office', u: 0, v: -0.38, turn: 2 }, may({ piece: 'computer', u: 0.1, v: 0.24, turn: 0, y: 0.74 }), may({ piece: 'computer', u: -0.1, v: -0.24, turn: 2, y: 0.74 }), may({ piece: 'chair-office', u: 0.24, v: 1.03, turn: 2 }), may({ piece: 'chair-office', u: -0.24, v: -1.03, turn: 0 })];
 const reception = (n: number, behind: PieceId | null = null): Part[][] => counters('desk-front', n, { ...(behind ? { back: [behind] } : {}), gap: 1 });
 /** A doctor's desk at the wall with a chair for whoever comes. */
-const doctor: Part[] = [{ piece: 'desk-office', u: 0, v: 0.35, turn: 0 }, may({ piece: 'computer', u: 0.2, v: 0.22, turn: 0, y: 0.74 }), may({ piece: 'chair-office', u: 0.15, v: 1, turn: 2 }), may({ piece: 'chair-pad', u: -1.02, v: 0.5, turn: 3 })];
+const doctor: Part[] = [{ piece: 'desk-office', u: 0, v: 0.35, turn: 0 }, may({ piece: 'computer', u: 0.2, v: 0.22, turn: 0, y: 0.74 }), may({ piece: 'chair-office', u: 0.24, v: 1, turn: 2 }), may({ piece: 'chair-pad', u: -1.02, v: 0.5, turn: 3 })];
 const couch: Part[] = [{ piece: 'couch', u: 0, v: 0.34, turn: 1 }];
 
 export const WORK_PATTERNS: Partial<Record<Role, readonly Pattern[]>> = {
@@ -135,5 +135,8 @@ export const STOCK_OF: Readonly<Record<string, readonly PieceId[]>> = {
   gifts: ['wall-gifts', 'wall-toys'], homeware: ['wall-ceramics', 'wall-linen'], hobby: ['wall-kits', 'wall-paper'], second_hand: ['garment-rail', 'wall-novels', 'wardrobe-old'], pet: ['wall-sacks', 'wall-sacks'], salon: ['wall-cosmetics', 'wall-linen'], laundry: ['garment-rail', 'wall-linen'],
   restaurant: ['crates-drinks', 'wall-tins', 'sacks-stack'], noodles: ['sacks-stack', 'wall-cups', 'crates-drinks'], cafe: ['wall-drinks', 'crates-drinks', 'sacks-stack'], bar: ['crates-drinks', 'wall-spirits', 'crates-drinks'], fast_food: ['wall-cups', 'crates-drinks'], bakery: ['sacks-stack', 'bread-rack'],
   gym: ['wall-linen', 'wall-drinks'], clinic: ['medicine-cupboard', 'wall-medicine'], post: ['wall-cartons', 'roll-cage'],
+  department: ['garment-rail', 'wall-folded', 'wall-cosmetics', 'wall-shoes', 'wall-ceramics', 'wall-linen', 'dummy', 'boxes'], mall: ['wall-household', 'wall-paper', 'chairs-stacked', 'ladders', 'boxes', 'cones'],
+  hotel: ['rack-towels', 'wall-linen', 'chairs-stacked', 'crates-drinks', 'wall-household', 'bed-ward-bare', 'boxes'],
+  school: ['wall-paper', 'wall-novels', 'chairs-stacked', 'wall-files', 'ball-cage', 'wall-household', 'cart-books'], office: ['wall-paper', 'wall-files', 'cabinet-high', 'boxes', 'wall-household'],
   hospital: ['wall-linen', 'wall-household', 'wall-medicine', 'cart-linen', 'bed-ward-bare', 'wheelchair', 'wall-files', 'chairs-stacked'], police: ['shelf-evidence', 'wall-files', 'filing-cabinet', 'cones', 'bike-police'], fire: ['rack-hoses', 'wall-parts', 'cones', 'rack-air', 'generator', 'wall-tools'],
 };

@@ -12,7 +12,7 @@ import type { FloorPlan } from '../src/sim/building/plan.ts';
 import { groundOf } from '../src/sim/building/room.ts';
 import { planFloor } from '../src/sim/building/rules/index.ts';
 import { windowsOf } from '../src/sim/building/windows.ts';
-import { propsAndMap } from '../src/sim/city/props.ts';
+import { doorsOn } from '../tests/helpers/city.ts';
 import type { Landmark } from '../tests/helpers/landmarks.ts';
 import { placeOf } from '../tests/helpers/places.ts';
 
@@ -31,6 +31,13 @@ export const COLOURS: Record<string, [number, number, number]> = {
   stock: [120, 110, 95], galley: [160, 60, 50], cold: [170, 220, 250], toilet: [96, 214, 214], 'back-office': [120, 130, 150], staffroom: [180, 150, 120], changing: [150, 180, 170], meeting: [150, 150, 180], consult: [180, 220, 230], treat: [140, 200, 210],
   reception: [250, 225, 150], waiting: [240, 200, 120], emergency: [240, 110, 110], dispensary: [90, 210, 130], medicines: [40, 160, 80], xray: [110, 90, 170], ward: [130, 180, 240], 'ward-bath': [96, 214, 214], nurses: [250, 150, 200], linen: [220, 210, 190], wash: [70, 180, 190], theatre: [60, 200, 160], scrub: [150, 240, 210], recovery: [100, 140, 220], laboratory: [200, 160, 240], mortuary: [90, 100, 130], washhouse: [120, 190, 220],
   'front-desk': [250, 225, 150], bureau: [150, 170, 200], interview: [200, 150, 110], cells: [100, 100, 60], armoury: [200, 60, 60], records: [190, 180, 140], mess: [240, 150, 90], bunks: [130, 180, 240], gear: [220, 170, 60], workshop: [170, 130, 70], showers: [70, 180, 190], engines: [200, 90, 80], 'gear-hall': [200, 120, 80],
+  'floor-open': [140, 170, 215], 'floor-studio': [235, 190, 120], 'floor-tech': [130, 205, 190], 'floor-calls': [215, 160, 205], 'hall-cells': [170, 176, 190], 'hall-legal': [196, 160, 130], 'hall-board': [210, 180, 110], 'to-let': [70, 72, 76], cell: [170, 200, 235], partner: [190, 130, 90], manager: [120, 140, 220], boardroom: [225, 150, 70],
+  classroom: [235, 215, 130], 'class-small': [225, 205, 120], playroom: [250, 190, 120], nap: [150, 170, 230], 'toilet-low': [96, 214, 214], science: [110, 190, 210], prep: [80, 140, 160], art: [235, 140, 170], music: [180, 140, 220], library: [190, 150, 100], computers: [120, 150, 210], lecture: [215, 170, 90], seminar: [205, 210, 140], head: [150, 170, 230], caretaker: [90, 110, 160], 'sick-room': [240, 150, 150], 'desk-hall': [250, 225, 150],
+  'school-hall': [250, 225, 150], 'sports-hall': [230, 150, 70], assembly: [220, 120, 90], canteen: [240, 130, 110],
+  function: [200, 130, 170],   'room-single': [170, 200, 235], 'room-double': [130, 176, 226], 'room-twin': [150, 160, 226], 'room-family': [110, 140, 210], suite: [225, 180, 90], 'hotel-bath': [96, 214, 214], lounge: [160, 210, 140], nook: [170, 230, 250], luggage: [190, 150, 100], breakfast: [240, 178, 96], 'hotel-bar': [150, 80, 60],
+  department: [245, 175, 215], 'food-court': [245, 190, 110], stall: [225, 80, 60], service: [95, 95, 84],
+  'hotel-lobby': [250, 225, 150], 'restaurant-hall': [230, 120, 80], 'pool-hall': [90, 170, 220],
+  pantry: [240, 130, 110], print: [150, 210, 130], archive: [170, 155, 115], servers: [70, 90, 130], 'office-lobby': [250, 225, 150], 'post-room': [200, 170, 120], guard: [90, 110, 160],
 };
 const THINGS: Record<Is, [number, number, number]> = {
   bed: [70, 110, 200], storage: [150, 100, 60], seat: [70, 160, 90], table: [200, 150, 80], cooker: [220, 60, 50], fridge: [210, 225, 235], sink: [80, 190, 220],
@@ -40,7 +47,7 @@ const [WIDE, SIZE, COLS] = [12, 420, 4];
 const png = new PNG({ width: SIZE * COLS, height: SIZE * 3 });
 for (let i = 0; i < png.data.length; i += 4) png.data.set([24, 24, 28, 255], i);
 const place = placeOf(name as Landmark);
-const { doors } = propsAndMap(place, 1);
+const doors = doorsOn(place, 1);
 const wanted = only === '' ? place.buildings.flatMap((b, i) => (b.kind === kind ? [i] : [])) : only.split(',').map(Number);
 let n = 0;
 for (const i of wanted) {

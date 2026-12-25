@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { wallsToCut, WallLevels, WHOLE } from '../../../../src/render/inside/cut.ts';
+import { type Hanging, hangingToCut, wallsToCut, WallLevels, WHOLE } from '../../../../src/render/inside/cut.ts';
 import { openness, type Swing, swingStep } from '../../../../src/render/inside/doors.ts';
 import { INDOORS, zoomStep } from '../../../../src/render/follow.ts';
 import { Cutaway } from '../../../../src/render/city/cutaway.ts';
@@ -143,4 +143,38 @@ test('one that stands ajar opens the rest of the way, and is ajar again after', 
   const open = until({ angle: 0.7, way: 0 }, ajar, -0.9, 1);
   expect(open.angle).toBeGreaterThan(1.4);
   expect(until(open, ajar, -4, 2).angle).toBeCloseTo(0.7);
+});
+
+describe('what hangs from the ceiling', () => {
+  /** A lamp half a metre across, 1.8 to 2.2 m over the floor of the person. */
+  const lamp = (x: number, z: number): Hanging => ({ x, z, half: 0.3, foot: person.y + 1.8, top: person.y + 2.2 });
+  /** Whether a line of sight from the camera to some spot of the person's head or chest goes through a box. */
+  const covers = (o: Hanging, from: { x: number; y: number; z: number }): boolean => {
+    for (const high of [1, 1.3, 1.6, 1.75]) for (const side of [-0.25, 0, 0.25]) {
+      const far = Math.hypot(from.x, from.z) || 1;
+      const to = { x: (-from.z / far) * side, y: person.y + high, z: (from.x / far) * side };
+      for (let t = 0; t < 1; t += 0.002) {
+        const [x, y, z] = [from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t, from.z + (to.z - from.z) * t];
+        if (Math.abs(x - o.x) < o.half && Math.abs(z - o.z) < o.half && y > o.foot && y < o.top) return true;
+      }
+    }
+    return false;
+  };
+  test('never covers the person, from any side and any tilt', () => {
+    let covered = 0;
+    for (let k = 0; k < 8; k++) for (const pitch of [0.3, 0.6, 0.9, 1.2, 1.45]) {
+      const [turn, away] = [(k * Math.PI) / 4 + 0.1, 11];
+      const from = { x: Math.sin(turn) * Math.cos(pitch) * away, y: person.y + 0.9 + Math.sin(pitch) * away, z: Math.cos(turn) * Math.cos(pitch) * away };
+      for (let x = -4; x <= 4; x += 0.4) for (let z = -4; z <= 4; z += 0.4) {
+        const own = lamp(x, z);
+        if (!covers(own, from)) continue;
+        covered++;
+        expect(hangingToCut([own], from, person), `${k} ${pitch} ${x} ${z}`).toEqual([0]);
+      }
+    }
+    expect(covered).toBeGreaterThan(100);
+  });
+  test('stays where it covers nobody', () => {
+    expect(hangingToCut([lamp(0, -3), lamp(5, 0), lamp(-3, 6), lamp(0, 5)], eye(7, 9), person)).toEqual([]);
+  });
 });

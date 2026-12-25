@@ -5,6 +5,7 @@ import type { Steps } from '../../core/steps.ts';
 import { fill, type WalkMap } from '../city/walk.ts';
 import { at as inCore, type Core, INNER, longOf, OUTER } from './cores.ts';
 import { SHOULDER } from './floorWalk.ts';
+import { cornersOfPart, type HallPart, inPart, LANE, lanesOf, type Lead } from './halls.ts';
 import type { FloorPlan, Room } from './plan.ts';
 import { type Ground, groundOf } from './room.ts';
 import { type Glass, lineOf } from './windows.ts';
@@ -48,6 +49,8 @@ const BEFORE_GLASS = 0.6;
 /** A person's half width between walls, in centimetres on the walk map. */
 const BODY = 30;
 const HAIR = 0.008;
+/** Spots in the open that are tried for a set. */
+const MIDDLES = 14;
 /** Doors wider than this are for vehicles, in metres. */
 const BAY = 2.5;
 /** So many squares of free floor may be shut off behind things. */
@@ -155,6 +158,12 @@ export interface Snapshot {
   stands: readonly Quad[];
   clear: Int16Array;
 }
+/** Metres: nobody asks how much further away something is than this. */
+const SEEN = 9;
+/** Metres around a thing within which every square is asked whether it is the nearest. */
+const SURE = 1;
+/** Metres before a wall at least to whoever comes in at the door that it looks at. */
+const ACROSS = 2.2;
 
 export class Fit {
   readonly room: Room;
@@ -163,10 +172,17 @@ export class Fit {
   readonly faces: Face[] = [];
   readonly standing: Standing[] = [];
   readonly doorZones: Quad[] = [];
+  /** The lanes around a part of a hall: nothing stands in them. */
+  private readonly lanes: readonly Quad[];
+  /** The door that rows lead away from. */
+  private readonly lead: Lead | null;
+  private readonly part: HallPart | null;
   /** Behind doors that vehicles come in by, on their middle. */
   private readonly bays: Origin[] = [];
   private readonly ground: Ground;
   private readonly walls: Quad[] = [];
+  /** Some things stand no further than so many metres from glass. */
+  private readonly light: { pieces: ReadonlySet<string>; metres: number; panes: readonly Glass[] } | null;
   private readonly glass: (Quad & { low: number })[] = [];
   private readonly stands: Quad[] = [];
   /** The floor's walk map around this room alone, with what stands in it. */
@@ -188,15 +204,22 @@ export class Fit {
   /** Squares that must stay joined, in groups that hang together without furniture. */
   private groups: number[][] = [];
 
-  constructor(plan: FloorPlan, room: Room, map: WalkMap, cores: readonly Core[], glass: readonly Glass[], tall = Infinity) {
+  /** With a `part` it knows only that much of a hall. With `leaves` no thing comes into the way of the leaf of any door. `near` are things that need daylight. */
+  constructor(plan: FloorPlan, room: Room, map: WalkMap, cores: readonly Core[], glass: readonly Glass[], tall = Infinity, { part = null, leaves = false, near }: { part?: HallPart | null; leaves?: boolean; near?: { pieces: ReadonlySet<string>; metres: number } } = {}) {
+    // By the windows of the room, or where it has none by those that the floor has.
+    const own = near ? glass.filter((g) => g.room === room.id) : [];
+    this.light = near && glass.length > 0 ? { ...near, panes: own.length > 0 ? own : glass } : null;
     this.room = room;
     this.tall = tall;
+    this.part = part;
+    this.lanes = part ? lanesOf(part) : [];
     const rings = [room.ring, ...room.holes];
     this.ground = groundOf(rings);
     this.cell = map.cell;
     let [x0, z0, x1, z1] = [Infinity, Infinity, -Infinity, -Infinity];
-    for (let i = 0; i < room.ring.length; i += 2) {
-      [x0, z0, x1, z1] = [Math.min(x0, room.ring[i] as number), Math.min(z0, room.ring[i + 1] as number), Math.max(x1, room.ring[i] as number), Math.max(z1, room.ring[i + 1] as number)];
+    const around = part ? cornersOfPart(part).flat() : room.ring;
+    for (let i = 0; i < around.length; i += 2) {
+      [x0, z0, x1, z1] = [Math.min(x0, around[i] as number), Math.min(z0, around[i + 1] as number), Math.max(x1, around[i] as number), Math.max(z1, around[i + 1] as number)];
     }
     const [c0, r0] = [Math.max(0, Math.floor((x0 - map.originX) / map.cell) - 1), Math.max(0, Math.floor((z0 - map.originZ) / map.cell) - 1)];
     this.wide = Math.min(map.width, Math.ceil((x1 - map.originX) / map.cell) + 1) - c0;
@@ -208,19 +231,27 @@ export class Fit {
     this.region = new Int16Array(n);
     this.queue = new Int32Array(n);
     this.inside = new Uint8Array(n);
-    fill(map, rings, (i) => {
+    const mark = (i: number): void => {
       const [c, r] = [(i % map.width) - c0, Math.floor(i / map.width) - r0];
       const k = r * this.wide + c;
       this.clear[k] = map.clear[i] as number;
       this.cells.push(k);
       this.inside[k] = 1;
-    });
-    this.layWalls(plan, cores, glass);
+    };
+    if (part) {
+      for (let r = 0; r < this.high; r++) for (let c = 0; c < this.wide; c++) {
+        const [x, z] = [this.x0 + (c + 0.5) * map.cell, this.z0 + (r + 0.5) * map.cell];
+        if (inPart(part, x, z) && this.ground.has(x, z)) mark((r + r0) * map.width + c + c0);
+      }
+    } else fill(map, rings, mark);
+    this.layWalls(plan, cores, glass, leaves);
+    this.lead = part ? part.lead : (this.doorZones[0] ?? null);
     this.layGoals(plan, cores);
   }
 
-  private layWalls(plan: FloorPlan, cores: readonly Core[], glass: readonly Glass[]): void {
+  private layWalls(plan: FloorPlan, cores: readonly Core[], glass: readonly Glass[], leaves: boolean): void {
     const { id } = this.room;
+    const whole = this.wholePart();
     interface Raw extends Face {
       off: number;
     }
@@ -229,6 +260,7 @@ export class Fit {
       if (w.rooms[0] !== id && w.rooms[1] !== id) continue;
       const { dx, dz, long, lx, lz } = lineOf(w);
       if (long < 0.02) continue;
+      if (whole && !meet(whole, { x: (w.ax + w.bx) / 2, z: (w.az + w.bz) / 2, c: lx, s: lz, hw: long / 2 + OUTER, hd: OUTER, y0: 0, y1: 1 }, 0)) continue;
       const [thin, thick] = w.outer ? (w.rooms[0] >= 0 ? [0, OUTER] : [-OUTER, 0]) : [-INNER / 2, INNER / 2];
       const middle = (thin + thick) / 2;
       this.walls.push({ x: (w.ax + w.bx) / 2 + lx * middle, z: (w.az + w.bz) / 2 + lz * middle, c: lx, s: lz, hw: long / 2 + (w.outer ? 0 : INNER / 2), hd: (thick - thin) / 2, y0: -1, y1: 9 });
@@ -263,10 +295,12 @@ export class Fit {
           more = true;
         }
       }
-      this.faces.push(face);
+      const own = this.inOwn(face);
+      if (own) this.faces.push(own);
     }
     for (const g of glass) {
       if (g.room !== id) continue;
+      if (whole && !meet(whole, { x: (g.ax + g.bx) / 2, z: (g.az + g.bz) / 2, c: 1, s: 0, hw: 0.4, hd: 0.4, y0: 0, y1: 1 }, 0)) continue;
       const wall = plan.walls[g.wall];
       const way = wall && wall.rooms[0] === id ? 1 : -1;
       const line = wall && lineOf(wall);
@@ -275,7 +309,9 @@ export class Fit {
         if (line && (f.nx * line.lx + f.nz * line.lz) * way < 0.9) return false;
         const [px, pz] = [(g.ax + g.bx) / 2 - f.x, (g.az + g.bz) / 2 - f.z];
         const t = px * f.ax + pz * f.az;
-        return Math.abs(px * f.nx + pz * f.nz + (f.outer ? OUTER : INNER / 2)) < 0.05 && t > 0 && t < f.long;
+        // Only a piece of the pane may be before a part of a hall.
+        const more = whole ? Math.hypot(g.bx - g.ax, g.bz - g.az) / 2 : 0;
+        return Math.abs(px * f.nx + pz * f.nz + (f.outer ? OUTER : INNER / 2)) < 0.05 && t > -more && t < f.long + more;
       });
       if (!face) continue;
       const along = [(g.ax - face.x) * face.ax + (g.az - face.z) * face.az, (g.bx - face.x) * face.ax + (g.bz - face.z) * face.az];
@@ -288,8 +324,10 @@ export class Fit {
       if (d.a !== id && d.b !== id) continue;
       const way = d.a === id ? -1 : 1;
       if (d.outer !== null && d.width > BAY) this.bays.push({ x: d.x, z: d.z, nx: d.nx * way, nz: d.nz * way });
-      const off = (d.outer !== null ? OUTER : INNER / 2) + BEFORE_DOOR;
-      this.doorZones.push({ x: d.x + (d.nx * way * off) / 2, z: d.z + (d.nz * way * off) / 2, c: d.nx * way, s: d.nz * way, hw: d.width / 2 + 0.04, hd: off / 2, y0: 0, y1: 2.12 });
+      // A wide leaf sweeps further than that.
+      const off = (d.outer !== null ? OUTER : INNER / 2) + (leaves && d.outer === null && d.width < BAY / 2 ? Math.max(BEFORE_DOOR, d.width + 0.06) : BEFORE_DOOR);
+      const zone: Quad = { x: d.x + (d.nx * way * off) / 2, z: d.z + (d.nz * way * off) / 2, c: d.nx * way, s: d.nz * way, hw: d.width / 2 + 0.04, hd: off / 2, y0: 0, y1: 2.12 };
+      if (!whole || meet(whole, zone, 0)) this.doorZones.push(zone);
     }
     for (const core of cores) {
       if (!this.ground.has(...inCore(core, core.land / 2, 0))) continue;
@@ -302,6 +340,35 @@ export class Fit {
       this.doorZones.push(block(-0.75, core.land, 0));
     }
     this.trimmed();
+  }
+
+  /** The part of a hall that this is about, with the walls right beside it. Null for a whole room. */
+  private wholePart(): Quad | null {
+    if (!this.part) return null;
+    const { turn, box: [u0, v0, u1, v1] } = this.part;
+    const [c, s, u, v] = [Math.cos(turn), Math.sin(turn), (u0 + u1) / 2, (v0 + v1) / 2];
+    return { x: u * c - v * s, z: u * s + v * c, c, s, hd: (u1 - u0) / 2 + 0.4, hw: (v1 - v0) / 2 + 0.4, y0: 0, y1: 1 };
+  }
+
+  /** As much of a wall as lies in the part, between its lanes. */
+  private inOwn(f: Face): Face | null {
+    if (!this.part) return f;
+    const { turn, box, lanes } = this.part;
+    const [c, s] = [Math.cos(turn), Math.sin(turn)];
+    const [low, high] = [[box[0] + (lanes[0] ? LANE : -1), box[1] + (lanes[1] ? LANE : -1)], [box[2] - (lanes[2] ? LANE : -1), box[3] - (lanes[3] ? LANE : -1)]] as const;
+    const at = [f.x * c + f.z * s, f.z * c - f.x * s];
+    const way = [f.ax * c + f.az * s, f.az * c - f.ax * s];
+    let [from, to] = [0, f.long];
+    for (const i of [0, 1] as const) {
+      const [p, d] = [at[i] as number, way[i] as number];
+      if (Math.abs(d) < 1e-9) {
+        if (p < low[i] || p > high[i]) return null;
+        continue;
+      }
+      const ends = [(low[i] - p) / d, (high[i] - p) / d];
+      [from, to] = [Math.max(from, Math.min(...ends)), Math.min(to, Math.max(...ends))];
+    }
+    return to - from < 0.3 ? null : { ...f, x: f.x + f.ax * from, z: f.z + f.az * from, long: to - from };
   }
 
   /** Faces without what other walls take from their ends. */
@@ -333,9 +400,16 @@ export class Fit {
       if (d.a !== this.room.id && d.b !== this.room.id) continue;
       const way = d.a === this.room.id ? -1 : 1;
       const off = d.outer !== null ? OUTER + 0.35 : 0.42;
+      if (this.part && !inPart(this.part, d.x + d.nx * way * off, d.z + d.nz * way * off)) continue;
       add(d.x + d.nx * way * off, d.z + d.nz * way * off);
     }
     for (const c of cores) if (this.ground.has(...inCore(c, c.land / 2, 0))) add(...inCore(c, -0.2, 0));
+    // Whoever comes along a lane goes on along it, and gets from there to every door of this part.
+    for (const k of this.lanes.length > 0 ? this.cells : []) {
+      if ((this.region[k] as number) <= 0) continue;
+      const [x, z] = [this.x0 + ((k % this.wide) + 0.5) * this.cell, this.z0 + (Math.floor(k / this.wide) + 0.5) * this.cell];
+      if (this.lanes.some((q) => Math.abs((x - q.x) * q.c + (z - q.z) * q.s) < q.hd - 0.3 && Math.abs((z - q.z) * q.c - (x - q.x) * q.s) < q.hw)) goals.push(k);
+    }
     this.groups = [...Map.groupBy(goals, (k) => this.region[k] as number).values()];
     if (this.groups.length === 0) {
       // Nobody gets in, or only through a gap the map does not show. Its largest piece of floor will do.
@@ -441,6 +515,7 @@ export class Fit {
     return false;
   }
 
+  /** A hair less than there is, so that no way is open here that the floor's own map has shut. */
   private write(q: Quad): void {
     const { clear, wide, high, cell } = this;
     const reach = 0.4;
@@ -451,7 +526,7 @@ export class Fit {
       for (let c = c0; c <= c1; c++) {
         const [px, pz] = [this.x0 + (c + 0.5) * cell - q.x, this.z0 + (r + 0.5) * cell - q.z];
         const [ou, ov] = [Math.abs(px * q.c + pz * q.s) - q.hd, Math.abs(pz * q.c - px * q.s) - q.hw];
-        const cm = Math.floor(((ou > 0 && ov > 0 ? Math.hypot(ou, ov) : Math.max(ou, ov)) + SHOULDER) * 100);
+        const cm = Math.floor(((ou > 0 && ov > 0 ? Math.hypot(ou, ov) : Math.max(ou, ov)) + SHOULDER) * 100 - HAIR);
         const k = r * wide + c;
         if (cm < (clear[k] as number)) clear[k] = cm;
       }
@@ -473,6 +548,7 @@ export class Fit {
     if (q.y1 > this.tall - CEILING) return false;
     if (!this.ground.has(q.x, q.z) || this.walls.some((w) => meet(w, q))) return false;
     if (!flat && this.doorZones.some((d) => q.y0 < d.y1 && meet(d, q, 0.01))) return false;
+    if (this.part && (!inPart(this.part, q.x, q.z) || (!flat && this.lanes.some((d) => q.y0 < d.y1 && meet(d, q, 0.01))))) return false;
     if (!flat && !piece.drape && !piece.show && !(piece.is === 'bed' || piece.is === 'seat') && this.glass.some((g) => q.y1 > Math.max(SILL, g.low) + 0.005 && q.y0 < g.y1 && meet(g, q))) return false;
     const { apart } = piece;
     if (apart && this.standing.some((o) => o.piece.apart && meet(o.quad, { ...q, hw: q.hw + apart }))) return false;
@@ -489,14 +565,26 @@ export class Fit {
     return true;
   }
 
-  /** Puts a set at a spot. Null when what it cannot do without does not fit, or shuts a way. Else what was put there. */
-  put(parts: readonly Part[], o: Origin, mirror: 1 | -1, finish: (piece: Piece) => number, all = true, ask = true): Placed[] | null {
+  /** Whether glass is near enough to work by. */
+  private isLit(x: number, z: number): boolean {
+    const { panes, metres } = this.light as NonNullable<typeof this.light>;
+    for (const { ax, az, bx, bz } of panes) {
+      const [dx, dz] = [bx - ax, bz - az];
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+      if (Math.hypot(x - ax - dx * t, z - az - dz * t) <= metres) return true;
+    }
+    return false;
+  }
+
+  /** Puts a set at a spot. Null when what it cannot do without does not fit, or shuts a way. `all` of it at first, then half of what it is as good without, then none of that. Else what was put there. */
+  put(parts: readonly Part[], o: Origin, mirror: 1 | -1, finish: (piece: Piece) => number, all: 0 | 1 | 2 = 2, ask = true): Placed[] | null {
     const turn = Math.atan2(o.nz, o.nx);
     const before = this.snapshot();
     const out: Placed[] = [];
     let blocks = false;
+    let nth = 0;
     for (const part of parts) {
-      if (part.may && !all) continue;
+      if (part.may && (all === 0 || (all === 1 && nth++ % 2 === 1))) continue;
       const piece = pieceOf(part.piece);
       const u = part.u * mirror;
       const v = part.v + HAIR;
@@ -511,7 +599,7 @@ export class Fit {
         room: this.room.id,
       };
       const quad = quadOf(placed, piece);
-      if (!this.free(piece, quad)) {
+      if (!this.free(piece, quad) || (this.light?.pieces.has(part.piece) && !this.isLit(quad.x, quad.z))) {
         if (part.may) continue;
         this.restore(before);
         return null;
@@ -528,7 +616,9 @@ export class Fit {
     if (!ask || (!blocks && !out.some((p) => pieceOf(p.piece).stand))) return out;
     if (this.walks()) return out;
     this.restore(before);
-    return all && parts.some((p) => p.may) ? this.put(parts, o, mirror, finish, false) : null;
+    // Around a table every other chair leaves space to get to it.
+    const some = parts.filter((p) => p.may).length;
+    return some === 0 || all === 0 ? null : this.put(parts, o, mirror, finish, all === 2 && some > 3 ? 1 : 0);
   }
 
   /** The spots worth trying for a set, the best first. `from` is where the set before it stands. `everywhere` leaves nothing out. */
@@ -555,7 +645,7 @@ export class Fit {
     const out: { o: Origin; cost: number }[] = [];
     const door = this.doorZones[0];
     for (const f of this.faces) {
-      if (f.long < 0.3) continue;
+      if (f.long < 0.3 || (place === 'end' && this.ahead(f) < this.longest * 0.75)) continue;
       const add = (t: number, cost: number): void => {
         if (t + least[0] < -0.02 || t + least[1] > f.long + 0.02) return;
         const o = { x: f.x + f.ax * t, z: f.z + f.az * t, nx: f.nx, nz: f.nz };
@@ -563,13 +653,18 @@ export class Fit {
         const [a, b] = [t + whole[0], t + whole[1]];
         if (a < -0.02 || b > f.long + 0.02) more += 1.2;
         const seen = f.glass.some((g) => g.from < b - 0.1 && g.to > a + 0.1);
-        if (place === 'blank' && seen) more += 4;
+        if ((place === 'blank' || place === 'head' || place === 'end') && seen) more += 4;
+        if (place === 'head') more += 7 * (1 - this.ahead(f) / this.longest);
         if (place === 'glass' && !seen) more += 4;
         if (place === 'facing' && from) {
           // Right across from it, at a good distance.
           const [dx, dz] = [o.x - from.x, o.z - from.z];
           const [ahead, aside] = [dx * from.nx + dz * from.nz, Math.abs(dz * from.nx - dx * from.nz)];
           more += (f.nx * from.nx + f.nz * from.nz < -0.7 ? 0 : 3) + aside * 1.5 + (ahead < 1.6 ? 4 : Math.max(0, ahead - 5) * 0.4);
+        }
+        if (place === 'across' && door) {
+          const [dx, dz] = [door.x - o.x, door.z - o.z];
+          more += (dx * f.nx + dz * f.nz > ACROSS ? 0 : 8) + Math.abs(dz * f.nx - dx * f.nz) * 0.4;
         }
         if (place === 'door' && door) more += Math.hypot(o.x - door.x, o.z - door.z);
         out.push({ o, cost: cost + more + rng.next() * 0.9 });
@@ -608,7 +703,7 @@ export class Fit {
    * Fills the open floor with rows. Every row lies along the walls of the room, whole aisles from the next and from
    * everything else, and one that shuts a way is taken out again. Gives back how many units stand.
    */
-  *rows({ units, aisle, end = aisle, front = 0, gap = 11, most = Infinity, lie = 'in', sign, only = Infinity }: Rows, rng: Rng, finish: (piece: Piece) => number): Steps<number> {
+  *rows({ units, aisle, end = aisle, front = 0, gap = 11, most = Infinity, lie = 'in', sign, only = Infinity, face, between = 0.004 }: Rows, rng: Rng, finish: (piece: Piece) => number, before: Origin | null = null): Steps<number> {
     const { ground: g } = this;
     let [half, deep] = [0, 0];
     for (const p of units.flat()) {
@@ -616,12 +711,14 @@ export class Fit {
       const [along, across] = p.turn % 2 === 1 ? [d / 2, w / 2] : [w / 2, d / 2];
       [half, deep] = [Math.max(half, Math.abs(p.u) + along), Math.max(deep, Math.abs(p.v) + across)];
     }
-    const wide = half * 2 + 0.004;
-    const door = this.doorZones[0];
-    const [u0, v0, u1, v1] = g.box;
+    const wide = half * 2 + between;
+    const to = face ? before : null;
+    const door = this.lead;
+    const [u0, v0, u1, v1] = this.part?.box ?? g.box;
     // 0 is along the room's own first way, 1 across it.
     const inward = door && Math.abs(door.c * Math.cos(g.turn) + door.s * Math.sin(g.turn)) < 0.7 ? 1 : 0;
-    const wish = lie === 'long' || !door ? (u1 - u0 >= v1 - v0 ? 0 : 1) : lie === 'in' ? inward : 1 - inward;
+    // All parts of a hall lie one way.
+    const wish = to ? (Math.abs(to.nx * Math.cos(g.turn) + to.nz * Math.sin(g.turn)) > 0.7 ? 1 : 0) : (lie === 'long' && !this.part) || !door ? (u1 - u0 >= v1 - v0 ? 0 : 1) : lie === 'in' || this.part ? inward : 1 - inward;
     const spot = (way: 0 | 1, s: number, t: number): [number, number] => g.fromOwn(...(way === 0 ? ([s, t] as const) : ([t, s] as const)));
     const turn = (way: 0 | 1): number => g.turn + (way === 0 ? 0 : Math.PI / 2);
     const inWay = new Buckets([...this.walls, ...this.standing.filter((o) => stops(o.piece, o.quad.y0)).map((o) => o.quad)]);
@@ -642,13 +739,22 @@ export class Fit {
       // By its squares: walls are asked about below.
       const k = this.squareOf(x, z);
       if (k < 0 || this.inside[k] === 0) return false;
-      if (front > 0 && door && (x - door.x) * door.c + (z - door.z) * door.s + door.hd < front) return false;
+      if (to && (x - to.x) * to.nx + (z - to.z) * to.nz < front + deep) return false;
+      if (!to && front > 0 && door && (x - door.x) * door.c + (z - door.z) * door.s + door.hd < front) return false;
       const { slice, short } = slices[way] as (typeof slices)[number];
       slice.x = short.x = x;
       slice.z = short.z = z;
       if (inWay.meets(slice)) return false;
       for (const o of this.doorZones) if (meet(o, short, 0)) return false;
+      for (const o of this.lanes) if (meet(o, short, 0)) return false;
       return true;
+    };
+    /** What a row leaves free at an end: hardly anything where a lane is. */
+    const ends = (way: 0 | 1, s: number, t: number): number => {
+      if (this.lanes.length === 0) return end;
+      const [x, z] = spot(way, s, t);
+      const here: Quad = { x, z, c: 1, s: 0, hw: 0.02, hd: 0.02, y0: 0, y1: 1 };
+      return this.lanes.some((o) => meet(o, here, 0)) ? 0.12 : end;
     };
     const lay = (way: 0 | 1, phase: number): { runs: Run[]; count: number } => {
       const [s0, s1, t0, t1] = way === 0 ? [u0, u1, v0, v1] : [v0, v1, u0, u1];
@@ -660,17 +766,17 @@ export class Fit {
           const ok = s < s1 && clear(way, s, t);
           if (ok && from === null) from = s;
           if (ok || from === null) continue;
-          let [a, b] = [from + end, s - 0.12 - end];
+          let [a, b] = [from + ends(way, from - 0.2, t), s - 0.12 - ends(way, s + 0.08, t)];
           from = null;
           // A long row is broken by a way through, once or more.
           const parts = Math.max(1, Math.ceil((b - a) / gap));
           const each = (b - a - (parts - 1) * aisle) / parts;
           for (let k = 0; k < parts; k++, a += each + aisle) {
-            const n = Math.floor(each / wide + 1e-6);
+            const n = Math.floor((each + between) / wide + 1e-6);
             if (n < 1) continue;
             // All rows end on the same lines, so that they stand in rank.
             b = a + each;
-            runs.push({ t, from: a + (each - n * wide) / 2, count: n });
+            runs.push({ t, from: a + (each + between - n * wide) / 2, count: n });
             count += n;
           }
         }
@@ -678,20 +784,22 @@ export class Fit {
       return { runs, count };
     };
     let best: { way: 0 | 1; runs: Run[]; worth: number } | null = null;
-    for (const way of [wish, 1 - wish] as (0 | 1)[]) {
+    for (const way of (to ? [wish] : [wish, 1 - wish]) as (0 | 1)[]) {
       for (let phase = 0; phase < deep * 2 + aisle; phase += 0.24) {
         yield { done: 0, total: 1 };
         const all = lay(way, phase);
         const { runs, count } = most === Infinity ? all : longest(all.runs, most);
-        const worth = count * (way === wish ? 1.5 : 1) - runs.length * 0.05;
+        const worth = count * (way !== wish ? 1 : this.part ? 4 : 1.5) - runs.length * 0.05;
         if (count > 0 && (best === null || worth > best.worth + 1e-6)) best = { way, runs, worth };
       }
     }
     if (!best) return 0;
     const { way, runs } = best;
-    const [nx, nz] = [-Math.sin(turn(way)), Math.cos(turn(way))];
+    // Whoever sits in a row looks against its front.
+    const side = to && to.nx * -Math.sin(turn(way)) + to.nz * Math.cos(turn(way)) < 0 ? -1 : 1;
+    const [nx, nz] = [-Math.sin(turn(way)) * side, Math.cos(turn(way)) * side];
     // All of them first, and one after the other only if together they shut a way.
-    const before = this.snapshot();
+    const bare = this.snapshot();
     for (const all of [true, false]) {
       let stand = 0;
       let row = 0;
@@ -699,13 +807,13 @@ export class Fit {
       for (const { t, from, count: whole } of runs) {
         const count = Math.min(whole, only - stand);
         if (count < 1) break;
-        const start = all ? before : this.snapshot();
+        const start = all ? bare : this.snapshot();
         let [put, kind, left] = [0, luck.int(0, units.length - 1), luck.int(2, 4)];
         for (let k = 0; k < count; k++) {
           // The same goods for a few metres, then the next.
           if (left-- <= 0) [kind, left] = [kind + 1, luck.int(1, 3)];
           const [x, z] = spot(way, from + (k + 0.5) * wide, t);
-          if (this.put(units[kind % units.length] as readonly Part[], { x, z, nx, nz }, 1, finish, true, false)) put++;
+          if (this.put(units[kind % units.length] as readonly Part[], { x, z, nx, nz }, 1, finish, 2, false)) put++;
         }
         yield { done: 0, total: 1 };
         if (put === 0) continue;
@@ -718,11 +826,11 @@ export class Fit {
         // One board over each end, across the row.
         if (sign) for (const [s, out] of [[from + 0.5, -1], [from + count * wide - 0.5, 1]] as const) {
           const [x, z] = spot(way, s, t);
-          this.put([{ piece: sign, u: 0, v: 0, turn: 0 }], { x, z, nx: Math.cos(turn(way)) * out, nz: Math.sin(turn(way)) * out }, 1, () => (row - 1) % 9, true, false);
+          this.put([{ piece: sign, u: 0, v: 0, turn: 0 }], { x, z, nx: Math.cos(turn(way)) * out, nz: Math.sin(turn(way)) * out }, 1, () => (row - 1) % 9, 2, false);
         }
       }
       if (!all || this.walks()) return stand;
-      this.restore(before);
+      this.restore(bare);
     }
     return 0;
   }
@@ -731,23 +839,83 @@ export class Fit {
   private middles(rng: Rng): Origin[] {
     const [c, s] = [Math.cos(this.ground.turn), Math.sin(this.ground.turn)];
     const quarter = rng.next() < 0.5;
-    const out: { o: Origin; clear: number }[] = [];
-    const stand = this.standing.filter((o) => stops(o.piece, o.quad.y0)).map((o) => o.quad);
+    const off = this.farFrom();
+    // The best so far, the best of all first: there are thousands of squares, and this is asked for every set.
+    const best: { k: number; way: boolean; clear: number }[] = [];
     for (const k of this.cells) {
-      const clear = this.clear[k] as number;
-      if (clear < 25 || (k % this.wide) % 2 !== Math.floor(k / this.wide) % 2) continue;
-      const [x, z] = [this.x0 + ((k % this.wide) + 0.5) * this.cell, this.z0 + (Math.floor(k / this.wide) + 0.5) * this.cell];
-      // Walls and doors stay where they are, so how far they are is worked out once for each square.
-      let fixed = this.fixed.get(k);
-      if (fixed === undefined) this.fixed.set(k, (fixed = away(this.doorZones, x, z, away(this.walls, x, z, 9))));
-      const far = away(stand, x, z, fixed);
-      for (const way of [quarter, !quarter]) out.push({ o: { x, z, nx: way ? c : -s, nz: way ? s : c }, clear: far + rng.next() * 0.25 - (way === quarter ? 0 : 0.1) });
+      if ((this.clear[k] as number) < 25 || (k % this.wide) % 2 !== Math.floor(k / this.wide) % 2) continue;
+      const far = off[k] as number;
+      for (let n = 0; n < 2; n++) {
+        const clear = far + rng.next() * 0.25 - (n === 0 ? 0 : 0.1);
+        if (best.length === MIDDLES && clear <= (best[MIDDLES - 1] as (typeof best)[number]).clear) continue;
+        let i = best.length;
+        while (i > 0 && (best[i - 1] as (typeof best)[number]).clear < clear) i--;
+        best.splice(i, 0, { k, way: n === 0 ? quarter : !quarter, clear });
+        if (best.length > MIDDLES) best.pop();
+      }
     }
-    return out.sort((a, b) => b.clear - a.clear).slice(0, 14).map((v) => v.o);
+    return best.map(({ k, way }) => ({ x: this.x0 + ((k % this.wide) + 0.5) * this.cell, z: this.z0 + (Math.floor(k / this.wide) + 0.5) * this.cell, nx: way ? c : -s, nz: way ? s : c }));
   }
 
-  /** Metres from squares to the nearest wall or door. */
-  private readonly fixed = new Map<number, number>();
+  /** Metres from squares to the nearest wall, door or thing, and which things that knows. */
+  private off: { fixed: Float64Array; all: Float64Array; known: Standing[] } | null = null;
+  /** For every second square of the room. What was put down since the last time is all that has to be looked at. */
+  private farFrom(): Float64Array {
+    const { standing } = this;
+    const each = (see: (k: number, x: number, z: number) => void): void => {
+      for (const k of this.cells) if ((k % this.wide) % 2 === Math.floor(k / this.wide) % 2) see(k, this.x0 + ((k % this.wide) + 0.5) * this.cell, this.z0 + (Math.floor(k / this.wide) + 0.5) * this.cell);
+    };
+    if (!this.off) {
+      // Outside the room nothing is ever nearer: its walls are.
+      const fixed = new Float64Array(this.wide * this.high).fill(-Infinity);
+      // Of a long hall this is one part: most of its walls are nowhere near.
+      const [x1, z1] = [this.x0 + this.wide * this.cell, this.z0 + this.high * this.cell];
+      const near = [...this.walls, ...this.doorZones, ...this.lanes].filter((q) => {
+        const reach = Math.hypot(q.hd, q.hw) + SEEN;
+        return q.x > this.x0 - reach && q.x < x1 + reach && q.z > this.z0 - reach && q.z < z1 + reach;
+      });
+      each((k, x, z) => (fixed[k] = away(near, x, z, SEEN)));
+      this.off = { fixed, all: fixed.slice(), known: [] };
+    }
+    const { fixed, all, known } = this.off;
+    // Something was taken away again: from the beginning.
+    if (known.length > standing.length || known.some((o, i) => o !== standing[i])) {
+      all.set(fixed);
+      known.length = 0;
+    }
+    const more = standing.slice(known.length).filter((o) => stops(o.piece, o.quad.y0)).map((o) => o.quad);
+    for (const q of more) this.nearer(all, q);
+    known.push(...standing.slice(known.length));
+    return all;
+  }
+
+  /** Takes one more thing into account, in rings around it: where a whole ring is nearer to something else, so is all beyond it. */
+  private nearer(all: Float64Array, q: Quad): void {
+    const { wide, high, cell, x0, z0 } = this;
+    const [mi, mj] = [Math.floor((q.x - x0) / cell), Math.floor((q.z - z0) / cell)];
+    const own = Math.ceil((Math.hypot(q.hd, q.hw) + SURE) / cell);
+    const last = own + Math.ceil(SEEN / cell);
+    for (let r = 0; r <= last; r++) {
+      let nearer = false;
+      for (let j = Math.max(0, mj - r); j <= Math.min(high - 1, mj + r); j++) {
+        const step = j === mj - r || j === mj + r ? 1 : Math.max(1, r * 2);
+        for (let i = mi - r; i <= mi + r; i += step) {
+          if (i < 0 || i >= wide || i % 2 !== j % 2) continue;
+          const k = j * wide + i;
+          const was = all[k] as number;
+          const px = x0 + (i + 0.5) * cell - q.x;
+          const pz = z0 + (j + 0.5) * cell - q.z;
+          const ou = Math.abs(px * q.c + pz * q.s) - q.hd;
+          const ov = Math.abs(pz * q.c - px * q.s) - q.hw;
+          const off = ou > 0 && ov > 0 ? Math.hypot(ou, ov) : Math.max(ou, ov);
+          if (off >= was) continue;
+          all[k] = off;
+          nearer = true;
+        }
+      }
+      if (!nearer && r > own) return;
+    }
+  }
 
   atDoor(x: number, z: number): boolean {
     const here: Quad = { x, z, c: 1, s: 0, hw: 0.2, hd: 0.2, y0: 0, y1: 1 };
@@ -764,6 +932,22 @@ export class Fit {
       if (t > 0 && t < f.long && px * f.nx + pz * f.nz - half < 0.06) return { x: f.x + f.ax * t, z: f.z + f.az * t, nx: f.nx, nz: f.nz };
     }
     return null;
+  }
+
+  /** Square metres of floor that this is about. */
+  get area(): number {
+    return this.part ? this.cells.length * this.cell * this.cell : this.room.area;
+  }
+
+  /** Metres of room before a wall, and before the one that has the most. */
+  private ahead(f: Pick<Face, 'nx' | 'nz'>): number {
+    const [u0, v0, u1, v1] = this.part?.box ?? this.ground.box;
+    const along = Math.abs(f.nx * Math.cos(this.ground.turn) + f.nz * Math.sin(this.ground.turn));
+    return along > 0.7 ? u1 - u0 : v1 - v0;
+  }
+  private get longest(): number {
+    const [u0, v0, u1, v1] = this.part?.box ?? this.ground.box;
+    return Math.max(u1 - u0, v1 - v0);
   }
 
   /** Any spot of the floor where one can stand. */

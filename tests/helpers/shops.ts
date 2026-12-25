@@ -1,5 +1,7 @@
 import { TRADE_FACTS, type Trade } from '../../src/content/trades.ts';
 import { backOf, isTrade } from '../../src/content/units.ts';
+import { contains } from '../../src/core/poly.ts';
+import { at } from '../../src/sim/building/cores.ts';
 import type { Frame } from '../../src/sim/building/frame.ts';
 import type { FloorPlan, Room } from '../../src/sim/building/plan.ts';
 
@@ -39,4 +41,20 @@ export function shopFlaws(plan: FloorPlan, frame: Frame): string[] {
     if (!enters && frame.rule === 'shops') out.push(`${name} has no way in`);
   }
   return out;
+}
+
+/** Whether somebody who comes from the street gets to a stair of the ground floor only through a shop. */
+export function throughShop(plan: FloorPlan, frame: Frame): boolean {
+  const open = (id: number): boolean => !isTrade(plan.rooms[id]?.use ?? '') && !backOf(plan.rooms[id]?.use ?? '');
+  const reached = new Set(plan.doors.filter((d) => d.outer !== null && open(d.a)).map((d) => d.a));
+  for (const id of reached) for (const d of plan.doors) {
+    const other = d.a === id ? d.b : d.b === id ? d.a : -1;
+    if (other >= 0 && open(other)) reached.add(other);
+  }
+  // A stair without walls stands in the room that holds its landing.
+  return plan.stairs.every(({ core }) => {
+    const c = frame.cores[core] as Frame['cores'][number];
+    const [x, z] = at(c, c.land * 0.4, 0);
+    return ![...reached].some((id) => plan.rooms[id]?.core === core || contains([plan.rooms[id]?.ring ?? [], ...(plan.rooms[id]?.holes ?? [])], x, z));
+  });
 }

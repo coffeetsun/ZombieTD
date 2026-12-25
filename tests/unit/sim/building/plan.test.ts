@@ -26,6 +26,8 @@ const SHAPES: Record<string, number[][]> = {
   slanted: [[0, 0, 30, 6, 26, 24, 8, 20]],
 };
 
+/** What nobody has written a rule for yet. */
+const plain = (b: Building): Building => ({ ...b, kind: 'industrial' });
 function made(b: Building, seed = 1, shops: [number, number][] = []): Frame {
   const place = town({ radius: 150, buildings: [{ ...b, shops: shops.map((_, i) => i) }], streets: [street([-100, -8, 100, -8])] });
   place.points = shops.map(([x, z]) => ({ x, z, cls: 'shop', kind: 'shop', gives: null, trade: null, name: null, building: 0 }));
@@ -54,7 +56,7 @@ test('no two rooms lie over each other', () => {
 
 test('a large floor has corridors 1.2 m wide all along, with rooms off them', () => {
   for (const name of ['box', 'L', 'ring', 'hall', 'slanted'] as const) {
-    const frame = made(solid('a', SHAPES[name] as number[][], 12));
+    const frame = made(plain(solid('a', SHAPES[name] as number[][], 12)));
     const plan = planFloor(frame, 1, 1) as FloorPlan;
     const ways = plan.rooms.filter((r) => r.use === 'corridor');
     expect(ways.length, name).toBeGreaterThan(0);
@@ -74,12 +76,12 @@ test('a large floor has corridors 1.2 m wide all along, with rooms off them', ()
 });
 
 test('a small floor is one room', () => {
-  const frame = made(solid('a', [square(0, 0, 10, 12)], 9));
+  const frame = made(plain(solid('a', [square(0, 0, 10, 12)], 9)));
   expect((planFloor(frame, 1, 1) as FloorPlan).rooms.filter((r) => r.core === null).map((r) => r.use)).toEqual(['room']);
 });
 
 test('each shop has a unit of its own behind its door, and a way into the building', () => {
-  const frame = made(solid('a', [square(-20, 0, 40, 18)], 12), 1, [[-14, 1], [-8, 1], [8, 1], [15, 1]]);
+  const frame = made(plain(solid('a', [square(-20, 0, 40, 18)], 12)), 1, [[-14, 1], [-8, 1], [8, 1], [15, 1]]);
   const plan = planFloor(frame, 0, 1) as FloorPlan;
   const shops = frame.doors.flatMap((d, i) => (d.kind === 'shop' ? [i] : []));
   expect(shops.length).toBe(4);

@@ -37,6 +37,8 @@ export class Shape {
   private readonly layers: number[] = [];
   private readonly cards: number[] = [];
   private readonly indexes: number[] = [];
+  /** Where what is drawn now stands in the whole. */
+  private off: V = [0, 0, 0];
 
   /** Four corners from the picture's top left round to the right. A face smaller than its picture shows part of it. */
   quad(a: V, b: V, c: V, d: V, picture: PictureId, whole = false): this {
@@ -44,7 +46,8 @@ export class Shape {
     const long = (p: V, q: V): number => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
     const [wide, high] = whole ? [w, h] : [Math.min(w, Math.max(1, Math.round(long(a, b) * TEXELS))), Math.min(h, Math.max(1, Math.round(long(a, d) * TEXELS)))];
     const n = this.positions.length / 3;
-    this.positions.push(...a, ...b, ...c, ...d);
+    const [ox, oy, oz] = this.off;
+    for (const [px, py, pz] of [a, b, c, d]) this.positions.push(px + ox, py + oy, pz + oz);
     this.texels.push(x, y, x + wide, y, x + wide, y + high, x, y + high);
     for (let i = 0; i < 4; i++) {
       this.layers.push(insideIndex(tile));
@@ -88,7 +91,8 @@ export class Shape {
       const n = this.positions.length / 3;
       const [rw, rh] = PLAIN.has(top) ? [Math.min(w, r1 * 2 * TEXELS), Math.min(h, r1 * 2 * TEXELS)] : [w, h];
       for (let i = 0; i < sides; i++) {
-        this.positions.push(...at(i, r1, y1));
+        const [px, py, pz] = at(i, r1, y1);
+        this.positions.push(px + this.off[0], py + this.off[1], pz + this.off[2]);
         this.texels.push(Math.round(tx + rw * (0.5 - 0.5 * Math.sin(((i + 0.5) * 2 * Math.PI) / sides))), Math.round(ty + rh * (0.5 + 0.5 * Math.cos(((i + 0.5) * 2 * Math.PI) / sides))));
         this.layers.push(insideIndex(tile));
         this.cards.push(0);
@@ -103,6 +107,15 @@ export class Shape {
     const s = r * 0.7071;
     this.quad([x - s, y1, z - s], [x + s, y1, z + s], [x + s, y0, z + s], [x - s, y0, z - s], picture, true);
     return this.quad([x - s, y1, z + s], [x + s, y1, z - s], [x + s, y0, z - s], [x - s, y0, z + s], picture, true);
+  }
+
+  /** All that `draw` makes, moved from the middle to another spot. */
+  moved(to: V, draw: (s: this) => void): this {
+    const was = this.off;
+    this.off = to;
+    draw(this);
+    this.off = was;
+    return this;
   }
 
   /** Lies on the floor. */

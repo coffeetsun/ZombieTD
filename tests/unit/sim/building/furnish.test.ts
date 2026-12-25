@@ -118,7 +118,7 @@ test('floors that older saves hold are furnished as they are', () => {
 });
 
 test('nothing is put into buildings that are no homes yet', () => {
-  const place = town({ radius: 150, buildings: [solid('a', [block], 9, { kind: 'office' })], streets: [street([-100, -12, 100, -12])] });
+  const place = town({ radius: 150, buildings: [solid('a', [block], 9, { kind: 'industrial' })], streets: [street([-100, -12, 100, -12])] });
   const frame = frameOf(place, 0, 1, doorsOn(place, 1)) as Frame;
   expect(filled(frame, 1, 1).placed).toEqual([]);
 });

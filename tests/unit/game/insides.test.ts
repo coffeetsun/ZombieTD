@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { createInsides, type Insides } from '../../../src/game/insides.ts';
 import { createWalk, type Walk } from '../../../src/game/walker.ts';
 import { runAll } from '../../../src/core/steps.ts';
@@ -264,3 +264,49 @@ test('a floor that was left while it was being made is whole when somebody comes
   expect(insides.house(0)?.known(5)).toBeDefined();
   expect(insides.house(0)?.mapOf({ building: 0, floor: 5, stair: null })).not.toBeNull();
 }, 30_000);
+
+describe('a hall of 5,000 m²', () => {
+  const market = (): { insides: Insides; map: WalkMap; door: Insides['doors'][number] } => {
+    const place = town({ radius: 200, buildings: [solid('m', [square(0, 0, 100, 52)], 5, { kind: 'supermarket', floors: [5] })], streets: [street([-100, -8, 160, -8])] });
+    const { map, doors } = propsAndMap(place, 1);
+    const insides = createInsides(place, map, doors, 1);
+    return { insides, map, door: doors.find((d) => d.building === 0 && d.kind === 'main') as Insides['doors'][number] };
+  };
+  const reachOf = (insides: Insides, at: Spot, within: number): number => insides.floors().flatMap((f) => f.things).filter((p) => Math.hypot(p.x - at.x, p.z - at.z) < within).length;
+
+  test('is there with the things around the person long before all of it is furnished', () => {
+    const { insides, door } = market();
+    const at: Spot = { x: door.x + door.nx, z: door.z + door.nz, level: 0 };
+    let frames = 0;
+    while (!insides.floors().some((f) => f.floor === 0) && frames++ < 5000) insides.update(at);
+    const first = insides.floors()[0]?.things.length ?? 0;
+    expect(reachOf(insides, at, 12)).toBeGreaterThan(5);
+    const inside: Spot = { x: door.x - door.nx * 3, z: door.z - door.nz * 3, level: 0, inside: { building: 0, floor: 0, stair: null } };
+    insides.settle(inside);
+    expect(insides.floors()[0]?.things.length ?? 0).toBeGreaterThan(first * 2);
+  });
+
+  test('fills up around somebody who walks through it, and never shuts them in', () => {
+    const { insides, map, door } = market();
+    const out: Spot = { x: door.x + door.nx, z: door.z + door.nz, level: 0 };
+    while (!insides.floors().some((f) => f.floor === 0)) insides.update(out);
+    const start: Spot = { x: door.x - door.nx * 2, z: door.z - door.nz * 2, level: 0, inside: { building: 0, floor: 0, stair: null } };
+    const walk = createWalk(map, start, undefined, insides);
+    const goal: Spot = { ...start, x: 92, z: 30 };
+    walk.send(goal, { run: true });
+    let stuck = 0;
+    for (let i = 0; i < 60 * 40 && (walk.busy() || i < 10); i++) {
+      walk.step(1 / 60, still);
+      insides.update(walk.at());
+      const at = walk.at();
+      const own = at.inside && insides.house(0)?.mapOf(at.inside);
+      if (own && !isFree(own, at.x, at.z, 0.15)) stuck++;
+    }
+    expect(stuck).toBe(0);
+    expect(Math.hypot(walk.at().x - goal.x, walk.at().z - goal.z)).toBeLessThan(3);
+    insides.settle(walk.at());
+    const before = insides.floors()[0];
+    insides.update(walk.at());
+    expect(insides.floors()[0]).toBe(before);
+  });
+});

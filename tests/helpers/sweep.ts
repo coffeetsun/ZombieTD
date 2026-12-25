@@ -6,10 +6,11 @@ import type { Building } from '../../src/sim/place/shape.ts';
 import { addBlock, type Blocks, inWords, noBlocks, shareOut } from './blocks.ts';
 import { frameIn } from './city.ts';
 import { houseFlaws } from './houses.ts';
-import { addWalked, noFloors, sayWalked, type Walked } from './floors.ts';
+import { addWalked, noFloors, sayWalked, storeFlaws, type Walked } from './floors.ts';
 import { addFurnished, type Furnishing, noFurniture, sayFurnished } from './furniture.ts';
 import type { Landmark } from './landmarks.ts';
 import { placeOf } from './places.ts';
+import { shopsOf } from './shops.ts';
 
 /**
  * Every floor of a landmark is looked at by up to four checks: that it can be walked, that its homes or its shops are
@@ -25,11 +26,17 @@ export interface Sampled {
 }
 export const SAMPLES: Record<Landmark, Sampled> = {
   'shibuya-crossing': { homes: [5, 0], others: [5, 0], blocks: 6 },
-  'marina-bay-sands': { homes: [9, 0], others: [2, 0], blocks: 12 },
-  'sapporo-station': { homes: [1, 0], others: [3, 0], blocks: 3 },
+  'marina-bay-sands': { homes: [9, 0], others: [4, 0], blocks: 12 },
+  'sapporo-station': { homes: [1, 0], others: [5, 0], blocks: 3 },
   levittown: { homes: [14, 0], others: [1, 0] },
-  'bowdoin-square': { others: [1, 0], blocks: 16 },
+  'bowdoin-square': { others: [3, 0], blocks: 16 },
+  'harvard-yard': { others: [3, 0] },
 };
+
+/** Rules that give every end of a room a door. */
+const OPENED: ReadonlySet<string> = new Set(['offices', 'school', 'hotel', 'mall']);
+/** Square metres. */
+const [VAST, HUGE] = [2500, 10_000];
 
 type Group = 'homes' | 'others' | 'rest';
 export interface Swept {
@@ -38,6 +45,14 @@ export interface Swept {
   blocks: Blocks;
   /** How many houses there are, and what is wrong with those that are awkward. */
   houses: { count: number; awkward: string[] };
+  /** Large stores without windows and stores behind stores, where none should be. */
+  stores: string[];
+  /** Rooms with an end that nobody can walk to, large rooms with nothing in them, and floors of schools above the ground with a stair that is only found through a room. */
+  halves: string[];
+  empty: string[];
+  schools: string[];
+  /** Shops of malls, those of them that no concourse goes past, and floors of malls with those whose concourses do not lead to every stair. */
+  malls: { shops: number; away: string[]; floors: number; apart: string[] };
 }
 
 const isHome = (b: Building): boolean => b.kind === 'flats' || b.kind === 'house';
@@ -55,6 +70,26 @@ function checksOf(name: Landmark): { furnish: Set<number>; block: Set<number> } 
   };
 }
 
+const WAYS: ReadonlySet<string> = new Set(['corridor', 'food-court', 'core']);
+const besideIn = (plan: FloorPlan) => (id: number): number[] => plan.doors.flatMap((d) => (d.a === id ? [d.b] : d.b === id ? [d.a] : []));
+/** Whether everything that everybody walks through hangs together without a room in between. */
+function oneWay(plan: FloorPlan): boolean {
+  const ways = plan.rooms.filter((r) => WAYS.has(r.use)).map((r) => r.id);
+  const seen = new Set(ways.slice(0, 1));
+  for (const id of seen) for (const o of besideIn(plan)(id)) if (ways.includes(o)) seen.add(o);
+  return seen.size === ways.length;
+}
+
+function addMall(out: Swept['malls'], plan: FloorPlan, name: string): void {
+  const beside = besideIn(plan);
+  const isWay = (id: number): boolean => WAYS.has(plan.rooms[id]?.use ?? '');
+  const shops = shopsOf(plan);
+  out.floors++;
+  out.shops += shops.length;
+  for (const { room, trade } of shops) if (!beside(room.id).some(isWay)) out.away.push(`${name}: ${trade} in room ${room.id}`);
+  if (!oneWay(plan)) out.apart.push(name);
+}
+
 /** One part of `parts` of a group: buildings whose homes are furnished or asked about, those whose other rooms are, and the rest. */
 export function sweep(name: Landmark, group: Group, part = 0, parts = 1): Swept {
   const { buildings } = placeOf(name);
@@ -62,7 +97,7 @@ export function sweep(name: Landmark, group: Group, part = 0, parts = 1): Swept 
   // All houses are in one group, and in its first part: what is asked of them is asked of all of them together.
   const isHouse = (i: number): boolean => buildings[i]?.kind === 'house';
   const groupOf = (i: number): Group => (furnish.has(i) || block.has(i) || (isHouse(i) && SAMPLES[name].homes) ? (isHome(buildings[i] as Building) ? 'homes' : 'others') : 'rest');
-  const out: Swept = { walked: noFloors(), furnished: noFurniture(), blocks: noBlocks(), houses: { count: 0, awkward: [] } };
+  const out: Swept = { walked: noFloors(), furnished: noFurniture(), blocks: noBlocks(), houses: { count: 0, awkward: [] }, stores: [], halves: [], empty: [], schools: [], malls: { shops: 0, away: [], floors: 0, apart: [] } };
   const own = buildings.flatMap((_, i) => (groupOf(i) === group ? [i] : []));
   const [houses, larger] = [true, false].map((is) => own.filter((i) => isHouse(i) === is)) as [number[], number[]];
   [...(part === 0 ? houses : []), ...larger.filter((_, n) => n % parts === part)].forEach((i) => {
@@ -73,17 +108,28 @@ export function sweep(name: Landmark, group: Group, part = 0, parts = 1): Swept 
     const above = storeys.filter((s) => s.floor > 0);
     const plans: FloorPlan[] = [];
     for (const s of storeys) {
-      // Floors that are alike differ only by luck: a tower's every third will do.
-      const walk = !(s.floor > 3 && s.floor % 3 !== 0 && s !== last);
+      // Floors that are alike differ only by luck: a tower's every third will do. Of what is as large as a mall, and
+      // takes as long, there are the ground, the middle and the top, and of the largest not even that.
+      const [vast, huge, middle] = [s.area > VAST, s.area > HUGE, s.floor === Math.floor(storeys.length / 2)];
+      const walk = vast ? s.floor === 0 || middle || (s === last && !huge) : !(s.floor > 3 && s.floor % 3 !== 0 && s !== last);
       // Floors of a block differ by luck alone, so its lowest, one in the middle and its highest will do.
-      const fill = furnish.has(i) && !(s.floor > 2 && s !== last && s.floor !== Math.floor(storeys.length / 2));
+      const fill = furnish.has(i) && (vast ? (i % 2 === 0 && !huge ? s.floor === 0 : middle) : !(s.floor > 2 && s !== last && !middle));
       const lived = block.has(i) && (s.floor === 0 || s.floor === 1 || s === above[above.length >> 1]);
       if (!walk && !fill && !lived) continue;
       const began = performance.now();
       const plan = planFloor(frame, s.floor, 1) as FloorPlan;
       const took = performance.now() - began;
-      if (walk) addWalked(out.walked, plan, frame, i, took);
-      if (fill) addFurnished(out.furnished, plan, frame, i, () => runAll(furnishing(plan, frame, 1)));
+      const halves = walk ? addWalked(out.walked, plan, frame, i, took) : [];
+      out.stores.push(...storeFlaws(plan, frame).map((o) => `${i}/${s.floor}: ${o}`));
+      if (plan.rule === 'mall' && s.area >= 150) addMall(out.malls, plan, `${i}/${s.floor}`);
+      const at = `${i}/${s.floor}`;
+      if (plan.rule === 'school' && s.floor > 0 && !oneWay(plan)) out.schools.push(at);
+      if (OPENED.has(plan.rule)) out.halves.push(...halves.map((id) => `${at}: ${plan.rooms[id]?.use} ${id}`));
+      if (fill) addFurnished(out.furnished, plan, frame, i, () => {
+        const full = runAll(furnishing(plan, frame, 1));
+        for (const r of plan.rooms) if (r.area > 14 && full.patterns.has(r.id) && !full.placed.some((p) => p.room === r.id)) out.empty.push(`${at}: ${r.use} of ${r.area.toFixed(0)} m²`);
+        return full;
+      });
       if (lived) addBlock(out.blocks, plan, frame, i);
       plans.push(plan);
     }
@@ -98,5 +144,6 @@ export function sweep(name: Landmark, group: Group, part = 0, parts = 1): Swept 
   if (out.furnished.floors > 0) sayFurnished(title, out.furnished);
   if (out.houses.count > 0) console.log(`${title}: ${out.houses.awkward.length} of ${out.houses.count} houses are awkward`);
   if (out.blocks.floors > 0) process.stdout.write(`${title}: ${inWords(out.blocks)}\n`);
+  if (out.halves.length + out.schools.length + out.malls.apart.length > 0) process.stdout.write(`${title}: ends shut off ${out.halves.join(', ') || 'none'}; stairs behind rooms ${[...out.schools, ...out.malls.apart].join(', ') || 'none'}\n`);
   return out;
 }

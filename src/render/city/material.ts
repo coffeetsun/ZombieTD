@@ -1,3 +1,4 @@
+import { POOL_CELL } from '../../sim/building/pools.ts';
 import * as THREE from 'three';
 import { DOOR_BOX, type DoorId, FRONTS, hasWideDoor, insideIndex, STYLES, tileIndex } from '../../content/surfaces.ts';
 import { CUT, FLOOR, SURFACE } from '../../sim/city/mesh.ts';
@@ -517,6 +518,33 @@ export function spillMaterial(light: Light): THREE.ShaderMaterial {
   return material;
 }
 
+/** What a floor tells its materials: how high its walls are drawn, and where the lamps of its halls shine. */
+export interface Inner {
+  levels: THREE.DataTexture;
+  pools: THREE.DataTexture;
+  /** The corner of `pools` in metres, and how many squares it has. */
+  box: THREE.Vector4;
+}
+
+/**
+ * Large halls are lit in pools, as `poolAt` in `src/sim/building/pools.ts` says: a dim room with rings of light, by day
+ * too, because no window is near. Everywhere else it is 1.
+ */
+const POOLS = `
+  uniform mediump sampler2D uPools;
+  uniform vec4 uPoolBox;
+  uniform vec3 uIndoor;
+  float poolAt(vec2 at) {
+    vec2 to = (at - uPoolBox.xy) / ${POOL_CELL.toFixed(2)};
+    if (to.x < 0.0 || to.y < 0.0 || to.x >= uPoolBox.z || to.y >= uPoolBox.w) return 1.0;
+    float lamp = texelFetch(uPools, ivec2(to), 0).g * 255.0;
+    if (lamp < 0.5) return 1.0;
+    float near = floor(texture(uPools, (floor(at * 16.0) / 16.0 - uPoolBox.xy) / ${POOL_CELL.toFixed(2)} / uPoolBox.zw).r * 6.0 + 0.5) / 6.0;
+    float on = max(1.0 - uNight, step((lamp - 1.0) / 254.0, uLit));
+    return mix(0.64, mix(0.74, 1.14, near), on) + near * on * uNight * 0.45;
+  }`;
+const poolUniforms = ({ pools, box }: Inner): Record<string, { value: unknown }> => ({ uPools: { value: pools }, uPoolBox: { value: box } });
+
 /**
  * Rooms, stairs and doors inside. Walls are measured from the foot of their storey, like those outside, and are cut one
  * by one: `building` is the number of the wall. No sun comes in: rooms have a light of their own, a little different on
@@ -545,7 +573,7 @@ const ROOM = `
     //stairs
     vec3 way = abs(normalize(cross(dFdx(vAt), dFdy(vAt))));
     float side = way.y > 0.6 ? 1.0 : mix(0.8, 0.9, way.x * way.x);
-    shine += surface.rgb * uIndoor * side + surface.rgb * max(surface.a * 2.0 - 1.0, 0.0) * 0.6;
+    shine += surface.rgb * uIndoor * side * poolAt(vAt.xz) + surface.rgb * max(surface.a * 2.0 - 1.0, 0.0) * 0.6;
     if (vMore.z == ${SURFACE.wall} && vAt.y > vLevel - 0.09) shine = vec3(0.012, 0.01, 0.014);
     surface = vec4(0.0);
   }`;
@@ -554,7 +582,7 @@ const ROOM = `
  * `leaves` are those of doors to the street, which wear the city's tiles and stand in its light. `stairs` are not
  * pressed down to where they are cut, as walls are: what is above is left out.
  */
-export function roomMaterial(radius: number, light: Light, levels: THREE.DataTexture, what: 'rooms' | 'stairs' | 'leaves' = 'rooms'): THREE.MeshLambertMaterial {
+export function roomMaterial(radius: number, light: Light, inner: Inner, what: 'rooms' | 'stairs' | 'leaves' = 'rooms'): THREE.MeshLambertMaterial {
   const outside = what === 'leaves';
   const lit = `int layer = vTiles.x;
     int own = int(vFacts.z + 0.5);
@@ -565,7 +593,7 @@ export function roomMaterial(radius: number, light: Light, levels: THREE.DataTex
     surface.rgb *= mix(0.72, 1.0, smoothstep(0.0, 0.9, floor(vAt.y * 16.0) / 16.0));`;
   const pick = what === 'stairs' ? ROOM.replace('//stairs', 'if (vAt.y > vLevel) discard;') : outside ? ROOM.replace(/shine \+= surface\.rgb \* uIndoor.*;/, lit).replace('surface = vec4(0.0);', '') : ROOM;
   const material = cityMaterial(radius, light, what, pick, (shader) => {
-    shader.uniforms.uLevels = { value: levels };
+    Object.assign(shader.uniforms, poolUniforms(inner), { uLevels: { value: inner.levels } });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float building;\nuniform highp sampler2D uLevels;\nflat varying float vLevel;\nflat varying float vInside;')
       .replace(
@@ -581,7 +609,7 @@ export function roomMaterial(radius: number, light: Light, levels: THREE.DataTex
           ${what === 'stairs' ? '' : 'else transformed.y = min(transformed.y, level);'}
         }`,
       );
-    shader.fragmentShader = shader.fragmentShader.replace('//more', 'flat varying float vLevel;\nflat varying float vInside;\nuniform vec3 uIndoor;');
+    shader.fragmentShader = shader.fragmentShader.replace('//more', 'flat varying float vLevel;\nflat varying float vInside;' + POOLS);
   }, outside ? 'city' : 'inside');
   // Where a floor or a wall inside ends on the line of the outside, the outside is what one sees.
   material.polygonOffset = !outside;
@@ -610,13 +638,13 @@ const FURNITURE = `
     surface.rgb *= mix(vTint * 1.35, vec3(1.0), own);
     vec3 way = abs(normalize(cross(dFdx(vAt), dFdy(vAt))));
     float side = way.y > 0.6 ? 1.06 : mix(0.74, 0.88, way.x * way.x);
-    shine += surface.rgb * uIndoor * side * (1.0 - lit) + surface.rgb * vec3(1.0, 0.84, 0.6) * lit * 1.5;
+    shine += surface.rgb * uIndoor * side * poolAt(vAt.xz) * (1.0 - lit) + surface.rgb * vec3(1.0, 0.84, 0.6) * lit * 1.5;
     surface = vec4(0.0);
   }`;
 
-export function furnitureMaterial(radius: number, light: Light, levels: THREE.DataTexture): THREE.MeshLambertMaterial {
+export function furnitureMaterial(radius: number, light: Light, inner: Inner): THREE.MeshLambertMaterial {
   const material = cityMaterial(radius, light, 'furniture', FURNITURE, (shader) => {
-    shader.uniforms.uLevels = { value: levels };
+    Object.assign(shader.uniforms, poolUniforms(inner), { uLevels: { value: inner.levels } });
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float building;\nuniform highp sampler2D uLevels;').replace(
       '//cut',
       `int which = int(building + 0.5);
@@ -628,7 +656,7 @@ export function furnitureMaterial(radius: number, light: Light, levels: THREE.Da
           else transformed.y = min(transformed.y, level + max(0.0, transformed.y - level) * 0.006);
         }`,
     );
-    shader.fragmentShader = shader.fragmentShader.replace('//more', 'uniform vec3 uIndoor;');
+    shader.fragmentShader = shader.fragmentShader.replace('//more', POOLS);
   }, 'inside');
   material.side = THREE.DoubleSide;
   return material;

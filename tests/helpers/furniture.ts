@@ -115,7 +115,8 @@ export function furnitureFlaws(plan: FloorPlan, frame: Frame, placed: readonly P
       }
     }
   }
-  const [bare, full] = [runAll(reachSteps(plan, frame)), runAll(reachSteps(plan, frame, map))];
+  const bare = runAll(reachSteps(plan, frame));
+  const full = runAll(reachSteps(plan, frame, { map, bare }));
   const cut = full.cutOff.filter((r) => !bare.cutOff.includes(r));
   if (cut.length > 0) out.push(`floor ${plan.floor}: furniture cuts off ${cut}`);
   return out;

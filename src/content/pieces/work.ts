@@ -4,7 +4,7 @@ import { piece, type Piece, store } from './kit.ts';
 const TOPS = ['plaster 3', 'wood 2', 'paint 2', 'metal 3', 'wood 1'] as const;
 const GREYS = ['metal 2', 'metal 3', 'tile 2', 'paint 1', 'blue 1'] as const;
 export const WORK_PIECES = {
-  'desk-office': piece('table', 1.4, 0.7, 0.74, 'own', TOPS, { stand: 'front', holds: true, goods: 'records', top: 0.74 }),
+  'desk-office': piece('table', 1.4, 0.7, 0.74, 'own', TOPS, { stand: 'any', holds: true, goods: 'records', top: 0.74 }),
   'desk-front': piece('counter', 1.7, 0.75, 1.12, 'own', ['wood 2', 'paint 2', 'plaster 2', 'blue 1', 'tile 3', 'wood 1'], { stand: 'front', holds: true, goods: 'records' }),
   'filing-cabinet': store(0.46, 0.6, 1.32, 'own', GREYS, { goods: 'records' }),
   copier: piece('machine', 0.66, 0.65, 1.12, 'own', ['paint 2', 'metal 3', 'asphalt 2'], { stand: 'front' }),

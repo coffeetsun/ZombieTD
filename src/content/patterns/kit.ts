@@ -1,4 +1,4 @@
-import { pieceOf, type PieceId } from '../furniture.ts';
+import { type Is, pieceOf, type PieceId } from '../furniture.ts';
 import type { Trade } from '../trades.ts';
 import type { BackUse } from '../units.ts';
 import type { HallUse, WingUse } from '../wings.ts';
@@ -13,14 +13,14 @@ export type Role =
   | 'living' | 'open' | 'studio' | 'bedsit' | 'bedroom' | 'child' | 'kitchen' | 'bath' | 'wc' | 'dining' | 'study' | 'utility'
   | 'closet' | 'entry' | 'landing' | 'balcony' | 'cellar' | 'corridor' | 'lobby' | 'store'
   | 'washing' | 'cycles' | 'lockers' | 'plant' | 'residents' | 'refuse' | 'passage'
-  | 'hallway'
+  | 'hallway' | 'landing-work' | 'meeting-room' | 'school-way' | 'hotel-way' | 'concourse'
   | Trade | BackUse | WingUse | HallUse;
 
 /**
- * Where a set goes: along any wall, into a corner, along a wall without glass, before glass, against the wall that
- * the set before it looks at, beside a door, free in the middle, or behind the door that vehicles come in by.
+ * Where a set goes: along any wall, into a corner, along a wall without glass, before glass, at the end that has the most of the room before it (`end`: there or nowhere), against the wall that
+ * the set before it looks at, beside a door, `across` the room from the door, free in the middle, or behind the door that vehicles come in by.
  */
-export type At = 'wall' | 'corner' | 'blank' | 'glass' | 'facing' | 'door' | 'middle' | 'bay';
+export type At = 'wall' | 'corner' | 'blank' | 'glass' | 'head' | 'end' | 'facing' | 'door' | 'across' | 'middle' | 'bay';
 
 /** One piece of a set. `u` goes along the wall and `v` away from it, to the middle of the piece. */
 export interface Part {
@@ -41,6 +41,8 @@ export interface Group {
   ways: readonly (readonly Part[])[];
   /** The pattern is as good without it. */
   may?: boolean;
+  /** Only where none of these stands yet: what a room makes do with that is too narrow for its pattern. */
+  unless?: Is;
 }
 
 /** Rows of the same things in the open floor, straight and side by side, with a way around each end of every one. */
@@ -62,6 +64,10 @@ export interface Rows {
   sign?: PieceId;
   /** Whether rows lead away from the door, lie across the way in, or go along the room. */
   lie?: 'in' | 'across' | 'long';
+  /** All look at the wall of the set before them, and `front` is counted from there. */
+  face?: true;
+  /** Metres between two units of a row. */
+  between?: number;
 }
 
 export type Who = 'one' | 'couple' | 'family' | 'old' | 'sharers';
@@ -72,6 +78,8 @@ export interface Pattern {
   rows?: Rows | readonly Rows[];
   /** Sets for whatever space is left after that, by turns, wherever there is the most of it. */
   fill?: readonly (readonly Part[])[];
+  /** The same only where hardly any row finds a place. */
+  spare?: readonly (readonly Part[])[];
   /** Square metres of rooms that it is for. */
   size?: readonly [from: number, to: number];
   /** Only for these people. */
@@ -151,6 +159,9 @@ export const under = (parts: readonly Part[], over: PieceId = 'wall-cupboard'): 
 
 export const g = (at: At, ...ways: (readonly Part[])[]): Group => ({ at, ways });
 export const maybe = (at: At, ...ways: (readonly Part[])[]): Group => ({ at, ways, may: true });
+
+/** Something else where the sets before it left the room without it. */
+export const instead = (at: At, unless: Is, ...ways: (readonly Part[])[]): Group => ({ at, ways, may: true, unless });
 
 /** Two of a thing back to back, for a row in the open. */
 export const back = (id: PieceId): Part[] => [{ piece: id, u: 0, v: deep(id) / 2 + 0.01, turn: 0 }, { piece: id, u: 0, v: -deep(id) / 2 - 0.01, turn: 2 }];

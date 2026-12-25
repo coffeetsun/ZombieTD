@@ -58,8 +58,8 @@ export function* findRoute(ways: Ways, from: Spot, to: Spot): Steps<Path | null>
     if (!house) return NOWHERE(from);
     if (!houses.includes(house)) houses.push(house);
     // On a stair both of its ends will do to begin with.
-    for (const f of s.inside.stair ? [s.inside.floor, s.inside.floor + 1] : [s.inside.floor]) yield* house.floorSteps(f);
-    yield* house.floorSteps(0);
+    for (const f of s.inside.stair ? [s.inside.floor, s.inside.floor + 1] : [s.inside.floor]) yield* house.floorSteps(f, s);
+    yield* house.floorSteps(0, s);
   }
   const houseOf = (s: Spot): House | null => (s.inside ? (houses.find((h) => h.frame.building === s.inside?.building) ?? null) : null);
   // Somebody on a stair first goes to one end of it.
@@ -157,7 +157,7 @@ export function* findRoute(ways: Ways, from: Spot, to: Spot): Steps<Path | null>
     };
     const p = k === 1 ? { x: way.a.x, z: way.a.z, level: way.a.level, ...(way.a.house ? { inside: { building: way.a.house.frame.building, floor: way.a.floor, stair: null } } : {}) } : spotOf(a, way.a, gates[order[k - 2] as number], false);
     const q = spotOf(b, way.b, order[k + 1] === undefined ? undefined : gates[order[k + 1] as number], true);
-    if (way.a.house) yield* way.a.house.floorSteps(way.a.floor);
+    if (way.a.house) yield* way.a.house.floorSteps(way.a.floor, p);
     const map = way.a.house ? way.a.house.mapOf({ building: way.a.house.frame.building, floor: way.a.floor, stair: null }) : ways.outside;
     if (!map) return NOWHERE(from);
     const stretch = yield* findPath(map, { x: p.x, z: p.z, level: p.level }, { x: q.x, z: q.z, level: q.level });

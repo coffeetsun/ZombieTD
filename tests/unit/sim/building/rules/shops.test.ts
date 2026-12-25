@@ -6,7 +6,7 @@ import { planFloor, planSteps } from '../../../../../src/sim/building/rules/inde
 import type { Building, PlacePoint } from '../../../../../src/sim/place/shape.ts';
 import { planFlaws } from '../../../../helpers/floors.ts';
 import { placeOf, solid, square, street, town } from '../../../../helpers/places.ts';
-import { shopFlaws, shopsOf } from '../../../../helpers/shops.ts';
+import { shopFlaws, shopsOf, throughShop } from '../../../../helpers/shops.ts';
 import { doorsOn } from '../../../../helpers/city.ts';
 
 const TRADES: Trade[] = ['clothes', 'noodles', 'pharmacy', 'cafe', 'salon', 'convenience', 'restaurant', 'books', 'bar', 'hardware', 'office', 'clinic'];
@@ -126,3 +126,23 @@ test('no single step of cutting a large ground floor takes long', () => {
   // It was 112: the ways in from the doors were all looked for in one go.
   expect(steps).toBeGreaterThan(150);
 }, 60_000);
+
+test('a block with one door has a passage to its stairs along a side wall, wherever the shop keeps 4 m of width', () => {
+  let ways = 0;
+  for (const [w, d] of [[8, 15], [9, 13], [7.5, 18]] as const) for (const seed of [1, 2, 3, 4]) {
+    const f = made(square(0, 0, w, d), 4, [], seed);
+    expect(f.doors.filter((o) => o.kind !== 'back')).toHaveLength(1);
+    const p = plan(f, 0, seed);
+    expect(planFlaws(p, f), `${w} by ${d}, seed ${seed}`).toEqual([]);
+    if (throughShop(p, f)) continue;
+    ways++;
+    const [shop] = shopsOf(p);
+    const xs = shop?.room.ring.filter((_, i) => i % 2 === 0) ?? [];
+    const zs = shop?.room.ring.filter((_, i) => i % 2 === 1) ?? [];
+    expect(Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs))).toBeGreaterThanOrEqual(4);
+  }
+  expect(ways).toBeGreaterThanOrEqual(11);
+  // In a narrow one the way up is through the shop.
+  const narrow = made(square(0, 0, 3.8, 14), 4, []);
+  expect(throughShop(plan(narrow, 0), narrow)).toBe(true);
+});

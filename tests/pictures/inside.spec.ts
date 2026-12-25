@@ -18,7 +18,7 @@ for (const [name, address] of [
   ['landing', `${BLOCK}&floor=1&x=-179.7&z=-175.4&distance=9&yaw=150`],
   ['tower-floor-6', 'place=shibuya-crossing&building=115&floor=6&x=163.4&z=100.8&distance=13&yaw=30'],
   ['hall', 'place=shibuya-crossing&building=289&floor=0&distance=24&pitch=30&yaw=80'],
-  ['yard', 'place=marina-bay-sands&building=144&floor=1&distance=120&pitch=50'],
+  ['yard', 'place=marina-bay-sands&building=144&floor=1&x=-212.5&z=-63.5&distance=80&pitch=50'],
   ['basement', 'place=sapporo-station&building=3&floor=-1&distance=12'],
 ] as const) {
   test(`inside: ${name}`, async ({ page }) => {
