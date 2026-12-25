@@ -97,13 +97,15 @@ export function* cutHouse(frame: Frame, storey: Storey, rng: Rng, whole: Rng): S
       for (const p of parts) p.at = Math.min(p.at + 1, p.drafts.length - 1);
       continue;
     }
-    // None came out well: other ones, a few times. Where a score of searches found nothing at all, more find nothing either.
-    if (best.lost < BAD || ++rounds > 2 || parts.every((p) => p.drafts.every((d) => d.way === ONE))) return best;
+    // None came out well: other ones, a few times. In a crooked outline that takes long, and where a score of searches found nothing at all that was it.
+    if (best.lost < BAD || ++rounds > 2 || parts.every((p) => p.plot.wide * p.plot.deep > LONG && p.drafts.every((d) => d.way === ONE))) return best;
     for (const [i, p] of parts.entries()) [p.drafts, p.at] = [yield* cutPart(p.plot, storey, frame.storeys.some((s) => s.floor > 0), p.own, p.doors, luck.fork(i, rounds)), 0];
   }
 }
 
 const ONE = 'one room';
+/** Square metres of the box around a floor. Searching one larger than this takes long, however little of it is the house. */
+const LONG = 400;
 /** From here on something a home needs is missing, or a strip of floor is left over. */
 const BAD = 15;
 const NEEDED: ReadonlySet<string> = new Set(['living', 'open', 'kitchen', 'bath', 'bedroom']);

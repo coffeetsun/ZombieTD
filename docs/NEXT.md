@@ -27,14 +27,14 @@
 
 ## Numbers from the fixes after 8a
 
-In the cloud, one thing at a time on a quiet machine. The older tables below were made before this. Every plan and the furniture of every fourth building were compared before and after on all five landmarks (6,868 lines): all the same.
+In the cloud, one thing at a time on a quiet machine. The older tables below were made before this. Every plan and the furniture of every fourth building were compared before and after on all five landmarks (6,868 lines), and the houses of Marina Bay Sands with two more seeds: all the same.
 
 | All house floors, plan and furniture | Before: half under, 90% under, worst | After |
 |---|---|---|
-| Levittown, 175 | 397, 883, 1,434 ms | 118, 237, 368 ms |
-| Marina Bay Sands, 159 | 196, 825, 7,407 ms | 32, 220, 776 ms |
-| Sapporo, 9 | 85, 966, 966 ms | 76, 186, 186 ms |
-| Boston, 51 | not measured | 38, 134, 405 ms |
+| Levittown, 175 | 397, 883, 1,434 ms | 114, 205, 304 ms |
+| Marina Bay Sands, 159 | 196, 825, 7,407 ms | 38, 198, 665 ms |
+| Sapporo, 9 | 85, 966, 966 ms | 43, 133, 133 ms |
+| Boston, 51 | 88, 551, 1,316 ms | 27, 167, 256 ms |
 
 | The longest step while a place opens | Before | After |
 |---|---|---|
