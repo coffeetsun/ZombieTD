@@ -108,6 +108,19 @@ What I ran it on: Linux 6.18.65 x86_64 (4 vCPUs, Node v22.23.5), headless Google
 - **Fix:** Put `BuildingRange`s into a 64 m spatial grid once in `Cutaway` (and reuse it or a similar grid in `pick`), checking only cells overlapped by the camera-to-person box / ray.
 - **Sure:** seen happening
 
+### 10. Unclamped latitude in `toLatLon` and `tilesCovering` hangs/OOM-crashes the tab at `lat = ±90` and returns 0 tiles past it
+- **Kind:** bug
+- **How bad:** high
+- **Where:** `src/core/geo.ts`, functions `toLatLon` and `tilesCovering`
+- **How to see it:** Run in Node:
+  - `toLatLon({ lat: 85, lon: 0 }, 0, -700_000)` returns `{ lat: 91.288, lon: 0 }` (unclamped past the pole).
+  - `tilesCovering({ lat: 89.99, lon: 0 }, 800, 14)` returns **3,748 tiles**.
+  - `tilesCovering({ lat: 90, lon: 0 }, 800, 14)`: `Math.cos(rad(90))` is `6.12e-17`, making `dLon = 1.17e14°`; the loop attempts `> 10^16` iterations and **hangs / OOM-crashes** until killed.
+  - `tilesCovering({ lat: 91.3, lon: 0 }, 800, 14)`: `Math.cos` is negative, `dLon < 0`, returns `0` tiles.
+- **Why:** `toLatLon` never clamps `lat` to `[-TOP, TOP]` (nor wraps `lon` modulo 360 when panning more than one turn near a pole), and `tilesCovering` divides `dLat / Math.cos(rad(centre.lat))` without clamping `centre.lat` to `[-TOP, TOP]` or capping `dLon` at `180` (so the `x` loop can also wrap around and emit duplicate tiles).
+- **Fix:** Clamp `lat` to `[-TOP, TOP]` in both `toLatLon` and `tilesCovering`, wrap `lon` with `((lon + 180) % 360 + 360) % 360 - 180`, and cap `dLon = Math.min(180, dLat / Math.cos(rad(Math.min(TOP, Math.abs(lat) + dLat))))` (deduplicating `x` when `column(lon + dLon) - column(lon - dLon) >= n`).
+- **Sure:** seen happening
+
 ## Suspicions
 
 - `src/ui/title.ts`, function `download`: calls `link.click()` on a detached `<a>` element not appended to `document.body`; iPadOS Safari (especially standalone PWA mode) can ignore clicks on detached download links. Could not test in Safari here.
@@ -120,3 +133,4 @@ What I ran it on: Linux 6.18.65 x86_64 (4 vCPUs, Node v22.23.5), headless Google
 - **Area 2 — Save schema, migrations, export/import, SW (`src/sim/save/`, `src/sim/building/stored.ts`, `vite.config.ts`):** `parseSave` rejects non-objects, bad versions, and future versions cleanly; migrations v0→v4 are pure and validated by `SaveSchema`; `readExport` distinguishes truncated files (`damaged`) from unrelated files (`not-a-save`); `unpackFloor` bounds-checks counts and falls back cleanly on corruption; `advance` clamps `clock.minute` below 1440; `VitePWA` uses `registerType: 'prompt'` so a new service worker waits until restart.
 - **Area 3 — WebGL2 GPU resources & restart cycle (`src/render/city/build.ts`, `src/render/inside/build.ts`, `src/render/inside/furniture.ts`, `src/render/person.ts`, `src/render/pathMark.ts`, `src/render/weather.ts`, `src/game/play.ts`):** Measured WebGL2 `create*/delete*` counts across entering 6–10 buildings, climbing a 6-storey tower, and leaving to title + re-entering 3 times on Levittown: buffers (`26` on title, `362` in game), textures (`8` on title including the 2 cached `tileStack` singletons, `14` in game), programs (`3` / `19`), VAOs (`8` / `54`), DOM nodes (`37` / `42`), and JS heap (`52.9` → `53.2 MB` on title) stayed completely flat across all 3 restarts. `startPlay` properly removes its `visibilitychange` listener, `stick`, `taps`, and `world`.
 - **Area 4 — Per-frame interior cutting & idle door polling (`src/render/inside/cut.ts`, `src/game/insides.ts`):** Measured on Shibuya: `wallsToCut` in a 6-storey flat block (58 walls + 36 high furniture items) took `0.05 ms/frame`; `insides.update()` idle near doors outside took `0.028 ms/frame`; `toCut` on Shibuya's 458 buildings took `0.027 ms/frame`.
+- **Area 5 — Purity, determinism & wall collision (`src/core/`, `src/sim/`):** Grepped all of `src/core/` and `src/sim/` for `Math.random`, `Date`, `performance`, `localStorage`, `crypto`, `self` — zero occurrences. Verified visit-order independence on Shibuya flats building 3: floor 2 plan and furniture are byte-identical whether floor 0 was visited first or not. `stride` (`src/sim/city/walk.ts`) enforces `STRIDE = 0.1 m` and `isFree()` on every substep; `poly.ts` (`centroid`, `area`, `simplify`) handles empty/short rings without throwing.
