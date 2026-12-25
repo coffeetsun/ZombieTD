@@ -1,9 +1,8 @@
 import { type Is, type Piece, type PieceId, pieceOf, stops } from '../../content/furniture.ts';
 import { DESK_LIGHT, DESKS, firmOfRoom } from '../../content/firms.ts';
-import { ABOUT, type At, EXTRAS, type Group, KITCHENS_IN, NEEDS, OFFICE_FULL, ON_TOP, ON_WALLS, ON_WORKTOPS, type Part, type Pattern, PATTERNS, type Role, type Rows, STOCK_OF, TIGHT, ZONES } from '../../content/patterns.ts';
+import { ABOUT, type At, EXTRAS, type Group, KITCHENS_IN, NEEDS, OFFICE_FULL, ON_TOP, ON_WALLS, ON_WORKTOPS, type Part, type Pattern, PATTERNS, type Role, type Rows, SCHOOL_FULL, STOCK_OF, TIGHT, ZONES } from '../../content/patterns.ts';
 import { COMMON, SHARED } from '../../content/homes.ts';
 import { LOTS } from '../../content/pieces/shelves.ts';
-import type { Trade } from '../../content/trades.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
 import { copyAll, type Steps } from '../../core/steps.ts';
 import type { WalkMap } from '../city/walk.ts';
@@ -17,7 +16,7 @@ import type { FloorPlan, Room } from './plan.ts';
 import { shopsOn } from './shop.ts';
 import { lets } from './tenants.ts';
 import { type Glass, windowsOf } from './windows.ts';
-import { peopleIn, wingOn } from './wing.ts';
+import { type Deals, peopleIn, wingOn } from './wing.ts';
 
 export type { Placed } from './fit.ts';
 
@@ -47,7 +46,7 @@ interface Work {
   role: Role;
   people: Household;
   at: number;
-  trade: Trade | null;
+  trade: Deals | null;
   part: HallPart | null;
   /** The floor's box for first aid hangs here. */
   aid: boolean;
@@ -176,7 +175,7 @@ export function* fillingOf(plan: FloorPlan, frame: Frame, seed: number): Steps<F
   yield STOP;
   const homes = lived || plan.rule === 'shops' ? livingOn(plan, frame, seed) : [];
   const shared: Household = { who: 'one', tidy: 1, wealth: 1, era: 'new', wood: luck.int(0, 59), cloth: luck.int(0, 59), paint: luck.int(0, 59), wall: 0, floor: 0, tiles: 0 };
-  const add = (room: Room, role: Role, people: Household, at: number, trade: Trade | null = null): void => {
+  const add = (room: Room, role: Role, people: Household, at: number, trade: Deals | null = null): void => {
     if (!PATTERNS[role]) return;
     const parts = room.area > HALL_FROM ? partsOf(room, plan) : [null];
     for (const part of parts) list.push({ room, role, people, at: at + (part?.nth ?? 0) * 2, trade, part, aid: wing?.aid === room.id && (part?.front ?? true), box: boxAround(part ? cornersOfPart(part).flat() : room.ring), steps: null, job: null, ready: null, done: false });
@@ -241,7 +240,7 @@ const SHOPS_FULL: Partial<Record<Role, number>> = {
   'front-desk': 0.2, interview: 0.24, records: 0.4, mess: 0.3, bunks: 0.36, gear: 0.4, workshop: 0.38, showers: 0.3, engines: 0.42, 'gear-hall': 0.24,
 };
 /** Square metres of furniture for each of floor that a room is filled up to. */
-const FULL: Partial<Record<Role, number>> = { living: 0.3, open: 0.28, studio: 0.32, bedsit: 0.3, bedroom: 0.33, child: 0.33, kitchen: 0.36, dining: 0.3, study: 0.3, utility: 0.35, cellar: 0.16, store: 0.22, landing: 0.1, entry: 0.12, bath: 0.42, lobby: 0.1, residents: 0.18, washing: 0.3, lockers: 0.4, plant: 0.2, cycles: 0.4, ...SHOPS_FULL, ...OFFICE_FULL };
+const FULL: Partial<Record<Role, number>> = { living: 0.3, open: 0.28, studio: 0.32, bedsit: 0.3, bedroom: 0.33, child: 0.33, kitchen: 0.36, dining: 0.3, study: 0.3, utility: 0.35, cellar: 0.16, store: 0.22, landing: 0.1, entry: 0.12, bath: 0.42, lobby: 0.1, residents: 0.18, washing: 0.3, lockers: 0.4, plant: 0.2, cycles: 0.4, ...SHOPS_FULL, ...OFFICE_FULL, ...SCHOOL_FULL };
 
 /** From this many square metres on there is space for one thing more. */
 const ROOMY: Partial<Record<Role, number>> = { living: 21, open: 27, studio: 27, bedroom: 16, child: 13, dining: 17, study: 14, store: 22 };
@@ -259,7 +258,7 @@ class RoomJob {
   private readonly at: number;
   private readonly tall: number;
   /** What the shop sells that the room is part of. */
-  private readonly trade: Trade | null;
+  private readonly trade: Deals | null;
   /** Where the last set stands, for those that look at it. */
   private last: Origin | null = null;
 
@@ -269,7 +268,7 @@ class RoomJob {
   private readonly area: number;
   private readonly aid: boolean;
 
-  constructor(plan: FloorPlan, frame: Frame, room: Room, role: Role, people: Household, map: WalkMap, glass: readonly Glass[], rng: Rng, order: Rng, at: number, trade: Trade | null, part: HallPart | null, leaves: boolean, aid: boolean) {
+  constructor(plan: FloorPlan, frame: Frame, room: Room, role: Role, people: Household, map: WalkMap, glass: readonly Glass[], rng: Rng, order: Rng, at: number, trade: Deals | null, part: HallPart | null, leaves: boolean, aid: boolean) {
     this.aid = aid;
     [this.plan, this.room, this.role, this.people, this.rng, this.order, this.at, this.trade] = [plan, room, role, people, rng, order, at, trade];
     this.tall = frame.storeys.find((s) => s.floor === plan.floor)?.height ?? 3;
@@ -321,8 +320,8 @@ class RoomJob {
     return best.name;
   }
 
-  private *lay({ groups, rows, fill }: Pattern, anyway: boolean): Steps<{ missed: number; count: number }> {
-    let [missed, count] = [0, 0];
+  private *lay({ groups, rows, fill: always, spare }: Pattern, anyway: boolean): Steps<{ missed: number; count: number }> {
+    let [missed, count, units] = [0, 0, 0];
     this.last = null;
     for (const group of groups) {
       if (!this.once && atFront(group)) continue;
@@ -344,7 +343,12 @@ class RoomJob {
         gone = put === 0 ? gone + 1 : 0;
         count += Math.min(1, put);
       }
-    } else for (const more of rows === undefined ? [] : isList(rows) ? rows : [rows]) count += Math.min(3, yield* this.fit.rows(more, this.rng, this.finish));
+    } else for (const more of rows === undefined ? [] : isList(rows) ? rows : [rows]) {
+      const put = yield* this.fit.rows(more, this.rng, this.finish, this.last);
+      units += put;
+      count += Math.min(3, put);
+    }
+    const fill = always ?? (units < 4 ? spare : undefined);
     // As many again as there is space for, by turns. In a hall the rows have filled it, but on a floor of desks there are dark corners for other things.
     const firm = firmOfRoom(this.role) !== null;
     for (let i = 0, gone = 0; fill && area < (firm ? HALL_FROM : FILL_TO) && gone < fill.length && i < 40; i++) {
@@ -370,8 +374,9 @@ class RoomJob {
   private group({ at, ways }: Group): boolean {
     const { rng } = this;
     const mirror = rng.next() < 0.5 ? 1 : -1;
-    for (const parts of ways) {
-      const spot = this.place(at, parts, mirror);
+    // Something smaller at the right end of a room is better than something large along its side.
+    for (const [where, parts] of [...(at === 'head' ? ways.map((w) => ['end', w] as const) : []), ...ways.map((w) => [at, w] as const)]) {
+      const spot = this.place(where, parts, mirror);
       if (!spot) continue;
       // What comes next looks at the first large thing, or at what was put down last.
       if (!this.last || at === 'wall' || at === 'glass') this.last = spot;

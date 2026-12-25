@@ -3,7 +3,7 @@ import type { RoomLook } from './insides.ts';
 import type { InsideFloor, InsideWall } from './surfaces.ts';
 
 /** Large houses with a purpose. */
-export type HouseKind = 'hospital' | 'station' | 'office';
+export type HouseKind = 'hospital' | 'station' | 'office' | 'school';
 
 /** What the rooms of such a house wear: one of each list for a floor, so that one knows where one is. */
 interface WingLook {
@@ -57,6 +57,34 @@ const OFFICE: Readonly<Record<string, WingLook>> = {
   archive: looks(['plaster', 'block'], ['lino', 'concrete']),
   pantry: looks(['yellow', 'kitchen', 'green'], ['check', 'lino', 'tile']),
 };
+const SCHOOL: Readonly<Record<string, WingLook>> = {
+  'school-way': looks(['paint', 'yellow', 'green', 'blue'], ['lino', 'terrazzo', 'lino-brown', 'polished']),
+  'school-hall': looks(['yellow', 'white', 'green', 'brick'], ['terrazzo', 'polished', 'lino-brown']),
+  classroom: looks(['paint', 'yellow', 'green', 'blue', 'white'], ['boards', 'lino-brown', 'boards-pale', 'lino']),
+  'class-small': looks(['white', 'blue', 'yellow', 'green'], ['carpet', 'lino', 'boards-pale']),
+  playroom: looks(['yellow', 'pink', 'blue', 'green'], ['boards-pale', 'rubber', 'lino']),
+  nap: looks(['navy', 'blue', 'pink'], ['boards-pale', 'carpet']),
+  'toilet-low': looks(['tiles-blue', 'tiles-green', 'tiles'], ['small-tiles', 'check']),
+  science: looks(['white', 'tiles', 'blue'], ['white', 'lino', 'polished']),
+  prep: looks(['tiles', 'white'], ['white', 'lino']),
+  art: looks(['white', 'plaster', 'brick'], ['boards', 'concrete', 'lino-brown']),
+  music: looks(['slats', 'red', 'board'], ['boards-pale', 'carpet-red', 'boards']),
+  library: looks(['green', 'board', 'yellow'], ['parquet', 'carpet', 'boards-dark']),
+  computers: looks(['white', 'blue', 'teal'], ['rubber', 'carpet', 'lino']),
+  lecture: looks(['board', 'slats', 'white'], ['boards-dark', 'carpet', 'parquet']),
+  seminar: looks(['white', 'green', 'board'], ['carpet', 'parquet', 'lino']),
+  manager: looks(['board', 'green', 'stripes'], ['parquet', 'carpet-red']),
+  office: looks(['plaster', 'white', 'yellow'], ['lino', 'carpet']),
+  'meeting-room': looks(['white', 'plaster', 'board'], ['carpet', 'lino']),
+  caretaker: looks(['block', 'plaster'], ['concrete', 'lino-brown']),
+  'sick-room': looks(['white', 'green', 'blue'], ['lino', 'white']),
+  'desk-hall': looks(['white', 'yellow', 'slats'], ['lino', 'carpet-sand', 'boards-pale']),
+  'sports-hall': looks(['board', 'block', 'yellow'], ['boards', 'boards-pale', 'rubber']),
+  assembly: looks(['board', 'red', 'slats'], ['parquet', 'boards-dark', 'boards']),
+  canteen: looks(['yellow', 'tiles', 'green', 'kitchen'], ['check', 'red-tiles', 'tile']),
+  galley: looks(['tiles', 'steel', 'kitchen'], ['tile', 'red-tiles']),
+  pantry: looks(['kitchen', 'tiles'], ['check', 'tile']),
+};
 /** What tells one firm from the next: its walls and its floor, everywhere but where they would get wet. */
 const FIRM: Readonly<Record<FirmType, WingLook>> = {
   open: looks(['white', 'blue', 'paint'], ['carpet', 'carpet', 'lino']),
@@ -89,7 +117,7 @@ const EITHER: Readonly<Record<string, WingLook>> = {
   mortuary: looks(['tiles', 'tiles-green'], ['tile', 'small-tiles']),
 };
 
-const LOOKS: Readonly<Record<HouseKind, Readonly<Record<string, WingLook>>>> = { hospital: HOSPITAL, station: STATION, office: OFFICE };
+const LOOKS: Readonly<Record<HouseKind, Readonly<Record<string, WingLook>>>> = { hospital: HOSPITAL, station: STATION, office: OFFICE, school: SCHOOL };
 const from = <T>(list: readonly T[], i: number): T => list[i % list.length] as T;
 /** `turn` is the same for all rooms of a kind on a floor. Null for what has no look of its own. */
 export function wingLook(role: string, house: HouseKind, turn: number): RoomLook | null {

@@ -233,6 +233,33 @@ export class Corridors {
     return best !== null;
   }
 
+  /** One more, as short as can be, to a hall that was cut out of the floor and that no corridor touches. Its corners are given. */
+  touch(hall: readonly (readonly [number, number])[]): void {
+    const own = hall.map((p) => this.ground.toOwn(...p));
+    const [us, vs] = [own.map((p) => p[0]), own.map((p) => p[1])];
+    const [u0, u1, v0, v1] = [Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)];
+    let best: Strip | null = null;
+    for (const [way, ends, a, b] of [['u', [u0, u1], v0, v1], ['v', [v0, v1], u0, u1]] as const) {
+      for (const [k, edge] of ends.entries()) {
+        const out = k === 0 ? -1 : 1;
+        // One that runs along this side already.
+        if (this.strips.some((s) => s.way !== way && Math.abs(s.line - out * this.half - edge) < 0.3 && Math.min(s.to, b) - Math.max(s.from, a) > 1.8)) return;
+        for (let line = a + this.half + 0.2; line < b - this.half - 0.1; line += 0.4) {
+          for (const s of this.strips) if (s.way === way && Math.abs(s.line - line) < 0.4 && Math.abs((out < 0 ? s.to : s.from) - edge) < 0.3) return;
+          const found = this.free(way, line).find(([from, to]) => Math.abs((out < 0 ? to : from) - edge) < 0.3);
+          if (!found) continue;
+          for (const s of this.strips) {
+            // As far as the corridor that it leaves from.
+            const [near, far] = s.way === way ? [s.from, s.to] : [s.line - this.half, s.line + this.half];
+            const strip: Strip = out < 0 ? { way, line, from: Math.max(found[0], far - this.wide), to: found[1] } : { way, line, from: found[0], to: Math.min(found[1], near + this.wide) };
+            if (strip.to - strip.from > 0.5 && this.meet(strip, s) && (best === null || strip.to - strip.from < best.to - best.from - 1e-6)) best = strip;
+          }
+        }
+      }
+    }
+    if (best) this.strips.push(best);
+  }
+
   /** Whether a spot is on a corridor. */
   has(x: number, z: number): boolean {
     const [u, v] = this.ground.toOwn(x, z);

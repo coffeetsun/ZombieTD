@@ -9,12 +9,16 @@ import { type Firm, FIRM_ROLES, firmsOn } from './firm.ts';
 import type { Frame } from './frame.ts';
 import type { Household } from './household.ts';
 import type { FloorPlan } from './plan.ts';
+import { windowsOf } from './windows.ts';
+
+/** What somebody deals in, for their stores and their colours. */
+export type Deals = Trade | 'school';
 
 /** The rooms of a large house with a purpose that are nobody's shop: what each is, and in which colours. Worked out from the plan alone. */
 export interface WingOn {
   house: HouseKind;
   /** What the house deals in, for its stores and its colours. */
-  trade: Trade;
+  trade: Deals;
   rooms: Map<number, Role>;
   people: Household;
   /** Those who rent a part of the floor and have colours of their own. */
@@ -23,15 +27,22 @@ export interface WingOn {
   aid: number | null;
 }
 
-const HOUSES: Readonly<Partial<Record<Frame['kind'], HouseKind>>> = { hospital: 'hospital', police_fire: 'station', office: 'office' };
+const HOUSES: Readonly<Partial<Record<Frame['kind'], HouseKind>>> = { hospital: 'hospital', police_fire: 'station', office: 'office', school: 'school' };
 /** What its corridors are to whoever furnishes them. */
-const WAYS: Readonly<Record<HouseKind, Role>> = { hospital: 'hallway', station: 'passage', office: 'landing-work' };
+const WAYS: Readonly<Record<HouseKind, Role>> = { hospital: 'hallway', station: 'passage', office: 'landing-work', school: 'school-way' };
 /** The hall behind the main door of a floor that is still bare. */
-const FIRST: Readonly<Record<HouseKind, Role>> = { hospital: 'reception', station: 'front-desk', office: 'office-lobby' };
-/** An office is one wherever it is. */
-const AS: Readonly<Record<string, Role>> = { bureau: 'office' };
+const FIRST: Readonly<Record<HouseKind, Role>> = { hospital: 'reception', station: 'front-desk', office: 'office-lobby', school: 'school-hall' };
+/** An office is one wherever it is, and some rooms are furnished like others. */
+const AS: Readonly<Record<HouseKind, Readonly<Record<string, Role>>>> = { hospital: { bureau: 'office' }, station: { bureau: 'office' }, office: FIRM_ROLES, school: { ...FIRM_ROLES, head: 'manager' } };
 const HALLS: ReadonlySet<string> = new Set(HALL_USES);
 
+const NONE: ReadonlySet<number> = new Set();
+/** What a bare room of a floor from an old save is, by its size and its light. */
+const KEPT: Readonly<Record<Exclude<HouseKind, 'office'>, (area: number, lit: boolean, floor: number, id: number) => Role>> = {
+  hospital: (area, _, floor) => (floor > 0 && area > 16 ? 'ward' : 'consult'),
+  station: (area) => (area > 45 ? 'mess' : 'office'),
+  school: (area, lit, _, id) => (lit ? (area > 110 ? 'library' : area > 36 ? 'classroom' : area > 14 ? 'class-small' : 'office') : area > 60 ? 'music' : area > 30 ? 'computers' : area > 14 && id % 2 === 0 ? 'staffroom' : 'stock'),
+};
 export function wingOn(plan: FloorPlan, frame: Frame, seed: number): WingOn | null {
   const house = HOUSES[frame.kind];
   if (!house) return null;
@@ -40,22 +51,26 @@ export function wingOn(plan: FloorPlan, frame: Frame, seed: number): WingOn | nu
   // What belongs to a small practice is furnished with it.
   const practice = plan.rooms.some((r) => isTrade(r.use) && (r.use === 'hospital' || r.use === 'police') && plan.rule !== 'bare');
   const firms = house === 'office' ? firmsOn(plan, frame, seed) : [];
+  const glass = plan.rule === 'bare' && house === 'school' ? new Set(windowsOf(frame, plan).map((g) => g.room)) : NONE;
   for (const f of firms) for (const [id, role] of f.rooms) rooms.set(id, role);
+  // A kitchen behind a unit is the unit's.
+  const shops = new Set(plan.rooms.flatMap((r) => (isTrade(r.use) ? plan.doors.flatMap((d) => (d.a === r.id ? [d.b] : d.b === r.id ? [d.a] : [])) : [])));
   for (const r of plan.rooms) {
     if (rooms.has(r.id)) continue;
     const first = r.use === 'hall' && plan.rule === 'bare' && plan.floor === 0 && r.area > 18;
     // A floor from before these had rooms of their own: bare ones, and one hall behind the door.
     if (first) rooms.set(r.id, FIRST[house]);
-    else if (r.use === 'room' && r.core === null && house !== 'office') rooms.set(r.id, clinic ? (plan.floor > 0 && r.area > 16 ? 'ward' : 'consult') : r.area > 45 ? 'mess' : 'office');
-    else if (r.use === 'corridor' || r.use === 'hall') rooms.set(r.id, plan.floor < 0 && r.use === 'hall' && r.area > 18 && house === 'office' ? 'stock' : WAYS[house]);
-    else if (!practice && (wingRoom(r.use) || HALLS.has(r.use))) rooms.set(r.id, (house === 'office' ? FIRM_ROLES[r.use] : AS[r.use]) ?? (r.use as Role));
+    else if (r.use === 'room' && r.core === null && house !== 'office') rooms.set(r.id, KEPT[house](r.area, glass.has(r.id), plan.floor, r.id));
+    else if (r.use === 'corridor' || r.use === 'hall') rooms.set(r.id, plan.floor < 0 && r.use === 'hall' && r.area > 18 && !clinic && house !== 'station' ? 'stock' : WAYS[house]);
+    else if (!practice && (wingRoom(r.use) || HALLS.has(r.use))) rooms.set(r.id, AS[house][r.use] ?? (r.use as Role));
+    else if (r.use === 'galley' && r.core === null && !shops.has(r.id)) rooms.set(r.id, 'galley');
     else if (r.use === 'store') rooms.set(r.id, 'stock');
   }
   const luck = createRng(seed).fork('wing', frame.id);
   const turn = (): number => luck.int(0, 59);
   // A whole house buys the same of everything; each floor has walls of its own.
   const people: Household = { who: 'one', tidy: luck.pick([1, 1, 2] as const), wealth: 1, era: 'new', wood: turn(), cloth: turn(), paint: turn(), wall: turn() + Math.abs(plan.floor), floor: turn(), tiles: turn() };
-  const trade: Trade = house === 'hospital' ? 'hospital' : house === 'station' ? (frame.station ?? 'police') : 'office';
+  const trade: Deals = house === 'station' ? (frame.station ?? 'police') : house;
   return { house, trade, rooms, people, firms, aid: plan.floor < 0 || clinic || house === 'station' ? null : aidOf(plan, rooms) };
 }
 
@@ -71,10 +86,12 @@ function aidOf(plan: FloorPlan, rooms: ReadonlyMap<number, Role>): number | null
 /** Whose colours a room has. */
 export const peopleIn = ({ firms, people }: WingOn, room: number): Household => firms.find((f) => f.rooms.has(room))?.people ?? people;
 
+/** Rooms that differ from those beside them. */
+const EACH: ReadonlySet<Role> = new Set<Role>(['ward', 'consult', 'office', 'classroom', 'class-small', 'playroom', 'seminar']);
 /** What a room of it wears. Rooms of one kind that lie beside each other are not all alike. */
 export function lookOfWing(wing: WingOn, role: Role, room: number): RoomLook | null {
   const firm = wing.firms.find((f) => f.rooms.has(room));
   if (firm) return firmLook(firm.type, role, firm.people, room);
-  const each = role === 'ward' || role === 'consult' || role === 'office' ? room : 0;
+  const each = EACH.has(role) ? room : 0;
   return wingLook(role, wing.house, wing.people.wall + each);
 }

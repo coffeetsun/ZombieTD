@@ -3,6 +3,7 @@ import { HOME_PIECES } from './pieces/home.ts';
 import { FOOD_PIECES } from './pieces/food.ts';
 import type { Piece } from './pieces/kit.ts';
 import { OFFICE_PIECES } from './pieces/office.ts';
+import { SCHOOL_PIECES } from './pieces/school.ts';
 import { SHELVES } from './pieces/shelves.ts';
 import { SHOP_PIECES } from './pieces/shop.ts';
 import { STATION_PIECES } from './pieces/station.ts';
@@ -21,7 +22,7 @@ export const FURNITURE = {
   ...WORK_PIECES,
   ...WARD_PIECES,
   ...STATION_PIECES,
-  ...OFFICE_PIECES,
+  ...OFFICE_PIECES, ...SCHOOL_PIECES,
 } as const satisfies Record<string, Piece>;
 
 export type PieceId = keyof typeof FURNITURE;

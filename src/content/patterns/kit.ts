@@ -13,14 +13,14 @@ export type Role =
   | 'living' | 'open' | 'studio' | 'bedsit' | 'bedroom' | 'child' | 'kitchen' | 'bath' | 'wc' | 'dining' | 'study' | 'utility'
   | 'closet' | 'entry' | 'landing' | 'balcony' | 'cellar' | 'corridor' | 'lobby' | 'store'
   | 'washing' | 'cycles' | 'lockers' | 'plant' | 'residents' | 'refuse' | 'passage'
-  | 'hallway' | 'landing-work' | 'meeting-room'
+  | 'hallway' | 'landing-work' | 'meeting-room' | 'school-way'
   | Trade | BackUse | WingUse | HallUse;
 
 /**
- * Where a set goes: along any wall, into a corner, along a wall without glass, before glass, against the wall that
+ * Where a set goes: along any wall, into a corner, along a wall without glass, before glass, at the end that has the most of the room before it (`end`: there or nowhere), against the wall that
  * the set before it looks at, beside a door, free in the middle, or behind the door that vehicles come in by.
  */
-export type At = 'wall' | 'corner' | 'blank' | 'glass' | 'facing' | 'door' | 'middle' | 'bay';
+export type At = 'wall' | 'corner' | 'blank' | 'glass' | 'head' | 'end' | 'facing' | 'door' | 'middle' | 'bay';
 
 /** One piece of a set. `u` goes along the wall and `v` away from it, to the middle of the piece. */
 export interface Part {
@@ -64,6 +64,10 @@ export interface Rows {
   sign?: PieceId;
   /** Whether rows lead away from the door, lie across the way in, or go along the room. */
   lie?: 'in' | 'across' | 'long';
+  /** All look at the wall of the set before them, and `front` is counted from there. */
+  face?: true;
+  /** Metres between two units of a row. */
+  between?: number;
 }
 
 export type Who = 'one' | 'couple' | 'family' | 'old' | 'sharers';
@@ -74,6 +78,8 @@ export interface Pattern {
   rows?: Rows | readonly Rows[];
   /** Sets for whatever space is left after that, by turns, wherever there is the most of it. */
   fill?: readonly (readonly Part[])[];
+  /** The same only where hardly any row finds a place. */
+  spare?: readonly (readonly Part[])[];
   /** Square metres of rooms that it is for. */
   size?: readonly [from: number, to: number];
   /** Only for these people. */

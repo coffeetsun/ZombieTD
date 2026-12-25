@@ -10,14 +10,19 @@ import type { WalkMap } from '../../src/sim/city/walk.ts';
 import { doorsOn } from './city.ts';
 import { solid, square, street, town } from './places.ts';
 
-/** A building of one kind between two streets. */
-export function built(kind: Building['kind'], ring: number[] | number[][], floors: number, seed = 1, more: Partial<Building> = {}, points: PlacePoint[] = []): Frame {
+/** A building of one kind between two streets, or with one on each of its sides and so with windows all round. */
+export function built(kind: Building['kind'], ring: number[] | number[][], floors: number, seed = 1, more: Partial<Building> = {}, points: PlacePoint[] = [], round = false): Frame {
   const rings = (typeof ring[0] === 'number' ? [ring] : ring) as number[][];
-  const place = town({ radius: 200, buildings: [solid('a', rings, floors * 3.6, { kind, floors: Array.from({ length: floors }, () => 3.6), shops: points.map((_, i) => i), ...more })], streets: [street([-150, -8, 150, -8]), street([-150, 110, 150, 110])] });
+  const place = town({ radius: 200, buildings: [solid('a', rings, floors * 3.6, { kind, floors: Array.from({ length: floors }, () => 3.6), shops: points.map((_, i) => i), ...more })], streets: round ? sides(rings[0] as number[]) : [street([-150, -8, 150, -8]), street([-150, 110, 150, 110])] });
   place.points = points;
   const frame = frameOf(place, 0, seed, doorsOn(place, seed));
   if (!frame) throw new Error('no frame');
   return frame;
+}
+function sides(ring: readonly number[]): ReturnType<typeof street>[] {
+  const [xs, zs] = [ring.filter((_, i) => i % 2 === 0), ring.filter((_, i) => i % 2 === 1)];
+  const [x0, x1, z0, z1] = [Math.min(...xs) - 8, Math.max(...xs) + 8, Math.min(...zs) - 8, Math.max(...zs) + 8];
+  return [street([-150, z0, 150, z0]), street([-150, z1, 150, z1]), street([x0, -150, x0, 150]), street([x1, -150, x1, 150])];
 }
 export const planOn = (f: Frame, floor: number, seed = 1): FloorPlan => planFloor(f, floor, seed) as FloorPlan;
 export const [WIDE, RING, ELL] = [square(0, 0, 50, 30), [square(0, 0, 46, 40), square(14, 12, 18, 16)], [0, 0, 44, 0, 44, 16, 17, 16, 17, 42, 0, 42]];

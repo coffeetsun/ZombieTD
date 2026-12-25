@@ -639,7 +639,7 @@ export class Fit {
     const out: { o: Origin; cost: number }[] = [];
     const door = this.doorZones[0];
     for (const f of this.faces) {
-      if (f.long < 0.3) continue;
+      if (f.long < 0.3 || (place === 'end' && this.ahead(f) < this.longest * 0.75)) continue;
       const add = (t: number, cost: number): void => {
         if (t + least[0] < -0.02 || t + least[1] > f.long + 0.02) return;
         const o = { x: f.x + f.ax * t, z: f.z + f.az * t, nx: f.nx, nz: f.nz };
@@ -647,7 +647,8 @@ export class Fit {
         const [a, b] = [t + whole[0], t + whole[1]];
         if (a < -0.02 || b > f.long + 0.02) more += 1.2;
         const seen = f.glass.some((g) => g.from < b - 0.1 && g.to > a + 0.1);
-        if (place === 'blank' && seen) more += 4;
+        if ((place === 'blank' || place === 'head' || place === 'end') && seen) more += 4;
+        if (place === 'head') more += 7 * (1 - this.ahead(f) / this.longest);
         if (place === 'glass' && !seen) more += 4;
         if (place === 'facing' && from) {
           // Right across from it, at a good distance.
@@ -692,7 +693,7 @@ export class Fit {
    * Fills the open floor with rows. Every row lies along the walls of the room, whole aisles from the next and from
    * everything else, and one that shuts a way is taken out again. Gives back how many units stand.
    */
-  *rows({ units, aisle, end = aisle, front = 0, gap = 11, most = Infinity, lie = 'in', sign, only = Infinity }: Rows, rng: Rng, finish: (piece: Piece) => number): Steps<number> {
+  *rows({ units, aisle, end = aisle, front = 0, gap = 11, most = Infinity, lie = 'in', sign, only = Infinity, face, between = 0.004 }: Rows, rng: Rng, finish: (piece: Piece) => number, before: Origin | null = null): Steps<number> {
     const { ground: g } = this;
     let [half, deep] = [0, 0];
     for (const p of units.flat()) {
@@ -700,13 +701,14 @@ export class Fit {
       const [along, across] = p.turn % 2 === 1 ? [d / 2, w / 2] : [w / 2, d / 2];
       [half, deep] = [Math.max(half, Math.abs(p.u) + along), Math.max(deep, Math.abs(p.v) + across)];
     }
-    const wide = half * 2 + 0.004;
+    const wide = half * 2 + between;
+    const to = face ? before : null;
     const door = this.lead;
     const [u0, v0, u1, v1] = this.part?.box ?? g.box;
     // 0 is along the room's own first way, 1 across it.
     const inward = door && Math.abs(door.c * Math.cos(g.turn) + door.s * Math.sin(g.turn)) < 0.7 ? 1 : 0;
     // All parts of a hall lie one way.
-    const wish = (lie === 'long' && !this.part) || !door ? (u1 - u0 >= v1 - v0 ? 0 : 1) : lie === 'in' || this.part ? inward : 1 - inward;
+    const wish = to ? (Math.abs(to.nx * Math.cos(g.turn) + to.nz * Math.sin(g.turn)) > 0.7 ? 1 : 0) : (lie === 'long' && !this.part) || !door ? (u1 - u0 >= v1 - v0 ? 0 : 1) : lie === 'in' || this.part ? inward : 1 - inward;
     const spot = (way: 0 | 1, s: number, t: number): [number, number] => g.fromOwn(...(way === 0 ? ([s, t] as const) : ([t, s] as const)));
     const turn = (way: 0 | 1): number => g.turn + (way === 0 ? 0 : Math.PI / 2);
     const inWay = new Buckets([...this.walls, ...this.standing.filter((o) => stops(o.piece, o.quad.y0)).map((o) => o.quad)]);
@@ -727,7 +729,8 @@ export class Fit {
       // By its squares: walls are asked about below.
       const k = this.squareOf(x, z);
       if (k < 0 || this.inside[k] === 0) return false;
-      if (front > 0 && door && (x - door.x) * door.c + (z - door.z) * door.s + door.hd < front) return false;
+      if (to && (x - to.x) * to.nx + (z - to.z) * to.nz < front + deep) return false;
+      if (!to && front > 0 && door && (x - door.x) * door.c + (z - door.z) * door.s + door.hd < front) return false;
       const { slice, short } = slices[way] as (typeof slices)[number];
       slice.x = short.x = x;
       slice.z = short.z = z;
@@ -759,11 +762,11 @@ export class Fit {
           const parts = Math.max(1, Math.ceil((b - a) / gap));
           const each = (b - a - (parts - 1) * aisle) / parts;
           for (let k = 0; k < parts; k++, a += each + aisle) {
-            const n = Math.floor(each / wide + 1e-6);
+            const n = Math.floor((each + between) / wide + 1e-6);
             if (n < 1) continue;
             // All rows end on the same lines, so that they stand in rank.
             b = a + each;
-            runs.push({ t, from: a + (each - n * wide) / 2, count: n });
+            runs.push({ t, from: a + (each + between - n * wide) / 2, count: n });
             count += n;
           }
         }
@@ -771,7 +774,7 @@ export class Fit {
       return { runs, count };
     };
     let best: { way: 0 | 1; runs: Run[]; worth: number } | null = null;
-    for (const way of [wish, 1 - wish] as (0 | 1)[]) {
+    for (const way of (to ? [wish] : [wish, 1 - wish]) as (0 | 1)[]) {
       for (let phase = 0; phase < deep * 2 + aisle; phase += 0.24) {
         yield { done: 0, total: 1 };
         const all = lay(way, phase);
@@ -782,9 +785,11 @@ export class Fit {
     }
     if (!best) return 0;
     const { way, runs } = best;
-    const [nx, nz] = [-Math.sin(turn(way)), Math.cos(turn(way))];
+    // Whoever sits in a row looks against its front.
+    const side = to && to.nx * -Math.sin(turn(way)) + to.nz * Math.cos(turn(way)) < 0 ? -1 : 1;
+    const [nx, nz] = [-Math.sin(turn(way)) * side, Math.cos(turn(way)) * side];
     // All of them first, and one after the other only if together they shut a way.
-    const before = this.snapshot();
+    const bare = this.snapshot();
     for (const all of [true, false]) {
       let stand = 0;
       let row = 0;
@@ -792,7 +797,7 @@ export class Fit {
       for (const { t, from, count: whole } of runs) {
         const count = Math.min(whole, only - stand);
         if (count < 1) break;
-        const start = all ? before : this.snapshot();
+        const start = all ? bare : this.snapshot();
         let [put, kind, left] = [0, luck.int(0, units.length - 1), luck.int(2, 4)];
         for (let k = 0; k < count; k++) {
           // The same goods for a few metres, then the next.
@@ -815,7 +820,7 @@ export class Fit {
         }
       }
       if (!all || this.walks()) return stand;
-      this.restore(before);
+      this.restore(bare);
     }
     return 0;
   }
@@ -887,6 +892,17 @@ export class Fit {
   /** Square metres of floor that this is about. */
   get area(): number {
     return this.part ? this.cells.length * this.cell * this.cell : this.room.area;
+  }
+
+  /** Metres of room before a wall, and before the one that has the most. */
+  private ahead(f: Pick<Face, 'nx' | 'nz'>): number {
+    const [u0, v0, u1, v1] = this.part?.box ?? this.ground.box;
+    const along = Math.abs(f.nx * Math.cos(this.ground.turn) + f.nz * Math.sin(this.ground.turn));
+    return along > 0.7 ? u1 - u0 : v1 - v0;
+  }
+  private get longest(): number {
+    const [u0, v0, u1, v1] = this.part?.box ?? this.ground.box;
+    return Math.max(u1 - u0, v1 - v0);
   }
 
   /** Any spot of the floor where one can stand. */

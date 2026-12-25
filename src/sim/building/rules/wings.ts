@@ -16,6 +16,7 @@ import { unitSteps } from './bare.ts';
 import { around, entrances, inBox, pieces, wellOf } from './blocks.ts';
 import { boxAt, linesOf } from './boxes.ts';
 import { panesFor } from './flats.ts';
+import { type LargeWish, largeRoom } from './large.ts';
 import { fitUnits, unitLeads } from './units.ts';
 
 /**
@@ -55,6 +56,8 @@ export interface Wing {
   wide: number;
   reach: number;
   halls: readonly HallWish[];
+  /** Halls that are cut out of the floor before its corridors, the largest first. */
+  large?: readonly LargeWish[];
   /** Shop doors that somebody else is behind. */
   let: ReadonlySet<number>;
 }
@@ -81,19 +84,24 @@ interface Block {
   ground: Ground;
 }
 
-export function* wing(frame: Frame, storey: Storey, { rule, programme, wide, reach, halls: wishes, let: rented }: Wing, rng: Rng): Steps<FloorPlan> {
+export function* wing(frame: Frame, storey: Storey, { rule, programme, wide, reach, halls: wishes, large = [], let: rented }: Wing, rng: Rng): Steps<FloorPlan> {
   const cores = coresOn(frame, storey.floor);
   const ground = storey.floor === 0;
   const boxes = ground && rented.size > 0 ? yield* unitSteps(frame, storey, cores, { only: (i) => rented.has(i) }) : [];
   const units = yield* fitUnits(frame, storey, boxes, rng.fork('units'));
   /** `over`: it lies over a corridor. */
-  const halls: { use: HallUse; box: [number, number][]; over?: boolean }[] = [];
+  const halls: { use: HallUse; box: [number, number][]; over?: boolean; behind?: LargeWish['behind'] & { box: [number, number][] } }[] = [];
   for (const wish of ground ? wishes.filter(behindBay) : []) {
     const box = hallOf(wish, frame, storey, cores, boxes.map((u) => u.corner), () => false);
     if (box) halls.push({ use: wish.use, box });
   }
   yield STOP;
-  const lines: Seg[] = [...units.lines, ...halls.flatMap((h) => around(h.box)), ...coreLines(cores), ...cores.filter((c) => c.open).flatMap((c) => around(corners(c, wellOf(c), INNER / 2)))];
+  for (const wish of large) {
+    const found = yield* largeRoom(wish, storey, cores, ground ? frame.doors : [], [...boxes.map((u) => u.corner), ...halls.map((h) => h.box)]);
+    if (found) halls.push({ use: wish.use, box: found.box, ...(wish.behind && found.behind ? { behind: { ...wish.behind, box: found.behind } } : {}) });
+  }
+  const lines: Seg[] = [...units.lines, ...halls.flatMap((h) => [...around(h.box), ...(h.behind ? around(h.behind.box) : [])]), ...coreLines(cores), ...cores.filter((c) => c.open).flatMap((c) => around(corners(c, wellOf(c), INNER / 2)))];
+  const cut = halls.slice();
   const taken = (x: number, z: number): boolean => boxes.some((u) => inBox(u.corner, x, z)) || halls.some((h) => inBox(h.box, x, z));
   const kept = [...boxes.flatMap(linesOf), ...halls.flatMap((h) => around(h.box))];
   const ways: { ground: Ground; at(x: number, z: number): boolean }[] = [];
@@ -109,6 +117,7 @@ export function* wing(frame: Frame, storey: Storey, { rule, programme, wide, rea
     const walks = new Corridors(rest, own, { reach, most: 22, wide });
     // A small piece of floor beside a hall opens into the hall.
     if (own.length > 0 || g.size > 70) yield* walks.grow(true);
+    for (const h of cut) if (large.some((w) => w.use === h.use)) walks.touch(h.box);
     const paths = ground ? yield* entrances(frame, g, own, walks) : [];
     const wish = ground ? wishes.find((w) => !behindBay(w) && g.has(w.door.x - w.door.nx * 0.45, w.door.z - w.door.nz * 0.45)) : undefined;
     const beside = wish && hallOf(wish, frame, { ...storey, shapes: [rest] }, own, [], (x, z) => walks.has(x, z));
@@ -162,6 +171,7 @@ export function* wing(frame: Frame, storey: Storey, { rule, programme, wide, rea
     if (over) return { use: over.use, name: over.use, keep: true };
     if (walked.some((w) => w.has(x, z))) return { use: 'corridor', name: 'corridor', keep: true };
     const hall = halls.find((h) => inBox(h.box, x, z));
+    if (hall?.behind && inBox(hall.behind.box, x, z)) return { use: hall.behind.use, name: `behind ${hall.use}`, keep: true };
     if (hall) return { use: hall.use, name: hall.use, keep: true };
     if (ways.some((w) => w.ground.has(x, z) && w.at(x, z))) return { use: 'corridor', name: 'corridor', keep: true };
     const n = blocks.findIndex((b) => b.ground.has(x, z));
@@ -176,7 +186,7 @@ export function* wing(frame: Frame, storey: Storey, { rule, programme, wide, rea
   return storey.floor < 0 ? closets : fewStores(closets, frame, programme);
 }
 
-/** Above ground no store is as large as a hall, and none lies behind another: what is one all the same is used for something else. */
+/** Above ground no store is as large as a hall, none lies behind another, and what needs daylight has it: what is one all the same is used for something else. */
 function fewStores(plan: FloorPlan, frame: Frame, programme: Programme): FloorPlan {
   const glass = new Set(windowsOf(frame, plan).map((g) => g.room));
   const rooms = plan.rooms.map((r) => ({ ...r }));
@@ -188,7 +198,12 @@ function fewStores(plan: FloorPlan, frame: Frame, programme: Programme): FloorPl
     });
     return all[turn % Math.max(1, all.length)] ?? programme.vast[0];
   };
-  for (const r of rooms) if (r.use === 'stock' && r.area > STORE && !glass.has(r.id)) r.use = instead(r, r.id);
+  for (const r of rooms) {
+    if (glass.has(r.id)) continue;
+    // A stair may cut a room in two, and one half of it has no daylight.
+    const lacks = wingRoom(r.use)?.light === 'glass' && r.area > 4;
+    if (lacks || (r.use === 'stock' && r.area > STORE)) r.use = lacks && r.area <= STORE ? 'stock' : instead(r, r.id);
+  }
   for (const r of rooms) {
     const near = beside(r.id);
     if (r.use !== 'stock' || near.length === 0 || !near.every((o) => rooms[o]?.use === 'stock')) continue;
@@ -209,12 +224,14 @@ function leads(from: Use, to: Use): number | null {
   if (units !== undefined) return units;
   if (from.use === 'lift') return null;
   if (to.use === 'lift') return from.use === 'core' ? 6 : isWay(from) ? 1 : 45;
+  if (isBehind(from) || isBehind(to)) return to.name === `behind ${from.use}` ? 1 : 45;
   if (isWay(from)) return isWay(to) || to.use === 'core' ? 1 : to.entry ? (from.use === 'corridor' ? 2 : 3) : 40;
   if (from.use === 'core') return isWay(to) ? 1 : 30;
   if (from.home !== undefined && from.home === to.home) return from.entry ? 2 : 4;
   // Only where there is no other way: a room on the street, or one that touches no corridor.
   return isWay(to) ? 8 : to.use === 'core' ? 30 : to.entry ? 50 : 60;
 }
+const isBehind = ({ name }: Use): boolean => name?.startsWith('behind ') ?? false;
 /** Our rooms are no shops. */
 const cellFree = (u: Use): Use => ((u.home ?? 0) >= CELLS ? { use: u.use, name: u.name } : u);
 
@@ -299,7 +316,7 @@ const NEAR = 2.2;
 const CUTS = 10;
 
 /** Cuts a block into rooms side by side along its corridor. */
-function* cellsOf({ plot }: Block, block: number, first: number, { lit, dark }: Programme, doors: readonly Door[], rng: Rng): Steps<Cell[]> {
+function* cellsOf({ plot }: Block, block: number, first: number, { lit, dark, area, mixed = 0, deep: tooDeep = DEEP, large: tooLarge = VAST }: Programme, doors: readonly Door[], rng: Rng): Steps<Cell[]> {
   const { wide, deep } = plot;
   const own = doors.map((d) => ({ d, spot: plot.toOwn(d.x - d.nx * 0.5, d.z - d.nz * 0.5) })).filter(({ spot: [p, q] }) => plot.holds(p, q));
   let best: { cells: Cell[]; cost: number } | null = null;
@@ -309,13 +326,15 @@ function* cellsOf({ plot }: Block, block: number, first: number, { lit, dark }: 
     // Now and then the other way round, for a block with corridors on two sides.
     const way = (i % 5 === 4 && plot.size > 25) || plot.way === 0 && i % 2 === 1 ? 'q' : 'p';
     const [long, across] = way === 'p' ? [wide, deep] : [deep, wide];
-    const [least, most] = bright ? lit : dark;
+    // Rooms that are asked for by their size are the wider the less deep they are.
+    const [least, most] = !bright ? dark : area ? [Math.max(area[0] > 40 ? 5.2 : 3.6, area[0] / across), Math.max(area[0] > 40 ? 6 : 4.6, Math.min(12, area[1] / across))] : lit;
     // A shallow block has wider rooms.
     const wider = across < 4 ? 1.25 : 1;
     const ends: number[] = [];
     for (let t = 0; ;) {
-      const next = t + (least + (most - least) * rng.next()) * wider;
-      if (next > long - least * 0.8) break;
+      const slim = mixed > 0 && rng.next() < mixed;
+      const next = t + (slim ? 2.9 + 1.2 * rng.next() : least + (most - least) * rng.next()) * wider;
+      if (next > long - (mixed > 0 ? 2.8 : least * 0.8)) break;
       let v = plot.free(next, way);
       const turn = (way === 'p' ? plot.turnsP : plot.turnsQ).find((o) => Math.abs(o - v) < 0.9 && o - t > least * 0.8);
       if (turn !== undefined) v = turn;
@@ -334,7 +353,7 @@ function* cellsOf({ plot }: Block, block: number, first: number, { lit, dark }: 
     for (let n = 0; n + 1 < all.length; n++) {
       const [from, to] = [all[n] as number, all[n + 1] as number];
       const box = (q0: number, q1: number): Rect['box'] => (way === 'p' ? [from, q0, to, q1] : [q0, from, q1, to]);
-      if (across > DEEP && rng.next() < 0.75) {
+      if (across > tooDeep && rng.next() < 0.75) {
         const middle = plot.free(across * (0.4 + 0.2 * rng.next()), way === 'p' ? 'q' : 'p');
         rects.push({ room: `${rects.length}`, use: 'stock', box: box(-60, middle) }, { room: `${rects.length + 1}`, use: 'stock', box: box(middle, 500) });
       } else rects.push({ room: `${rects.length}`, use: 'stock', box: box(-60, 500) });
@@ -354,7 +373,7 @@ function* cellsOf({ plot }: Block, block: number, first: number, { lit, dark }: 
       }
       if (sq < 2) cost += 9 * (2 - sq);
       if (s < 5) cost += (5 - s) * 1.5;
-      if (s > VAST) cost += (s - VAST) * 0.2;
+      if (s > tooLarge) cost += (s - tooLarge) * (area ? 0.5 : 0.2);
       cost += (loose[n] as number) * 1.5 + Math.max(0, s / (sq * sq || 1) - 2.6) * 1.2;
       return { block, rect: { ...rect, room: `${first + n}` }, size: s, glass: glass[n] as number, front: f, square: sq, x: 0, z: 0, street: false, behind: behind === null ? null : first + behind, use: 'stock' };
     });
@@ -395,7 +414,7 @@ function assign(blocks: readonly Block[], cells: readonly Cell[], must: readonly
     let v = c.size < least ? 5 + (14 * (least - c.size)) / least : c.size > most ? (5 * (c.size - most)) / most : 0;
     v += Math.max(0, room.across - 0.2 - c.square) * 14;
     if (room.door && c.front < room.door + 0.9) v += HOPELESS * 2;
-    if (room.light === 'glass' && c.glass < 1.5) v += HOPELESS * 2;
+    if (room.light === 'glass' && c.glass < 1.5) v += HOPELESS * 4;
     if (room.light === 'dark' && c.glass > 1) v += 2.6;
     if (room.near) v += near(c, room.near) * 7;
     if (c.street && !PUBLIC.has(use)) v += HOPELESS * 2;
@@ -452,7 +471,7 @@ function corner(plot: Plot, rects: readonly Rect[], c: Cell, i: number, use: Win
   const { box } = c.rect;
   const [p0, q0, p1, q1] = [Math.max(0, box[0]), Math.max(0, box[1]), Math.min(plot.wide, box[2]), Math.min(plot.deep, box[3])];
   const [w, d] = small.box;
-  const tries: Rect['box'][] = small.far
+  const tries: Rect['box'][] = small.end ? [[box[0], box[1], p0 + w, box[3]], [p1 - w, box[1], box[2], box[3]]] : small.far
     ? [0, -0.5, 0.6].flatMap((more): Rect['box'][] => [[box[0], q1 - d - more, box[2], box[3]], [p1 - d - 0.3 - more, box[1], box[2], box[3]], [box[0], box[1], p0 + d + 0.3 + more, box[3]], [box[0], box[1], box[2], q0 + d + more]])
     : [...[plot.step, 0].flatMap((s): Rect['box'][] => [[box[0], box[1], p0 + w, Math.max(q0, s) + d], [p1 - w, box[1], box[2], Math.max(q0, s) + d]]), [box[0], q1 - d, p0 + w, box[3]], [p1 - w, q1 - d, box[2], box[3]]];
   if (i % 2 === 1 && !small.far) tries.reverse();

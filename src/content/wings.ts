@@ -85,6 +85,25 @@ export const WING_ROOMS = {
   guard: room(6, 18, 2.1, { near: 'door' }),
   plant: room(10, 90, 2.6, { light: 'dark' }),
   cycles: room(12, 90, 2.8, { near: 'stairs' }),
+  // Schools, from the smallest children to students.
+  classroom: room(38, 76, 5, { light: 'glass' }),
+  'class-small': room(13, 37, 2.9, { light: 'glass' }),
+  playroom: room(20, 76, 3.6, { light: 'glass' }),
+  nap: room(11, 46, 2.8),
+  'toilet-low': room(4.5, 20, 1.8, { light: 'dark' }),
+  science: room(44, 96, 5, { light: 'glass' }),
+  prep: room(6, 26, 1.9),
+  art: room(38, 92, 4.6, { light: 'glass' }),
+  music: room(30, 84, 4.4),
+  library: room(44, 170, 4.8, { light: 'glass' }),
+  computers: room(34, 82, 4.4),
+  lecture: room(60, 230, 6),
+  seminar: room(16, 42, 3, { light: 'glass' }),
+  head: room(11, 32, 2.8, { light: 'glass', near: 'door' }),
+  caretaker: room(6, 20, 2, { near: 'door' }),
+  'sick-room': room(8, 26, 2.4, { near: 'door' }),
+  /** Where whoever learns after school says that they are there. */
+  'desk-hall': room(9, 40, 2.4, { near: 'door', open: true }),
   // Either.
   toilet: { ...back(toilet, { light: 'dark' }), size: [2.8, 15], across: 1.5 },
   changing: { ...back(changing, { light: 'dark' }), size: [8, 48] },
@@ -94,8 +113,8 @@ export const WING_ROOMS = {
 } as const satisfies Record<string, WingRoom>;
 export type WingUse = keyof typeof WING_ROOMS;
 /** The room behind the main door, and halls behind bays. */
-export type HallUse = 'reception' | 'front-desk' | 'engines' | 'gear-hall' | 'office-lobby';
-export const HALL_USES: readonly HallUse[] = ['reception', 'front-desk', 'engines', 'gear-hall', 'office-lobby'];
+export const HALL_USES = ['reception', 'front-desk', 'engines', 'gear-hall', 'office-lobby', 'school-hall', 'sports-hall', 'assembly', 'canteen'] as const;
+export type HallUse = (typeof HALL_USES)[number];
 export const wingRoom = (use: string): WingRoom | undefined => (WING_ROOMS as Readonly<Record<string, WingRoom>>)[use];
 
 /** What a floor is made of. */
@@ -111,6 +130,13 @@ export interface Programme {
   dark: readonly [least: number, most: number];
   /** What large rooms without windows are when nothing else suits them: no store above ground is that large. */
   vast: readonly [WingUse, ...WingUse[]];
+  /** Rooms deeper than this are cut in two, one behind the other, and larger ones are too large. */
+  deep?: number;
+  large?: number;
+  /** Square metres that a room with windows is meant to have, wherever the depth of the floor allows it. */
+  area?: readonly [least: number, most: number];
+  /** The share of rooms with windows that are small all the same. */
+  mixed?: number;
 }
 
 const programme = (must: readonly WingUse[], again: readonly WingUse[], more: Programme['more'], lit: Programme['lit'] = [3.2, 6], dark: Programme['dark'] = [2.8, 5.4], vast: Programme['vast'] = ['exercise', 'waiting', 'staffroom']): Programme => ({ must, again, more, lit, dark, vast });
@@ -150,11 +176,37 @@ export const OFFICE_FLOORS = {
   below: programme(['plant', 'stock', 'cycles', 'changing', 'plant'], ['stock', 'plant', 'archive'], { stock: 3, archive: 1.4, plant: 0.6, cycles: 0.4 }, [4, 8], [4, 8], DEEP_OFFICE),
 } as const satisfies Record<string, Programme>;
 
+const school = (must: readonly WingUse[], again: readonly WingUse[], more: Programme['more'], lit: Programme['lit'] = [6.4, 9.4], area: Programme['area'] = [46, 70]): Programme => ({ ...programme(must, again, more, lit, [3, 6.4], ['library', 'computers', 'music', 'staffroom']), deep: 12.4, large: 78, area });
+/** Rooms for one subject: a floor above the ground has two of these by turns. */
+export const SUBJECTS = ['science', 'art', 'library', 'music', 'computers'] as const satisfies readonly WingUse[];
+export const SCHOOL_FLOORS = {
+  school: {
+    ground: { mixed: 0.45, ...school(['caretaker', 'bureau', 'head', 'staffroom', 'sick-room', 'toilet', 'toilet', 'classroom', 'classroom'], ['toilet', 'toilet', 'classroom', 'classroom', 'classroom', 'stock'], { classroom: 8, stock: 0.6, meeting: 0.5, 'class-small': 0.7, bureau: 0.4, staffroom: 0.3, lecture: 0.2, library: 0.2 }) },
+    above: { mixed: 0.16, ...school(['toilet', 'toilet', 'classroom', 'classroom', 'classroom'], ['toilet', 'toilet', 'classroom', 'classroom', 'stock'], { classroom: 9, stock: 0.7, 'class-small': 0.9, bureau: 0.3, meeting: 0.3, lecture: 0.2, library: 0.2 }) },
+  },
+  /** Lecture halls, seminars and the rooms of whoever teaches. */
+  college: {
+    ground: school(['caretaker', 'lecture', 'bureau', 'lecture', 'toilet', 'toilet', 'seminar', 'seminar', 'library'], ['toilet', 'toilet', 'lecture', 'seminar', 'classroom', 'bureau', 'staffroom'], { seminar: 4, classroom: 3, bureau: 3, stock: 0.6, meeting: 0.8, lecture: 0.6, computers: 0.5 }, [4, 9.4], [24, 84]),
+    above: school(['toilet', 'toilet', 'lecture', 'seminar', 'seminar', 'bureau', 'bureau'], ['toilet', 'toilet', 'lecture', 'classroom', 'staffroom'], { seminar: 5, bureau: 5, classroom: 2.4, stock: 0.6, meeting: 0.7, computers: 0.6, science: 0.5 }, [3.4, 9], [20, 76]),
+  },
+  nursery: {
+    ground: { ...school(['playroom', 'toilet-low', 'nap', 'pantry', 'playroom', 'staffroom'], ['playroom', 'toilet-low', 'nap'], { playroom: 6, 'class-small': 0.5, stock: 0.8 }, [4.4, 8.4], [24, 52]), vast: ['nap', 'staffroom'] as const },
+    above: { ...school(['playroom', 'toilet-low', 'nap', 'playroom', 'bureau'], ['playroom', 'toilet-low'], { playroom: 6, 'class-small': 0.5, stock: 0.8 }, [4.4, 8.4], [24, 52]), vast: ['nap', 'staffroom'] as const },
+  },
+  /** For learning more after school, in a floor or two of a block. */
+  tuition: {
+    ground: { ...programme(['desk-hall', 'class-small', 'toilet', 'class-small', 'bureau'], ['toilet', 'class-small', 'class-small'], { 'class-small': 8, stock: 0.6, meeting: 0.3 }, [3.2, 5.6], [2.6, 4.6], ['computers', 'staffroom']) },
+    above: { ...programme(['class-small', 'toilet', 'class-small', 'class-small'], ['toilet', 'class-small', 'bureau'], { 'class-small': 9, stock: 0.6, bureau: 0.5, computers: 0.6 }, [3.2, 5.6], [2.6, 4.6], ['computers', 'staffroom']) },
+  },
+  below: programme(['plant', 'stock', 'stock', 'cycles'], ['stock', 'plant'], { stock: 4, plant: 0.6, archive: 0.8 }, [4, 8], [4, 8], ['staffroom', 'archive']),
+} as const;
+
 /** What lies behind another room, with no way in but through it. What is not here has a store. */
-export const BEHIND_OF: Readonly<Partial<Record<WingUse, WingUse>>> = { dispensary: 'medicines', theatre: 'scrub', ward: 'ward-bath', consult: 'treat', waiting: 'toilet', bureau: 'records', mess: 'stock', bunks: 'showers', armoury: 'stock', cells: 'interview' };
-/** A piece cut off a corner of a large room, beside its door or at its far side. */
-export const CARVED: Readonly<Partial<Record<WingUse, { use: WingUse; from: number; box: readonly [wide: number, deep: number]; far?: true }>>> = {
+export const BEHIND_OF: Readonly<Partial<Record<WingUse, WingUse>>> = { dispensary: 'medicines', theatre: 'scrub', ward: 'ward-bath', consult: 'treat', waiting: 'toilet', bureau: 'records', science: 'prep', mess: 'stock', bunks: 'showers', armoury: 'stock', cells: 'interview' };
+/** A piece cut off a corner of a large room, beside its door, at its far side, or all along one end. */
+export const CARVED: Readonly<Partial<Record<WingUse, { use: WingUse; from: number; box: readonly [wide: number, deep: number]; far?: true; end?: true }>>> = {
   ward: { use: 'ward-bath', from: 25, box: [2, 2.3] },
   dispensary: { use: 'medicines', from: 13, box: [99, 2.2], far: true },
   theatre: { use: 'scrub', from: 30, box: [2.5, 2.3] },
+  science: { use: 'prep', from: 56, box: [3, 99], end: true },
 };
