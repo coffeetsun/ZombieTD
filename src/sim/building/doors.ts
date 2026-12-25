@@ -1,7 +1,7 @@
 import type { Kind } from '../../content/kinds.ts';
 import { area, contains } from '../../core/poly.ts';
 import { createRng } from '../../core/rng.ts';
-import { partOf, runAll, type Steps } from '../../core/steps.ts';
+import { fillAll, partOf, runAll, type Steps } from '../../core/steps.ts';
 import { type Around, aroundOf, aroundSteps } from '../city/around.ts';
 import { BAY } from '../city/facades.ts';
 import { chartSteps } from '../city/chart.ts';
@@ -431,7 +431,7 @@ function* wayOut(map: WalkMap): Steps<Ways> {
   const { width, clear, blocked } = map;
   const chart = yield* chartSteps(map);
   const label = chart.label[0];
-  const cost = new Uint16Array(clear.length).fill(0xffff);
+  const cost = yield* fillAll(new Uint16Array(clear.length), 0xffff, STOP);
   /** One more than the way back to the open ground: 0 is where it begins. */
   const back = new Uint8Array(clear.length);
   const sides = [-1, 1, -width, width];

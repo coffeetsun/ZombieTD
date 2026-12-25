@@ -1,7 +1,7 @@
 import { CAR_BODIES, CAR_COLOURS, type PropKind } from '../../content/props.ts';
 import { area, centroid, contains, distanceToRing } from '../../core/poly.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
-import { partOf, runAll, type Steps } from '../../core/steps.ts';
+import { copyAll, partOf, runAll, type Steps } from '../../core/steps.ts';
 import { type Door, DOORS_RULE, type DoorsRule, doorSteps, outsideOf } from '../building/doors.ts';
 import type { PlaceFile, Street } from '../place/shape.ts';
 import { type Around, aroundOf, aroundSteps } from './around.ts';
@@ -556,12 +556,12 @@ function boxOf(ring: readonly number[]): [number, number, number, number] {
 /** Puts the things on the map, and takes away those that shut off a piece of ground that was open before. */
 function* keepOpen(map: WalkMap, all: readonly Prop[], doors: readonly Door[], total: number): Steps<Prop[]> {
   const now = { done: total, total };
-  const clear = map.clear.slice();
-  yield now;
-  const blocked = map.blocked.slice();
-  yield now;
-  const bare = { clear, blocked, decks: map.decks?.clear.slice() };
-  yield now;
+  const size = map.clear.length;
+  const bare = {
+    clear: yield* copyAll(map.clear, new Int8Array(size), now),
+    blocked: yield* copyAll(map.blocked, new Uint8Array(size), now),
+    decks: map.decks ? yield* copyAll(map.decks.clear, new Int8Array(size), now) : null,
+  };
   const before = yield* partOf(chartSteps(map), now);
   /** Whether most of the place could be reached from here before there was anything in the way. */
   const open = (i: number, level: 0 | 1 = 0): boolean => before.regionAt(i, level) === before.largest;
@@ -612,10 +612,9 @@ function* keepOpen(map: WalkMap, all: readonly Prop[], doors: readonly Door[], t
     }
     props = kept;
     yield now;
-    map.clear.set(bare.clear);
-    yield now;
-    map.blocked.set(bare.blocked);
-    if (bare.decks) map.decks?.clear.set(bare.decks);
+    yield* copyAll(bare.clear, map.clear, now);
+    yield* copyAll(bare.blocked, map.blocked, now);
+    if (bare.decks && map.decks) yield* copyAll(bare.decks, map.decks.clear, now);
     map.version++;
     yield now;
   }

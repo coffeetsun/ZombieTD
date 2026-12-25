@@ -1,4 +1,4 @@
-import { partOf, runAll, type Steps } from '../../core/steps.ts';
+import { fillAll, partOf, runAll, type Steps } from '../../core/steps.ts';
 import type { PlaceFile, Street } from '../place/shape.ts';
 import { type DeckLine, deckSteps, pierHalf, piersOf } from './bridges.ts';
 import { solidsOf } from './buildings.ts';
@@ -61,8 +61,10 @@ export function* walkSteps(place: PlaceFile): Steps<WalkMap> {
   const { radius } = place;
   const width = Math.ceil((radius * 2) / CELL) + 2;
   const origin = (-width * CELL) / 2;
-  const map: WalkMap = { cell: CELL, originX: origin, originZ: origin, width, height: width, blocked: new Uint8Array(width * width), clear: new Int8Array(width * width).fill(SEES), cost: new Uint8Array(width * width).fill(EASY), decks: null, version: 0 };
   const total = place.buildings.length + place.streets.length;
+  const clear = yield* fillAll(new Int8Array(width * width), SEES, { done: 0, total });
+  const cost = yield* fillAll(new Uint8Array(width * width), EASY, { done: 0, total });
+  const map: WalkMap = { cell: CELL, originX: origin, originZ: origin, width, height: width, blocked: new Uint8Array(width * width), clear, cost, decks: null, version: 0 };
   yield { done: 0, total };
 
   const ways = place.streets.filter((s) => s.level === 'ground' && s.cls !== 'rail');
@@ -223,10 +225,8 @@ function* prices(map: WalkMap, place: PlaceFile, now: Done): Steps<void> {
 /** Puts the decks of bridges over the ground, and closes the room under their ramps. Gives the squares where a deck and the ground are one. */
 function* layDecks(map: WalkMap, bridges: readonly { street: Street; line: DeckLine }[], street: Uint8Array, now: Done): Steps<number[]> {
   const n = map.clear.length;
-  const high = new Int16Array(n).fill(-1);
-  yield now;
-  const clear = new Int8Array(n).fill(-SEES);
-  yield now;
+  const high = yield* fillAll(new Int16Array(n), -1, now);
+  const clear = yield* fillAll(new Int8Array(n), -SEES, now);
   const decks: Decks = { high, clear, cost: new Uint8Array(n) };
   map.decks = decks;
   type Piece = { a: DeckLine[number]; b: DeckLine[number]; long: number; half: number };
@@ -253,7 +253,7 @@ function* layDecks(map: WalkMap, bridges: readonly { street: Street; line: DeckL
     return h >= JOIN && h < DUCK && street[i] !== 1;
   };
   for (const [n, { a, b, long, half }] of pieces.entries()) {
-    if (n % 10 === 0) yield now;
+    if (n % 3 === 0) yield now;
     const bits = Math.max(1, Math.ceil(long / CELL));
     const [nx, nz] = [(b[2] - a[2]) / long, -(b[0] - a[0]) / long];
     for (let k = 0; k < bits; k++) {
