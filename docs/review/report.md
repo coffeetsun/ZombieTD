@@ -73,6 +73,41 @@ What I ran it on: Linux 6.18.65 x86_64 (4 vCPUs, Node v22.23.5), headless Google
 - **Fix:** Store `workLoop: number | null`, clear `waiting = []`, set `working = false`, and call `cancelAnimationFrame(workLoop)` inside `stop()`.
 - **Sure:** sure from the code
 
+### 7. House floor planning stalls single frames up to 112 ms and takes up to 14 s because `search` yields every 16 steps and `halls()` defeats the `Tally` cache
+- **Kind:** slow
+- **How bad:** high
+- **Where:** `src/sim/building/rules/freeCut.ts`, functions `search` and `layOut`; `src/sim/building/rules/house.ts`, functions `cutPart` and `cutHouse`
+- **How to see it:** Run `house.floorSteps(1)` on Marina Bay Sands building 243 (143 m², seed 1) and time each `.next()` call:
+  - Total: **13,975 ms** across 805 steps; **605 steps exceeded 16 ms**; worst single synchronous step: **111.7 ms** (28× over `insides.ts`'s 4 ms frame budget).
+  - Also caused `marina-bay-sands: its houses are houses, cut in many ways` to run 147.5 s and fail/timeout in `npm test`.
+- **Why:**
+  1. `search()` (`freeCut.ts`, line 255) only yields every 16 simulated-annealing iterations (`if (i % 16 === 0) yield`), so 16 full `layOut + plot.measure + mended` evaluations run synchronously in one frame.
+  2. `cutPart`'s `halls()` closure (`house.ts`, lines 152–170) recomputes `plot.halls(...start)` on every call (~25% of all 420 steps = ~100 calls per `consider`) even though `plot` and `start` never change, and returns a brand-new `Rect[]` array every time — causing `layOut`'s `WeakMap<readonly Rect[], Tally>` cache (`freeCut.ts`, line 135) to miss and rebuild the 2D prefix-sum `Tally` raster from scratch on every hall mutation.
+- **Fix:** (1) Hoist `const tree = plot.halls(...start)` out of `halls()` in `cutPart` (compute once per `consider`, or cache on `Plot`), and key `Tally` by the hall boxes' coordinates (or reuse the same `Rect[]` when unchanged). (2) Yield every 1–2 iterations in `freeCut.ts` `search()` (let `insides.ts`'s 4 ms `BUDGET` loop control how many steps run per frame).
+- **Sure:** seen happening
+
+### 8. Opening a city stalls single frames up to 169 ms on Shibuya and 1,305 ms on `full-size` (6,000 buildings)
+- **Kind:** slow
+- **How bad:** middle
+- **Where:** `src/sim/city/props.ts`, functions `propSteps`, `Maker` constructor, `Maker.cars`; `src/sim/building/doors.ts`, function `doorSteps`; `src/sim/city/walk.ts`, functions `walkSteps` and `prices`
+- **How to see it:** Time each `.next()` call of `propSteps(place, 1)`:
+  - Shibuya (458 buildings): total `1,895 ms`, **32 steps > 16 ms**, max single step **168.8 ms**.
+  - `full-size` (6,000 buildings): **54 steps > 16 ms**, top single steps: **1,304.7 ms** (inside `doorSteps`), **850.9 ms** (`new Maker` / `lookAround`), **563.7 ms** (`Maker.cars`), and **467.6 ms** (`walkSteps` `prices`/`layDecks`).
+- **Why:** Several heavy phases run synchronously without yielding: `new Maker` calls `lookAround(place)` whole; each `Maker` method (`cars`, `lamps`, `roofs`, etc.) runs to completion before one `yield`, and `Maker.cars` linearly scans all `busy` junctions and `crossings` (`busy.some(...)`, `crossings.some(...)`) for every candidate car slot; `walkSteps` runs `prices()` and `layDecks()` whole without yielding; `doorSteps` yields only every 25 buildings even when `openWay` runs.
+- **Fix:** Yield inside `Maker` loops (or every ~50 roads/buildings), index `busy` junctions and `crossings` in a small grid in `Maker.cars`, and yield every few buildings inside `doorSteps` and inside `prices()` / `layDecks()`.
+- **Sure:** seen happening
+
+### 9. Per-frame `toCut()` and per-tap `pick()` linearly scan all buildings with no spatial grid
+- **Kind:** slow
+- **How bad:** low
+- **Where:** `src/render/city/cutaway.ts`, function `toCut`; `src/sim/city/pick.ts`, function `pick`
+- **How to see it:** Benchmark on `full-size` (6,000 buildings):
+  - `toCut(ranges, cam, person, ...)` averages **0.452 ms/frame** (over 11% of the 4 ms script budget on every frame, even when standing still).
+  - `pick(full, map, ray, ...)` averages **2.27 ms/tap** (calling `solidsOf(b)` and `mayHit()` on all 6,000 buildings).
+- **Why:** Neither `Cutaway` nor `pick` indexes building bounding boxes into a spatial grid (unlike `doorFinder` in `src/sim/city/path.ts`, which already uses a 32 m grid).
+- **Fix:** Put `BuildingRange`s into a 64 m spatial grid once in `Cutaway` (and reuse it or a similar grid in `pick`), checking only cells overlapped by the camera-to-person box / ray.
+- **Sure:** seen happening
+
 ## Suspicions
 
 - `src/ui/title.ts`, function `download`: calls `link.click()` on a detached `<a>` element not appended to `document.body`; iPadOS Safari (especially standalone PWA mode) can ignore clicks on detached download links. Could not test in Safari here.
@@ -84,3 +119,4 @@ What I ran it on: Linux 6.18.65 x86_64 (4 vCPUs, Node v22.23.5), headless Google
 - **Area 1 — Thumb stick (`src/ui/stick.ts`):** `attachStick` properly clears `thumb`, `drag`, and `keys` on `pointerup`, `pointercancel`, `lostpointercapture`, `window.blur`, and `document.visibilitychange`, and cleanly aborts listeners on `remove()`.
 - **Area 2 — Save schema, migrations, export/import, SW (`src/sim/save/`, `src/sim/building/stored.ts`, `vite.config.ts`):** `parseSave` rejects non-objects, bad versions, and future versions cleanly; migrations v0→v4 are pure and validated by `SaveSchema`; `readExport` distinguishes truncated files (`damaged`) from unrelated files (`not-a-save`); `unpackFloor` bounds-checks counts and falls back cleanly on corruption; `advance` clamps `clock.minute` below 1440; `VitePWA` uses `registerType: 'prompt'` so a new service worker waits until restart.
 - **Area 3 — WebGL2 GPU resources & restart cycle (`src/render/city/build.ts`, `src/render/inside/build.ts`, `src/render/inside/furniture.ts`, `src/render/person.ts`, `src/render/pathMark.ts`, `src/render/weather.ts`, `src/game/play.ts`):** Measured WebGL2 `create*/delete*` counts across entering 6–10 buildings, climbing a 6-storey tower, and leaving to title + re-entering 3 times on Levittown: buffers (`26` on title, `362` in game), textures (`8` on title including the 2 cached `tileStack` singletons, `14` in game), programs (`3` / `19`), VAOs (`8` / `54`), DOM nodes (`37` / `42`), and JS heap (`52.9` → `53.2 MB` on title) stayed completely flat across all 3 restarts. `startPlay` properly removes its `visibilitychange` listener, `stick`, `taps`, and `world`.
+- **Area 4 — Per-frame interior cutting & idle door polling (`src/render/inside/cut.ts`, `src/game/insides.ts`):** Measured on Shibuya: `wallsToCut` in a 6-storey flat block (58 walls + 36 high furniture items) took `0.05 ms/frame`; `insides.update()` idle near doors outside took `0.028 ms/frame`; `toCut` on Shibuya's 458 buildings took `0.027 ms/frame`.
