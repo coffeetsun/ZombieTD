@@ -7,10 +7,11 @@ import { Corridors } from '../corridors.ts';
 import { coreLines, coresOn, coreUse, cutFloor, type Use } from '../cut.ts';
 import type { Door } from '../doors.ts';
 import type { Frame } from '../frame.ts';
-import type { FloorPlan } from '../plan.ts';
+import type { FloorPlan, Room } from '../plan.ts';
 import { Plot, type Rect } from '../plot.ts';
 import { type Ground, groundOf } from '../room.ts';
 import type { Storey } from '../storeys.ts';
+import { windowsOf } from '../windows.ts';
 import { unitSteps } from './bare.ts';
 import { around, entrances, inBox, pieces, wellOf } from './blocks.ts';
 import { boxAt, linesOf } from './boxes.ts';
@@ -137,7 +138,7 @@ export function* wing(frame: Frame, storey: Storey, { rule, programme, wide, rea
   for (let i = 0; i < (whole < 600 ? FEW : TRIES); i++) {
     const cells: Cell[] = [];
     for (const [n, block] of blocks.entries()) cells.push(...(yield* cellsOf(block, n, cells.length, programme, doors, rng.fork('block', i, n))));
-    const cost = assign(blocks, cells, must, programme.more, spots, Math.sqrt(storey.area), rng.fork('uses', i));
+    const cost = assign(blocks, cells, must, programme, spots, Math.sqrt(storey.area), rng.fork('uses', i), storey.floor < 0);
     if (best === null || cost < best.cost) best = { cells, cost };
     if (best.cost < MISSED && i > 3) break;
     yield STOP;
@@ -162,8 +163,33 @@ export function* wing(frame: Frame, storey: Storey, { rule, programme, wide, rea
   };
   const plan = yield* cutFloor(frame, storey, { lines, useAt, order: [], leads, widths }, ...rule);
   // A corner that a stair cut off from its room is a closet.
-  return { ...plan, rooms: plan.rooms.map((r) => (r.area < (wingRoom(r.use)?.size[0] ?? 0) * 0.6 ? { ...r, use: 'stock' } : r)) };
+  const closets = { ...plan, rooms: plan.rooms.map((r) => (r.area < (wingRoom(r.use)?.size[0] ?? 0) * 0.6 ? { ...r, use: 'stock' } : r)) };
+  return storey.floor < 0 ? closets : fewStores(closets, frame, programme);
 }
+
+/** Above ground no store is as large as a hall, and none lies behind another: what is one all the same is used for something else. */
+function fewStores(plan: FloorPlan, frame: Frame, programme: Programme): FloorPlan {
+  const glass = new Set(windowsOf(frame, plan).map((g) => g.room));
+  const rooms = plan.rooms.map((r) => ({ ...r }));
+  const beside = (id: number): number[] => plan.doors.flatMap((d) => (d.a === id ? [d.b] : d.b === id ? [d.a] : [])).filter((o) => o >= 0);
+  const instead = (r: Room, turn: number): string => {
+    const all = [...programme.vast, ...(Object.keys(programme.more) as WingUse[])].filter((u) => {
+      const room = wingRoom(u);
+      return u !== 'stock' && room && room.size[0] <= r.area && room.size[1] * 1.6 >= r.area && !room.open && !room.door && (room.light !== 'glass' || glass.has(r.id));
+    });
+    return all[turn % Math.max(1, all.length)] ?? programme.vast[0];
+  };
+  for (const r of rooms) if (r.use === 'stock' && r.area > STORE && !glass.has(r.id)) r.use = instead(r, r.id);
+  for (const r of rooms) {
+    const near = beside(r.id);
+    if (r.use !== 'stock' || near.length === 0 || !near.every((o) => rooms[o]?.use === 'stock')) continue;
+    // The one in front is no store.
+    for (const o of near) (rooms[o] as Room).use = instead(rooms[o] as Room, r.id);
+  }
+  return { ...plan, rooms };
+}
+/** Square metres of a store without windows, at most. */
+const STORE = 36;
 
 const HALLS: ReadonlySet<string> = new Set(HALL_USES);
 const isWay = ({ use }: Use): boolean => use === 'corridor' || HALLS.has(use);
@@ -344,7 +370,11 @@ const PUBLIC: ReadonlySet<WingUse> = new Set<WingUse>(['waiting', 'emergency', '
 const HOPELESS = 15;
 
 /** Gives every room a use, and says how much is wrong with it all. */
-function assign(blocks: readonly Block[], cells: readonly Cell[], must: readonly WingUse[], more: Programme['more'], spots: Spots, extent: number, rng: Rng): number {
+function assign(blocks: readonly Block[], cells: readonly Cell[], must: readonly WingUse[], { more, vast }: Programme, spots: Spots, extent: number, rng: Rng, below: boolean): number {
+  /** Those with another behind them. */
+  const leadsOn = new Set(cells.flatMap((c) => (c.behind === null ? [] : [cells[c.behind] as Cell])));
+  /** What a room is that is good for nothing else. */
+  const rest = (c: Cell): WingUse => (below || (c.size <= STORE && !leadsOn.has(c)) ? 'stock' : [...vast].sort((a, b) => cost(c, a) - cost(c, b))[0] ?? 'stock');
   const near = (c: Cell, where: keyof Spots): number => (spots[where].length === 0 ? 0 : Math.min(...spots[where].map(([x, z]) => Math.hypot(c.x - x, c.z - z))) / extent);
   const cost = (c: Cell, use: WingUse): number => {
     const room = wingRoom(use);
@@ -357,6 +387,7 @@ function assign(blocks: readonly Block[], cells: readonly Cell[], must: readonly
     if (room.light === 'dark' && c.glass > 1) v += 2.6;
     if (room.near) v += near(c, room.near) * 7;
     if (c.street && !PUBLIC.has(use)) v += HOPELESS * 2;
+    if (use === 'stock' && !below && ((c.size > STORE && c.glass < 1.5) || leadsOn.has(c))) v += HOPELESS * 3;
     return v;
   };
   const free = new Set(cells.filter((c) => c.behind === null));
@@ -388,7 +419,7 @@ function assign(blocks: readonly Block[], cells: readonly Cell[], must: readonly
       const v = cost(c, use) + (1 + (count.get(use) ?? 0)) * (3 / share) + rng.next();
       if (best === null || v < best.v) best = { use, v };
     }
-    c.use = best && best.v < HOPELESS * 3 ? best.use : 'stock';
+    c.use = best && best.v < HOPELESS * 3 ? best.use : rest(c);
     count.set(c.use, (count.get(c.use) ?? 0) + 1);
     all += Math.min(best?.v ?? 0, HOPELESS) * 0.2;
   }
@@ -397,7 +428,7 @@ function assign(blocks: readonly Block[], cells: readonly Cell[], must: readonly
     const before = cells[c.behind]?.use;
     const use = (before && BEHIND_OF[before]) ?? 'stock';
     // Too large for what usually is there: what is in front goes on behind it.
-    c.use = cost(c, use) < HOPELESS ? use : cost(c, 'stock') < HOPELESS || !before || cost(c, before) >= HOPELESS ? 'stock' : before;
+    c.use = cost(c, use) < HOPELESS ? use : before !== 'stock' && cost(c, 'stock') < HOPELESS ? 'stock' : before && cost(c, before) < HOPELESS ? before : rest(c);
   }
   return all;
 }

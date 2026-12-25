@@ -6,7 +6,9 @@ import { CUT, FLOOR, fillRings } from '../../sim/city/mesh.ts';
 import type { Placed } from '../../sim/building/furnish.ts';
 import { FOOT, type Standing } from '../../sim/building/insideMesh.ts';
 import type { FloorPlan } from '../../sim/building/plan.ts';
+import { groundOf } from '../../sim/building/room.ts';
 import type { Quality } from '../quality.ts';
+import type { Hanging } from './cut.ts';
 
 /**
  * What stands in the rooms of one floor. There are a hundred different things, most of them a few times: one mesh for
@@ -19,12 +21,15 @@ const PATCH = 14;
 const REACH: Record<Quality, number> = { high: 20, medium: 13, low: 9 };
 /** The floor of a room lies this much over the foot of its storey. */
 const LIES = FLOOR + 0.012;
+/** Metres around a lamp that it shines: `lampMaterial` has the same. */
+const SHINES = 2.6;
+/** So many meshes of light and they are joined. */
+const JOIN = 3;
 /** Corners made in one go: about a millisecond. */
 const AT_ONCE = 9000;
 
 export interface Things {
   plan: FloorPlan;
-  placed: readonly Placed[];
   /** For each room when its lamps are on: they are once this share of windows in the city is lit. */
   lamps: readonly number[];
   base: number;
@@ -59,17 +64,31 @@ interface Patch {
   z1: number;
   mesh: THREE.Mesh | null;
   shade: THREE.Mesh | null;
+  /** More came after its mesh was made. */
+  stale: boolean;
 }
 
-/** All things of a floor with their models and what they are cut down with. */
+/** A patch while its mesh is made: of what was there when that began. */
+interface Work {
+  patch: Patch;
+  items: readonly Item[];
+  at: number;
+  into: Arrays;
+}
+
+/** The things of a floor with their models and what they are cut down with. More may come while the floor is furnished. */
 export interface Laid {
   things: Things;
-  items: Item[];
   /** High things come down for the camera as walls do. Each has a number after those of the walls. */
   high: Standing[];
   /** For each of them the place in the list of the wall behind it, or -1. */
   behind: number[];
+  /** What hangs from the ceiling goes when it is in the way of the person, by its place in `high`. */
+  hanging: { box: Hanging; at: number }[];
+  /** How many numbers there are at most, walls and all. */
+  most: number;
 }
+export const nothingLaid = (things: Things, most: number): Laid => ({ things, high: [], behind: [], hanging: [], most });
 
 /** Which wall a thing has its back to, by its place in the list. */
 function wallBehind(walls: readonly Standing[], p: Placed, deep: number): number {
@@ -93,51 +112,68 @@ function wallBehind(walls: readonly Standing[], p: Placed, deep: number): number
 /** Things that stand on legs or wheels: the floor under them is not as dark. */
 const OPEN: ReadonlySet<string> = new Set(['bicycle', 'clothes-horse', 'chair', 'chair-soft', 'chair-office', 'stool', 'bench', 'easel', 'exercise-bike', 'rocking-chair', 'deck-chair', 'shower', 'trolley']);
 
-export function layOut(things: Things): Laid {
-  const { placed, walls, base } = things;
-  const out: Laid = { things, items: [], high: [], behind: [] };
-  for (const p of placed) {
+/** Gives models and numbers to what came to a floor. */
+export function layOut(laid: Laid, placed: readonly Placed[]): Item[] {
+  const { walls, base } = laid.things;
+  return placed.map((p): Item => {
     const piece = pieceOf(p.piece);
     const [w, d, h] = piece.size;
     let [number, cut]: [number, number] = [0, CUT.follow];
-    if (piece.hangs !== undefined) [number, cut] = [wallBehind(walls, p, d) + 1, CUT.gone];
-    else if (p.y + h > FOOT + 0.02) {
+    const foot = base + LIES + p.y;
+    if (piece.hangs !== undefined && !piece.hung) [number, cut] = [wallBehind(walls, p, d) + 1, CUT.gone];
+    else if ((piece.hung || p.y + h > FOOT + 0.02) && walls.length + laid.high.length + 1 < laid.most) {
       const [c, s] = [Math.cos(p.turn), Math.sin(p.turn)];
-      out.high.push({ ax: p.x - (s * w) / 2, az: p.z + (c * w) / 2, bx: p.x + (s * w) / 2, bz: p.z - (c * w) / 2, base, top: base + LIES + p.y + h, rooms: [-1, -1] });
-      out.behind.push(wallBehind(walls, p, d));
-      number = walls.length + out.high.length;
+      if (piece.hung) {
+        laid.hanging.push({ box: { x: p.x, z: p.z, half: Math.max(w, d) / 2, foot, top: foot + h }, at: laid.high.length });
+        cut = CUT.gone;
+      }
+      laid.high.push({ ax: p.x - (s * w) / 2, az: p.z + (c * w) / 2, bx: p.x + (s * w) / 2, bz: p.z - (c * w) / 2, base: piece.hung ? foot - FOOT : base, top: foot + h, rooms: [-1, -1] });
+      laid.behind.push(wallBehind(walls, p, d));
+      number = walls.length + laid.high.length;
     }
-    out.items.push({ p, piece, model: modelOf(p.piece as PieceId, p.finish), number, cut });
-  }
-  return out;
+    return { p, piece, model: modelOf(p.piece as PieceId, p.finish), number, cut };
+  });
 }
 
 export class Furniture {
   readonly group = new THREE.Group();
-  private readonly patches: Patch[] = [];
+  private readonly cells = new Map<string, Patch>();
   private readonly things: Things;
-  private readonly material: THREE.Material;
-  private readonly waiting: Patch[];
-  private work: { patch: Patch; at: number; into: Arrays } | null = null;
-  private readonly laid: THREE.Mesh[] = [];
-  private glow: THREE.Mesh | null = null;
+  private readonly materials: Materials;
+  private readonly waiting: Patch[] = [];
+  private work: Work | null = null;
+  private readonly glows: THREE.Mesh[] = [];
 
-  constructor({ things, items }: Laid, materials: { things: THREE.Material; shade: THREE.Material; glow: THREE.Material }) {
-    this.things = things;
-    this.material = materials.things;
-    const cells = new Map<string, Patch>();
+  constructor(things: Things, materials: Materials) {
+    [this.things, this.materials] = [things, materials];
+  }
+
+  /** What came to the floor. A patch that is there already is made once more, and shown as it was until then. */
+  add(items: readonly Item[]): void {
+    if (items.length === 0) return;
+    const touched = new Set<Patch>();
     for (const item of items) {
       const { p } = item;
       const name = `${Math.floor(p.x / PATCH)} ${Math.floor(p.z / PATCH)}`;
-      const patch = cells.get(name) ?? { items: [], x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity, mesh: null, shade: null };
-      cells.set(name, patch);
+      const patch = this.cells.get(name) ?? { items: [], x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity, mesh: null, shade: null, stale: false };
+      this.cells.set(name, patch);
       patch.items.push(item);
+      touched.add(patch);
       [patch.x0, patch.z0, patch.x1, patch.z1] = [Math.min(patch.x0, p.x), Math.min(patch.z0, p.z), Math.max(patch.x1, p.x), Math.max(patch.z1, p.z)];
     }
-    this.patches.push(...cells.values());
-    this.waiting = [...this.patches];
-    for (const patch of this.patches) patch.shade = this.layShade(patch, materials.shade);
-    this.layGlow(materials.glow);
+    for (const patch of touched) {
+      this.drop(patch.shade);
+      patch.shade = this.layShade(patch, this.materials.shade);
+      if (this.work?.patch === patch) patch.stale = true;
+      else if (!this.waiting.includes(patch)) this.waiting.push(patch);
+    }
+    this.layGlow(items, this.materials.glow);
+  }
+
+  private drop(mesh: THREE.Mesh | null): void {
+    if (!mesh) return;
+    this.group.remove(mesh);
+    mesh.geometry.dispose();
   }
 
   /** A soft dark edge on the floor around what stands on it. */
@@ -168,19 +204,20 @@ export class Furniture {
     return this.lay(geometry, material, 1);
   }
 
-  /** The light of each lamp on the floor of its room. The floor is laid out once more for it, so no light goes through a wall. */
-  private layGlow(material: THREE.Material): void {
-    const { placed, plan, lamps, base } = this.things;
+  /** The light of each lamp on the floor of its room. Where a wall is near the floor is laid out once more for it, so no light goes through. */
+  private layGlow(items: readonly Item[], material: THREE.Material): void {
+    const { plan, lamps, base } = this.things;
     const [positions, offs, on, indexes]: [number[], number[], number[], number[]] = [[], [], [], []];
-    for (const p of placed) {
-      const piece = pieceOf(p.piece);
+    for (const { p, piece } of items) {
       const room = plan.rooms[p.room];
       if (piece.is !== 'light' || !room) continue;
       const rings = [room.ring, ...room.holes];
-      const triangles = fillRings(rings);
+      const ground = groundOf(rings);
+      const open = ground.has(p.x, p.z) && ground.off(p.x, p.z) > SHINES;
+      const triangles = open ? [0, 1, 2, 0, 2, 3] : fillRings(rings);
       if (!triangles) continue;
       const n = positions.length / 3;
-      const flat = rings.flat();
+      const flat = open ? [p.x - SHINES, p.z - SHINES, p.x - SHINES, p.z + SHINES, p.x + SHINES, p.z + SHINES, p.x + SHINES, p.z - SHINES] : rings.flat();
       for (let i = 0; i < flat.length; i += 2) {
         const [x, z] = [flat[i] as number, flat[i + 1] as number];
         positions.push(x, base + LIES + 0.02, z);
@@ -195,14 +232,13 @@ export class Furniture {
     geometry.setAttribute('off', new THREE.Float32BufferAttribute(offs, 2));
     geometry.setAttribute('lampAt', new THREE.Float32BufferAttribute(on, 1));
     geometry.setIndex(indexes);
-    this.glow = this.lay(geometry, material, 2);
+    this.glows.push(this.lay(geometry, material, 2));
   }
 
   private lay(geometry: THREE.BufferGeometry, material: THREE.Material, order: number): THREE.Mesh {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.matrixAutoUpdate = false;
     mesh.renderOrder = order;
-    this.laid.push(mesh);
     this.group.add(mesh);
     return mesh;
   }
@@ -212,27 +248,36 @@ export class Furniture {
     const off = (p: Patch): number => Math.hypot(Math.max(p.x0 - at.x, 0, at.x - p.x1), Math.max(p.z0 - at.z, 0, at.z - p.z1));
     // From high up more of the floor is in the picture.
     const reach = REACH[quality] + Math.max(0, away - 14) * (quality === 'high' ? 0.6 : 0.4);
-    for (const p of this.patches) for (const m of [p.mesh, p.shade]) if (m) m.visible = off(p) < reach;
-    if (this.glow) this.glow.visible = night > 0.02;
+    for (const p of this.cells.values()) {
+      const seen = off(p) < reach;
+      if (p.mesh) p.mesh.visible = seen;
+      if (p.shade) p.shade.visible = seen;
+    }
+    if (this.glows.length > JOIN) this.joinGlows();
+    for (const g of this.glows) g.visible = night > 0.02;
     do {
       if (!this.work) {
         const next = this.waiting.map((p, i) => ({ i, far: off(p) })).filter((w) => w.far < reach + 4).sort((a, b) => a.far - b.far)[0];
         if (!next) return;
         const patch = this.waiting.splice(next.i, 1)[0] as Patch;
-        this.work = { patch, at: 0, into: arraysFor(patch.items) };
+        const items = [...patch.items];
+        this.work = { patch, items, at: 0, into: arraysFor(items) };
       }
       if (this.write(this.work)) {
         const { patch, into } = this.work;
+        this.drop(patch.mesh);
         patch.mesh = this.meshOf(into);
         patch.mesh.visible = off(patch) < reach;
         this.work = null;
+        if (patch.stale) this.waiting.push(patch);
+        patch.stale = false;
       }
     } while (whole);
   }
 
   /** Copies models to their places. True when the patch is done. */
-  private write(work: { patch: Patch; at: number; into: Arrays }): boolean {
-    const { items } = work.patch;
+  private write(work: Work): boolean {
+    const { items } = work;
     const { positions, uvs, tiles, more, tints, building, indexes } = work.into;
     const { base, lamps } = this.things;
     const until = work.into.corner + AT_ONCE;
@@ -278,15 +323,47 @@ export class Furniture {
     geometry.setAttribute('building', new THREE.BufferAttribute(building, 1));
     geometry.setIndex(new THREE.BufferAttribute(indexes, 1));
     geometry.computeBoundingSphere();
-    const mesh = new THREE.Mesh(geometry, this.material);
+    const mesh = new THREE.Mesh(geometry, this.materials.things);
     mesh.matrixAutoUpdate = false;
     this.group.add(mesh);
     return mesh;
   }
 
-  dispose(): void {
-    for (const m of [...this.laid, ...this.patches.map((p) => p.mesh)]) m?.geometry.dispose();
+  /** Light that came room by room is one mesh in the end. */
+  private joinGlows(): void {
+    const all = this.glows.splice(0, Infinity);
+    const joined = new THREE.BufferGeometry();
+    for (const [name, size] of [['position', 3], ['off', 2], ['lampAt', 1]] as const) {
+      const lists = all.map((m) => m.geometry.getAttribute(name).array as Float32Array);
+      const out = new Float32Array(lists.reduce((s, l) => s + l.length, 0));
+      let at = 0;
+      for (const l of lists) {
+        out.set(l, at);
+        at += l.length;
+      }
+      joined.setAttribute(name, new THREE.BufferAttribute(out, size));
+    }
+    const indexes: number[] = [];
+    let first = 0;
+    for (const m of all) {
+      const index = m.geometry.getIndex();
+      for (let i = 0; index && i < index.count; i++) indexes.push(index.getX(i) + first);
+      first += m.geometry.getAttribute('position').count;
+      this.drop(m);
+    }
+    joined.setIndex(indexes);
+    this.glows.push(this.lay(joined, this.materials.glow, 2));
   }
+
+  dispose(): void {
+    for (const m of [...this.glows, ...[...this.cells.values()].flatMap((p) => [p.mesh, p.shade])]) m?.geometry.dispose();
+  }
+}
+
+export interface Materials {
+  things: THREE.Material;
+  shade: THREE.Material;
+  glow: THREE.Material;
 }
 
 interface Arrays {

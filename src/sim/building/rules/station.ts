@@ -9,7 +9,8 @@ import type { Tenant } from '../tenants.ts';
 import { letFloor } from './shops.ts';
 import { type HallWish, wing } from './wings.ts';
 
-export const STATION = 1;
+/** 2: no large stores without windows, and none behind another. */
+export const STATION = 2;
 /** Square metres of a floor up to which a police station is a desk with a few rooms behind it, and a fire station a watch room. */
 const SMALL = { police: 130, fire: 60 } as const;
 

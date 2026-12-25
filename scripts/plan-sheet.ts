@@ -12,7 +12,7 @@ import type { FloorPlan } from '../src/sim/building/plan.ts';
 import { groundOf } from '../src/sim/building/room.ts';
 import { planFloor } from '../src/sim/building/rules/index.ts';
 import { windowsOf } from '../src/sim/building/windows.ts';
-import { propsAndMap } from '../src/sim/city/props.ts';
+import { doorsOn } from '../tests/helpers/city.ts';
 import type { Landmark } from '../tests/helpers/landmarks.ts';
 import { placeOf } from '../tests/helpers/places.ts';
 
@@ -40,7 +40,7 @@ const [WIDE, SIZE, COLS] = [12, 420, 4];
 const png = new PNG({ width: SIZE * COLS, height: SIZE * 3 });
 for (let i = 0; i < png.data.length; i += 4) png.data.set([24, 24, 28, 255], i);
 const place = placeOf(name as Landmark);
-const { doors } = propsAndMap(place, 1);
+const doors = doorsOn(place, 1);
 const wanted = only === '' ? place.buildings.flatMap((b, i) => (b.kind === kind ? [i] : [])) : only.split(',').map(Number);
 let n = 0;
 for (const i of wanted) {

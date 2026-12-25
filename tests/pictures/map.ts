@@ -12,6 +12,7 @@ const NAMES: Record<Landmark, string> = {
   'sapporo-station': '札幌站, 北海道, 日本',
   levittown: 'Levittown, New York',
   'bowdoin-square': 'Bowdoin Square, Boston',
+  'harvard-yard': 'Harvard Yard',
 };
 
 const CORS = { 'access-control-allow-origin': '*' };

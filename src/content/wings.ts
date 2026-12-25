@@ -87,9 +87,11 @@ export interface Programme {
   /** Metres along the corridor of rooms with windows and without. */
   lit: readonly [least: number, most: number];
   dark: readonly [least: number, most: number];
+  /** What large rooms without windows are when nothing else suits them: no store above ground is that large. */
+  vast: readonly [WingUse, ...WingUse[]];
 }
 
-const programme = (must: readonly WingUse[], again: readonly WingUse[], more: Programme['more'], lit: Programme['lit'] = [3.2, 6], dark: Programme['dark'] = [2.8, 5.4]): Programme => ({ must, again, more, lit, dark });
+const programme = (must: readonly WingUse[], again: readonly WingUse[], more: Programme['more'], lit: Programme['lit'] = [3.2, 6], dark: Programme['dark'] = [2.8, 5.4], vast: Programme['vast'] = ['exercise', 'waiting', 'staffroom']): Programme => ({ must, again, more, lit, dark, vast });
 /** Square metres after which a floor has everything in `again` once more. */
 export const AGAIN = 900;
 
@@ -102,21 +104,22 @@ export const HOSPITAL_FLOORS = {
   below: programme(['mortuary', 'washhouse', 'stock', 'stock', 'changing'], ['stock', 'washhouse'], { stock: 5, changing: 0.4, linen: 0.8, toilet: 0.3, medicines: 0.3 }, [4, 8], [4, 8]),
 } as const satisfies Record<string, Programme>;
 
+const DRILL: Programme['vast'] = ['exercise', 'staffroom', 'mess'];
 export const POLICE_FLOORS = {
   /** All of a station on one floor. */
-  only: programme(['cells', 'toilet', 'bureau', 'interview', 'armoury', 'changing', 'mess', 'records'], ['bureau', 'interview', 'toilet'], { bureau: 3, stock: 0.5, interview: 0.6, meeting: 0.6, records: 0.5, staffroom: 0.4 }, [3, 5.6], [2.4, 4.6]),
-  ground: programme(['cells', 'interview', 'toilet', 'bureau', 'interview', 'armoury'], ['cells', 'interview', 'toilet', 'bureau'], { bureau: 3, stock: 0.6, interview: 0.8, records: 0.5, meeting: 0.5, staffroom: 0.6, changing: 0.4 }, [3.4, 6.4], [2.8, 5.4]),
-  first: programme(['mess', 'changing', 'records', 'bureau', 'bureau', 'toilet', 'meeting'], ['changing', 'bureau', 'toilet'], { bureau: 4, meeting: 1, records: 0.6, stock: 0.6, interview: 0.3, staffroom: 0.7, changing: 0.4, exercise: 0.7 }, [3.4, 7], [2.8, 5.2]),
-  above: programme(['bureau', 'bureau', 'meeting', 'toilet', 'records'], ['bureau', 'toilet'], { bureau: 5, meeting: 1.2, records: 0.7, stock: 0.6, staffroom: 0.8, interview: 0.3, changing: 0.3 }, [3.2, 7.4], [2.8, 5.2]),
-  below: programme(['stock', 'records', 'changing'], ['stock'], { stock: 3, records: 1.4 }, [3.4, 7], [3.4, 7]),
+  only: programme(['cells', 'toilet', 'bureau', 'interview', 'armoury', 'changing', 'mess', 'records'], ['bureau', 'interview', 'toilet'], { bureau: 3, stock: 0.5, interview: 0.6, meeting: 0.6, records: 0.5, staffroom: 0.4 }, [3, 5.6], [2.4, 4.6], DRILL),
+  ground: programme(['cells', 'interview', 'toilet', 'bureau', 'interview', 'armoury'], ['cells', 'interview', 'toilet', 'bureau'], { bureau: 3, stock: 0.6, interview: 0.8, records: 0.5, meeting: 0.5, staffroom: 0.6, changing: 0.4 }, [3.4, 6.4], [2.8, 5.4], DRILL),
+  first: programme(['mess', 'changing', 'records', 'bureau', 'bureau', 'toilet', 'meeting'], ['changing', 'bureau', 'toilet'], { bureau: 4, meeting: 1, records: 0.6, stock: 0.6, interview: 0.3, staffroom: 0.7, changing: 0.4, exercise: 0.7 }, [3.4, 7], [2.8, 5.2], DRILL),
+  above: programme(['bureau', 'bureau', 'meeting', 'toilet', 'records'], ['bureau', 'toilet'], { bureau: 5, meeting: 1.2, records: 0.7, stock: 0.6, staffroom: 0.8, interview: 0.3, changing: 0.3 }, [3.2, 7.4], [2.8, 5.2], DRILL),
+  below: programme(['stock', 'records', 'changing'], ['stock'], { stock: 3, records: 1.4 }, [3.4, 7], [3.4, 7], DRILL),
 } as const satisfies Record<string, Programme>;
 
 export const FIRE_FLOORS = {
-  only: programme(['gear', 'bunks', 'mess', 'showers', 'workshop', 'toilet', 'bureau'], ['bunks', 'gear'], { stock: 0.8, bunks: 1, bureau: 1.2, gear: 0.6, workshop: 0.4, staffroom: 0.6, changing: 0.6 }, [3, 5.6], [2.2, 4.6]),
-  ground: programme(['gear', 'workshop', 'toilet', 'bureau'], ['gear', 'bureau'], { stock: 0.8, bureau: 1, gear: 0.8, meeting: 0.6, workshop: 0.5, changing: 0.6, staffroom: 0.6 }, [3, 5.6], [2.4, 5]),
-  first: programme(['bunks', 'mess', 'showers', 'toilet', 'bunks', 'changing', 'bureau'], ['bunks', 'showers', 'toilet'], { bunks: 2, bureau: 1.4, exercise: 1, meeting: 0.8, staffroom: 0.6, stock: 0.6 }, [3.4, 6.6], [2.4, 4.8]),
-  above: programme(['bureau', 'meeting', 'toilet', 'staffroom'], ['bureau', 'toilet'], { bureau: 3, bunks: 1, exercise: 0.8, meeting: 1, stock: 0.7 }, [3.4, 6.6], [2.4, 4.8]),
-  below: programme(['stock', 'changing'], ['stock'], { stock: 3, workshop: 1 }, [3.4, 7], [3.4, 7]),
+  only: programme(['gear', 'bunks', 'mess', 'showers', 'workshop', 'toilet', 'bureau'], ['bunks', 'gear'], { stock: 0.8, bunks: 1, bureau: 1.2, gear: 0.6, workshop: 0.4, staffroom: 0.6, changing: 0.6 }, [3, 5.6], [2.2, 4.6], DRILL),
+  ground: programme(['gear', 'workshop', 'toilet', 'bureau'], ['gear', 'bureau'], { stock: 0.8, bureau: 1, gear: 0.8, meeting: 0.6, workshop: 0.5, changing: 0.6, staffroom: 0.6 }, [3, 5.6], [2.4, 5], DRILL),
+  first: programme(['bunks', 'mess', 'showers', 'toilet', 'bunks', 'changing', 'bureau'], ['bunks', 'showers', 'toilet'], { bunks: 2, bureau: 1.4, exercise: 1, meeting: 0.8, staffroom: 0.6, stock: 0.6 }, [3.4, 6.6], [2.4, 4.8], DRILL),
+  above: programme(['bureau', 'meeting', 'toilet', 'staffroom'], ['bureau', 'toilet'], { bureau: 3, bunks: 1, exercise: 0.8, meeting: 1, stock: 0.7 }, [3.4, 6.6], [2.4, 4.8], DRILL),
+  below: programme(['stock', 'changing'], ['stock'], { stock: 3, workshop: 1 }, [3.4, 7], [3.4, 7], DRILL),
 } as const satisfies Record<string, Programme>;
 
 /** What lies behind another room, with no way in but through it. What is not here has a store. */

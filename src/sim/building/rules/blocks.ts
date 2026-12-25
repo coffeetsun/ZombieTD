@@ -126,6 +126,41 @@ function aside(d: Door, ahead: Ahead, half: number, deep: number, side: number):
   return { boxes: [boxAt(d, -half, half, -0.5, q + half), boxAt(d, ...across(0, s), q - half, q + half), boxAt(d, ...across(s, s), q - half, deep + half), boxAt(d, ...across(s, side), deep - half, deep + half)], cost };
 }
 
+/** Metres of floor behind a door before a way along the side wall begins, and as far aside as a wall is looked for. */
+const [VESTIBULE, ASIDE] = [1.7, 12];
+/**
+ * In by a door, to one side of it as far as the wall there, and along that wall to a stair, `half` as wide to both
+ * sides: what is left of the floor beside it is in one piece. All that can be walked, the shortest first.
+ */
+export function* sidePassages(d: Door, g: Ground, cores: readonly Core[], half: number, others: readonly Door[] = []): Steps<[number, number][][][]> {
+  const found: { boxes: [number, number][][]; cost: number }[] = [];
+  const goals = cores.map((c) => at(c, c.open ? -WELL / 2 : -APRON / 2, 0)).map(([x, z]) => ({ deep: (d.x - x) * d.nx + (d.z - z) * d.nz, side: (z - d.z) * d.nx - (x - d.x) * d.nz }));
+  const far = Math.max(1, ...goals.map((o) => o.deep));
+  const ahead = yield* Ahead.of(d, g, cores, others, far, 1.3);
+  const between = (a: number, b: number): [number, number] => [Math.min(a, b) - half, Math.max(a, b) + half];
+  for (const way of [-1, 1]) {
+    // The last place beside the door where one still passes.
+    let wall = 0;
+    for (let s = 0; s <= ASIDE - half && ahead.free(...between(0, way * s), 0.4, VESTIBULE); s += 0.2) wall = way * s;
+    for (const { deep, side } of goals) {
+      if (deep < VESTIBULE) continue;
+      // Where the wall comes nearer further in, the way keeps along that.
+      for (let less = 0; less <= 1.21; less += 0.4) {
+        const s = wall - way * less;
+        if (s * way < 0 || !ahead.free(...between(s, s), 0.4, deep + half) || !ahead.free(...between(s, side), deep - half, deep + half)) continue;
+        // Right up to the wall, and a little into it.
+        const out = less === 0 ? 0.4 : 0;
+        const [lo, hi] = between(s, s);
+        const along: [number, number] = way < 0 ? [lo - out, hi] : [lo, hi + out];
+        const first = between(0, s);
+        found.push({ boxes: [boxAt(d, way < 0 ? first[0] - out : first[0], way < 0 ? first[1] : first[1] + out, -0.5, VESTIBULE), boxAt(d, ...along, -0.5, deep + half), boxAt(d, ...between(s, side), deep - half, deep + half)], cost: deep + Math.abs(s) + Math.abs(side - s) });
+        break;
+      }
+    }
+  }
+  return found.sort((a, b) => a.cost - b.cost).map((f) => f.boxes);
+}
+
 /** From each door of the ground floor to the nearest corridor or stair: a lobby behind the main one, passages behind others. */
 export function* entrances(frame: Frame, g: Ground, cores: readonly Core[], ways: Corridors | null, { half: wide = null, only = () => true }: { half?: number | null; only?: (d: Door) => boolean } = {}): Steps<Hall[]> {
   const out: Hall[] = [];

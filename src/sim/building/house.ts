@@ -6,13 +6,23 @@ import { at, type Core, liftBox, offBox, within } from './cores.ts';
 import type { Door } from './doors.ts';
 import { heightOnStair, landingWalk, stairWalk, STOOP, turnHeight } from './floorWalk.ts';
 import type { Frame } from './frame.ts';
-import { furnishing, type Placed } from './furnish.ts';
+import { type Filling, fillingOf, type Placed } from './furnish.ts';
+import { isLarge } from './halls.ts';
 import type { FloorPlan, InnerDoor } from './plan.ts';
 import { planSteps } from './rules/index.ts';
 import type { Storey } from './storeys.ts';
 
 /** Gives back a floor that was seen before, or null. */
 export type Seen = (building: string, floor: number) => FloorPlan | null;
+
+interface Stuff {
+  placed: readonly Placed[];
+  map: WalkMap;
+  /** While there is more to come. */
+  filling: Filling | null;
+}
+/** On a large floor nobody waits for more than what is this near to them, in metres. */
+const AROUND = 4;
 
 /** One building with the floors of it that are known just now. All it holds can be made again at any time. */
 export class House {
@@ -21,7 +31,7 @@ export class House {
   private readonly seen: Seen;
   private readonly plans = new Map<number, FloorPlan>();
   /** What stands in the rooms of a plan, and where one can walk between it. */
-  private readonly inside = new WeakMap<FloorPlan, { placed: readonly Placed[]; map: WalkMap }>();
+  private readonly inside = new WeakMap<FloorPlan, Stuff>();
   private readonly stairs = new Map<number, { stair: WalkMap; landing: WalkMap }>();
 
   constructor(frame: Frame, seed: number, seen: Seen = () => null) {
@@ -34,14 +44,50 @@ export class House {
     return this.frame.storeys.find((s) => s.floor === floor);
   }
 
-  /** The plan of a floor with its furniture and its walk map, made when it is not there yet. */
-  *floorSteps(floor: number): Steps<FloorPlan | null> {
+  /**
+   * The plan of a floor with its furniture and its walk map, made when it is not there yet. On a large floor only what is
+   * around somebody `near` is furnished then, and `moreSteps` does the others.
+   */
+  *floorSteps(floor: number, near?: { x: number; z: number }): Steps<FloorPlan | null> {
     const known = this.plans.get(floor) ?? this.seen(this.frame.id, floor);
     const plan = known ?? (yield* planSteps(this.frame, floor, this.seed));
     if (!plan) return null;
-    if (!this.inside.has(plan)) this.inside.set(plan, yield* furnishing(plan, this.frame, this.seed));
+    if (!this.inside.has(plan)) {
+      const filling = yield* fillingOf(plan, this.frame, this.seed);
+      if (!this.inside.has(plan)) this.inside.set(plan, { placed: filling.placed, map: filling.map, filling });
+    }
+    const stuff = this.inside.get(plan) as Stuff;
+    if (near && isLarge(plan)) while (stuff.filling && stuff.filling.nearest(near) < AROUND) yield* stuff.filling.next(near);
+    else yield* this.fill(stuff);
     this.plans.set(floor, plan);
     return plan;
+  }
+
+  /** All that is still to come. */
+  private *fill(stuff: Stuff, near?: { x: number; z: number }): Steps<void> {
+    while (stuff.filling && !stuff.filling.done) {
+      if (near && stuff.filling.nearest(near) === Infinity) return;
+      yield* stuff.filling.next(near);
+      if (near) break;
+    }
+    const { filling } = stuff;
+    if (!filling?.done) return;
+    const { placed, map } = yield* filling.close();
+    if (stuff.filling) [stuff.placed, stuff.map, stuff.filling] = [placed, map, null];
+  }
+
+  /** Metres from somebody to the nearest room of a floor that is still to be furnished, or Infinity. */
+  emptyNear(floor: number, near: { x: number; z: number }): number {
+    const plan = this.plans.get(floor);
+    const filling = plan && this.inside.get(plan)?.filling;
+    return !filling ? Infinity : filling.done ? 0 : filling.nearest(near);
+  }
+
+  /** Furnishes one room more of a floor that is known, the nearest to somebody. */
+  *moreSteps(floor: number, near: { x: number; z: number }): Steps<void> {
+    const plan = this.plans.get(floor);
+    const stuff = plan && this.inside.get(plan);
+    if (stuff) yield* this.fill(stuff, near);
   }
 
   floor(floor: number): FloorPlan | null {
@@ -53,7 +99,7 @@ export class House {
     return this.plans.get(floor);
   }
 
-  /** What stands, lies and hangs on a floor that is known just now. */
+  /** What stands, lies and hangs on a floor that is known just now. While it is being furnished the list grows at its end. */
   things(floor: number): readonly Placed[] {
     const plan = this.plans.get(floor);
     return (plan && this.inside.get(plan)?.placed) ?? [];

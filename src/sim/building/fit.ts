@@ -5,6 +5,7 @@ import type { Steps } from '../../core/steps.ts';
 import { fill, type WalkMap } from '../city/walk.ts';
 import { at as inCore, type Core, INNER, longOf, OUTER } from './cores.ts';
 import { SHOULDER } from './floorWalk.ts';
+import { cornersOfPart, type HallPart, inPart, LANE, lanesOf, type Lead } from './halls.ts';
 import type { FloorPlan, Room } from './plan.ts';
 import { type Ground, groundOf } from './room.ts';
 import { type Glass, lineOf } from './windows.ts';
@@ -163,6 +164,11 @@ export class Fit {
   readonly faces: Face[] = [];
   readonly standing: Standing[] = [];
   readonly doorZones: Quad[] = [];
+  /** The lanes around a part of a hall: nothing stands in them. */
+  private readonly lanes: readonly Quad[];
+  /** The door that rows lead away from. */
+  private readonly lead: Lead | null;
+  private readonly part: HallPart | null;
   /** Behind doors that vehicles come in by, on their middle. */
   private readonly bays: Origin[] = [];
   private readonly ground: Ground;
@@ -188,15 +194,19 @@ export class Fit {
   /** Squares that must stay joined, in groups that hang together without furniture. */
   private groups: number[][] = [];
 
-  constructor(plan: FloorPlan, room: Room, map: WalkMap, cores: readonly Core[], glass: readonly Glass[], tall = Infinity) {
+  /** With a `part` it knows only that much of a hall. With `leaves` no thing comes into the way of the leaf of any door. */
+  constructor(plan: FloorPlan, room: Room, map: WalkMap, cores: readonly Core[], glass: readonly Glass[], tall = Infinity, { part = null, leaves = false }: { part?: HallPart | null; leaves?: boolean } = {}) {
     this.room = room;
     this.tall = tall;
+    this.part = part;
+    this.lanes = part ? lanesOf(part) : [];
     const rings = [room.ring, ...room.holes];
     this.ground = groundOf(rings);
     this.cell = map.cell;
     let [x0, z0, x1, z1] = [Infinity, Infinity, -Infinity, -Infinity];
-    for (let i = 0; i < room.ring.length; i += 2) {
-      [x0, z0, x1, z1] = [Math.min(x0, room.ring[i] as number), Math.min(z0, room.ring[i + 1] as number), Math.max(x1, room.ring[i] as number), Math.max(z1, room.ring[i + 1] as number)];
+    const around = part ? cornersOfPart(part).flat() : room.ring;
+    for (let i = 0; i < around.length; i += 2) {
+      [x0, z0, x1, z1] = [Math.min(x0, around[i] as number), Math.min(z0, around[i + 1] as number), Math.max(x1, around[i] as number), Math.max(z1, around[i + 1] as number)];
     }
     const [c0, r0] = [Math.max(0, Math.floor((x0 - map.originX) / map.cell) - 1), Math.max(0, Math.floor((z0 - map.originZ) / map.cell) - 1)];
     this.wide = Math.min(map.width, Math.ceil((x1 - map.originX) / map.cell) + 1) - c0;
@@ -208,19 +218,27 @@ export class Fit {
     this.region = new Int16Array(n);
     this.queue = new Int32Array(n);
     this.inside = new Uint8Array(n);
-    fill(map, rings, (i) => {
+    const mark = (i: number): void => {
       const [c, r] = [(i % map.width) - c0, Math.floor(i / map.width) - r0];
       const k = r * this.wide + c;
       this.clear[k] = map.clear[i] as number;
       this.cells.push(k);
       this.inside[k] = 1;
-    });
-    this.layWalls(plan, cores, glass);
+    };
+    if (part) {
+      for (let r = 0; r < this.high; r++) for (let c = 0; c < this.wide; c++) {
+        const [x, z] = [this.x0 + (c + 0.5) * map.cell, this.z0 + (r + 0.5) * map.cell];
+        if (inPart(part, x, z) && this.ground.has(x, z)) mark((r + r0) * map.width + c + c0);
+      }
+    } else fill(map, rings, mark);
+    this.layWalls(plan, cores, glass, leaves);
+    this.lead = part ? part.lead : (this.doorZones[0] ?? null);
     this.layGoals(plan, cores);
   }
 
-  private layWalls(plan: FloorPlan, cores: readonly Core[], glass: readonly Glass[]): void {
+  private layWalls(plan: FloorPlan, cores: readonly Core[], glass: readonly Glass[], leaves: boolean): void {
     const { id } = this.room;
+    const whole = this.wholePart();
     interface Raw extends Face {
       off: number;
     }
@@ -229,6 +247,7 @@ export class Fit {
       if (w.rooms[0] !== id && w.rooms[1] !== id) continue;
       const { dx, dz, long, lx, lz } = lineOf(w);
       if (long < 0.02) continue;
+      if (whole && !meet(whole, { x: (w.ax + w.bx) / 2, z: (w.az + w.bz) / 2, c: lx, s: lz, hw: long / 2 + OUTER, hd: OUTER, y0: 0, y1: 1 }, 0)) continue;
       const [thin, thick] = w.outer ? (w.rooms[0] >= 0 ? [0, OUTER] : [-OUTER, 0]) : [-INNER / 2, INNER / 2];
       const middle = (thin + thick) / 2;
       this.walls.push({ x: (w.ax + w.bx) / 2 + lx * middle, z: (w.az + w.bz) / 2 + lz * middle, c: lx, s: lz, hw: long / 2 + (w.outer ? 0 : INNER / 2), hd: (thick - thin) / 2, y0: -1, y1: 9 });
@@ -263,10 +282,12 @@ export class Fit {
           more = true;
         }
       }
-      this.faces.push(face);
+      const own = this.inOwn(face);
+      if (own) this.faces.push(own);
     }
     for (const g of glass) {
       if (g.room !== id) continue;
+      if (whole && !meet(whole, { x: (g.ax + g.bx) / 2, z: (g.az + g.bz) / 2, c: 1, s: 0, hw: 0.4, hd: 0.4, y0: 0, y1: 1 }, 0)) continue;
       const wall = plan.walls[g.wall];
       const way = wall && wall.rooms[0] === id ? 1 : -1;
       const line = wall && lineOf(wall);
@@ -275,7 +296,9 @@ export class Fit {
         if (line && (f.nx * line.lx + f.nz * line.lz) * way < 0.9) return false;
         const [px, pz] = [(g.ax + g.bx) / 2 - f.x, (g.az + g.bz) / 2 - f.z];
         const t = px * f.ax + pz * f.az;
-        return Math.abs(px * f.nx + pz * f.nz + (f.outer ? OUTER : INNER / 2)) < 0.05 && t > 0 && t < f.long;
+        // Only a piece of the pane may be before a part of a hall.
+        const more = whole ? Math.hypot(g.bx - g.ax, g.bz - g.az) / 2 : 0;
+        return Math.abs(px * f.nx + pz * f.nz + (f.outer ? OUTER : INNER / 2)) < 0.05 && t > -more && t < f.long + more;
       });
       if (!face) continue;
       const along = [(g.ax - face.x) * face.ax + (g.az - face.z) * face.az, (g.bx - face.x) * face.ax + (g.bz - face.z) * face.az];
@@ -288,8 +311,10 @@ export class Fit {
       if (d.a !== id && d.b !== id) continue;
       const way = d.a === id ? -1 : 1;
       if (d.outer !== null && d.width > BAY) this.bays.push({ x: d.x, z: d.z, nx: d.nx * way, nz: d.nz * way });
-      const off = (d.outer !== null ? OUTER : INNER / 2) + BEFORE_DOOR;
-      this.doorZones.push({ x: d.x + (d.nx * way * off) / 2, z: d.z + (d.nz * way * off) / 2, c: d.nx * way, s: d.nz * way, hw: d.width / 2 + 0.04, hd: off / 2, y0: 0, y1: 2.12 });
+      // A wide leaf sweeps further than that.
+      const off = (d.outer !== null ? OUTER : INNER / 2) + (leaves && d.outer === null && d.width < BAY / 2 ? Math.max(BEFORE_DOOR, d.width + 0.06) : BEFORE_DOOR);
+      const zone: Quad = { x: d.x + (d.nx * way * off) / 2, z: d.z + (d.nz * way * off) / 2, c: d.nx * way, s: d.nz * way, hw: d.width / 2 + 0.04, hd: off / 2, y0: 0, y1: 2.12 };
+      if (!whole || meet(whole, zone, 0)) this.doorZones.push(zone);
     }
     for (const core of cores) {
       if (!this.ground.has(...inCore(core, core.land / 2, 0))) continue;
@@ -302,6 +327,35 @@ export class Fit {
       this.doorZones.push(block(-0.75, core.land, 0));
     }
     this.trimmed();
+  }
+
+  /** The part of a hall that this is about, with the walls right beside it. Null for a whole room. */
+  private wholePart(): Quad | null {
+    if (!this.part) return null;
+    const { turn, box: [u0, v0, u1, v1] } = this.part;
+    const [c, s, u, v] = [Math.cos(turn), Math.sin(turn), (u0 + u1) / 2, (v0 + v1) / 2];
+    return { x: u * c - v * s, z: u * s + v * c, c, s, hd: (u1 - u0) / 2 + 0.4, hw: (v1 - v0) / 2 + 0.4, y0: 0, y1: 1 };
+  }
+
+  /** As much of a wall as lies in the part, between its lanes. */
+  private inOwn(f: Face): Face | null {
+    if (!this.part) return f;
+    const { turn, box, lanes } = this.part;
+    const [c, s] = [Math.cos(turn), Math.sin(turn)];
+    const [low, high] = [[box[0] + (lanes[0] ? LANE : -1), box[1] + (lanes[1] ? LANE : -1)], [box[2] - (lanes[2] ? LANE : -1), box[3] - (lanes[3] ? LANE : -1)]] as const;
+    const at = [f.x * c + f.z * s, f.z * c - f.x * s];
+    const way = [f.ax * c + f.az * s, f.az * c - f.ax * s];
+    let [from, to] = [0, f.long];
+    for (const i of [0, 1] as const) {
+      const [p, d] = [at[i] as number, way[i] as number];
+      if (Math.abs(d) < 1e-9) {
+        if (p < low[i] || p > high[i]) return null;
+        continue;
+      }
+      const ends = [(low[i] - p) / d, (high[i] - p) / d];
+      [from, to] = [Math.max(from, Math.min(...ends)), Math.min(to, Math.max(...ends))];
+    }
+    return to - from < 0.3 ? null : { ...f, x: f.x + f.ax * from, z: f.z + f.az * from, long: to - from };
   }
 
   /** Faces without what other walls take from their ends. */
@@ -333,9 +387,16 @@ export class Fit {
       if (d.a !== this.room.id && d.b !== this.room.id) continue;
       const way = d.a === this.room.id ? -1 : 1;
       const off = d.outer !== null ? OUTER + 0.35 : 0.42;
+      if (this.part && !inPart(this.part, d.x + d.nx * way * off, d.z + d.nz * way * off)) continue;
       add(d.x + d.nx * way * off, d.z + d.nz * way * off);
     }
     for (const c of cores) if (this.ground.has(...inCore(c, c.land / 2, 0))) add(...inCore(c, -0.2, 0));
+    // Whoever comes along a lane goes on along it, and gets from there to every door of this part.
+    for (const k of this.lanes.length > 0 ? this.cells : []) {
+      if ((this.region[k] as number) <= 0) continue;
+      const [x, z] = [this.x0 + ((k % this.wide) + 0.5) * this.cell, this.z0 + (Math.floor(k / this.wide) + 0.5) * this.cell];
+      if (this.lanes.some((q) => Math.abs((x - q.x) * q.c + (z - q.z) * q.s) < q.hd - 0.3 && Math.abs((z - q.z) * q.c - (x - q.x) * q.s) < q.hw)) goals.push(k);
+    }
     this.groups = [...Map.groupBy(goals, (k) => this.region[k] as number).values()];
     if (this.groups.length === 0) {
       // Nobody gets in, or only through a gap the map does not show. Its largest piece of floor will do.
@@ -473,6 +534,7 @@ export class Fit {
     if (q.y1 > this.tall - CEILING) return false;
     if (!this.ground.has(q.x, q.z) || this.walls.some((w) => meet(w, q))) return false;
     if (!flat && this.doorZones.some((d) => q.y0 < d.y1 && meet(d, q, 0.01))) return false;
+    if (this.part && (!inPart(this.part, q.x, q.z) || (!flat && this.lanes.some((d) => q.y0 < d.y1 && meet(d, q, 0.01))))) return false;
     if (!flat && !piece.drape && !piece.show && !(piece.is === 'bed' || piece.is === 'seat') && this.glass.some((g) => q.y1 > Math.max(SILL, g.low) + 0.005 && q.y0 < g.y1 && meet(g, q))) return false;
     const { apart } = piece;
     if (apart && this.standing.some((o) => o.piece.apart && meet(o.quad, { ...q, hw: q.hw + apart }))) return false;
@@ -617,11 +679,12 @@ export class Fit {
       [half, deep] = [Math.max(half, Math.abs(p.u) + along), Math.max(deep, Math.abs(p.v) + across)];
     }
     const wide = half * 2 + 0.004;
-    const door = this.doorZones[0];
-    const [u0, v0, u1, v1] = g.box;
+    const door = this.lead;
+    const [u0, v0, u1, v1] = this.part?.box ?? g.box;
     // 0 is along the room's own first way, 1 across it.
     const inward = door && Math.abs(door.c * Math.cos(g.turn) + door.s * Math.sin(g.turn)) < 0.7 ? 1 : 0;
-    const wish = lie === 'long' || !door ? (u1 - u0 >= v1 - v0 ? 0 : 1) : lie === 'in' ? inward : 1 - inward;
+    // All parts of a hall lie one way.
+    const wish = (lie === 'long' && !this.part) || !door ? (u1 - u0 >= v1 - v0 ? 0 : 1) : lie === 'in' || this.part ? inward : 1 - inward;
     const spot = (way: 0 | 1, s: number, t: number): [number, number] => g.fromOwn(...(way === 0 ? ([s, t] as const) : ([t, s] as const)));
     const turn = (way: 0 | 1): number => g.turn + (way === 0 ? 0 : Math.PI / 2);
     const inWay = new Buckets([...this.walls, ...this.standing.filter((o) => stops(o.piece, o.quad.y0)).map((o) => o.quad)]);
@@ -648,7 +711,15 @@ export class Fit {
       slice.z = short.z = z;
       if (inWay.meets(slice)) return false;
       for (const o of this.doorZones) if (meet(o, short, 0)) return false;
+      for (const o of this.lanes) if (meet(o, short, 0)) return false;
       return true;
+    };
+    /** What a row leaves free at an end: hardly anything where a lane is. */
+    const ends = (way: 0 | 1, s: number, t: number): number => {
+      if (this.lanes.length === 0) return end;
+      const [x, z] = spot(way, s, t);
+      const here: Quad = { x, z, c: 1, s: 0, hw: 0.02, hd: 0.02, y0: 0, y1: 1 };
+      return this.lanes.some((o) => meet(o, here, 0)) ? 0.12 : end;
     };
     const lay = (way: 0 | 1, phase: number): { runs: Run[]; count: number } => {
       const [s0, s1, t0, t1] = way === 0 ? [u0, u1, v0, v1] : [v0, v1, u0, u1];
@@ -660,7 +731,7 @@ export class Fit {
           const ok = s < s1 && clear(way, s, t);
           if (ok && from === null) from = s;
           if (ok || from === null) continue;
-          let [a, b] = [from + end, s - 0.12 - end];
+          let [a, b] = [from + ends(way, from - 0.2, t), s - 0.12 - ends(way, s + 0.08, t)];
           from = null;
           // A long row is broken by a way through, once or more.
           const parts = Math.max(1, Math.ceil((b - a) / gap));
@@ -683,7 +754,7 @@ export class Fit {
         yield { done: 0, total: 1 };
         const all = lay(way, phase);
         const { runs, count } = most === Infinity ? all : longest(all.runs, most);
-        const worth = count * (way === wish ? 1.5 : 1) - runs.length * 0.05;
+        const worth = count * (way !== wish ? 1 : this.part ? 4 : 1.5) - runs.length * 0.05;
         if (count > 0 && (best === null || worth > best.worth + 1e-6)) best = { way, runs, worth };
       }
     }
@@ -739,7 +810,7 @@ export class Fit {
       const [x, z] = [this.x0 + ((k % this.wide) + 0.5) * this.cell, this.z0 + (Math.floor(k / this.wide) + 0.5) * this.cell];
       // Walls and doors stay where they are, so how far they are is worked out once for each square.
       let fixed = this.fixed.get(k);
-      if (fixed === undefined) this.fixed.set(k, (fixed = away(this.doorZones, x, z, away(this.walls, x, z, 9))));
+      if (fixed === undefined) this.fixed.set(k, (fixed = away(this.lanes, x, z, away(this.doorZones, x, z, away(this.walls, x, z, 9)))));
       const far = away(stand, x, z, fixed);
       for (const way of [quarter, !quarter]) out.push({ o: { x, z, nx: way ? c : -s, nz: way ? s : c }, clear: far + rng.next() * 0.25 - (way === quarter ? 0 : 0.1) });
     }
@@ -764,6 +835,11 @@ export class Fit {
       if (t > 0 && t < f.long && px * f.nx + pz * f.nz - half < 0.06) return { x: f.x + f.ax * t, z: f.z + f.az * t, nx: f.nx, nz: f.nz };
     }
     return null;
+  }
+
+  /** Square metres of floor that this is about. */
+  get area(): number {
+    return this.part ? this.cells.length * this.cell * this.cell : this.room.area;
   }
 
   /** Any spot of the floor where one can stand. */

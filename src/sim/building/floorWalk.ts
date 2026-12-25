@@ -159,6 +159,12 @@ export const floorWalk = (plan: FloorPlan, frame: Frame): WalkMap => runAll(walk
 /** The walk map of a floor with things in its way. Boxes come by their middle, the way their front looks and half their size. */
 export function walkAround(bare: WalkMap, things: readonly { x: number; z: number; c: number; s: number; hw: number; hd: number }[]): WalkMap {
   const map: WalkMap = { ...bare, clear: bare.clear.slice(), blocked: bare.blocked.slice() };
+  writeThings(map, things);
+  return map;
+}
+
+/** Puts things in the way on a walk map itself. */
+export function writeThings(map: WalkMap, things: readonly { x: number; z: number; c: number; s: number; hw: number; hd: number }[]): void {
   const { cell, originX, originZ, width, height, clear, blocked } = map;
   const reach = SEES / 100;
   for (const q of things) {
@@ -175,7 +181,6 @@ export function walkAround(bare: WalkMap, things: readonly { x: number; z: numbe
       }
     }
   }
-  return map;
 }
 
 function writeDisc(map: WalkMap, x: number, z: number, round: number): void {

@@ -6,7 +6,7 @@ import type { Building } from '../../src/sim/place/shape.ts';
 import { addBlock, type Blocks, inWords, noBlocks, shareOut } from './blocks.ts';
 import { frameIn } from './city.ts';
 import { houseFlaws } from './houses.ts';
-import { addWalked, noFloors, sayWalked, type Walked } from './floors.ts';
+import { addWalked, noFloors, sayWalked, storeFlaws, type Walked } from './floors.ts';
 import { addFurnished, type Furnishing, noFurniture, sayFurnished } from './furniture.ts';
 import type { Landmark } from './landmarks.ts';
 import { placeOf } from './places.ts';
@@ -29,6 +29,7 @@ export const SAMPLES: Record<Landmark, Sampled> = {
   'sapporo-station': { homes: [1, 0], others: [3, 0], blocks: 3 },
   levittown: { homes: [14, 0], others: [1, 0] },
   'bowdoin-square': { others: [1, 0], blocks: 16 },
+  'harvard-yard': { others: [2, 0] },
 };
 
 type Group = 'homes' | 'others' | 'rest';
@@ -38,6 +39,8 @@ export interface Swept {
   blocks: Blocks;
   /** How many houses there are, and what is wrong with those that are awkward. */
   houses: { count: number; awkward: string[] };
+  /** Large stores without windows and stores behind stores, where none should be. */
+  stores: string[];
 }
 
 const isHome = (b: Building): boolean => b.kind === 'flats' || b.kind === 'house';
@@ -62,7 +65,7 @@ export function sweep(name: Landmark, group: Group, part = 0, parts = 1): Swept 
   // All houses are in one group, and in its first part: what is asked of them is asked of all of them together.
   const isHouse = (i: number): boolean => buildings[i]?.kind === 'house';
   const groupOf = (i: number): Group => (furnish.has(i) || block.has(i) || (isHouse(i) && SAMPLES[name].homes) ? (isHome(buildings[i] as Building) ? 'homes' : 'others') : 'rest');
-  const out: Swept = { walked: noFloors(), furnished: noFurniture(), blocks: noBlocks(), houses: { count: 0, awkward: [] } };
+  const out: Swept = { walked: noFloors(), furnished: noFurniture(), blocks: noBlocks(), houses: { count: 0, awkward: [] }, stores: [] };
   const own = buildings.flatMap((_, i) => (groupOf(i) === group ? [i] : []));
   const [houses, larger] = [true, false].map((is) => own.filter((i) => isHouse(i) === is)) as [number[], number[]];
   [...(part === 0 ? houses : []), ...larger.filter((_, n) => n % parts === part)].forEach((i) => {
@@ -83,6 +86,7 @@ export function sweep(name: Landmark, group: Group, part = 0, parts = 1): Swept 
       const plan = planFloor(frame, s.floor, 1) as FloorPlan;
       const took = performance.now() - began;
       if (walk) addWalked(out.walked, plan, frame, i, took);
+      out.stores.push(...storeFlaws(plan, frame).map((o) => `${i}/${s.floor}: ${o}`));
       if (fill) addFurnished(out.furnished, plan, frame, i, () => runAll(furnishing(plan, frame, 1)));
       if (lived) addBlock(out.blocks, plan, frame, i);
       plans.push(plan);

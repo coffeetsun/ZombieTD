@@ -18,6 +18,10 @@ export function sweepTests(name: Landmark, group: 'homes' | 'others' | 'rest', p
       expect(fell / floors).toBeLessThan(0.02);
     }, 240_000);
 
+    test('no floor is stored in where people work, learn, sleep or are ill', () => {
+      expect(all().stores).toEqual([]);
+    }, 240_000);
+
     if (group !== 'rest' && SAMPLES[name][group]) test('its rooms are furnished, and one can walk in them', () => {
       const { wrong, lack, rooms, floors } = all().furnished;
       expect(floors).toBeGreaterThan(5);

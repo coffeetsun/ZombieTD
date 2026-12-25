@@ -4,6 +4,7 @@ import { homesOf } from '../../src/sim/building/home.ts';
 import { reaches } from '../../src/sim/building/floorWalk.ts';
 import type { Frame } from '../../src/sim/building/frame.ts';
 import type { FloorPlan } from '../../src/sim/building/plan.ts';
+import { windowsOf } from '../../src/sim/building/windows.ts';
 
 /** What is wrong with a plan. */
 export function planFlaws(plan: FloorPlan, frame: Frame): string[] {
@@ -71,4 +72,21 @@ export function sayWalked(title: string, { floors, fell, time, worst, where, siz
   const at = (share: number): string => (sorted[Math.floor((sorted.length - 1) * share)] as number).toFixed(0);
   const most = [...kinds].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, n]) => `${n} ${k}`);
   console.log(`${title}: ${sorted.length} homes of ${at(0)} to ${at(1)} m², half under ${at(0.5)}; ${kinds.size} kinds: ${most.join(', ')}`);
+}
+
+/** Floors of these are not stored in. Below ground everybody keeps things. */
+const NOT_STORED: ReadonlySet<string> = new Set(['clinic', 'offices', 'school', 'hotel', 'mall']);
+/** Stores without windows that are too large, and stores behind stores. */
+export function storeFlaws(plan: FloorPlan, frame: Frame): string[] {
+  if (!NOT_STORED.has(plan.rule) || plan.floor < 0) return [];
+  const glass = new Set(windowsOf(frame, plan).map((g) => g.room));
+  const isStore = (id: number): boolean => ['stock', 'store'].includes(plan.rooms[id]?.use ?? '');
+  const out: string[] = [];
+  for (const r of plan.rooms) {
+    if (!isStore(r.id)) continue;
+    if (r.area > 40 && !glass.has(r.id)) out.push(`store ${r.id} has ${r.area.toFixed(0)} m² and no window`);
+    const beside = plan.doors.flatMap((d) => (d.a === r.id ? [d.b] : d.b === r.id ? [d.a] : []));
+    if (beside.length > 0 && beside.every(isStore)) out.push(`store ${r.id} lies behind a store`);
+  }
+  return out;
 }

@@ -15,14 +15,15 @@ import { type Ground, groundOf } from '../room.ts';
 import type { Storey } from '../storeys.ts';
 import type { Tenant } from '../tenants.ts';
 import { bare, unitSteps } from './bare.ts';
-import { around, cutBy, entrances, type Hall, inBox, wellOf } from './blocks.ts';
+import { around, cutBy, entrances, type Hall, inBox, sidePassages, wellOf } from './blocks.ts';
 import { boxAt, overlap } from './boxes.ts';
 import { cutFlat } from './flatCuts.ts';
 import { panesFor } from './flats.ts';
 import type { Draft } from './judge.ts';
 import { along, type Fitted, fitOut, judge, linesIn, shuffled, unitLeads, useIn } from './units.ts';
 
-export const SHOPS = 1;
+/** 2: a passage to the stairs beside every shop that is wide enough for it. */
+export const SHOPS = 2;
 
 const STOP = { done: 0, total: 1 };
 /** Half the width of the way from the main door to the stairs. */
@@ -33,8 +34,8 @@ const LANDING = 1.6;
 const PASSAGE = 1.35;
 /** Upper floors larger than this have corridors, in square metres. */
 const CORRIDORS_FROM = 170;
-/** Square metres that a shop beside a passage has at least. */
-const ENOUGH = 16;
+/** Square metres that a shop beside a passage has at least, metres of width that it keeps, and how deep it is there. */
+const [ENOUGH, KEEPS, SHALLOW] = [16, 4, 2.9];
 /** Metres that two pieces of a floor share at least to be one. */
 const PASS = 0.9;
 /** The way in that each unit upstairs needs, in metres. */
@@ -111,16 +112,32 @@ function* street(frame: Frame, storey: Storey, rng: Rng, all: Trade | null): Ste
     const mains = frame.doors.filter((d, i) => d.kind === 'main' && !frame.tenants.doors.has(i) && inside(d));
     // The way to the stairs, unless the main door is a shop's own.
     let hall: Hall[] = own.length > 0 && behind.length > 0 ? yield* entrances(frame, g, own, null, { half: HALL, only: (d) => mains.includes(d) }) : [];
+    // Where that is shut by somebody else's door, along the side wall.
+    if (hall.length === 0 && own.length > 0 && behind.length > 0) for (const d of mains) {
+      const [first] = yield* sidePassages(d, g, own, HALL, frame.doors.filter((o) => o !== d));
+      if (first) hall = first.map((box): Hall => ({ use: 'lobby', box }));
+      if (first) break;
+    }
     const [only] = behind;
     // One door for a shop and for all who live and work above it: a passage to the stairs, where enough is left beside it.
     let beside: Shape | null = null;
     if (only && behind.length === 1 && only.door.kind === 'main' && own.length > 0 && frame.kind !== 'supermarket' && frame.storeys.some((s) => s.floor > 0)) {
-      const passage = yield* entrances(frame, g, own, null, { half: HALL, only: (d) => d === only.door });
-      const taken = (x: number, z: number): boolean => coreUse(own, x, z) !== null || passage.some((h) => inBox(h.box, x, z));
-      const free = regions(shape, drawnOn([...coreLines(own), ...passage.flatMap((h) => around(h.box))]), (x, z) => (taken(x, z) ? -1 : 0), []).left.sort((a, b) => sizeOf(b) - sizeOf(a));
-      const [most] = free;
-      const all = free.reduce((sum, f) => sum + sizeOf(f), 0);
-      if (most && sizeOf(most) > Math.max(ENOUGH, all * 0.62) && new Plot(most, turnOf(only.door), (x, z) => passage.some((h) => inBox(h.box, x, z)), [], sizeOf(most) > 130).way > FRONT) [hall, beside] = [passage, most];
+      const straight = yield* entrances(frame, g, own, null, { half: HALL, only: (d) => d === only.door });
+      const aside = (yield* sidePassages(only.door, g, own, HALL)).map((boxes) => boxes.map((box): Hall => ({ use: 'lobby', box })));
+      // The one that leaves the most to the shop, in one piece that is wide enough for one.
+      let most = 0;
+      for (const passage of [straight, ...aside]) {
+        if (passage.length === 0) continue;
+        yield STOP;
+        const taken = (x: number, z: number): boolean => coreUse(own, x, z) !== null || own.some((c) => c.open && offBox(c, wellOf(c), x, z) < INNER / 2) || passage.some((h) => inBox(h.box, x, z));
+        const wells = own.filter((c) => c.open).flatMap((c) => around(corners(c, wellOf(c), INNER / 2)));
+        const [piece] = regions(shape, drawnOn([...coreLines(own), ...wells, ...passage.flatMap((h) => around(h.box))]), (x, z) => (taken(x, z) ? -1 : 0), []).left.sort((p, q) => sizeOf(q) - sizeOf(p));
+        if (!piece || sizeOf(piece) < Math.max(ENOUGH, most)) continue;
+        const plot = new Plot(piece, turnOf(only.door), (x, z) => passage.some((h) => inBox(h.box, x, z)), [], sizeOf(piece) > 130);
+        const [square = 0] = plot.measure([{ room: 'all', use: 'office', box: [-60, -60, 300, 300] }]).square;
+        if (square < SHALLOW || Math.max(plot.wide, plot.deep) < KEEPS || plot.way <= FRONT) continue;
+        [hall, beside, most] = [passage, piece, sizeOf(piece)];
+      }
     }
     const wells = own.filter((c) => c.open);
     const well = (x: number, z: number): boolean => hall.length > 0 && wells.some((c) => offBox(c, wellOf(c), x, z) < INNER / 2);

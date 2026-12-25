@@ -7,7 +7,8 @@ import type { Storey } from '../storeys.ts';
 import { small } from './station.ts';
 import { wing } from './wings.ts';
 
-export const CLINIC = 1;
+/** 2: no large stores without windows, and none behind another. */
+export const CLINIC = 2;
 /** Square metres of a floor up to which a hospital is a practice or two. */
 export const SMALL = 300;
 /** Rooms of a hospital lie no further from a corridor: metres. */

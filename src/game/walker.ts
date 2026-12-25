@@ -20,6 +20,9 @@ const TURN = 12;
 /** Milliseconds of a frame that looking for a way may take. */
 const LOOKING = 3;
 
+/** Metres: half of somebody who squeezes past, and how near they come to what is in their way before they stand and look. */
+const [CLOSE, STOPS] = [0.15, 0.8];
+
 type Way = { x: number; z: number };
 
 export interface SendOptions {
@@ -95,9 +98,13 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
   let pace = WALK;
   /** Where to look once they are there. */
   let face: Way | null = null;
+  /** What they were told, for finding another way when a large floor is furnished while they cross it. */
+  let told: { target: Spot; opts: SendOptions } | null = null;
+  /** The map of where they are, and which state of it their way was last held against. */
+  let seen: { map: WalkMap; version: number } | null = null;
 
   const drop = (): void => {
-    [looking, path, face] = [null, null, null];
+    [looking, path, face, told] = [null, null, null, null];
   };
 
   const look = (budget: number): void => {
@@ -116,8 +123,33 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
     }
   };
 
+  /** Metres along their way to the first thing that stands in it on this floor. */
+  const clearFor = (own: WalkMap): number => {
+    let gone = 0;
+    let from = at;
+    for (const to of path?.points.slice(next) ?? []) {
+      if (to.inside?.floor !== at.inside?.floor || (to.inside?.stair ?? null) !== null) break;
+      const far = Math.hypot(to.x - from.x, to.z - from.z);
+      for (let t = 0; t < far; t += 0.2) if (!isFree(own, from.x + ((to.x - from.x) * t) / far, from.z + ((to.z - from.z) * t) / far, CLOSE)) return gone + t;
+      gone += far;
+      from = to;
+    }
+    return Infinity;
+  };
+  /** Whether they can go on this frame. When something was put in their way since the last one, they look for another way around it. */
+  const goesOn = (): boolean => {
+    const own = at.inside && !at.inside.stair ? ways?.house(at.inside.building)?.mapOf(at.inside) : null;
+    if (!own || !path || !told) return true;
+    if (seen?.map === own && seen.version === own.version && !looking) return true;
+    seen = { map: own, version: own.version };
+    const far = clearFor(own);
+    if (far === Infinity) return true;
+    looking ??= { steps: search(map, ways, at, told.target, told.opts), opts: { ...told.opts, found: () => undefined } };
+    return far > STOPS;
+  };
+
   const follow = (time: number): void => {
-    if (!path) return;
+    if (!path || !goesOn()) return;
     let left = pace * time;
     while (left > 0 && next < path.points.length) {
       const to = path.points[next] as Spot;
@@ -158,6 +190,7 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
     },
     send(target, opts = {}) {
       drop();
+      told = { target, opts };
       looking = { steps: search(map, ways, at, target, opts), opts };
     },
     put(spot) {
