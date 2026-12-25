@@ -121,6 +121,27 @@ What I ran it on: Linux 6.18.65 x86_64 (4 vCPUs, Node v22.23.5), headless Google
 - **Fix:** Clamp `lat` to `[-TOP, TOP]` in both `toLatLon` and `tilesCovering`, wrap `lon` with `((lon + 180) % 360 + 360) % 360 - 180`, and cap `dLon = Math.min(180, dLat / Math.cos(rad(Math.min(TOP, Math.abs(lat) + dLat))))` (deduplicating `x` when `column(lon + dLon) - column(lon - dLon) >= n`).
 - **Sure:** seen happening
 
+### 11. `rememberRanges` permanently caches truncated or corrupt HTTP 206 responses (breaking Retry) and grows without bound
+- **Kind:** bug
+- **How bad:** middle
+- **Where:** `src/game/fetch/overture.ts`, functions `rememberRanges` and `rangedSource`
+- **How to see it:** Wrap a fetcher with `rememberRanges` where the first `206` response for `{ from: 0, to: 126 }` is truncated to 4 bytes and the second returns healthy bytes:
+  - First call returns 4 bytes (`PMTiles` / `VectorTile` fails to parse).
+  - Second call (when the user taps Retry) returns the same 4 cached bytes (`network calls: 1`), failing forever until the user backs out to the title screen to create a new `MapSource`.
+  - In addition, `kept` (`Map<string, ArrayBuffer>`) has no size cap, so panning around on the pin screen accumulates every downloaded `ArrayBuffer` for the duration of New Game.
+- **Why:** `rememberRanges` caches any `status === 206` response unconditionally without checking byte length or allowing invalidation on parse failure, and never evicts old entries.
+- **Fix:** Validate `bytes.byteLength > 0` (and drop/evict a range from `kept` if `PMTiles` or `new VectorTile(...)` throws on that tile), and cap `kept` (e.g. LRU eviction at ~32 MB).
+- **Sure:** seen happening
+
+### 12. `isRegion` in place search miscomputes width for bounding boxes crossing the 180th meridian
+- **Kind:** bug
+- **How bad:** low
+- **Where:** `src/game/fetch/search.ts`, function `isRegion`
+- **How to see it:** Call `searchPlaces('test', fakeSearch, 10000)` with a Nominatim result spanning `west: "170.0", east: "-170.0"` (~2,100 km wide across the 180th meridian, `south: "-16.51", north: "-16.49"`): returns `tooLarge: false`.
+- **Why:** Line 18 computes `(east - west) * metre.x`; when `east < west` across the antimeridian, `east - west` is `-340°` (negative), which is `< LARGEST`.
+- **Fix:** Normalize longitude span before multiplying: `const span = east >= west ? east - west : east - west + 360;`.
+- **Sure:** seen happening
+
 ## Suspicions
 
 - `src/ui/title.ts`, function `download`: calls `link.click()` on a detached `<a>` element not appended to `document.body`; iPadOS Safari (especially standalone PWA mode) can ignore clicks on detached download links. Could not test in Safari here.
@@ -134,3 +155,4 @@ What I ran it on: Linux 6.18.65 x86_64 (4 vCPUs, Node v22.23.5), headless Google
 - **Area 3 — WebGL2 GPU resources & restart cycle (`src/render/city/build.ts`, `src/render/inside/build.ts`, `src/render/inside/furniture.ts`, `src/render/person.ts`, `src/render/pathMark.ts`, `src/render/weather.ts`, `src/game/play.ts`):** Measured WebGL2 `create*/delete*` counts across entering 6–10 buildings, climbing a 6-storey tower, and leaving to title + re-entering 3 times on Levittown: buffers (`26` on title, `362` in game), textures (`8` on title including the 2 cached `tileStack` singletons, `14` in game), programs (`3` / `19`), VAOs (`8` / `54`), DOM nodes (`37` / `42`), and JS heap (`52.9` → `53.2 MB` on title) stayed completely flat across all 3 restarts. `startPlay` properly removes its `visibilitychange` listener, `stick`, `taps`, and `world`.
 - **Area 4 — Per-frame interior cutting & idle door polling (`src/render/inside/cut.ts`, `src/game/insides.ts`):** Measured on Shibuya: `wallsToCut` in a 6-storey flat block (58 walls + 36 high furniture items) took `0.05 ms/frame`; `insides.update()` idle near doors outside took `0.028 ms/frame`; `toCut` on Shibuya's 458 buildings took `0.027 ms/frame`.
 - **Area 5 — Purity, determinism & wall collision (`src/core/`, `src/sim/`):** Grepped all of `src/core/` and `src/sim/` for `Math.random`, `Date`, `performance`, `localStorage`, `crypto`, `self` — zero occurrences. Verified visit-order independence on Shibuya flats building 3: floor 2 plan and furniture are byte-identical whether floor 0 was visited first or not. `stride` (`src/sim/city/walk.ts`) enforces `STRIDE = 0.1 m` and `isFree()` on every substep; `poly.ts` (`centroid`, `area`, `simplify`) handles empty/short rings without throwing.
+- **Area 6 — Place download retries, 180th meridian tiles & empty places (`src/game/fetch/overture.ts`, `src/sim/place/make.ts`):** `browserFetcher` uses `AbortSignal.timeout(45_000)` and `cache: 'no-store'`; `rangedSource` retries 3 times with backoff and falls back across releases on 403/404; `tilesCovering` wraps tile `x` cleanly across the 180th meridian (verified `lon = 179.999` → `x = 16383, 0`); `toMetres` wraps `±360°`; `Tile.metre` scales by `cos(lat)` for far-north rivers/trees; partial theme resumption preserves already-fetched themes without duplicating `trees`.
