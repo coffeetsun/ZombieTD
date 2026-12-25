@@ -52,6 +52,9 @@ interface Scheme {
   shared: (x: number, z: number) => string | null;
 }
 
+/** The outline of a floor by its coordinates: floors with the same one are cut alike, whichever is asked for first. */
+const outlineOf = (storey: Storey): string => storey.shapes.map((s) => s.map((r) => r.join()).join('/')).join(' ');
+
 /** Floors with one outline have one plan: it is made once for them. */
 const made = new WeakMap<Frame, Map<string, FloorPlan>>();
 /** A flat whose rooms did not all come out is cut another way, so often. */
@@ -66,7 +69,7 @@ export function* flats(frame: Frame, storey: Storey, rng: Rng, whole: Rng): Step
   made.set(frame, known);
   // The same frame may be planned with another seed.
   const luck = whole.fork(name);
-  const own = `${name} ${luck.fork('own').next()}`;
+  const own = `${name} ${outlineOf(storey)} ${luck.fork('own').next()}`;
   const had = known.get(own);
   const plan = had ?? (yield* fromScheme(frame, storey, yield* schemeOf(frame, storey, cores, luck)));
   known.set(own, plan);
@@ -142,7 +145,8 @@ export function leads(from: Use, to: Use): number | null {
 
 /** The windows of a floor by the highest floor with its outline, where the least stands against them. */
 export function panesFor(frame: Frame, storey: Storey): Pane[] {
-  const top = frame.storeys.findLast((s) => s.floor > 0 && s.shapes.length === storey.shapes.length && s.shapes.every((p, i) => p === storey.shapes[i])) ?? storey;
+  const outline = outlineOf(storey);
+  const top = frame.storeys.findLast((s) => s.floor > 0 && (s.shapes === storey.shapes || outlineOf(s) === outline)) ?? storey;
   const from = storey.floor === 0 ? storey : top;
   return storey.shapes.flatMap((shape) =>
     segsOf(shape).flatMap(([ax, az, bx, bz]): Pane[] => {

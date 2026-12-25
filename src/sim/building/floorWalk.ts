@@ -1,4 +1,5 @@
 import { spotIn } from '../../core/planar.ts';
+import { contains } from '../../core/poly.ts';
 import { runAll, type Steps } from '../../core/steps.ts';
 import { type Chart, chartOf, chartSteps } from '../city/chart.ts';
 import { fill, indexAt, isFree, type WalkMap } from '../city/walk.ts';
@@ -341,21 +342,33 @@ function separate(plan: FloorPlan, _frame: Frame, region: number, joined: Readon
   return own >= 0 && !taken.has(own);
 }
 
-/** The spot to stand on that is nearest to another, or without one to the middle of the largest room. */
+/** So many squares of free floor that hang together are more than a corner behind things. */
+const OPEN = 25;
+
+/**
+ * The spot to stand on that is nearest to another, in the same room when there is one, or without one to the middle of
+ * the largest room. It is never one that is shut in by furniture.
+ */
 export function freeIn(plan: FloorPlan, map: WalkMap, near?: { x: number; z: number }): { x: number; z: number } {
-  if (near && isFree(map, near.x, near.z, 0.3)) return near;
-  const rooms = near ? plan.rooms : plan.rooms.filter((r) => r.core === null).sort((a, b) => b.area - a.area).slice(0, 1);
+  const chart = chartOf(map);
+  const open = (i: number): boolean => i >= 0 && (chart.size[chart.regionAt(i, 0)] ?? 0) >= OPEN;
+  if (near && isFree(map, near.x, near.z, 0.3) && open(indexAt(map, near.x, near.z))) return near;
+  const own = near && plan.rooms.filter((r) => contains([r.ring, ...r.holes], near.x, near.z));
+  const largest = plan.rooms.filter((r) => r.core === null).sort((a, b) => b.area - a.area).slice(0, 1);
   let best = { x: 0, z: 0, off: Infinity };
-  for (const room of rooms) {
-    const goal = near ?? spotIn([room.ring, ...room.holes]) ?? { x: 0, z: 0 };
-    fill(map, [room.ring, ...room.holes], (i) => {
-      if ((map.clear[i] as number) < 40) return;
-      const [x, z] = [map.originX + ((i % map.width) + 0.5) * map.cell, map.originZ + (Math.floor(i / map.width) + 0.5) * map.cell];
-      const off = Math.hypot(goal.x - x, goal.z - z);
-      if (off < best.off) best = { x, z, off };
-    });
+  for (const [rooms, clear] of [[own ?? largest, 40], [own ?? largest, 30], [plan.rooms, 40]] as const) {
+    for (const room of rooms) {
+      const goal = near ?? spotIn([room.ring, ...room.holes]) ?? { x: 0, z: 0 };
+      fill(map, [room.ring, ...room.holes], (i) => {
+        if ((map.clear[i] as number) < clear || !open(i)) return;
+        const [x, z] = [map.originX + ((i % map.width) + 0.5) * map.cell, map.originZ + (Math.floor(i / map.width) + 0.5) * map.cell];
+        const off = Math.hypot(goal.x - x, goal.z - z);
+        if (off < best.off) best = { x, z, off };
+      });
+    }
+    if (best.off < Infinity) break;
   }
-  return { x: best.x, z: best.z };
+  return best.off < Infinity || !near ? { x: best.x, z: best.z } : near;
 }
 
 export const offLanes = (c: Core, x: number, z: number): number => offBox(c, [c.land, -c.lane, longOf(c), c.lane] as Box, x, z);

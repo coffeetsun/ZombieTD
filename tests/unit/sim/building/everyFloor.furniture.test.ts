@@ -57,3 +57,19 @@ const size = (ring: readonly number[]): number => {
   for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) sum += (ring[j] as number) * (ring[i + 1] as number) - (ring[i] as number) * (ring[j + 1] as number);
   return Math.abs(sum) / 2;
 };
+
+test('a floor of flats is the same whichever floor was seen before it', () => {
+  const place = placeOf('marina-bay-sands');
+  const { doors } = propsAndMap(place, 1);
+  for (const [building, floor] of [[238, 14], [138, 0], [211, 0]] as const) {
+    const fresh = (): Frame => frameOf(place, building, 1, doors) as Frame;
+    const other = fresh();
+    for (const s of other.storeys) {
+      if (floor > 0 && s.floor !== floor) continue;
+      const alone = planFloor(fresh(), s.floor, 1);
+      const after = fresh();
+      for (const o of after.storeys) if (o.floor !== s.floor) planFloor(after, o.floor, 1);
+      expect(planFloor(after, s.floor, 1), `building ${building}, floor ${s.floor}`).toEqual(alone);
+    }
+  }
+}, 240_000);

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { pieceOf } from '../../../../src/content/furniture.ts';
+import { pieceOf, stops } from '../../../../src/content/furniture.ts';
 import { runAll } from '../../../../src/core/steps.ts';
 import { type Frame, frameOf } from '../../../../src/sim/building/frame.ts';
 import { type Furnished, furnish, furnishing } from '../../../../src/sim/building/furnish.ts';
@@ -11,6 +11,10 @@ import { propsAndMap } from '../../../../src/sim/city/props.ts';
 import type { Building } from '../../../../src/sim/place/shape.ts';
 import { furnitureFlaws, lacking, near } from '../../../helpers/furniture.ts';
 import { solid, square, street, town } from '../../../helpers/places.ts';
+import { contains } from '../../../../src/core/poly.ts';
+import { chartOf } from '../../../../src/sim/city/chart.ts';
+import { indexAt } from '../../../../src/sim/city/walk.ts';
+import { freeIn } from '../../../../src/sim/building/floorWalk.ts';
 
 const turned = (ring: number[], degrees: number): number[] => {
   const [c, s] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
@@ -116,4 +120,25 @@ test('nothing is put into buildings that are no homes yet', () => {
   const place = town({ radius: 150, buildings: [solid('a', [block], 9, { kind: 'office' })], streets: [street([-100, -12, 100, -12])] });
   const frame = frameOf(place, 0, 1, propsAndMap(place, 1).doors) as Frame;
   expect(filled(frame, 1, 1).placed).toEqual([]);
+});
+
+test('somebody whose spot is taken stands in the same room, and can walk out of it', () => {
+  const frame = made(block, 'flats', 15);
+  const { plan, placed, map } = filled(frame, 2, 1);
+  const chart = chartOf(map);
+  const roomAt = (x: number, z: number): number | undefined => plan.rooms.find((r) => contains([r.ring, ...r.holes], x, z))?.id;
+  let count = 0;
+  for (const p of placed.filter((t) => stops(pieceOf(t.piece), t.y) && (plan.rooms[t.room]?.area ?? 0) > 3)) {
+    const at = freeIn(plan, map, p);
+    expect(roomAt(at.x, at.z), p.piece).toBe(p.room);
+    expect(chart.size[chart.regionAt(indexAt(map, at.x, at.z), 0)], p.piece).toBeGreaterThan(20);
+    count++;
+  }
+  expect(count).toBeGreaterThan(50);
+  // A free square behind things is no place to be left in.
+  const shut = { x: -1, z: -1 };
+  for (let i = 0; i < map.clear.length && shut.x < 0; i++) if ((map.clear[i] as number) >= 30 && (chart.size[chart.regionAt(i, 0)] as number) < 6) [shut.x, shut.z] = [map.originX + ((i % map.width) + 0.5) * map.cell, map.originZ + (Math.floor(i / map.width) + 0.5) * map.cell];
+  if (shut.x < 0) return;
+  const at = freeIn(plan, map, shut);
+  expect(chart.size[chart.regionAt(indexAt(map, at.x, at.z), 0)]).toBeGreaterThan(20);
 });
