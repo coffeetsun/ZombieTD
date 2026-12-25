@@ -124,7 +124,7 @@ function free({ plot, rng, size, q }: Site, dark: boolean): Steps<{ rects: Rect[
     halls: open ? () => [] : halls,
     finish: open ? (rects) => rects.map((r) => (r.room === 'living' || r.room === 'studio' ? { ...r, entry: true } : r)) : undefined,
     rows: size > 60 && !open ? 0.4 : 0,
-    judge: (m) => judge(m, { dark, needs: FLAT_NEEDS }),
+    judge: (m, limits) => judge(m, { dark, needs: FLAT_NEEDS, limits }),
   } as Search, 340);
 }
 

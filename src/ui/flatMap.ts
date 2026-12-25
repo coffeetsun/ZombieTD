@@ -1,4 +1,5 @@
 import { KIND_TABLE, KINDS } from '../content/kinds.ts';
+import { followFingers } from '../render/fingers.ts';
 import type { Building, PlaceFile, Street } from '../sim/place/shape.ts';
 
 /** The place drawn flat, north up. */
@@ -304,15 +305,14 @@ const LINE = 16;
 
 /**
  * One finger drags, two pinch, the wheel zooms. `middle` zooms about the middle of the screen, for a pin that stays there.
- * `rest` is told when the last finger lifts and when the wheel turns.
+ * `rest` is told when the last finger is gone and when the wheel turns. Gives back how to stop.
  */
 export function attachPanZoom(
   canvas: HTMLCanvasElement,
   get: () => View,
   set: (v: View) => void,
   opts: { middle?: boolean; rest?: () => void } = {},
-): void {
-  const down = new Map<number, { x: number; y: number }>();
+): () => void {
   const sizeOf = (): Size => ({ width: canvas.clientWidth, height: canvas.clientHeight });
   const place = (e: { clientX: number; clientY: number }): { x: number; y: number } => {
     const box = canvas.getBoundingClientRect();
@@ -324,30 +324,32 @@ export function attachPanZoom(
     set(zoomView(get(), size, factor, about.x, about.y));
   };
 
-  canvas.addEventListener('pointerdown', (e) => {
-    down.set(e.pointerId, place(e));
-    canvas.setPointerCapture(e.pointerId);
-  });
-  canvas.addEventListener('pointermove', (e) => {
-    const was = down.get(e.pointerId);
-    if (was === undefined) return;
-    const now = place(e);
-    down.set(e.pointerId, now);
-    const share = 1 / down.size;
-    set(panView(get(), (now.x - was.x) * share, (now.y - was.y) * share));
-    if (down.size !== 2) return;
-    const other = [...down].find(([id]) => id !== e.pointerId)?.[1];
-    if (other === undefined) return;
-    const before = Math.hypot(was.x - other.x, was.y - other.y);
-    const after = Math.hypot(now.x - other.x, now.y - other.y);
-    if (before > 0 && after > 0) zoom(before / after, { x: (now.x + other.x) / 2, y: (now.y + other.y) / 2 });
-  });
-  const lift = (e: PointerEvent): void => {
-    if (down.delete(e.pointerId) && down.size === 0) opts.rest?.();
-  };
-  canvas.addEventListener('pointerup', lift);
-  canvas.addEventListener('pointercancel', lift);
-  canvas.addEventListener('lostpointercapture', lift);
+  const off = new AbortController();
+  const down = followFingers<{ x: number; y: number }>(
+    canvas,
+    {
+      down(e) {
+        canvas.setPointerCapture(e.pointerId);
+        return place(e);
+      },
+      move(e, was) {
+        const now = place(e);
+        down.set(e.pointerId, now);
+        const share = 1 / down.size;
+        set(panView(get(), (now.x - was.x) * share, (now.y - was.y) * share));
+        if (down.size !== 2) return;
+        const other = [...down].find(([id]) => id !== e.pointerId)?.[1];
+        if (other === undefined) return;
+        const before = Math.hypot(was.x - other.x, was.y - other.y);
+        const after = Math.hypot(now.x - other.x, now.y - other.y);
+        if (before > 0 && after > 0) zoom(before / after, { x: (now.x + other.x) / 2, y: (now.y + other.y) / 2 });
+      },
+      gone() {
+        if (down.size === 0) opts.rest?.();
+      },
+    },
+    off.signal,
+  );
   canvas.addEventListener(
     'wheel',
     (e) => {
@@ -356,15 +358,17 @@ export function attachPanZoom(
       zoom(Math.exp(points * (e.ctrlKey ? WHEEL_PINCH : WHEEL)), place(e));
       opts.rest?.();
     },
-    { passive: false },
+    { passive: false, signal: off.signal },
   );
+  return () => off.abort();
 }
 
-/** Keeps a canvas as sharp as the screen and draws it at most once a frame. */
-export function liveCanvas(canvas: HTMLCanvasElement, draw: (ctx: CanvasRenderingContext2D, size: Size) => void): () => void {
-  let waiting = false;
+/** Keeps a canvas as sharp as the screen and draws it at most once a frame. Whoever takes the canvas away must stop it. */
+export function liveCanvas(canvas: HTMLCanvasElement, draw: (ctx: CanvasRenderingContext2D, size: Size) => void): { draw(): void; stop(): void } {
+  let waiting: number | null = null;
+  let stopped = false;
   const now = (): void => {
-    waiting = false;
+    waiting = null;
     const size = { width: canvas.clientWidth, height: canvas.clientHeight };
     const ctx = canvas.getContext('2d');
     if (ctx === null || size.width === 0 || size.height === 0) return;
@@ -374,10 +378,17 @@ export function liveCanvas(canvas: HTMLCanvasElement, draw: (ctx: CanvasRenderin
     draw(ctx, size);
   };
   const ask = (): void => {
-    if (waiting) return;
-    waiting = true;
-    requestAnimationFrame(now);
+    if (!stopped) waiting ??= requestAnimationFrame(now);
   };
-  new ResizeObserver(ask).observe(canvas);
-  return ask;
+  const watcher = new ResizeObserver(ask);
+  watcher.observe(canvas);
+  return {
+    draw: ask,
+    stop() {
+      stopped = true;
+      watcher.disconnect();
+      if (waiting !== null) cancelAnimationFrame(waiting);
+      waiting = null;
+    },
+  };
 }

@@ -1,3 +1,4 @@
+import { runAll, type Steps } from '../../core/steps.ts';
 import type { PlaceFile, Street } from '../place/shape.ts';
 import { solidsOf } from './solids.ts';
 
@@ -15,7 +16,19 @@ const CELL = 16;
 /** In front of a wall is within 60 degrees of straight out of it. */
 const AHEAD = 0.5;
 
-export function lookAround(place: PlaceFile): Around {
+const known = new WeakMap<PlaceFile, Around>();
+
+/** Worked out once for a place. */
+export function* aroundSteps(place: PlaceFile): Steps<Around> {
+  const found = known.get(place) ?? (yield* lookAround(place));
+  known.set(place, found);
+  return found;
+}
+
+export const aroundOf = (place: PlaceFile): Around => runAll(aroundSteps(place));
+
+function* lookAround(place: PlaceFile): Steps<Around> {
+  const total = place.buildings.length + place.streets.length;
   const solids: { building: number; rings: number[][]; base: number; height: number; box: [number, number, number, number] }[] = [];
   const solidCells = new Map<number, number[]>();
   const key = (cx: number, cz: number): number => (cx + 4096) * 8192 + cz + 4096;
@@ -28,7 +41,8 @@ export function lookAround(place: PlaceFile): Around {
       }
     }
   };
-  place.buildings.forEach((b, building) => {
+  for (const [building, b] of place.buildings.entries()) {
+    if (building % 200 === 199) yield { done: building, total };
     for (const { rings, base, height } of solidsOf(b)) {
       const ring = rings[0] ?? [];
       const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
@@ -42,11 +56,12 @@ export function lookAround(place: PlaceFile): Around {
       if (ring.length < 6) continue;
       put(solidCells, ...box, solids.push({ building, rings, base, height, box }) - 1);
     }
-  });
+  }
 
   const pieces: { street: Street; ax: number; az: number; dx: number; dz: number; long: number }[] = [];
   const pieceCells = new Map<number, number[]>();
-  for (const street of place.streets) {
+  for (const [n, street] of place.streets.entries()) {
+    if (n % 200 === 0) yield { done: place.buildings.length + n, total };
     if (street.level !== 'ground') continue;
     for (let i = 0; i + 3 < street.pts.length; i += 2) {
       const [ax, az, bx, bz] = [street.pts[i], street.pts[i + 1], street.pts[i + 2], street.pts[i + 3]] as [number, number, number, number];

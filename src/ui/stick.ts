@@ -1,3 +1,4 @@
+import { followFingers } from '../render/fingers.ts';
 import { h } from './dom.ts';
 
 /** Metres a second. */
@@ -58,7 +59,8 @@ export function attachStick(canvas: HTMLElement, root: HTMLElement): Stick {
   let drag: Steer['drag'] = null;
 
   const takes = (e: PointerEvent): boolean =>
-    e.pointerType !== 'mouse' && (thumb === null || thumb.id === e.pointerId) && inStickCorner(e.clientX, e.clientY, { width: canvas.clientWidth, height: canvas.clientHeight });
+    // With a first finger on the glass there is no thumb any more, even if nobody has said so yet.
+    e.pointerType !== 'mouse' && (thumb === null || e.isPrimary || thumb.id === e.pointerId) && inStickCorner(e.clientX, e.clientY, { width: canvas.clientWidth, height: canvas.clientHeight });
   const show = (): void => {
     ring.classList.toggle('held', thumb !== null);
     ring.style.left = thumb ? `${thumb.x}px` : '';
@@ -74,27 +76,26 @@ export function attachStick(canvas: HTMLElement, root: HTMLElement): Stick {
 
   const off = new AbortController();
   const on = { signal: off.signal };
-  canvas.addEventListener(
-    'pointerdown',
-    (e) => {
-      if (thumb !== null || !takes(e)) return;
-      thumb = { id: e.pointerId, x: e.clientX, y: e.clientY };
-      drag = { dx: 0, dy: 0 };
-      canvas.setPointerCapture(e.pointerId);
-      show();
+  followFingers<true>(
+    canvas,
+    {
+      down(e) {
+        if (thumb !== null || !takes(e)) return null;
+        thumb = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        drag = { dx: 0, dy: 0 };
+        canvas.setPointerCapture(e.pointerId);
+        show();
+        return true;
+      },
+      move(e) {
+        if (thumb === null) return;
+        drag = { dx: (e.clientX - thumb.x) / RING, dy: (e.clientY - thumb.y) / RING };
+        show();
+      },
+      gone: letGo,
     },
-    on,
+    off.signal,
   );
-  canvas.addEventListener(
-    'pointermove',
-    (e) => {
-      if (thumb?.id !== e.pointerId) return;
-      drag = { dx: (e.clientX - thumb.x) / RING, dy: (e.clientY - thumb.y) / RING };
-      show();
-    },
-    on,
-  );
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) canvas.addEventListener(type, (e) => thumb?.id === e.pointerId && letGo(), on);
   window.addEventListener(
     'keydown',
     (e) => {
@@ -105,11 +106,8 @@ export function attachStick(canvas: HTMLElement, root: HTMLElement): Stick {
     on,
   );
   window.addEventListener('keyup', (e) => keys.delete(e.code), on);
-  // A key or a thumb lifted while the page is away is never heard of.
-  const all = (): void => {
-    keys.clear();
-    letGo();
-  };
+  // A key lifted while the page is away is never heard of.
+  const all = (): void => keys.clear();
   window.addEventListener('blur', all, on);
   document.addEventListener('visibilitychange', all, on);
 

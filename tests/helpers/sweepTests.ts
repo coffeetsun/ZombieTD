@@ -1,0 +1,47 @@
+import { describe, expect, test } from 'vitest';
+import type { Landmark } from './landmarks.ts';
+import { SAMPLES, sweep, type Swept } from './sweep.ts';
+
+/** Outlines are what they are: a few houses are too narrow or too crooked for all of it. In the middle of Boston most are. */
+const AWKWARD: Partial<Record<Landmark, number>> = { levittown: 0.03, 'marina-bay-sands': 0.2, 'sapporo-station': 0.2 };
+
+/** What must be so of every floor in one part of a landmark: see `sweep`. A file for each part, so that they run side by side. */
+export function sweepTests(name: Landmark, group: 'homes' | 'others' | 'rest', part = 0, parts = 1): void {
+  describe(`${name}, ${group} ${part + 1} of ${parts}`, () => {
+    let swept: Swept | null = null;
+    const all = (): Swept => (swept ??= sweep(name, group, part, parts));
+
+    test('every floor can be walked', () => {
+      const { floors, fell, wrong } = all().walked;
+      expect(floors).toBeGreaterThan(0);
+      expect(wrong).toEqual([]);
+      expect(fell / floors).toBeLessThan(0.02);
+    }, 240_000);
+
+    if (group !== 'rest' && SAMPLES[name][group]) test('its rooms are furnished, and one can walk in them', () => {
+      const { wrong, lack, rooms, floors } = all().furnished;
+      expect(floors).toBeGreaterThan(5);
+      expect(wrong).toEqual([]);
+      // A few rooms are too narrow for what belongs in them.
+      expect(lack.length / rooms, lack.join('\n')).toBeLessThan(0.025);
+    }, 240_000);
+
+    const most = AWKWARD[name];
+    if (group === 'homes' && part === 0 && most !== undefined) test('its houses are houses', () => {
+      const { count, awkward } = all().houses;
+      expect(count).toBeGreaterThan(3);
+      expect(awkward.length / count, awkward.join('\n')).toBeLessThan(most);
+    }, 240_000);
+
+    if (group === 'homes' && SAMPLES[name].blocks) test('its blocks of flats are lived in, not stored in', () => {
+      const b = all().blocks;
+      expect(b.cutOff).toEqual([]);
+      expect(b.lack).toEqual([]);
+      expect(b.share.get('store') ?? 0).toBeLessThan(0.1);
+      expect(b.largest.size, b.largest.where).toBeLessThanOrEqual(40);
+      // On a wall against another building windows come by chance, floor by floor.
+      expect(b.dark.length / b.homes, b.dark.join()).toBeLessThan(0.04);
+      expect(b.fell / b.floors).toBeLessThan(0.02);
+    }, 240_000);
+  });
+}

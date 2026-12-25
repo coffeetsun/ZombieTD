@@ -8,6 +8,7 @@ import { defaultLook } from '../sim/person/look.ts';
 import { inLift } from '../sim/building/pickInside.ts';
 import { type PlaceFile, PlaceSchema } from '../sim/place/shape.ts';
 import type { Save } from '../sim/save/shape.ts';
+import type { Hold } from '../sim/save/store.ts';
 import { showNewGame } from '../ui/newGame.ts';
 import { fatal, notify } from '../ui/notice.ts';
 import type { Stick } from '../ui/stick.ts';
@@ -15,6 +16,7 @@ import '../ui/style.css';
 import { showTitle } from '../ui/title.ts';
 import { installDebug } from './debug.ts';
 import { createMapSource } from './fetch/source.ts';
+import { createHolds } from './holds.ts';
 import { openWorld, startPlay, type View, type World } from './play.ts';
 import { openSaves } from './saves.ts';
 import { parseShot } from './shotMode.ts';
@@ -111,12 +113,13 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
   }
   if (shot?.ui !== false && !shot?.place) {
     const store = await openSaves();
+    const holds = createHolds();
     const chosen = await store.readSetting(QUALITY_SETTING);
     let quality = QUALITIES.find((q) => q === chosen) ?? firstQuality(navigator.hardwareConcurrency);
     const seed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
     /** Choosing a place covers the whole screen, so the 3D picture behind it rests. */
     const wake = (): void => (shot ? undefined : stage.start());
-    const start = (save: Save): void => {
+    const start = (save: Save, hold: Hold): void => {
       place = save.place;
       grey.visible = save.place === null;
       setOrbit(DEFAULT_ORBIT);
@@ -128,6 +131,7 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
         ui,
         store,
         save,
+        hold,
         quality,
         setQuality(next) {
           quality = next;
@@ -136,11 +140,11 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
         },
         setStick: (next) => (stick = next),
         setWorld: (next) => (world = next),
-        leave() {
+        leave(note) {
           grey.visible = true;
           setOrbit(DEFAULT_ORBIT);
           wake();
-          toTitle();
+          toTitle(note);
         },
       });
     };
@@ -150,10 +154,10 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
     };
     const newGame = (): void => {
       stage.stop();
-      showNewGame(ui, { map: createMapSource(), store, now: () => Date.now(), seed }, { start, cancel });
+      showNewGame(ui, { map: createMapSource(), store, now: () => Date.now(), seed }, { start: (save) => void holds.take(save.id).then((hold) => start(save, hold)), cancel });
     };
-    const toTitle = (): void => void showTitle(ui, store, { start, newGame }).catch(() => notify(S.actionFailed));
-    await showTitle(ui, store, { start, newGame });
+    const toTitle = (note?: string): void => void showTitle(ui, store, holds, { start, newGame }, note).catch(() => notify(S.actionFailed));
+    await showTitle(ui, store, holds, { start, newGame });
   }
   if (shot) {
     stage.frame(0);

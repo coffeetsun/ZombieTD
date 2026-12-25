@@ -15,16 +15,27 @@ export interface Verdict {
   cost: number;
   /** What is wrong with it, or null when it is a home. */
   flaw: string | null;
+  /** It was of no use already before all of it was looked at: it costs that much at least. */
+  part?: true;
 }
+
+/** The costs from which on a home is of no use to whoever asks, and one with a flaw. */
+export interface Limits {
+  cost: number;
+  flawed: number;
+}
+export const ALL: Limits = { cost: Infinity, flawed: Infinity };
+export const isUseless = ({ cost, flaw }: Verdict, limits: Limits): boolean => cost >= limits.cost || (flaw !== null && cost >= limits.flawed);
+
 const WRONG = 10;
 
 /**
  * How good a cut home is. `begins` are the rooms that one comes into, where that is not the one
  * behind the front door. In a `wide` house rooms may be so many times larger. `suite` lets
  * the only bedroom have the bathroom to itself. `snug` rooms may be so
- * many metres narrower.
+ * many metres narrower. One that is useless by the `limits` is not looked at any further.
  */
-export function judge(m: Measured, { dark = false, begins = null, needs = [], wide = 1, suite = false, snug = 0.12 }: { snug?: number; wide?: number; suite?: boolean; dark?: boolean; begins?: readonly number[] | null; needs?: readonly (readonly string[])[] } = {}): Verdict {
+export function judge(m: Measured, { dark = false, begins = null, needs = [], wide = 1, suite = false, snug = 0.12, limits = ALL }: { limits?: Limits; snug?: number; wide?: number; suite?: boolean; dark?: boolean; begins?: readonly number[] | null; needs?: readonly (readonly string[])[] } = {}): Verdict {
   const { rooms } = m;
   const out: Verdict = { cost: 0, flaw: null };
   const wrong = (flaw: string, much = 0): void => {
@@ -65,6 +76,7 @@ export function judge(m: Measured, { dark = false, begins = null, needs = [], wi
   for (const uses of needs) if (!rooms.some((r) => uses.includes(r.use))) wrong(`no ${uses[0]}`, 5);
   if (living > 0 && bedroom > living) out.cost += 0.8;
   out.cost += Math.max(0, halls / Math.max(1, whole) - 0.16) * 8;
+  if (isUseless(out, limits)) return { ...out, part: true };
   // From the front door on: everything must be reached, and a bathroom without going through a bedroom.
   const n = rooms.length;
   const useOf = (i: number): string => (rooms[i] as { use: string }).use;

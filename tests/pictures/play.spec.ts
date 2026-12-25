@@ -140,3 +140,47 @@ test('a tap on the area map closes it and walks there', async ({ page }) => {
   await expect(page.locator('.areamap')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.__debug?.path()?.points.length ?? 0)).toBeGreaterThan(1);
 });
+
+test('a finger that the system took away without a word spoils nothing that comes after it', async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 480 });
+  await play(page);
+  const touch = await fingers(page);
+  const path = () => page.evaluate(() => window.__debug?.path() ?? null);
+  const orbit = () => page.evaluate(() => window.__debug?.orbit() ?? { yaw: 0, pitch: 0, distance: 0 });
+  // Somewhere on the picture, and with the thumb: both are still down as far as the page was told.
+  const leave = (blur: boolean) =>
+    page.evaluate((away) => {
+      const stage = document.querySelector('#stage') as HTMLElement;
+      stage.setPointerCapture = () => undefined;
+      for (const [pointerId, clientX, clientY] of [[920, 500, 100], [921, 90, 400]] as const) stage.dispatchEvent(new PointerEvent('pointerdown', { pointerId, clientX, clientY, pointerType: 'touch', button: 0, buttons: 1, bubbles: true }));
+      if (away) window.dispatchEvent(new Event('blur'));
+    }, blur);
+  for (const blur of [true, false]) {
+    await leave(blur);
+    await page.touchscreen.tap(450, 150);
+    await expect.poll(path, `a tap, ${blur}`).not.toBeNull();
+    await leave(blur);
+    const before = await orbit();
+    await touch.down({ x: 500, y: 200, id: 5 });
+    await touch.move({ x: 440, y: 240, id: 5 });
+    await touch.move({ x: 380, y: 280, id: 5 });
+    await expect.poll(async () => (await orbit()).yaw, `a drag, ${blur}`).toBeGreaterThan(before.yaw + 0.2);
+    expect((await orbit()).pitch).toBe(before.pitch);
+    await touch.up();
+    await leave(blur);
+    await touch.down({ x: 300, y: 100, id: 6 });
+    await touch.down({ x: 300, y: 100, id: 6 }, { x: 400, y: 100, id: 7 });
+    await touch.move({ x: 250, y: 100, id: 6 }, { x: 450, y: 100, id: 7 });
+    await expect.poll(async () => (await orbit()).distance, `a pinch, ${blur}`).toBeLessThan(before.distance * 0.7);
+    await touch.move({ x: 300, y: 100, id: 6 }, { x: 400, y: 100, id: 7 });
+    await touch.up();
+  }
+  // The thumb steers too, and does not turn the camera.
+  await leave(false);
+  const [from, looked] = [await person(page), (await orbit()).yaw];
+  await touch.down({ x: 100, y: 400, id: 8 });
+  await touch.move({ x: 100, y: 350, id: 8 });
+  await expect.poll(async () => Math.hypot((await person(page)).x - from.x, (await person(page)).z - from.z)).toBeGreaterThan(0.5);
+  expect((await orbit()).yaw).toBe(looked);
+  await touch.up();
+});

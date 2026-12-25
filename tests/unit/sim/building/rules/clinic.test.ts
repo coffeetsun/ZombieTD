@@ -3,14 +3,14 @@ import { type Frame, frameOf } from '../../../../../src/sim/building/frame.ts';
 import type { FloorPlan, Room } from '../../../../../src/sim/building/plan.ts';
 import { planFloor } from '../../../../../src/sim/building/rules/index.ts';
 import { windowsOf } from '../../../../../src/sim/building/windows.ts';
-import { propsAndMap } from '../../../../../src/sim/city/props.ts';
 import type { Building } from '../../../../../src/sim/place/shape.ts';
 import { planFlaws } from '../../../../helpers/floors.ts';
 import { solid, square, street, town } from '../../../../helpers/places.ts';
+import { doorsOn } from '../../../../helpers/city.ts';
 
 function made(ring: number[], floors: number, seed = 1, more: Partial<Building> = {}): Frame {
   const place = town({ radius: 160, buildings: [solid('a', [ring], floors * 4, { kind: 'hospital', floors: Array.from({ length: floors }, () => 4), ...more })], streets: [street([-120, -8, 120, -8])] });
-  const frame = frameOf(place, 0, seed, propsAndMap(place, seed).doors);
+  const frame = frameOf(place, 0, seed, doorsOn(place, seed));
   if (!frame) throw new Error('no frame');
   return frame;
 }

@@ -10,15 +10,15 @@ import { type Leaf, leafLine, leavesIn, OPEN, WIDE_OPEN } from '../../../../src/
 import type { FloorPlan } from '../../../../src/sim/building/plan.ts';
 import { homesOf } from '../../../../src/sim/building/home.ts';
 import { planFloor } from '../../../../src/sim/building/rules/index.ts';
-import { propsAndMap } from '../../../../src/sim/city/props.ts';
 import type { Building } from '../../../../src/sim/place/shape.ts';
 import { cornersOf, lap } from '../../../helpers/furniture.ts';
 import { placeOf, solid, square, street, town } from '../../../helpers/places.ts';
+import { doorsOn } from '../../../helpers/city.ts';
 
 type P = [number, number];
 const made = (b: Building, seed = 1): Frame => {
   const place = town({ radius: 150, buildings: [b], streets: [street([-100, -8, 100, -8])] });
-  const frame = frameOf(place, 0, seed, propsAndMap(place, seed).doors);
+  const frame = frameOf(place, 0, seed, doorsOn(place, seed));
   if (!frame) throw new Error('no frame');
   return frame;
 };
@@ -142,7 +142,7 @@ test('bathrooms are mostly shut, other doors stand as somebody left them, and li
 test('no leaf is in the way of anything on a floor of each landmark', () => {
   for (const [name, building, floor] of [['shibuya-crossing', 195, 1], ['sapporo-station', 18, 2], ['levittown', 15, 0]] as const) {
     const place = placeOf(name);
-    const frame = frameOf(place, building, 1, propsAndMap(place, 1).doors) as Frame;
+    const frame = frameOf(place, building, 1, doorsOn(place, 1)) as Frame;
     const { plan, placed, leaves } = full(frame, floor, 1);
     expect(leaves.length).toBeGreaterThan(name === 'levittown' ? 1 : 20);
     expect(leafFlaws(plan, placed, leaves), name).toEqual([]);
@@ -152,7 +152,7 @@ test('no leaf is in the way of anything on a floor of each landmark', () => {
 test('nobody’s front door meets another, on real floors with other seeds', () => {
   for (const [name, building, floor, seed] of [['bowdoin-square', 80, 2, 2], ['sapporo-station', 18, 2, 3], ['shibuya-crossing', 195, 1, 2], ['shibuya-crossing', 9, 2, 3]] as const) {
     const place = placeOf(name, seed);
-    const frame = frameOf(place, building, seed, propsAndMap(place, seed).doors) as Frame;
+    const frame = frameOf(place, building, seed, doorsOn(place, seed)) as Frame;
     const { plan, placed } = full(frame, floor, seed);
     expect(drawnFlaws(plan, frame, seed, placed), `${name} ${building}/${floor}`).toEqual([]);
   }
@@ -162,7 +162,7 @@ test('a flat over a shop has a front door', () => {
   let homes = 0;
   for (const [building, floor] of [[45, 2], [57, 1]] as const) {
     const place = placeOf('shibuya-crossing', 3);
-    const frame = frameOf(place, building, 3, propsAndMap(place, 3).doors) as Frame;
+    const frame = frameOf(place, building, 3, doorsOn(place, 3)) as Frame;
     const { plan, placed } = full(frame, floor, 3);
     const storey = frame.storeys.find((s) => s.floor === floor) as Frame['storeys'][number];
     const mesh = runAll(insideSteps(plan, frame, storey, frame.kind, 3, placed));

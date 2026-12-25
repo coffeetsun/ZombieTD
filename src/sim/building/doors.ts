@@ -1,10 +1,10 @@
 import type { Kind } from '../../content/kinds.ts';
 import { area, contains } from '../../core/poly.ts';
 import { createRng } from '../../core/rng.ts';
-import { runAll, type Steps } from '../../core/steps.ts';
-import { type Around, lookAround } from '../city/around.ts';
+import { partOf, runAll, type Steps } from '../../core/steps.ts';
+import { type Around, aroundOf, aroundSteps } from '../city/around.ts';
 import { BAY } from '../city/facades.ts';
-import { chartOf } from '../city/chart.ts';
+import { chartSteps } from '../city/chart.ts';
 import { type Regions, regionsOf } from '../city/regions.ts';
 import { solidsOf } from '../city/solids.ts';
 import { indexAt, isFree, openWay, type WalkMap } from '../city/walk.ts';
@@ -65,22 +65,17 @@ interface Found {
   along: number;
 }
 
-const looks = new WeakMap<PlaceFile, Around>();
-const aroundOf = (place: PlaceFile): Around => {
-  const known = looks.get(place) ?? lookAround(place);
-  looks.set(place, known);
-  return known;
-};
-
 const footprint = (b: Building): number =>
   Math.max(...solidsOf(b).filter((s) => s.base < HEADROOM).map((s) => Math.abs(area(s.rings[0] ?? []))), b.parts.length > 0 ? 0 : Math.abs(area(b.rings[0] ?? [])), 0);
 
 /** The doors of one building. The map is not changed: what is shut in gets a door all the same. */
-export function doorsOf(place: PlaceFile, building: number, seed: number, walk: WalkMap, rule: DoorsRule = DOORS_RULE): Door[] {
+export const doorsOf = (place: PlaceFile, building: number, seed: number, walk: WalkMap, rule: DoorsRule = DOORS_RULE): Door[] => runAll(findDoors(place, building, seed, walk, rule));
+
+function* findDoors(place: PlaceFile, building: number, seed: number, walk: WalkMap, rule: DoorsRule): Steps<Door[]> {
   const b = place.buildings[building] as Building;
   const walls = groundWalls(b).filter((w) => w.long > 0);
   if (walls.length === 0) return [];
-  return new Doorman(place, b, building, walls, walk).all(seed, rule);
+  return yield* new Doorman(place, b, building, walls, walk).all(seed, rule);
 }
 
 class Doorman {
@@ -109,7 +104,7 @@ class Doorman {
     this.own = ownGround(b);
   }
 
-  all(seed: number, rule: DoorsRule): Door[] {
+  *all(seed: number, rule: DoorsRule): Steps<Door[]> {
     const { b, walls } = this;
     const size = footprint(b);
     const width: Width = size >= TINY && WIDE.has(b.kind) ? 1.8 : 0.9;
@@ -121,7 +116,7 @@ class Doorman {
       return this.around.facesStreet(x + nx * 0.05, z + nz * 0.05, nx, nz, FACES);
     });
     const front = this.longest((wall) => faces[wall] === true) ?? this.longest((wall) => middles[wall] !== null);
-    const main = front === null ? this.shutIn() : (middles[front] as Found);
+    const main = front === null ? yield* this.shutIn() : (middles[front] as Found);
     this.put('main', main, front === null && (walls[main.wall] as Wall).long < 2.4 ? 0.9 : this.fitting(main, width));
     if (size < TINY || front === null) return this.doors;
 
@@ -271,8 +266,8 @@ class Doorman {
    * For a building nobody can reach: the middle of the longest wall that looks at the most open ground, as long as the
    * way out from there does not lead back through the building.
    */
-  private shutIn(): Found {
-    const ways = wayOut(this.map);
+  private *shutIn(): Steps<Found> {
+    const ways = yield* wayOut(this.map);
     const { radius } = this.place;
     let first: Found | null = null;
     for (const share of [0.5, 0.25, 0.75]) {
@@ -284,8 +279,7 @@ class Doorman {
         return { wall, along, out, open, long: w.long, bad: (inside ? 4 : 0) + (Math.hypot(out.x, out.z) > radius - 1 ? 2 : 0) + (w.long < 1.5 ? 1 : 0) };
       });
       spots.sort((a, b) => a.bad - b.bad || b.open - a.open || b.long - a.long || a.wall - b.wall);
-      const found = spots.find((s) => s.bad < 2 && (share === 0.5 || s.long > 3) && !ways.from(s.out).some(({ x, z }) => this.inside(x, z)));
-      if (found) return found;
+      for (const s of spots) if (s.bad < 2 && (share === 0.5 || s.long > 3) && !(yield* ways.from(s.out)).some(({ x, z }) => this.inside(x, z))) return s;
       first ??= spots[0] ?? null;
     }
     return first as Found;
@@ -313,33 +307,42 @@ function ownGround(b: Building): Own {
 }
 
 const WATER = 2;
+const STOP = { done: 0, total: 1 };
 
 /** Every building's doors. Where nobody could reach one, a way to it is opened on the map. */
 export function* doorSteps(place: PlaceFile, seed: number, walk: WalkMap, rule: DoorsRule = DOORS_RULE): Steps<Door[]> {
   const total = place.buildings.length;
   const doors: Door[] = [];
+  // What every building asks about is worked out first, with stops.
+  yield* partOf(aroundSteps(place), { done: 0, total });
+  yield* partOf(chartSteps(walk), { done: 0, total });
   for (let i = 0; i < total; i++) {
-    if (i % EACH_STEP === 0) yield { done: i, total };
-    doors.push(...doorsOf(place, i, seed, walk, rule));
+    yield { done: i, total };
+    doors.push(...(yield* partOf(findDoors(place, i, seed, walk, rule), { done: i, total })));
   }
   yield { done: total, total };
   const regions = regionsOf(walk);
   const opened = new Set<number>();
-  const lines = doors.flatMap((d) => {
+  const lines: { outside: Own; line: { x: number; z: number }[] }[] = [];
+  for (const [n, d] of doors.entries()) {
+    if (n % 50 === 49) yield { done: total, total };
     const out = outsideOf(d);
-    if (isFree(walk, out.x, out.z, PERSON) && regions.inLargest(out.x, out.z)) return [];
+    if (isFree(walk, out.x, out.z, PERSON) && regions.inLargest(out.x, out.z)) continue;
     const own = ownGround(place.buildings[d.building] as Building);
     const outside = (x: number, z: number): boolean => !own(x, z);
-    const ways = wayOut(walk);
-    return [{ outside, line: ways.from(out).every((s) => outside(s.x, s.z)) ? ways.from(out, opened) : wayAround(walk, out, outside) }];
-  });
-  for (const { outside, line } of lines) openWay(walk, line, outside);
+    const line = function* (): Steps<{ x: number; z: number }[]> {
+      const ways = yield* wayOut(walk);
+      return (yield* ways.from(out)).every((s) => outside(s.x, s.z)) ? yield* ways.from(out, opened) : yield* wayAround(walk, out, outside);
+    };
+    lines.push({ outside, line: yield* partOf(line(), { done: total, total }) });
+  }
+  for (const [n, { outside, line }] of lines.entries()) {
+    if (n % 5 === 4) yield { done: total, total };
+    openWay(walk, line, outside);
+  }
   waysOf.delete(walk);
   return doors;
 }
-
-/** Buildings done between two stops. */
-const EACH_STEP = 25;
 
 export const allDoors = (place: PlaceFile, seed: number, walk: WalkMap, rule: DoorsRule = DOORS_RULE): Door[] => runAll(doorSteps(place, seed, walk, rule));
 
@@ -349,7 +352,7 @@ const SHUT = 4;
 
 interface Ways {
   /** The way from here to the nearest ground from which everything else can be reached, through as little as possible. It ends early on squares that are `opened` already, and adds its own. */
-  from(at: { x: number; z: number }, opened?: Set<number>): { x: number; z: number }[];
+  from(at: { x: number; z: number }, opened?: Set<number>): Steps<{ x: number; z: number }[]>;
 }
 
 const costOf = (map: WalkMap, i: number): number => {
@@ -360,14 +363,16 @@ const costOf = (map: WalkMap, i: number): number => {
 const middleOf = (map: WalkMap, i: number): { x: number; z: number } => ({ x: map.originX + ((i % map.width) + 0.5) * map.cell, z: map.originZ + (Math.floor(i / map.width) + 0.5) * map.cell });
 
 /** The same for one spot, and only through squares that `through` agrees to: for a building that stands in its own way. */
-function wayAround(map: WalkMap, from: { x: number; z: number }, through: (x: number, z: number) => boolean): { x: number; z: number }[] {
+function* wayAround(map: WalkMap, from: { x: number; z: number }, through: (x: number, z: number) => boolean): Steps<{ x: number; z: number }[]> {
   const regions = regionsOf(map);
   const start = indexAt(map, from.x, from.z);
   const best = new Map<number, { cost: number; before: number }>([[start, { cost: 0, before: -1 }]]);
   // Costs are whole numbers, so a list of squares for each cost will do for a queue.
   const lists: number[][] = [[start]];
+  let looked = 0;
   for (let cost = 0; cost < lists.length; cost++) {
     for (const i of lists[cost] ?? []) {
+      if (looked++ % 4000 === 3999) yield STOP;
       if (best.get(i)?.cost !== cost) continue;
       if (regions.isLargest(i)) {
         const line: { x: number; z: number }[] = [];
@@ -390,11 +395,11 @@ function wayAround(map: WalkMap, from: { x: number; z: number }, through: (x: nu
 const waysOf = new WeakMap<WalkMap, { version: number; ways: Ways }>();
 
 /** Grows from the open ground into what is shut, only as far as it is asked about. */
-function wayOut(map: WalkMap): Ways {
+function* wayOut(map: WalkMap): Steps<Ways> {
   const found = waysOf.get(map);
   if (found?.version === map.version) return found.ways;
   const { width, clear, blocked } = map;
-  const chart = chartOf(map);
+  const chart = yield* chartSteps(map);
   const label = chart.label[0];
   const cost = new Uint16Array(clear.length).fill(0xffff);
   /** One more than the way back to the open ground: 0 is where it begins. */
@@ -402,17 +407,21 @@ function wayOut(map: WalkMap): Ways {
   const sides = [-1, 1, -width, width];
   const lists: number[][] = [[]];
   const rim = lists[0] as number[];
-  chart.squaresOf(chart.largest, (i) => {
+  yield STOP;
+  yield* chart.squaresOf(chart.largest, (i) => {
     cost[i] = 0;
     // What is beside open ground and open itself is of the same piece.
     if (!label[i - 1] || !label[i + 1] || !label[i - width] || !label[i + width]) rim.push(i);
   });
   let now = 0;
   let at = 0;
-  const reach = (cell: number): void => {
+  const reach = function* (cell: number): Steps<void> {
+    let looked = 0;
     for (; now < lists.length && (cost[cell] as number) >= now; now++, at = 0) {
       const list = lists[now] ?? [];
       for (; at < list.length; at++) {
+        // Whoever comes in between goes on from here.
+        if (looked++ % 4000 === 3999) yield STOP;
         const i = list[at] as number;
         if (cost[i] !== now) continue;
         for (let k = 0; k < 4; k++) {
@@ -429,11 +438,11 @@ function wayOut(map: WalkMap): Ways {
     }
   };
   const ways: Ways = {
-    from(spot, opened) {
+    *from(spot, opened) {
       let i = indexAt(map, spot.x, spot.z);
       const line = [spot];
       if (i < 0) return line;
-      reach(i);
+      yield* reach(i);
       for (;;) {
         line.push(middleOf(map, i));
         if (back[i] === 0 || opened?.has(i)) return line;

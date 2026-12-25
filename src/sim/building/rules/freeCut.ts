@@ -1,8 +1,8 @@
 import { HOME_ROOMS } from '../../../content/homes.ts';
 import type { Rng } from '../../../core/rng.ts';
 import type { Steps } from '../../../core/steps.ts';
-import type { Measured, Plot, Rect } from '../plot.ts';
-import type { Verdict } from './judge.ts';
+import { type Measured, nearestOf, type Plot, type Rect } from '../plot.ts';
+import { ALL, isUseless, type Limits, type Verdict } from './judge.ts';
 
 /**
  * Cutting a home of any shape: halls are laid first, and what is around them is halved again and again until every
@@ -18,21 +18,39 @@ export interface Wanted {
 const FAR = 50;
 
 const CELL = 0.5;
+/** Which squares of a plot are floor. */
+interface Floor {
+  cols: number;
+  rows: number;
+  free: Uint8Array;
+}
+const floors = new WeakMap<Plot, Floor>();
+function floorOf(plot: Plot): Floor {
+  const known = floors.get(plot);
+  if (known) return known;
+  const [cols, rows] = [Math.ceil(plot.wide / CELL) + 1, Math.ceil(plot.deep / CELL) + 1];
+  const floor: Floor = { cols, rows, free: Uint8Array.from({ length: cols * rows }, (_, i) => (plot.holds(((i % cols) + 0.5) * CELL, (Math.floor(i / cols) + 0.5) * CELL) ? 1 : 0)) };
+  floors.set(plot, floor);
+  return floor;
+}
+
 /** How much free floor lies in a box, by squares. */
 class Tally {
   private readonly sums: Float64Array;
   private readonly cols: number;
   private readonly rows: number;
   constructor(plot: Plot, halls: readonly Rect[]) {
-    this.cols = Math.ceil(plot.wide / CELL) + 1;
-    this.rows = Math.ceil(plot.deep / CELL) + 1;
+    const floor = floorOf(plot);
+    [this.cols, this.rows] = [floor.cols, floor.rows];
     const wide = this.cols + 1;
     this.sums = new Float64Array(wide * (this.rows + 1));
     for (let r = 0; r < this.rows; r++) {
       let row = 0;
+      const q = (r + 0.5) * CELL;
+      const over = halls.filter(({ box }) => q > box[1] && q < box[3]);
       for (let c = 0; c < this.cols; c++) {
-        const [p, q] = [(c + 0.5) * CELL, (r + 0.5) * CELL];
-        if (plot.holds(p, q) && !halls.some(({ box }) => p > box[0] && p < box[2] && q > box[1] && q < box[3])) row++;
+        const p = (c + 0.5) * CELL;
+        if (floor.free[r * this.cols + c] === 1 && !over.some(({ box }) => p > box[0] && p < box[2])) row++;
         this.sums[(r + 1) * wide + c + 1] = (this.sums[r * wide + c + 1] as number) + row;
       }
     }
@@ -154,7 +172,7 @@ function layOut(plot: Plot, tree: Tree, halls: readonly Rect[]): Rect[] {
     }
     const wanted = (low + high) / 2;
     // Along a corner of the walls, when there is one about there.
-    const corner = t.corner ? (alongP ? plot.turnsP : plot.turnsQ).filter((v) => Math.abs(v - wanted) < (to - from) * 0.2 && v > from + 0.8 && v < to - 0.8).sort((a, b) => Math.abs(a - wanted) - Math.abs(b - wanted))[0] : undefined;
+    const corner = t.corner ? nearestOf(alongP ? plot.turnsP : plot.turnsQ, wanted, (to - from) * 0.2, (v) => v > from + 0.8 && v < to - 0.8) : undefined;
     const spine = t.spine ? middle(halls, alongP) : null;
     const at = spine !== null && spine > from + 1 && spine < to - 1 ? spine : corner ?? plot.free(Math.round(wanted * 20) / 20, alongP ? 'p' : 'q');
     halve(t.a, alongP ? [box[0], box[1], at, box[3]] : [box[0], box[1], box[2], at]);
@@ -197,10 +215,10 @@ function middle(halls: readonly Rect[], alongP: boolean): number | null {
 }
 
 /** Gives what a stair or a hall cuts off from its room to the room beside it, or makes a closet of it. */
-function mended(plot: Plot, rects: readonly Rect[], count: number): Rect[] {
+function mended(plot: Plot, rects: readonly Rect[], count: number, apart: ReturnType<Plot['apart']>): Rect[] {
   const out = rects.slice(0, rects.length - count);
   const halls = rects.slice(rects.length - count);
-  for (const { box, size, beside } of plot.apart(rects)) {
+  for (const { box, size, beside } of apart) {
     const next = [...beside].filter(([name]) => name !== 'entry' && name !== 'landing' && !name.startsWith('nook')).sort((a, b) => b[1] - a[1])[0];
     const other = next && out.find((r) => r.room === next[0]);
     const edge = (v: number, most: number): number => (v <= 0.3 ? -FAR : v >= most - 0.3 ? FAR : v);
@@ -221,7 +239,7 @@ export interface Search {
   rows?: number;
   /** How much worse a step may be at first and still be taken. */
   heat?: number;
-  judge: (m: Measured) => Verdict;
+  judge: (m: Measured, limits: Limits) => Verdict;
 }
 
 const copyOf = (t: Tree): Tree => ('leaf' in t ? { leaf: t.leaf } : { ...t, a: copyOf(t.a), b: copyOf(t.b) });
@@ -233,14 +251,20 @@ export function* search(plot: Plot, rng: Rng, { rooms, halls, finish = (r) => r,
     const k = rng.int(0, i);
     [order[i], order[k]] = [order[k] as Wanted, order[i] as Wanted];
   }
-  const make = (t: Tree, h: readonly Rect[]): { tree: Tree; hall: readonly Rect[]; rects: Rect[]; verdict: Verdict } => {
-    let rects = finish(layOut(plot, t, h));
-    let m = plot.measure(rects);
-    if (m.loose.some((v) => v > 0.4)) {
-      rects = finish(mended(plot, rects, h.length));
-      m = plot.measure(rects);
-    }
-    return { tree: t, hall: h, rects, verdict: judge(m) };
+  /** Most tries come out as one that was there before, or so near to it that nobody could measure the difference. */
+  const known = new Map<string, { apart: ReturnType<Plot['apart']> | null; m: Measured; verdict: Verdict }>();
+  const make = (t: Tree, h: readonly Rect[], limits = ALL): { tree: Tree; hall: readonly Rect[]; rects: Rect[]; verdict: Verdict } => {
+    const drawn = finish(layOut(plot, t, h));
+    const name = plot.nameOf(drawn);
+    let made = known.get(name);
+    if (!made) {
+      let m = plot.measure(drawn);
+      const apart = m.loose.some((v) => v > 0.4) ? plot.apart(drawn, m) : null;
+      if (apart) m = plot.measure(finish(mended(plot, drawn, h.length, apart)));
+      made = { apart, m, verdict: judge(m, limits) };
+      known.set(name, made);
+    } else if (made.verdict.part && !isUseless(made.verdict, limits)) made.verdict = judge(made.m, limits);
+    return { tree: t, hall: h, rects: made.apart ? finish(mended(plot, drawn, h.length, made.apart)) : drawn, verdict: made.verdict };
   };
   const long = (plot.wide * plot.wide) / (plot.wide * plot.wide + plot.deep * plot.deep);
   const first = halls(null);
@@ -252,7 +276,7 @@ export function* search(plot: Plot, rng: Rng, { rooms, halls, finish = (r) => r,
   let still = 0;
   const good: { rects: Rect[]; cost: number }[] = best.verdict.flaw === null ? [{ rects: best.rects, cost: best.verdict.cost }] : [];
   for (let i = 1; i < steps; i++) {
-    if (i % 16 === 0) yield { done: i, total: steps };
+    if (i % 4 === 0) yield { done: i, total: steps };
     // Some beginnings lead nowhere. Another one is the better use of the time.
     if (i === 130 && best.verdict.flaw !== null && best.verdict.cost > 40) break;
     let tree = copyOf(now.tree);
@@ -283,9 +307,10 @@ export function* search(plot: Plot, rng: Rng, { rooms, halls, finish = (r) => r,
       const node = rng.pick(nodes);
       node.corner = !node.corner;
     } else hall = halls(rng.next() < 0.7 ? hall : null);
-    const next = make(tree, hall);
     // Sometimes a step back, or it would stay in the first hollow it finds.
-    if (next.verdict.cost < now.verdict.cost + heat * (1 - i / steps) * rng.next()) now = next;
+    const most = now.verdict.cost + heat * (1 - i / steps) * rng.next();
+    const next = make(tree, hall, { cost: Math.max(most, best.verdict.cost + 1.5), flawed: most });
+    if (next.verdict.cost < most) now = next;
     if (next.verdict.flaw === null && next.verdict.cost < best.verdict.cost + 1.5) good.push({ rects: next.rects, cost: next.verdict.cost });
     if (next.verdict.cost < best.verdict.cost - 0.05) [best, still] = [next, 0];
     else if (++still > 40 && best.verdict.flaw === null) break;

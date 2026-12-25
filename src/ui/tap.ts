@@ -1,3 +1,4 @@
+import { followFingers } from '../render/fingers.ts';
 import { TAP_MS, TAP_PX } from '../render/orbit.ts';
 import { inStickCorner } from './stick.ts';
 
@@ -60,11 +61,19 @@ export function attachTaps(el: HTMLElement, onTap: (x: number, y: number, double
   const taps = createTaps(() => (corner ? { width: el.clientWidth, height: el.clientHeight } : none), onTap);
   const off = new AbortController();
   const finger = (e: PointerEvent): Finger => ({ id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp, mouse: e.pointerType === 'mouse' });
-  const listen = (type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel', act: (e: PointerEvent) => void): void => el.addEventListener(type, act, { signal: off.signal });
-  // Only the first button of a mouse taps. The others turn and tilt.
-  listen('pointerdown', (e) => e.button === 0 && taps.down(finger(e)));
-  listen('pointermove', (e) => taps.move(finger(e)));
-  listen('pointerup', (e) => taps.up(finger(e)));
-  listen('pointercancel', (e) => taps.cancel(e.pointerId));
+  followFingers<true>(
+    el,
+    {
+      down(e) {
+        // Only the first button of a mouse taps. The others turn and tilt.
+        if (e.button !== 0) return null;
+        taps.down(finger(e));
+        return true;
+      },
+      move: (e) => taps.move(finger(e)),
+      gone: (id, _, lifted) => (lifted ? taps.up(finger(lifted)) : taps.cancel(id)),
+    },
+    off.signal,
+  );
   return () => off.abort();
 }

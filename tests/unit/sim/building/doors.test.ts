@@ -6,6 +6,8 @@ import { buildWalkMap, isFree, type WalkMap } from '../../../../src/sim/city/wal
 import type { PlaceFile, PlacePoint } from '../../../../src/sim/place/shape.ts';
 import { LANDMARKS } from '../../../helpers/landmarks.ts';
 import { fullSize, placeOf, solid, square, street, town } from '../../../helpers/places.ts';
+import { doorsOn } from '../../../helpers/city.ts';
+import { propsAndMap } from '../../../../src/sim/city/props.ts';
 
 const make = (place: PlaceFile, seed = 1): { doors: Door[]; map: WalkMap } => {
   const map = buildWalkMap(place);
@@ -177,3 +179,8 @@ test('a full-size place has its doors quickly', () => {
   // In this made-up place buildings stand in each other, so most of them need a way opened: many more than any real one.
   expect(took).toBeLessThan(9000);
 }, 20_000);
+
+test('the doors are the same whether or not anything else is put into the streets', () => {
+  const place = placeOf('levittown');
+  for (const rule of [1, 2] as const) expect(doorsOn(place, 1, rule)).toEqual(propsAndMap(place, 1, rule).doors);
+});

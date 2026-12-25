@@ -172,11 +172,15 @@ class Doors {
   /** Whether somebody has room to stand here, away from walls and slopes. */
   private roomy(x: number, z: number, more: number): boolean {
     for (const r of this.runs) {
-      const thick = r.a < 0 || r.b < 0 ? OUTER : INNER / 2;
-      const [dx, dz] = [r.bx - r.ax, r.bz - r.az];
+      const least = (r.a < 0 || r.b < 0 ? OUTER : INNER / 2) + PERSON;
+      // Most walls are nowhere near.
+      if (x + least < Math.min(r.ax, r.bx) || x - least > Math.max(r.ax, r.bx) || z + least < Math.min(r.az, r.bz) || z - least > Math.max(r.az, r.bz)) continue;
+      const dx = r.bx - r.ax;
+      const dz = r.bz - r.az;
       const t = Math.max(0, Math.min(1, ((x - r.ax) * dx + (z - r.az) * dz) / (dx * dx + dz * dz)));
-      const [ox, oz] = [x - r.ax - dx * t, z - r.az - dz * t];
-      if (ox * ox + oz * oz < (thick + PERSON) ** 2) return false;
+      const ox = x - r.ax - dx * t;
+      const oz = z - r.az - dz * t;
+      if (ox * ox + oz * oz < least ** 2) return false;
     }
     return this.cores.every((c) => offBox(c, [c.land, -c.lane, longOf(c), c.lane], x, z) >= PERSON - 0.05 + more);
   }

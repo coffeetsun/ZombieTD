@@ -1,30 +1,24 @@
 import { describe, expect, test } from 'vitest';
 import type { Building } from '../../../../src/sim/place/shape.ts';
 import { sizeOf } from '../../../../src/core/planar.ts';
-import { contains, distanceToRing } from '../../../../src/core/poly.ts';
-import { at, corners, liftBox, longOf, offBox, stairBox, turnsOf } from '../../../../src/sim/building/cores.ts';
+import { contains } from '../../../../src/core/poly.ts';
+import { at, longOf, offBox, stairBox, turnsOf } from '../../../../src/sim/building/cores.ts';
 import type { Door } from '../../../../src/sim/building/doors.ts';
 import { type Frame, frameOf } from '../../../../src/sim/building/frame.ts';
 import { joined } from '../../../../src/sim/building/outline.ts';
-import { propsAndMap } from '../../../../src/sim/city/props.ts';
-import { LANDMARKS } from '../../../helpers/landmarks.ts';
-import { placeOf, solid, square, street, town } from '../../../helpers/places.ts';
+import { stairsInside } from '../../../helpers/frames.ts';
+import { solid, square, street, town } from '../../../helpers/places.ts';
+import { doorsOn } from '../../../helpers/city.ts';
 
 const L = [0, 0, 40, 0, 40, 14, 14, 14, 14, 40, 0, 40];
 
 function made(b: Building, seed = 1): Frame {
   const place = town({ radius: 150, buildings: [b], streets: [street([-100, -8, 100, -8])] });
-  const frame = frameOf(place, 0, seed, propsAndMap(place, seed).doors);
+  const frame = frameOf(place, 0, seed, doorsOn(place, seed));
   if (!frame) throw new Error('no frame');
   return frame;
 }
 
-/** Every corner of a stair and its lift is inside every storey it serves. */
-function inside(frame: Frame): boolean {
-  return frame.cores.every((c) =>
-    frame.storeys.filter((s) => s.floor >= c.from && s.floor <= c.to).every((s) =>
-      [stairBox(c), liftBox(c)].every((box) => box === null || corners(c, box, 0.2).every(([x, z]) => s.shapes.some((shape) => contains(shape, x, z))))));
-}
 
 describe('storeys', () => {
   test('follow the floors when they are unequal, and add up to the height', () => {
@@ -71,7 +65,7 @@ describe('storeys', () => {
     ];
     const frame = made(solid('a', [square(0, 0, 60, 40)], 30, { parts }));
     expect(frame.storeys.filter((s) => s.floor >= 0).map((s) => Math.round(s.area))).toEqual([2400, 2400, ...Array(8).fill(256)]);
-    expect(inside(frame)).toBe(true);
+    expect(stairsInside(frame)).toBe(true);
     expect(frame.cores.some((c) => c.from <= 0 && c.to === 9)).toBe(true);
   });
 
@@ -106,7 +100,7 @@ describe('cores', () => {
     for (const rings of [[square(0, 0, 25, 20)], [L], [square(0, 0, 40), square(12, 12, 16)], [square(0, 0, 60, 12)], [square(0, 0, 8, 9)]]) {
       const frame = made(solid('a', rings, 18));
       expect(frame.cores.length).toBeGreaterThan(0);
-      expect(inside(frame)).toBe(true);
+      expect(stairsInside(frame)).toBe(true);
       for (const c of frame.cores) for (const d of frame.doors) expect(offBox(c, stairBox(c), d.x, d.z)).toBeGreaterThanOrEqual(1.5 - 1e-6);
       expect(frame.cores.every((c) => rings.slice(1).every((hole) => !contains([hole], ...at(c, longOf(c) / 2, 0))))).toBe(true);
     }
@@ -121,40 +115,10 @@ describe('cores', () => {
 test('a frame depends on its own building alone', () => {
   const a = solid('a', [L], 15);
   const place = town({ radius: 150, buildings: [solid('z', [square(-60, 20, 12)]), a, solid('b', [square(60, 20, 12)])], streets: [street([-100, -8, 100, -8])] });
-  const { doors } = propsAndMap(place, 7);
+  const doors = doorsOn(place, 7);
   const own = doors.filter((d) => d.building === 1);
   const whole = frameOf(place, 1, 7, doors);
   expect(frameOf(place, 1, 7, doors)).toEqual(whole);
   const alone = frameOf({ ...place, buildings: [a] }, 0, 7, own.map((d): Door => ({ ...d, building: 0 })));
   expect({ ...alone, building: 1, doors: [] }).toEqual({ ...whole, doors: [] });
-});
-
-describe.each(LANDMARKS)('%s', (name) => {
-  test('every building has a frame whose stairs stand inside it', () => {
-    const place = placeOf(name);
-    const { doors } = propsAndMap(place, 1);
-    const kinds = new Map<string, { buildings: number; storeys: number; cores: number; steep: number; lost: number }>();
-    let off = 0;
-    place.buildings.forEach((b, i) => {
-      const frame = frameOf(place, i, 1, doors);
-      // One building of Shibuya is too small to be drawn.
-      if (!frame) return;
-      expect(frame.storeys.length, `${i}`).toBeGreaterThan(0);
-      expect(frame.storeys.every((s) => s.area > 0), `${i}`).toBe(true);
-      expect(inside(frame), `${i}`).toBe(true);
-      const sum = kinds.get(b.kind) ?? { buildings: 0, storeys: 0, cores: 0, steep: 0, lost: 0 };
-      sum.buildings++;
-      sum.storeys += frame.storeys.length;
-      sum.cores += frame.cores.length;
-      sum.steep += frame.cores.filter((c) => c.lane < 1.2).length;
-      sum.lost += frame.shut.length > 0 ? 1 : 0;
-      kinds.set(b.kind, sum);
-      const ground = frame.storeys.find((s) => s.floor === 0);
-      // Where many parts were joined into one outline a door is a little off it. The plan of the floor moves it to the wall.
-      for (const d of frame.doors) if (Math.min(...(ground?.shapes.flat() ?? []).map((r) => distanceToRing(r, d.x, d.z))) > 0.4) off++;
-    });
-    console.log(name, Object.fromEntries(kinds));
-    expect([...kinds.values()].reduce((n, k) => n + k.lost, 0)).toBeLessThanOrEqual(4);
-    expect(off).toBe(0);
-  }, 60_000);
 });

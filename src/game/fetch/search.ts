@@ -15,7 +15,9 @@ function isRegion(box: unknown, at: LatLon): boolean {
   const [south, north, west, east] = box.map(Number) as [number, number, number, number];
   // Measured from the middle in degrees: a box round the whole earth has no near way round.
   const metre = toMetres(at, { lat: at.lat - 1, lon: at.lon + 1 });
-  return (north - south) * metre.z > LARGEST || (east - west) * metre.x > LARGEST;
+  // One that ends west of where it begins goes across the 180th meridian.
+  const wide = east >= west ? east - west : east - west + 360;
+  return (north - south) * metre.z > LARGEST || wide * metre.x > LARGEST;
 }
 
 function read(item: unknown): Found[] {

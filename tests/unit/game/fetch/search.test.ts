@@ -78,3 +78,12 @@ test('one request a second at most', async () => {
   expect(asked).toHaveLength(1);
   expect((await searchPlaces('x', fetcher, now + 1000)).ok).toBe(true);
 });
+
+test('across the 180th meridian a place is as wide as the short way round', async () => {
+  const at = { ...station, lat: '-16.5', lon: '180' };
+  const islands = { ...at, boundingbox: ['-16.51', '-16.49', '170.0', '-170.0'] };
+  const village = { ...at, boundingbox: ['-16.51', '-16.49', '179.98', '-179.98'] };
+  const earth = { ...at, boundingbox: ['-16.51', '-16.49', '-180', '180'] };
+  const r = await searchPlaces('x', answers([islands, village, earth]).fetcher, later());
+  expect(r.ok && r.value.map((f) => f.tooLarge)).toEqual([true, false, true]);
+});

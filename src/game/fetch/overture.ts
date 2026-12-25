@@ -292,6 +292,8 @@ function addTheme(theme: Theme, tiles: readonly Tile[], so: Partial<RawFeatures>
   return { ...so, points: [...(so.points ?? []), ...shopsIn(tiles).filter(nearPoint)] };
 }
 
+const fileOf = (release: string, theme: Theme): string => `${BUCKET}/tiles/${release}/${theme}.pmtiles`;
+
 /** Shops are never in a partial answer: they are read last. */
 const HELD_IN = { buildings: 'buildings', transportation: 'roads', base: 'areas', places: null } as const;
 
@@ -313,7 +315,7 @@ export async function fetchPlace(
     let done = 0;
     let total = 0;
     const tell = (): void => onProgress({ theme, done, total, bytes });
-    const source = rangedSource(`${BUCKET}/tiles/${release}/${theme}.pmtiles`, fetcher, pause, (count) => {
+    const source = rangedSource(fileOf(release, theme), fetcher, pause, (count) => {
       bytes += count;
       if (total > 0) tell();
     });
@@ -339,7 +341,13 @@ export async function fetchPlace(
     try {
       // `waiting` shrinks as themes arrive, and what has arrived stays, even if the next release has to finish the rest.
       for (let theme = waiting[0]; theme !== undefined; theme = waiting[0]) {
-        partial = { release, ...addTheme(theme, await readTheme(release, theme), partial, centre, radius * REACH) };
+        try {
+          partial = { release, ...addTheme(theme, await readTheme(release, theme), partial, centre, radius * REACH) };
+        } catch (error) {
+          // It came, and it is nonsense: the next try must ask for it anew.
+          if (!(error instanceof Gone || error instanceof Offline)) fetcher.forget?.(fileOf(release, theme));
+          throw error;
+        }
         waiting.shift();
       }
       return ok({ release, buildings: [], roads: [], areas: [], points: [], ...partial });
@@ -359,19 +367,48 @@ export function browserFetcher(): Fetcher {
       credentials: 'omit',
       signal: AbortSignal.timeout(REQUEST_WAIT_MS),
     });
-    return { status: response.status, bytes: await response.arrayBuffer() };
+    const size = Number(/\/(\d+)$/.exec(response.headers.get('content-range') ?? '')?.[1]);
+    return { status: response.status, bytes: await response.arrayBuffer(), ...(size > 0 && { fileSize: size }) };
   };
 }
 
-/** Keeps ranges already read in memory, so that a retry or a small move of the pin asks only for what is new. */
+/** So much is kept of what was read, in bytes: many times what one place needs. */
+const KEPT = 32_000_000;
+
+/** Keeps ranges already read in memory, so that a retry or a small move of the pin asks only for what is new. What was used the longest ago goes first. */
 export function rememberRanges(fetcher: Fetcher): Fetcher {
   const kept = new Map<string, ArrayBuffer>();
-  return async (url, range) => {
-    const key = range && `${url} ${range.from}-${range.to}`;
-    const before = key === undefined ? undefined : kept.get(key);
-    if (before !== undefined) return { status: 206, bytes: before };
+  let size = 0;
+  const drop = (key: string): void => {
+    size -= kept.get(key)?.byteLength ?? 0;
+    kept.delete(key);
+  };
+  const remembering: Fetcher = async (url, range) => {
+    if (!range) return fetcher(url);
+    const key = `${url} ${range.from}-${range.to}`;
+    const before = kept.get(key);
+    if (before !== undefined) {
+      // To the end of the list, where the newest are.
+      kept.delete(key);
+      kept.set(key, before);
+      return { status: 206, bytes: before };
+    }
     const answer = await fetcher(url, range);
-    if (key !== undefined && answer.status === 206) kept.set(key, answer.bytes);
+    const { bytes, fileSize = Infinity } = answer;
+    // One that was cut short on the way would be as short for ever. Only the end of the file may be short.
+    const whole = Math.min(range.to + 1, fileSize) - range.from;
+    if (answer.status !== 206 || bytes.byteLength < whole || bytes.byteLength > KEPT) return answer;
+    drop(key);
+    kept.set(key, bytes);
+    size += bytes.byteLength;
+    for (const oldest of kept.keys()) {
+      if (size <= KEPT) break;
+      drop(oldest);
+    }
     return answer;
   };
+  remembering.forget = (url) => {
+    for (const key of [...kept.keys()]) if (key.startsWith(`${url} `)) drop(key);
+  };
+  return remembering;
 }

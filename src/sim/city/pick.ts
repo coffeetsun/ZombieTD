@@ -1,3 +1,4 @@
+import { type Box, BoxGrid } from '../../core/grid.ts';
 import { contains } from '../../core/poly.ts';
 import type { Door } from '../building/doors.ts';
 import type { PlaceFile } from '../place/shape.ts';
@@ -20,6 +21,24 @@ export interface Hit {
   building: number | null;
 }
 
+/** The buildings of a place by where they are, worked out once. */
+const grids = new WeakMap<PlaceFile, BoxGrid>();
+function gridOf(place: PlaceFile): BoxGrid {
+  const known = grids.get(place) ?? new BoxGrid(place.buildings.map((b): Box => {
+    const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const { rings } of solidsOf(b)) {
+      const outer = rings[0] ?? [];
+      for (let i = 0; i < outer.length; i += 2) {
+        const [x, z] = [outer[i] as number, outer[i + 1] as number];
+        [box[0], box[1], box[2], box[3]] = [Math.min(box[0], x), Math.min(box[1], z), Math.max(box[2], x), Math.max(box[3], z)];
+      }
+    }
+    return box;
+  }));
+  grids.set(place, known);
+  return known;
+}
+
 /** Metres between two looks for a deck along a line. */
 const LOOK = 0.25;
 
@@ -35,9 +54,9 @@ export function pick(place: PlaceFile, map: WalkMap, { from, to }: { from: At3; 
   const most = (place.radius * 2.5) / flat;
   let building: number | null = null;
   near = Math.min(near, most);
-  place.buildings.forEach((b, n) => {
+  for (const n of gridOf(place).along(from.x, from.z, from.x + dx * near, from.z + dz * near)) {
     const cut = topOf(n);
-    for (const { rings, base, height } of solidsOf(b)) {
+    for (const { rings, base, height } of solidsOf(place.buildings[n] as PlaceFile['buildings'][number])) {
       if (base > 0 && base >= cut) continue;
       const top = Math.min(height, cut);
       const outer = rings[0];
@@ -60,7 +79,7 @@ export function pick(place: PlaceFile, map: WalkMap, { from, to }: { from: At3; 
         }
       }
     }
-  });
+  }
   if (map.decks) {
     const long = Math.hypot(flat, dy);
     // Decks are low: nothing above them needs looking at.

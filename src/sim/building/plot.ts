@@ -43,9 +43,9 @@ export interface Measured {
   filled: number[];
   /** Metres that lie apart from the most of the room. */
   loose: number[];
-  /** The longest straight wall between two rooms, `a * rooms + b`, and to where people come from. */
-  shared: Float64Array;
-  front: number[];
+  /** The longest straight wall between two rooms, `a * rooms + b`, and to where people come from. Worked out when first asked for. */
+  readonly shared: Float64Array;
+  readonly front: number[];
   /** Which room each square belongs to, or 255. */
   labels: Uint8Array;
 }
@@ -53,7 +53,7 @@ export interface Measured {
 export class Plot {
   readonly shape: Shape;
   private readonly turn: number;
-  private readonly isWay: (x: number, z: number) => boolean;
+  private readonly isWay: ((x: number, z: number) => boolean) | null;
   readonly size: number;
   /** How wide and how deep. */
   readonly wide: number;
@@ -70,13 +70,19 @@ export class Plot {
   private readonly x0: number;
   private readonly z0: number;
   /** Room to count in, used again for every way of cutting. */
-  private readonly spare: { grown: Uint8Array; tree: Int32Array; sizes: Int32Array };
+  private readonly spare: { grown: Uint8Array; runs: Runs };
+  /** For which way of cutting the last of that is. */
+  private sparedFor: Uint8Array | null = null;
   private readonly cell: number;
   private readonly rough: boolean;
   readonly cols: number;
   readonly rows: number;
   private readonly base: Uint8Array;
   private readonly glass: { i: number; long: number }[] = [];
+  /** The squares that are no floor. */
+  private readonly taken: number[] = [];
+  /** The squares that people come from. */
+  private readonly ways: number[] = [];
   private on = 0;
   private of = 1;
   /** Stretches with glass, along p and along q: no wall should end there. */
@@ -89,7 +95,8 @@ export class Plot {
   /** Every corner of it. */
   readonly corners: [p: number, q: number][] = [];
 
-  constructor(shape: Shape, turn: number, isWay: (x: number, z: number) => boolean, panes: readonly Pane[], rough = false, solid: (x: number, z: number) => boolean = () => false) {
+  /** `isWay` says where people come from, or is null when nobody asks for that. */
+  constructor(shape: Shape, turn: number, isWay: ((x: number, z: number) => boolean) | null, panes: readonly Pane[], rough = false, solid: (x: number, z: number) => boolean = () => false) {
     this.shape = shape;
     [this.turn, this.isWay] = [turn, isWay];
     this.rough = rough;
@@ -111,11 +118,12 @@ export class Plot {
       const runs = new Map<number, [from: number, to: number, last: number]>();
       const done: [at: number, from: number, to: number][] = [];
       const step = this.cell;
-      for (let p = box[0] + step / 2; p < box[2]; p += step) {
-        const at = (v: number): [number, number] => [p * c - v * s, p * s + v * c];
-        for (let q = box[1] - step / 2, here = g.has(...at(q)), next = false; q < box[3]; q += step, here = next) {
-          next = g.has(...at(q + step));
-          if (here || !next || !isWay(...at(q))) continue;
+      if (isWay) for (let p = box[0] + step / 2; p < box[2]; p += step) {
+        let here = g.has(p * c - (box[1] - step / 2) * s, p * s + (box[1] - step / 2) * c);
+        for (let q = box[1] - step / 2; q < box[3]; q += step) {
+          const outside = !here;
+          here = g.has(p * c - (q + step) * s, p * s + (q + step) * c);
+          if (!outside || !here || !isWay(p * c - q * s, p * s + q * c)) continue;
           const row = Math.round((q - box[1]) / step);
           const had = runs.get(row);
           if (had && p - had[2] < step * 1.5) [had[1], had[2]] = [p + step / 2, p];
@@ -140,12 +148,16 @@ export class Plot {
     this.cols = Math.ceil(this.wide / this.cell - 0.01) + 2;
     this.rows = Math.ceil(this.deep / this.cell - 0.01) + 2;
     this.base = new Uint8Array(this.cols * this.rows).fill(OUT);
-    this.spare = { grown: new Uint8Array(this.base.length), tree: new Int32Array(this.base.length), sizes: new Int32Array(this.base.length) };
+    this.spare = { grown: new Uint8Array(this.base.length), runs: new Runs(this.base.length) };
     for (let r = 0; r < this.rows; r++) {
       for (let k = 0; k < this.cols; k++) {
         const spot = this.fromOwn((k - 0.5) * this.cell, (r - 0.5) * this.cell);
-        this.base[r * this.cols + k] = g.has(...spot) && !solid(...spot) ? 0 : isWay(...spot) ? WAY : OUT;
+        this.base[r * this.cols + k] = g.has(...spot) && !solid(...spot) ? 0 : isWay?.(...spot) ? WAY : OUT;
       }
+    }
+    for (let i = 0; i < this.base.length; i++) {
+      if (this.base[i] === WAY) this.ways.push(i);
+      if (this.base[i] !== 0) this.taken.push(i);
     }
     for (const ring of shape) {
       for (let i = 0; i < ring.length; i += 2) {
@@ -260,33 +272,61 @@ export class Plot {
 
   /** The spot nearest to this one along p where no wall would end in a pane, no further off than `most`. */
   free(at: number, way: 'p' | 'q', near: number | null = null, most = 1): number {
-    const list = (way === 'p' ? this.panesP : this.panesQ).filter(([, , side]) => near === null || Math.abs(side - near) < 1.5).map(([a, b]) => [a - 0.12, b + 0.12] as const);
+    if (near !== null || most !== 1) return this.freeAt(at, way, near, most);
+    const known = this.spots[way].get(at) ?? this.freeAt(at, way, near, most);
+    this.spots[way].set(at, known);
+    return known;
+  }
+
+  /** Free spots that were asked for before. */
+  private readonly spots = { p: new Map<number, number>(), q: new Map<number, number>() };
+
+  private freeAt(at: number, way: 'p' | 'q', near: number | null, most: number): number {
     // In line with a corner of the walls, or a sliver would be left beside it.
-    const corner = (way === 'p' ? this.turnsP : this.turnsQ).filter((v) => Math.abs(v - at) < 0.45).sort((a, b) => Math.abs(a - at) - Math.abs(b - at))[0];
+    const corner = nearestOf(way === 'p' ? this.turnsP : this.turnsQ, at, 0.45);
     if (corner !== undefined) return corner;
-    const ok = (v: number): boolean => list.every(([a, b]) => v <= a || v >= b);
+    const panes = way === 'p' ? this.panesP : this.panesQ;
+    const ok = (v: number): boolean => {
+      for (const [a, b, side] of panes) if (v > a - 0.12 && v < b + 0.12 && (near === null || Math.abs(side - near) < 1.5)) return false;
+      return true;
+    };
     if (ok(at)) return at;
     for (let off = 0.05; off <= most; off += 0.05) for (const v of [at - off, at + off]) if (ok(v)) return Math.round(v * 100) / 100;
     return at;
   }
 
+  /** The squares whose middles a box holds: columns from the first up to the second, and rows. */
+  private squaresOf(box: Rect['box']): [k0: number, k1: number, r0: number, r1: number] {
+    const at = (v: number): number => Math.ceil(v / this.cell + 0.5);
+    return [Math.max(1, at(box[0])), Math.min(this.cols - 1, at(box[2])), Math.max(1, at(box[1])), Math.min(this.rows - 1, at(box[3]))];
+  }
+
+  /** Two ways of cutting with the same name measure the same, though their lines may lie a little apart. */
+  nameOf(rects: readonly Rect[]): string {
+    let name = '';
+    for (const r of rects) {
+      const [k0, k1, r0, r1] = this.squaresOf(r.box);
+      name += `${r.room} ${r.use} ${k0} ${k1} ${r0} ${r1}${r.entry ? '!' : ';'}`;
+    }
+    return name;
+  }
+
   /** The room that each square is in, by the last box that holds its middle. */
   private paint(rects: readonly Rect[], names: Map<string, number>): Uint8Array {
-    const { cols, rows, base } = this;
-    const labels = new Uint8Array(base.length).fill(OUT);
+    const { cols } = this;
+    const labels = new Uint8Array(this.base.length).fill(OUT);
     for (const r of rects) {
       const label = names.get(r.room) as number;
-      const [k0, k1] = [Math.max(1, Math.ceil(r.box[0] / this.cell + 0.5)), Math.min(cols - 1, Math.ceil(r.box[2] / this.cell + 0.5))];
-      const [r0, r1] = [Math.max(1, Math.ceil(r.box[1] / this.cell + 0.5)), Math.min(rows - 1, Math.ceil(r.box[3] / this.cell + 0.5))];
-      for (let j = r0; j < r1; j++) for (let k = k0; k < k1; k++) if (base[j * cols + k] === 0) labels[j * cols + k] = label;
+      const [k0, k1, r0, r1] = this.squaresOf(r.box);
+      for (let j = r0; j < r1; j++) for (let i = j * cols + k0, end = j * cols + k1; i < end; i++) labels[i] = label;
     }
+    for (const i of this.taken) labels[i] = OUT;
     return labels;
   }
 
   measure(rects: readonly Rect[]): Measured {
-    const { cols, rows, base, cell, rough } = this;
+    const { cols, rows, cell, rough } = this;
     const pass = rough ? 2 : PASS;
-    const doorway = rough ? DOOR_SQUARES / 2 : DOOR_SQUARES;
     const names = new Map<string, number>();
     const rooms: Measured['rooms'] = [];
     for (const r of rects) {
@@ -298,61 +338,77 @@ export class Plot {
     }
     const n = rooms.length;
     const labels = this.paint(rects, names);
-    const total = labels.length;
     const count = new Int32Array(n);
     const [square, loose] = [new Int32Array(n), new Array<number>(n).fill(0)];
     const box = new Int32Array(n * 4);
     for (let i = 0; i < n; i++) box[i * 4] = box[i * 4 + 1] = 1 << 20;
-    const { grown, tree, sizes } = this.spare;
-    grown.fill(0);
-    sizes.fill(0);
-    let i = cols;
+    const { grown, runs } = this.spare;
+    this.sparedFor = labels;
+    runs.begin();
+    // This runs for every square of every try, so nothing in it makes a list, not even to set two things at once.
     for (let r = 1; r < rows; r++) {
-      for (let k = 0; k < cols; k++, i++) {
-        const own = labels[i] as number;
-        if (own === OUT) continue;
-        count[own] = (count[own] as number) + 1;
-        const b = own * 4;
-        if (k < (box[b] as number)) box[b] = k;
-        if (r < (box[b + 1] as number)) box[b + 1] = r;
-        if (k > (box[b + 2] as number)) box[b + 2] = k;
-        box[b + 3] = r;
-        let least = 0;
-        const left = labels[i - 1] === own ? (grown[i - 1] as number) : 0;
-        const up = labels[i - cols] === own ? (grown[i - cols] as number) : 0;
-        if (left > 0 && up > 0 && labels[i - cols - 1] === own) {
-          least = grown[i - cols - 1] as number;
-          if (left < least) least = left;
-          if (up < least) least = up;
+      runs.row(r);
+      // What was to the left, and above that.
+      let own: number = OUT;
+      let left = 0;
+      let over: number = OUT;
+      let above = 0;
+      let from = 0;
+      let widest = 0;
+      // Where a stretch wide enough to pass began, or -1. Those hang together from row to row. A closet is reached into and not walked through.
+      let wide = -1;
+      const row = r * cols;
+      for (let k = 0; k <= cols; k++) {
+        const i = row + k;
+        const next = k < cols ? (labels[i] as number) : OUT;
+        if (next !== own) {
+          if (own !== OUT) {
+            // The end of a stretch of one room.
+            if (wide >= 0) runs.add(own, wide, k - 1);
+            wide = -1;
+            const b = own * 4;
+            count[own] = (count[own] as number) + k - from;
+            if (from < (box[b] as number)) box[b] = from;
+            if (r < (box[b + 1] as number)) box[b + 1] = r;
+            if (k - 1 > (box[b + 2] as number)) box[b + 2] = k - 1;
+            box[b + 3] = r;
+            if (widest > (square[own] as number)) square[own] = widest;
+          }
+          own = next;
+          left = 0;
+          from = k;
+          widest = 0;
         }
-        least++;
-        grown[i] = least;
-        if (least > (square[own] as number)) square[own] = least;
-        // Squares wide enough to pass hang together in trees. A closet is reached into and not walked through.
-        if (least < pass) continue;
-        let top = i;
-        if (left >= pass) top = rootOf(tree, i - 1);
-        if (up >= pass) {
-          const other = rootOf(tree, i - cols);
-          if (top === i || other === top) top = other;
-          else {
-            // The lower number is the root of both.
-            const [low, high] = other < top ? [other, top] : [top, other];
-            tree[high] = low;
-            sizes[low] = (sizes[low] as number) + (sizes[high] as number);
-            sizes[high] = 0;
-            top = low;
+        if (k === cols) break;
+        const up = labels[i - cols] as number;
+        const upGrown = grown[i - cols] as number;
+        let least = 0;
+        if (own !== OUT) {
+          if (left > 0 && up === own && over === own) {
+            least = above;
+            if (left < least) least = left;
+            if (upGrown < least) least = upGrown;
+          }
+          least++;
+          if (least > widest) widest = least;
+          if (least >= pass) {
+            if (wide < 0) wide = k;
+          } else if (wide >= 0) {
+            runs.add(own, wide, k - 1);
+            wide = -1;
           }
         }
-        tree[i] = top;
-        sizes[top] = (sizes[top] as number) + 1;
+        grown[i] = least;
+        left = least;
+        over = up;
+        above = upGrown;
       }
     }
     const most = new Int32Array(n);
-    for (i = cols; i < total; i++) {
-      const size = sizes[i] as number;
+    for (let run = 0; run < runs.length; run++) {
+      const size = runs.size[run] as number;
       if (size === 0) continue;
-      const own = labels[i] as number;
+      const own = runs.own[run] as number;
       const had = most[own] as number;
       const less = size < had ? size : had;
       // Behind a narrow way lies more than the squares say.
@@ -360,10 +416,39 @@ export class Plot {
       if (size > had) most[own] = size;
     }
     const size = Array.from(count, (v) => v * cell * cell);
+    const glass = new Array<number>(n).fill(0);
+    for (const { i, long } of this.glass) if (labels[i] !== OUT) glass[labels[i] as number] = (glass[labels[i] as number] as number) + long;
+    const filled = size.map((v, i) => v / Math.max(cell * cell, ((box[i * 4 + 2] as number) - (box[i * 4] as number) + 1) * ((box[i * 4 + 3] as number) - (box[i * 4 + 1] as number) + 1) * cell * cell));
+    let walls: Pick<Measured, 'shared' | 'front'> | null = null;
+    const wallsOf = (): Pick<Measured, 'shared' | 'front'> => (walls ??= this.wallsOf(labels, n));
+    return {
+      rooms,
+      size,
+      glass,
+      square: Array.from(square, (v) => v * cell),
+      filled,
+      loose,
+      labels,
+      get shared() {
+        return wallsOf().shared;
+      },
+      get front() {
+        return wallsOf().front;
+      },
+    };
+  }
+
+  /** The walls between rooms that a door can be in. */
+  private wallsOf(labels: Uint8Array, n: number): Pick<Measured, 'shared' | 'front'> {
+    const { cols, rows, base, cell, rough } = this;
+    const doorway = rough ? DOOR_SQUARES / 2 : DOOR_SQUARES;
     const shared = new Float64Array(n * n);
     const front = new Array<number>(n).fill(0);
-    const ends = labels.slice();
-    for (let i = 0; i < total; i++) if (base[i] === WAY) ends[i] = WAY;
+    let ends = labels;
+    if (this.ways.length > 0) {
+      ends = labels.slice();
+      for (const i of this.ways) ends[i] = WAY;
+    }
     /** Whether somebody can stand before a door here: round about there is only this room, and no outer wall is near. */
     const stands = (i: number, own: number): boolean => {
       for (let y = -2; y <= 2; y++) {
@@ -417,10 +502,7 @@ export class Plot {
         if (long >= doorway && a !== b) note(a, b, first, long, along, over);
       }
     }
-    const glass = new Array<number>(n).fill(0);
-    for (const { i, long } of this.glass) if (labels[i] !== OUT) glass[labels[i] as number] = (glass[labels[i] as number] as number) + long;
-    const filled = size.map((v, i) => v / Math.max(cell * cell, ((box[i * 4 + 2] as number) - (box[i * 4] as number) + 1) * ((box[i * 4 + 3] as number) - (box[i * 4 + 1] as number) + 1) * cell * cell));
-    return { rooms, size, glass, square: Array.from(square, (v) => v * cell), filled, loose, shared, front, labels };
+    return { shared, front };
   }
 
   private readonly trees = new Map<string, HallTree>();
@@ -435,40 +517,15 @@ export class Plot {
 
   /**
    * The parts of rooms that lie apart from the most of them, or behind a way too narrow to pass, each as a box with how
-   * much wall it shares with other rooms.
+   * much wall it shares with other rooms. Whoever has `measured` them already need not have them painted again.
    */
-  apart(rects: readonly Rect[]): { room: string; box: [number, number, number, number]; size: number; beside: Map<string, number> }[] {
+  apart(rects: readonly Rect[], measured?: Measured): { room: string; box: [number, number, number, number]; size: number; beside: Map<string, number> }[] {
     const { cols } = this;
     const names = new Map<string, number>();
     for (const r of rects) if (!names.has(r.room)) names.set(r.room, names.size);
     const rooms = [...names.keys()];
-    const labels = this.paint(rects, names);
-    const grown = new Uint8Array(labels.length);
-    for (let i = cols + 1; i < labels.length; i++) {
-      const own = labels[i] as number;
-      if (own !== OUT) grown[i] = Math.min(labels[i - 1] === own ? (grown[i - 1] as number) : 0, labels[i - cols] === own ? (grown[i - cols] as number) : 0, labels[i - cols - 1] === own ? (grown[i - cols - 1] as number) : 0) + 1;
-    }
-    const seen = new Uint8Array(labels.length);
-    const found: { own: number; count: number; k0: number; r0: number; k1: number; r1: number }[] = [];
-    for (let i = 0; i < labels.length; i++) {
-      const own = labels[i] as number;
-      if (own === OUT || seen[i] || (grown[i] as number) < PASS) continue;
-      const piece = { own, count: 0, k0: cols, r0: this.rows, k1: 0, r1: 0 };
-      const stack = [i];
-      seen[i] = 1;
-      while (stack.length > 0) {
-        const at = stack.pop() as number;
-        piece.count++;
-        const [k, r] = [at % cols, (at / cols) | 0];
-        [piece.k0, piece.r0, piece.k1, piece.r1] = [Math.min(piece.k0, k - PASS + 1), Math.min(piece.r0, r - PASS + 1), Math.max(piece.k1, k), Math.max(piece.r1, r)];
-        for (const next of [at - 1, at + 1, at - cols, at + cols]) {
-          if (labels[next] !== own || seen[next] || (grown[next] as number) < PASS) continue;
-          seen[next] = 1;
-          stack.push(next);
-        }
-      }
-      found.push(piece);
-    }
+    const labels = measured?.labels ?? this.paint(rects, names);
+    const found = measured && this.sparedFor === measured.labels && !this.rough ? this.piecesIn(measured) : this.pieces(labels);
     return rooms.flatMap((room, own) =>
       found.filter((f) => f.own === own).sort((a, b) => b.count - a.count).slice(1).map(({ k0, r0, k1, r1 }) => {
         const beside = new Map<string, number>();
@@ -488,6 +545,54 @@ export class Plot {
         return { room, box: [(k0 - 1) * this.cell, (r0 - 1) * this.cell, k1 * this.cell, r1 * this.cell] as [number, number, number, number], size, beside };
       }),
     );
+  }
+
+  /** The pieces of rooms that somebody can move about in, in the order of their first squares. */
+  private pieces(labels: Uint8Array): Piece[] {
+    const { cols } = this;
+    const grown = new Uint8Array(labels.length);
+    for (let i = cols + 1; i < labels.length; i++) {
+      const own = labels[i] as number;
+      if (own !== OUT) grown[i] = Math.min(labels[i - 1] === own ? (grown[i - 1] as number) : 0, labels[i - cols] === own ? (grown[i - cols] as number) : 0, labels[i - cols - 1] === own ? (grown[i - cols - 1] as number) : 0) + 1;
+    }
+    const seen = new Uint8Array(labels.length);
+    const found: Piece[] = [];
+    for (let i = 0; i < labels.length; i++) {
+      const own = labels[i] as number;
+      if (own === OUT || seen[i] || (grown[i] as number) < PASS) continue;
+      const piece: Piece = { own, count: 0, k0: cols, r0: this.rows, k1: 0, r1: 0 };
+      const stack = [i];
+      seen[i] = 1;
+      while (stack.length > 0) {
+        const at = stack.pop() as number;
+        extend(piece, at % cols, (at / cols) | 0);
+        for (const next of [at - 1, at + 1, at - cols, at + cols]) {
+          if (labels[next] !== own || seen[next] || (grown[next] as number) < PASS) continue;
+          seen[next] = 1;
+          stack.push(next);
+        }
+      }
+      found.push(piece);
+    }
+    return found;
+  }
+
+  /** The same from what was measured last, and only of rooms that are not in one piece. */
+  private piecesIn({ loose }: Measured): Piece[] {
+    const { runs } = this.spare;
+    const found = new Map<number, Piece>();
+    for (let run = 0; run < runs.length; run++) {
+      const own = runs.own[run] as number;
+      if (loose[own] === 0) continue;
+      const root = runs.root(run);
+      let piece = found.get(root);
+      if (!piece) found.set(root, (piece = { own, count: 0, k0: this.cols, r0: this.rows, k1: 0, r1: 0 }));
+      const [from, to, r] = [runs.from[run] as number, runs.to[run] as number, runs.rows[run] as number];
+      piece.count += to - from - 1;
+      extend(piece, from, r);
+      extend(piece, to, r);
+    }
+    return [...found.values()];
   }
 
   /** The walls between rooms: only what is seen of the boxes, cut off where the shape ends. */
@@ -530,15 +635,102 @@ export class Plot {
   }
 }
 
-function rootOf(tree: Int32Array, i: number): number {
-  let at = i;
-  while (tree[at] !== at) {
-    const up = tree[at] as number;
-    tree[at] = tree[up] as number;
-    at = up;
-  }
-  return at;
+/** What hangs together of a room, and the box around it. */
+interface Piece {
+  own: number;
+  count: number;
+  k0: number;
+  r0: number;
+  k1: number;
+  r1: number;
 }
+
+/** One more square, with those that it is the corner of. */
+function extend(piece: Piece, k: number, r: number): void {
+  piece.count++;
+  if (k - PASS + 1 < piece.k0) piece.k0 = k - PASS + 1;
+  if (r - PASS + 1 < piece.r0) piece.r0 = r - PASS + 1;
+  if (k > piece.k1) piece.k1 = k;
+  if (r > piece.r1) piece.r1 = r;
+}
+
+/** The one of these that is nearest to a spot, and nearer than that. */
+export function nearestOf(list: readonly number[], at: number, within: number, fits?: (v: number) => boolean): number | undefined {
+  let [best, off]: [number | undefined, number] = [undefined, within];
+  for (const v of list) {
+    const far = Math.abs(v - at);
+    if (far < off && (!fits || fits(v))) [best, off] = [v, far];
+  }
+  return best;
+}
+
+/** Stretches of squares side by side in one room, and which of them hang together over the rows. */
+class Runs {
+  length = 0;
+  readonly own: Uint8Array;
+  readonly from: Int32Array;
+  readonly to: Int32Array;
+  readonly rows: Int32Array;
+  /** Squares in all that hang together, noted at the first stretch of them, and 0 at all others. */
+  readonly size: Int32Array;
+  private readonly tree: Int32Array;
+  private now = 0;
+  /** Where the stretches of the row above begin, and those of this one. */
+  private before = 0;
+  private here = 0;
+
+  constructor(most: number) {
+    this.own = new Uint8Array(most);
+    [this.from, this.to, this.rows, this.size, this.tree] = [new Int32Array(most), new Int32Array(most), new Int32Array(most), new Int32Array(most), new Int32Array(most)];
+  }
+
+  begin(): void {
+    this.length = this.before = this.here = 0;
+    this.now = 0;
+  }
+
+  /** What is added from here on lies in this row, which is the one below the last. */
+  row(r: number): void {
+    this.now = r;
+    this.before = this.here;
+    this.here = this.length;
+  }
+
+  add(own: number, from: number, to: number): void {
+    const run = this.length++;
+    this.own[run] = own;
+    this.from[run] = from;
+    this.to[run] = to;
+    this.rows[run] = this.now;
+    this.tree[run] = run;
+    this.size[run] = to - from + 1;
+    let root = run;
+    for (let up = this.before; up < this.here; up++) {
+      if (this.own[up] !== own || (this.to[up] as number) < from || (this.from[up] as number) > to) continue;
+      const other = this.root(up);
+      if (other === root) continue;
+      // The lower number is the root of both.
+      const low = other < root ? other : root;
+      const high = other < root ? root : other;
+      this.tree[high] = low;
+      this.size[low] = (this.size[low] as number) + (this.size[high] as number);
+      this.size[high] = 0;
+      root = low;
+    }
+  }
+
+  root(run: number): number {
+    const { tree } = this;
+    let at = run;
+    while (tree[at] !== at) {
+      const up = tree[at] as number;
+      tree[at] = tree[up] as number;
+      at = up;
+    }
+    return at;
+  }
+}
+
 /** How wide a hall is, by the middles of its walls. */
 export const HALL = 1.4;
 const TURN = 6;
@@ -626,8 +818,16 @@ class HallTree {
     return out;
   }
 
-  /** The legs of the way to one of its ends, as boxes. */
-  legs(end: number): [p0: number, q0: number, p1: number, q1: number][] {
+  private readonly known = new Map<number, [p0: number, q0: number, p1: number, q1: number][]>();
+
+  /** The legs of the way to one of its ends, as boxes: the same list each time. */
+  legs(end: number): readonly [p0: number, q0: number, p1: number, q1: number][] {
+    const known = this.known.get(end) ?? this.legsTo(end);
+    this.known.set(end, known);
+    return known;
+  }
+
+  private legsTo(end: number): [p0: number, q0: number, p1: number, q1: number][] {
     const spot = (s: number): [number, number] => [(((s >> 1) % this.cols) - 0.5) * FINE, ((((s >> 1) / this.cols) | 0) - 0.5) * FINE];
     const out: [number, number, number, number][] = [];
     const half = HALL / 2;

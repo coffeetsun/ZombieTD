@@ -1,5 +1,5 @@
 import type { Shape } from '../../core/planar.ts';
-import { contains } from '../../core/poly.ts';
+import { inCorners } from '../../core/poly.ts';
 import type { Steps } from '../../core/steps.ts';
 import { at, type Core, corners, INNER, liftBox, longOf, offBox, stairBox } from './cores.ts';
 import { Ground } from './room.ts';
@@ -236,7 +236,7 @@ export class Corridors {
   /** Whether a spot is on a corridor. */
   has(x: number, z: number): boolean {
     const [u, v] = this.ground.toOwn(x, z);
-    return this.bays.some((b) => contains([b.flat()], x, z)) || this.strips.some((s) => (s.way === 'u' ? u > s.from && u < s.to && Math.abs(v - s.line) < this.half : v > s.from && v < s.to && Math.abs(u - s.line) < this.half));
+    return this.bays.some((b) => inCorners(b, x, z)) || this.strips.some((s) => (s.way === 'u' ? u > s.from && u < s.to && Math.abs(v - s.line) < this.half : v > s.from && v < s.to && Math.abs(u - s.line) < this.half));
   }
 
   /** The corners of every corridor. */

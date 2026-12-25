@@ -34,10 +34,11 @@ export function tagsFor(place: PlaceFile, around: { x: number; z: number }, limi
   return tags;
 }
 
-/** The whole place, flat, over the game. It opens on the player. A tap on it closes it and walks there. */
-export function showAreaMap(root: HTMLElement, place: PlaceFile, player: { x: number; z: number }, on: { close(): void; walk(x: number, z: number): void }): void {
+/** The whole place, flat, over the game. It opens on the player. A tap on it closes it and walks there. Gives back how to close it from outside. */
+export function showAreaMap(root: HTMLElement, place: PlaceFile, player: { x: number; z: number }, on: { close(): void; walk(x: number, z: number): void }): () => void {
   const canvas = h('canvas', 'flat');
   const shut = (): void => {
+    for (const stop of running) stop();
     screen.remove();
     on.close();
   };
@@ -47,19 +48,19 @@ export function showAreaMap(root: HTMLElement, place: PlaceFile, player: { x: nu
   const tags = tagsFor(place, player, MOST_TAGS).map((t) => ({ ...t, colour: KIND_TABLE[t.kind].colour }));
 
   let view: View | null = null;
-  const draw = liveCanvas(canvas, (ctx, size) => {
+  const live = liveCanvas(canvas, (ctx, size) => {
     view ??= { ...fitView(size, place.radius / 2), cx: player.x, cz: player.z };
     drawPlace(ctx, place, view, { colourBy: 'kind', tags, player });
   });
-  attachPanZoom(
+  const noPan = attachPanZoom(
     canvas,
     () => view ?? { cx: player.x, cz: player.z, metresPerPixel: 1 },
     (next) => {
       view = next;
-      draw();
+      live.draw();
     },
   );
-  attachTaps(
+  const noTaps = attachTaps(
     canvas,
     (x, y) => {
       if (!view) return;
@@ -69,5 +70,7 @@ export function showAreaMap(root: HTMLElement, place: PlaceFile, player: { x: nu
     },
     false,
   );
+  const running = [live.stop, noPan, noTaps];
   root.append(screen);
+  return shut;
 }

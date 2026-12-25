@@ -1,8 +1,9 @@
 import { fill } from '../core/fill.ts';
 import { S } from '../content/strings/zh.ts';
+import { err } from '../core/result.ts';
 import type { SaveProblem } from '../sim/save/migrate.ts';
 import type { Save } from '../sim/save/shape.ts';
-import type { ListedSave, SaveStore } from '../sim/save/store.ts';
+import type { Hold, Holds, ListedSave, SaveStore } from '../sim/save/store.ts';
 import { button, h, randomId } from './dom.ts';
 import { notify } from './notice.ts';
 import { oneAtATime } from './once.ts';
@@ -56,13 +57,16 @@ function download(name: string, text: string): void {
   const link = h('a', '');
   link.href = url;
   link.download = name;
+  link.hidden = true;
+  // Safari may take no notice of a link that is not in the page, and reads the file only after the click returns.
+  document.body.append(link);
   link.click();
-  // Safari reads the file after the click returns.
+  link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-/** Shows the title. It settles when the screen is up. `start` gets the save that is chosen. */
-export async function showTitle(root: HTMLElement, store: SaveStore, on: { newGame(): void; start(save: Save): void }): Promise<void> {
+/** Shows the title, with a line above it when there is something to say. It settles when the screen is up. `start` gets the save that is chosen, which this tab then has to itself. */
+export async function showTitle(root: HTMLElement, store: SaveStore, holds: Holds, on: { newGame(): void; start(save: Save, hold: Hold): void }, note: string | null = null): Promise<void> {
   let listOpen = false;
   const failed = (): void => notify(S.actionFailed);
   const once = oneAtATime(failed);
@@ -75,12 +79,28 @@ export async function showTitle(root: HTMLElement, store: SaveStore, on: { newGa
     }
   };
 
+  /** Read only once it is held, so that it is the last that anybody wrote. */
+  const play = async (id: string, hold: Hold): Promise<boolean> => {
+    const save = await store.load(id).catch(() => err('storage-failed' as const));
+    if (save.ok) on.start(save.value, hold);
+    else {
+      hold.release();
+      notify(save.error === 'storage-failed' ? S.readFailed : PROBLEMS[save.error]);
+    }
+    return save.ok;
+  };
   const load = (id: string) =>
     once(async () => {
-      const save = await store.load(id);
-      if (save.ok) on.start(save.value);
-      else notify(save.error === 'storage-failed' ? S.readFailed : PROBLEMS[save.error]);
+      const hold = await holds.hold(id);
+      if (hold) await play(id, hold);
+      else askToTake(id);
     });
+  const askToTake = (id: string): void => {
+    const take = once(async () => {
+      if (!(await play(id, await holds.take(id)))) await render();
+    });
+    root.replaceChildren(h('main', 'title', h('h1', '', S.title), h('p', 'warning', S.openElsewhere), h('nav', '', button(S.takeOver, take, 'primary'), button(S.cancel, once(render)))));
+  };
 
   const importFile = (file: File) =>
     once(async () => {
@@ -140,7 +160,7 @@ export async function showTitle(root: HTMLElement, store: SaveStore, on: { newGa
 
   const render = async (): Promise<void> => {
     const listed = await store.list();
-    const model = titleModel(listed.ok ? listed.value : [], store.usable);
+    const model = titleModel(listed.ok ? listed.value : [], store.usable || !listed.ok);
     const { newest, rows } = model;
     const list = h('ul', 'saves', ...rows.map(saveRow));
     list.hidden = !listOpen;
@@ -156,6 +176,7 @@ export async function showTitle(root: HTMLElement, store: SaveStore, on: { newGa
         'main',
         'title',
         h('h1', '', S.title),
+        note === null ? null : h('p', 'warning', note),
         model.notice === null ? null : h('p', 'warning', model.notice),
         listed.ok ? null : h('p', 'warning', S.readFailed),
         h(

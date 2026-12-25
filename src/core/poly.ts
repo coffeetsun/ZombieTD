@@ -61,6 +61,17 @@ export function contains(rings: readonly (readonly number[])[], x: number, z: nu
   return outline !== undefined && inRing(outline, x, z) && !holes.some((hole) => inRing(hole, x, z));
 }
 
+/** The same for one outline given corner by corner. Asked so often of corridors and halls that nothing is made for it. */
+export function inCorners(corners: readonly (readonly [number, number])[], x: number, z: number): boolean {
+  let inside = false;
+  for (let i = 0, j = corners.length - 1; i < corners.length; j = i++) {
+    const [xi, zi] = corners[i] as readonly [number, number];
+    const [xj, zj] = corners[j] as readonly [number, number];
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
 /** Sides of the polygon that stands in for the circle. */
 const SIDES = 96;
 

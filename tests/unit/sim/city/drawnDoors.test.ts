@@ -8,6 +8,7 @@ import { regionsOf } from '../../../../src/sim/city/regions.ts';
 import { isFree } from '../../../../src/sim/city/walk.ts';
 import { LANDMARKS } from '../../../helpers/landmarks.ts';
 import { placeOf, solid, square, street, town } from '../../../helpers/places.ts';
+import { cityOf } from '../../../helpers/city.ts';
 
 const DOOR = 255;
 interface Bay {
@@ -44,7 +45,7 @@ const near = (bay: Bay, d: Door): boolean => bay.building === d.building && Math
 
 describe.each(LANDMARKS)('%s', (name) => {
   const place = placeOf(name);
-  const { props, map, doors } = propsAndMap(place, 1);
+  const { props, map, doors } = cityOf(name);
   const { chunks } = buildBuildings(place, 200, 1, doors);
   const bays = chunks.flatMap(drawn);
 
