@@ -1,0 +1,60 @@
+import { thing, type Thing } from './kit.ts';
+
+/**
+ * Clothes. One with a `garment` can be worn, because the drawn person has it. The others are carried until step 5 gives
+ * them a use. A garment may be of several cuts (`styles`): they share a picture and a weight, and have names of their own.
+ */
+export const CLOTHES = {
+  't-shirt': thing(180, 0.9, 6, 'clothes', null, 'wear', { garment: { slot: 'top', styles: ['tee'], pockets: 0 } }),
+  shirt: thing(250, 1.1, 6, 'clothes', null, 'wear', { garment: { slot: 'top', styles: ['shirt', 'blouse', 'uniform'], pockets: 0.3 } }),
+  jumper: thing(550, 3, 4, 'clothes', null, 'wear warm', { garment: { slot: 'top', styles: ['sweater'], pockets: 0 } }),
+  hoodie: thing(650, 3.5, 4, 'clothes', null, 'wear warm', { garment: { slot: 'top', styles: ['hoodie'], pockets: 1.6 } }),
+  jacket: thing(900, 4.5, 3, 'clothes', null, 'wear warm', { garment: { slot: 'top', styles: ['jacket', 'vest', 'overall'], pockets: 2 } }),
+  'leather-jacket': thing(1900, 6, 2, 'clothes', null, 'wear warm protect', { garment: { slot: 'top', styles: ['jacket'], colours: [6, 0], pockets: 1.8 } }),
+  raincoat: thing(500, 2, 3, 'clothes', null, 'wear rain', { garment: { slot: 'top', styles: ['coat'], colours: [9], pockets: 1.6 } }),
+  'winter-coat': thing(1700, 9, 2, 'clothes', null, 'wear warm', { garment: { slot: 'top', styles: ['coat'], pockets: 2.6 } }),
+  jeans: thing(700, 2.2, 4, 'clothes', null, 'wear', { garment: { slot: 'bottom', styles: ['jeans'], colours: [1, 11, 6], pockets: 1 } }),
+  trousers: thing(450, 1.8, 5, 'clothes', null, 'wear', { garment: { slot: 'bottom', styles: ['trousers', 'cargo', 'leggings'], pockets: 1 } }),
+  shorts: thing(250, 1, 6, 'clothes', null, 'wear', { garment: { slot: 'bottom', styles: ['shorts'], pockets: 0.8 } }),
+  skirt: thing(300, 1.3, 5, 'clothes', null, 'wear', { garment: { slot: 'bottom', styles: ['skirt'], pockets: 0.2 } }),
+  dress: thing(400, 1.8, 4, 'clothes', null, ''),
+  underwear: thing(150, 0.6, 8, 'clothes', null, ''),
+  socks: thing(60, 0.25, 12, 'clothes', null, 'bandage'),
+  trainers: thing(750, 5, 2, 'clothes', null, 'wear', { garment: { slot: 'shoes', styles: ['trainers'], pockets: 0 } }),
+  boots: thing(1300, 7, 2, 'clothes', null, 'wear', { garment: { slot: 'shoes', styles: ['boots', 'loafers', 'tallBoots'], pockets: 0 } }),
+  'work-boots': thing(1700, 8, 1, 'clothes', null, 'wear protect', { garment: { slot: 'shoes', styles: ['boots'], pockets: 0 } }),
+  sandals: thing(400, 2.5, 3, 'clothes', null, ''),
+  cap: thing(90, 0.8, 5, 'clothes', null, 'wear', { garment: { slot: 'head', styles: ['cap'], pockets: 0 } }),
+  'woolly-hat': thing(80, 0.6, 6, 'clothes', null, 'warm'),
+  scarf: thing(160, 0.9, 6, 'clothes', null, 'warm bandage'),
+  'wool-gloves': thing(70, 0.3, 8, 'clothes', null, 'warm'),
+  'work-gloves': thing(180, 0.5, 6, 'clothes', null, 'protect'),
+  belt: thing(200, 0.4, 6, 'clothes', null, 'fasten'),
+  sunglasses: thing(30, 0.2, 6, 'clothes', null, 'wear', { garment: { slot: 'eyes', styles: ['glasses'], pockets: 0 } }),
+  glasses: thing(35, 0.2, 6, 'clothes', null, 'wear', { garment: { slot: 'eyes', styles: ['glasses'], pockets: 0 } }),
+  wristwatch: thing(60, 0.05, 6, 'clothes', null, 'trade'),
+  'bike-helmet': thing(300, 6, 1, 'clothes', null, 'protect'),
+  'motorcycle-helmet': thing(1500, 14, 1, 'clothes', null, 'protect'),
+  'hard-hat': thing(400, 6, 1, 'clothes', null, 'protect'),
+  'hi-vis-vest': thing(180, 0.8, 6, 'clothes', null, ''),
+  'police-vest': thing(3200, 8, 1, 'clothes', null, 'wear protect', { garment: { slot: 'top', styles: ['vest'], colours: [6], pockets: 1.5 } }),
+  'firefighter-jacket': thing(2600, 10, 1, 'clothes', null, 'protect'),
+  'knee-pads': thing(450, 2, 2, 'clothes', null, 'protect'),
+  'gas-mask': thing(700, 3.5, 1, 'clothes', null, 'protect'),
+  'dust-mask': thing(20, 0.2, 12, 'clothes', null, 'wear', { garment: { slot: 'mouth', styles: ['mask'], pockets: 0 } }),
+} as const satisfies Record<string, Thing>;
+
+export const BAGS = {
+  'plastic-bag': thing(8, 0.05, 20, 'home', null, 'carry', { bag: { holds: 12, on: 'hand', shows: 'carrier', bears: 1.15 } }),
+  'tote-bag': thing(140, 0.4, 6, 'clothes', null, 'carry', { bag: { holds: 14, on: 'shoulder', shows: 'shoulderBag', bears: 1.05 } }),
+  handbag: thing(700, 5, 2, 'clothes', null, 'carry', { bag: { holds: 7, on: 'shoulder', shows: 'shoulderBag', bears: 1 } }),
+  'bum-bag': thing(180, 0.8, 4, 'clothes', null, 'carry', { bag: { holds: 3, on: 'shoulder', shows: 'shoulderBag', bears: 0.9 } }),
+  'messenger-bag': thing(800, 3, 2, 'clothes', null, 'carry', { bag: { holds: 14, on: 'shoulder', shows: 'shoulderBag', bears: 0.95 } }),
+  'school-bag': thing(700, 4, 2, 'clothes', null, 'carry', { bag: { holds: 20, on: 'back', shows: 'backpack', bears: 0.85 } }),
+  rucksack: thing(900, 4.5, 2, 'clothes', null, 'carry', { bag: { holds: 28, on: 'back', shows: 'backpack', bears: 0.8 } }),
+  'hiking-rucksack': thing(1900, 12, 1, 'clothes', null, 'carry', { bag: { holds: 60, on: 'back', shows: 'bigPack', bears: 0.7 } }),
+  holdall: thing(900, 5, 2, 'clothes', null, 'carry', { bag: { holds: 45, on: 'hand', shows: 'holdall', bears: 1.1 } }),
+  suitcase: thing(3400, 45, 1, 'clothes', null, 'carry roll', { bag: { holds: 65, on: 'hand', shows: 'suitcase', bears: 0.35 } }),
+  'cool-box': thing(2200, 30, 1, 'home', null, 'carry', { bag: { holds: 24, on: 'hand', shows: 'holdall', bears: 1.1 } }),
+  'shopping-trolley-bag': thing(1900, 40, 1, 'home', null, 'carry roll', { bag: { holds: 42, on: 'hand', shows: 'suitcase', bears: 0.35 } }),
+} as const satisfies Record<string, Thing>;

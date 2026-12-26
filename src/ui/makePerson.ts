@@ -1,5 +1,5 @@
 import { drawCell } from '../art/person/sheet.ts';
-import { BOTTOMS, BUILDS, CARRIED, CLOTH_COLOURS, EYE_COLOURS, FACE_SHAPES, GENDERS, HAIR_COLOURS, HAIRS, MARKS, SHOES, SKINS, TOPS } from '../content/looks.ts';
+import { BOTTOMS, BUILDS, CARRIED, CLOTH_COLOURS, EYE_COLOURS, FACE_SHAPES, GENDERS, HAIR_COLOURS, HAIRS, MARKS, SHOES, SKINS, STARTERS, TOPS } from '../content/looks.ts';
 import { S } from '../content/strings/zh.ts';
 import type { Rng } from '../core/rng.ts';
 import { defaultLook, type Look, randomLook } from '../sim/person/look.ts';
@@ -46,9 +46,9 @@ export const ROWS: readonly Row[] = [
   plain('shoes', () => SHOES, { part: FEET }, (_, at) => S[`shoes_${SHOES[at] ?? 'boots'}`]),
   {
     key: 'carried',
-    choices: () => [-1, ...each(CARRIED)],
+    choices: () => [-1, ...each(CARRIED).slice(0, STARTERS)],
     has: (look, choice) => (choice < 0 ? look.carried.length === 0 : look.carried.includes(choice)),
-    name: (_, choice) => S[`carried_${CARRIED[choice] ?? 'none'}`],
+    name: (_, choice) => S[`carried_${choice < 0 || choice >= STARTERS ? 'none' : (CARRIED[choice] as (typeof CARRIED)[0 | 1])}`],
     shows: { part: BAGS },
   },
   {

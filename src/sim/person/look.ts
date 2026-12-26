@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BOTTOMS, BUILDS, CARRIED, CLOTH_COLOURS, EYE_COLOURS, FACES, GENDERS, HAIR_COLOURS, HAIRS, MARKS, SHOES, SKINS, TOPS } from '../../content/looks.ts';
+import { BOTTOMS, BUILDS, CLOTH_COLOURS, EYE_COLOURS, FACES, GENDERS, HAIR_COLOURS, HAIRS, MARKS, SHOES, SKINS, STARTERS, TOPS } from '../../content/looks.ts';
 import type { Rng } from '../../core/rng.ts';
 
 /** A place in one of the lists of `content/looks.ts`. Past the end of the list, the first is drawn. */
@@ -100,7 +100,7 @@ export function randomLook(rng: Rng, avoid?: Look): Look {
       bottom: worn(BOTTOMS),
       bottomColour: one(CLOTH_COLOURS),
       shoes: one(SHOES),
-      carried: rng.next() < 0.35 ? [one(CARRIED)] : [],
+      carried: rng.next() < 0.35 ? [rng.int(0, STARTERS - 1)] : [],
     };
     if (avoid === undefined || !same(look, avoid, SEEN)) return look;
   }
