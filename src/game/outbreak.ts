@@ -7,6 +7,7 @@ import { DoorStates, QUIET } from '../sim/building/shutting.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import type { Prop } from '../sim/city/props.ts';
 import type { WalkMap } from '../sim/city/walk.ts';
+import type { KnownHomes } from '../sim/outbreak/homes.ts';
 import type { Remembered } from '../sim/outbreak/kept.ts';
 import { leftInStreet, leftOn } from '../sim/outbreak/aftermath.ts';
 import { beginSteps, beginsAt, type Spread, spreadTo } from '../sim/outbreak/spread.ts';
@@ -33,10 +34,10 @@ export function* outbreakSteps(place: PlaceFile, seed: number, clock: Clock, beg
 }
 
 /** What doors and rooms are told, before anybody is near them. */
-export const meanwhileOf = (spread: () => Spread | null, power: () => boolean = () => true): Meanwhile => ({
+export const meanwhileOf = (spread: () => Spread | null, { homes, power = () => true }: { homes?: () => KnownHomes; power?: () => boolean } = {}): Meanwhile => ({
   stories(plan, frame) {
     const now = spread();
-    return now ? storiesOf(now, plan, frame) : QUIET;
+    return now ? storiesOf(now, plan, frame, homes?.()) : QUIET;
   },
   power,
   left(plan, frame, map, stories) {
@@ -81,6 +82,8 @@ export interface Outbreak {
 
 export interface OutbreakOf {
   spread: Spread | null;
+  /** The same that `meanwhileOf` asks. */
+  homes: KnownHomes;
   insides: Insides;
   outside: WalkMap;
   props: readonly Prop[];
@@ -102,7 +105,7 @@ const LIES_UNTIL = 14 * 60;
 /** A building that is cut lower than this shows its ground floor. */
 const LOW = 3;
 
-export function createOutbreak({ spread, insides, outside, props, seed, kept, air, look, now = () => performance.now() }: OutbreakOf): Outbreak {
+export function createOutbreak({ spread, homes, insides, outside, props, seed, kept, air, look, now = () => performance.now() }: OutbreakOf): Outbreak {
   const doors = new DoorStates(kept?.doors);
   const floors = new WeakMap<LiveFloor, HeldFloor>();
   let [seen, held]: [readonly LiveFloor[] | null, HeldFloor[]] = [null, []];
@@ -112,13 +115,13 @@ export function createOutbreak({ spread, insides, outside, props, seed, kept, ai
     if (live === seen) return held;
     seen = live;
     held = live.map((f) => {
-      const had = floors.get(f) ?? { building: f.building, floor: f.floor, plan: f.mesh.plan, frame: f.frame, things: f.things, doors: f.doors };
+      const had = floors.get(f) ?? { building: f.building, floor: f.floor, plan: f.mesh.plan, frame: f.frame, things: f.things, doors: f.doors, stories: f.stories };
       floors.set(f, had);
       return had;
     });
     return held;
   };
-  const crowd = spread && new Crowd({ ways: insides, spread, doors, outside: coverOutside(outside, props), floors: floorsHeld, air, player: look }, seed, kept?.strays, kept?.shifts);
+  const crowd = spread && new Crowd({ ways: insides, spread, doors, homes, outside: coverOutside(outside, props), floors: floorsHeld, air, player: look }, seed, kept);
   let begun = false;
   let work: Steps<void> | null = null;
   let loud = 0;
@@ -173,7 +176,7 @@ export function createOutbreak({ spread, insides, outside, props, seed, kept, ai
       doorways.step(person.at, heading, person.speed, busy);
       loud = Math.max(person.speed < 0.1 ? 0 : carries(person.crouched ? 'creep' : person.speed > 2.2 ? 'run' : 'walk', air(), person.at.inside != null), loud - FADES * dt);
       begun = isBegun(clock);
-      if (!begun) return;
+      if (!begun) return crowd?.waits(dt, person);
       countOn(clock);
       if (!crowd) return;
       crowd.step(dt, person);
@@ -211,7 +214,7 @@ export function createOutbreak({ spread, insides, outside, props, seed, kept, ai
     light(at) {
       if (begun) crowd?.light(at);
     },
-    kept: () => ({ began: spread?.began ?? 0, strays: begun && crowd ? crowd.kept() : (kept?.strays ?? []), shifts: crowd?.shifts ?? new Map(), doors: doors.kept() }),
+    kept: () => ({ began: spread?.began ?? 0, strays: begun && crowd ? crowd.kept() : (kept?.strays ?? []), shifts: crowd?.shifts ?? new Map(), doors: doors.kept(), homes: homes.kept(), waiting: begun && crowd ? crowd.waiting() : (kept?.waiting ?? {}) }),
   };
 }
 

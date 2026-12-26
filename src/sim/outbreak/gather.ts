@@ -9,6 +9,7 @@ import { chartOf } from '../city/chart.ts';
 import type { Spot } from '../city/levels.ts';
 import { indexAt, isFree, type WalkMap } from '../city/walk.ts';
 import type { Who } from '../zombie/body.ts';
+import { livedOn } from './homes.ts';
 import { type Person, personsOn } from './persons.ts';
 import type { Spread } from './spread.ts';
 import type { Stretch } from './streets.ts';
@@ -20,6 +21,8 @@ export interface Found {
   who: Who;
   part: Part;
   at: Spot;
+  /** The home of their floor that they stand in, or null. */
+  home: number | null;
 }
 
 export const stretchName = ({ col, row }: Pick<Stretch, 'col' | 'row'>): string => `s${col},${row}`;
@@ -85,7 +88,7 @@ export function inStreet(spread: Spread, stretch: number, count: number, map: Wa
     }
     if (!best) return null;
     taken.push(best);
-    return { who: { id: `${stretchName(s)}/${n}`, wardrobe: WARDROBE_OF[part], old: own.next() < 0.14 }, part, at: { x: best.x, z: best.z, level: 0 } };
+    return { who: { id: `${stretchName(s)}/${n}`, wardrobe: WARDROBE_OF[part], old: own.next() < 0.14 }, part, at: { x: best.x, z: best.z, level: 0 }, home: null };
   });
 }
 
@@ -110,10 +113,11 @@ export function onFloor(spread: Spread, plan: FloorPlan, frame: Frame, count: nu
   const luck = createRng(spread.seed).fork('on floor', frame.id, plan.floor);
   const taken: { x: number; z: number }[] = [];
   const inside = { building: plan.building, floor: plan.floor, stair: null };
+  const { of } = livedOn(plan, frame);
   return personsOn(plan, frame, spread.seed, count).map((p: Person, n): Found | null => {
     const spot = spotIn(plan, map, p.room, luck.fork(n), taken);
     if (!spot) return null;
     taken.push(spot);
-    return { who: { id: p.id, wardrobe: p.wardrobe, old: p.old }, part: p.part, at: { ...spot, level: 0, inside } };
+    return { who: { id: p.id, wardrobe: p.wardrobe, old: p.old }, part: p.part, at: { ...spot, level: 0, inside }, home: of.get(p.room) ?? null };
   });
 }

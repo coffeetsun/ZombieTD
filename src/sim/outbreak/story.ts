@@ -3,7 +3,8 @@ import { createRng } from '../../core/rng.ts';
 import type { Frame } from '../building/frame.ts';
 import type { FloorPlan } from '../building/plan.ts';
 import type { Stories } from '../building/shutting.ts';
-import { floorsOf } from './gather.ts';
+import { floorNameOf, floorsOf } from './gather.ts';
+import type { KnownHomes } from './homes.ts';
 import { personsOn } from './persons.ts';
 import type { Spread } from './spread.ts';
 
@@ -37,10 +38,20 @@ export function homeStory(spread: Spread, building: number, floor: number, home:
   return luck < hurry ? 'hurry' : luck > 1 - shut ? 'shut' : 'early';
 }
 
-/** What happened to a building and in each home of one of its floors. */
-export function storiesOf(spread: Spread, plan: FloorPlan, frame: Frame): Stories {
+/**
+ * What happened to a building and in each home of one of its floors, as things stand now: a home that was asked for
+ * once keeps its answer. Those of `homes` are as they were when the person came into them.
+ */
+export function storiesOf(spread: Spread, plan: FloorPlan, frame: Frame, homes?: KnownHomes): Stories {
   const { building, floor } = plan;
   const count = floorsOf(spread, building, spread.turned[building] as number).get(floor) ?? 0;
   const turned = new Set(count === 0 ? [] : personsOn(plan, frame, spread.seed, count).map((p) => p.home));
-  return { building: storyOf(spread, building), home: (home) => homeStory(spread, building, floor, home, turned.has(home)) };
+  const told = new Map<number, Story>();
+  const home = (id: number): Story => {
+    const story = told.get(id) ?? homeStory(spread, building, floor, id, turned.has(id));
+    told.set(id, story);
+    return story;
+  };
+  const stories: Stories = { building: storyOf(spread, building), home };
+  return homes?.tell(floorNameOf(frame.id, floor), stories) ?? stories;
 }

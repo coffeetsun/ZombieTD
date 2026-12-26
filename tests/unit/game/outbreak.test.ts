@@ -1,6 +1,8 @@
 import { expect, test } from 'vitest';
 import { runAll } from '../../../src/core/steps.ts';
 import { createInsides } from '../../../src/game/insides.ts';
+import { homeAt, KnownHomes } from '../../../src/sim/outbreak/homes.ts';
+import { packOutbreak, unpackOutbreak } from '../../../src/sim/outbreak/kept.ts';
 import { createOutbreak, meanwhileOf, minutesOf, type Outbreak, outbreakSteps, wayTo } from '../../../src/game/outbreak.ts';
 import type { Spot } from '../../../src/sim/city/levels.ts';
 import { defaultLook } from '../../../src/sim/person/look.ts';
@@ -13,10 +15,14 @@ const city = cityOf('shibuya-crossing');
 const clockAt = (minute: number): Clock => ({ day: 1 + Math.floor(minute / 1440), minute: minute % 1440 });
 const AT: Spot = { x: 200, z: 100, level: 0 };
 function start(clock: Clock, began?: number, kept?: Parameters<typeof createOutbreak>[0]['kept'], at = AT): Outbreak {
+  return startWith(clock, began, kept, at)[0];
+}
+function startWith(clock: Clock, began?: number, kept?: Parameters<typeof createOutbreak>[0]['kept'], at = AT): [Outbreak, ReturnType<typeof createInsides>] {
   const spread = runAll(outbreakSteps(place, 1, clock, kept?.began ?? began));
-  const insides = createInsides(place, city.map, city.doors, 1, undefined, undefined, meanwhileOf(() => spread));
+  const homes = new KnownHomes(kept?.homes);
+  const insides = createInsides(place, city.map, city.doors, 1, undefined, undefined, meanwhileOf(() => spread, { homes: () => homes }));
   insides.settle(at);
-  return createOutbreak({ spread, insides, outside: city.map, props: city.props, seed: 1, kept, air: () => ({ night: 0, rain: 0 }), look: defaultLook, now: () => 0 });
+  return [createOutbreak({ spread, homes, insides, outside: city.map, props: city.props, seed: 1, kept, air: () => ({ night: 0, rain: 0 }), look: defaultLook, now: () => 0 }), insides];
 }
 const person = (at = AT) => ({ at, speed: 0, crouched: false });
 
@@ -56,6 +62,40 @@ test('what is kept brings everybody back to where they were, and doors as they w
   expect(new Set(again.crowd?.bodies.map((b) => `${b.origin.from}/${b.origin.nth}`)).size).toBe(again.crowd?.bodies.length);
 });
 
+test('a flat that the person was in from the first morning on is as they left it days later, also when the game was closed', () => {
+  const building = place.buildings.findIndex((b) => b.id === 'd51414f3-f1dc-485b-934f-1c1651012526');
+  const late = clockAt(3 * 1440 + 9 * 60);
+  const corridor: Spot = { x: 252.1, z: -121.35, level: 0, inside: { building, floor: 8, stair: null } };
+  const liveOf = (i: ReturnType<typeof createInsides>) => {
+    const live = i.floors().find((f) => f.building === building && f.floor === 8);
+    if (!live) throw new Error('no floor');
+    return { live, homeOf: (p: { x: number; z: number }) => homeAt(live.mesh.plan, live.frame, p.x, p.z) };
+  };
+  const messy = (o: Outbreak, i: ReturnType<typeof createInsides>, home: number) => {
+    const { live, homeOf } = liveOf(i);
+    return { left: live.left.filter((p) => homeOf(p) === home).length, turned: o.crowd?.bodies.filter((b) => b.at.inside?.building === building && b.at.inside.floor === 8 && homeOf(b.at) === home).length };
+  };
+  // Whoever comes to the floor on the third day finds somebody in one of its homes.
+  const [stranger, insides] = startWith(late, 540, undefined, corridor);
+  stranger.settle(late, person(corridor));
+  const { homeOf } = liveOf(insides);
+  const flat = stranger.crowd?.bodies.find((b) => b.at.inside?.building === building && b.at.inside.floor === 8 && homeOf(b.at) !== null)?.at;
+  if (!flat) throw new Error('nobody in any home');
+  const home = homeOf(flat) as number;
+  const found = messy(stranger, insides, home);
+  expect(found.left).toBeGreaterThan(2);
+  expect(found.turned).toBeGreaterThan(0);
+
+  const [own] = startWith(clockAt(8 * 60), 540, undefined, flat);
+  own.settle(clockAt(8 * 60), person(flat));
+  for (let n = 0; n < 60; n++) own.step(1 / 60, clockAt(8 * 60), person(flat), { x: 0, z: 1 }, false);
+  const kept = own.kept();
+  const back = unpackOutbreak(JSON.parse(JSON.stringify(packOutbreak(kept))), kept.doors);
+  const [again, rooms] = startWith(late, undefined, back, flat);
+  again.settle(late, person(flat));
+  expect(messy(again, rooms, home)).toEqual({ left: 0, turned: 0 });
+});
+
 test('steps, crouching and doors are heard on the meter, which fades', () => {
   const outbreak = start(clockAt(480), 540);
   const at = clockAt(481);
@@ -77,7 +117,7 @@ test('steps, crouching and doors are heard on the meter, which fades', () => {
 test('nobody is there where nothing has happened, and doors work all the same', () => {
   const insides = createInsides(place, city.map, city.doors, 1);
   insides.settle(AT);
-  const outbreak = createOutbreak({ spread: null, insides, outside: city.map, props: city.props, seed: 1, air: () => ({ night: 0, rain: 0 }), look: defaultLook });
+  const outbreak = createOutbreak({ spread: null, homes: new KnownHomes(), insides, outside: city.map, props: city.props, seed: 1, air: () => ({ night: 0, rain: 0 }), look: defaultLook });
   outbreak.settle(clockAt(3000), person());
   outbreak.step(1 / 60, clockAt(3000), person(), { x: 0, z: 1 }, false);
   expect([outbreak.begun(), outbreak.crowd, outbreak.slows(1, 0), outbreak.isHunted()]).toEqual([false, null, 1, false]);

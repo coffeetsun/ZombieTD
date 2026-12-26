@@ -69,11 +69,11 @@ export const MIND = {
 /** The share of those who stand that walk about, by day, at night, and by day indoors. */
 export const RESTLESS = { day: 0.16, night: 0.62, room: 0.1 } as const;
 
-/** At arm's length they stop, reach and press. The more of them there are in reach, the slower somebody gets on; and from so many in the way on there is no way through. */
-export const PRESS = { reach: 0.85, slows: [1, 0.72, 0.52, 0.4, 0.32], held: 3, ahead: 0.75 } as const;
+/** At arm's length they stop, reach and press. The more of them there are in reach, the slower somebody gets on. From so many in the way on they are held, and only part them bit by bit, by this share of their pace. */
+export const PRESS = { reach: 0.85, slows: [1, 0.72, 0.52, 0.4, 0.32], held: 3, ahead: 0.75, parts: 0.12 } as const;
 
-/** One of them beats this often on a door, in seconds, and no more of them than this fit before each metre of it. */
-export const BEATS = { every: [1.1, 1.9], perMetre: 2.4, reach: 0.95 } as const;
+/** One of them beats this often on a door, in seconds, and from so near, in metres. */
+export const BEATS = { every: [1.1, 1.9], reach: 0.95 } as const;
 
 /** Metres around the person within which they are bodies, how far one may go before it is a number again, and how many there are at most. */
 export const NEAR = { within: 120, beyond: 138, most: 420 } as const;

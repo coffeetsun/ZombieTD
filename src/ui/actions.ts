@@ -1,6 +1,6 @@
 import { NOISES } from '../content/zombies.ts';
 import { S } from '../content/strings/zh.ts';
-import { button, h } from './dom.ts';
+import { h, thumbButton } from './dom.ts';
 
 /** What the right thumb can do just now, and how loud the person is. */
 export interface ActionsShown {
@@ -22,9 +22,9 @@ export const barsOf = (loud: number): number => BARS.filter((from) => loud >= fr
 
 /** The buttons at the lower right, where the right thumb rests, and over them the meter of how loud one is. */
 export function actions(on: { door(): void; crouch(): void }): Actions {
-  const door = button(S.shutDoor, on.door);
+  const door = thumbButton(S.shutDoor, on.door);
   door.hidden = true;
-  const crouch = button(S.crouch, on.crouch);
+  const crouch = thumbButton(S.crouch, on.crouch);
   const bars = BARS.map(() => h('i', ''));
   const meter = h('div', 'loud', h('span', '', S.loudness), ...bars);
   meter.setAttribute('role', 'meter');

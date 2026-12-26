@@ -108,6 +108,39 @@ test('by touch: crouched they go half as fast, and the meter shows how loud they
   await expect(meter).toHaveAttribute('aria-valuenow', '0');
 });
 
+test('by touch: the right thumb crouches and stands up again while the left one steers', async ({ page }) => {
+  await play(page);
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: { x: number; y: number; id: number }[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  const { height } = page.viewportSize() ?? { height: 834 };
+  const left = { x: 150, y: height - 150, id: 1 };
+  await send('touchStart', [left]);
+  const steered = { ...left, y: left.y - 60 };
+  await send('touchMove', [steered]);
+  const speeds = () => page.getByRole('meter', { name: S.loudness }).getAttribute('aria-valuenow').then(Number);
+  await expect.poll(speeds).toBeGreaterThan(0);
+  const press = async (name: string): Promise<void> => {
+    const box = await page.getByRole('button', { name, exact: true }).boundingBox();
+    if (!box) throw new Error('no button');
+    const right = { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 2 };
+    await send('touchStart', [steered, right]);
+    // The one that is lifted.
+    await send('touchEnd', [right]);
+  };
+  await press(S.crouch);
+  await expect(page.getByRole('button', { name: S.standUp, exact: true })).toBeVisible();
+  await press(S.standUp);
+  await expect(page.getByRole('button', { name: S.crouch, exact: true })).toBeVisible();
+  // A tap of one finger alone is still one tap, and so is a key.
+  await send('touchEnd', []);
+  await page.getByRole('button', { name: S.crouch, exact: true }).tap();
+  await expect(page.getByRole('button', { name: S.standUp, exact: true })).toBeVisible();
+  await page.waitForTimeout(400);
+  await expect(page.getByRole('button', { name: S.standUp, exact: true })).toBeVisible();
+  await page.getByRole('button', { name: S.standUp, exact: true }).press('Enter');
+  await expect(page.getByRole('button', { name: S.crouch, exact: true })).toBeVisible();
+});
+
 test('a new game is quiet at eight, and is told when and where it begins', async ({ page }) => {
   await play(page);
   const now = () => page.evaluate(() => window.__debug?.outbreak() ?? null);

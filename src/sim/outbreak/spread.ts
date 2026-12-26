@@ -11,7 +11,7 @@ import { passersOn, type Streets, streetSteps } from './streets.ts';
  * The outbreak in its coarse grain: how many people are alive, bitten and turned in every building and on every stretch
  * of street, moved on in steps of some minutes. It depends on the place and the seed alone and knows nothing of the
  * player, so it is never kept: whoever loads a game lets it run again up to that minute. What the player changed is held
- * beside it (`moved.ts`). Everybody is accounted for: whoever is not in a building or a street is gone or dead.
+ * beside it (`kept.ts`). Everybody is accounted for: whoever is not in a building or a street is gone or dead.
  */
 
 /** A house, or a stretch of street behind all houses in the lists. */

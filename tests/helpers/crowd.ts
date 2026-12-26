@@ -3,13 +3,14 @@ import { createInsides, type Insides, type LiveFloor } from '../../src/game/insi
 import { DoorStates } from '../../src/sim/building/shutting.ts';
 import type { Spot } from '../../src/sim/city/levels.ts';
 import { propsAndMap } from '../../src/sim/city/props.ts';
+import { KnownHomes } from '../../src/sim/outbreak/homes.ts';
 import { beginSteps, type Spread } from '../../src/sim/outbreak/spread.ts';
 import { storiesOf } from '../../src/sim/outbreak/story.ts';
 import { defaultLook } from '../../src/sim/person/look.ts';
 import type { PlaceFile } from '../../src/sim/place/shape.ts';
 import type { Body, Who } from '../../src/sim/zombie/body.ts';
 import { coverOutside } from '../../src/sim/zombie/cover.ts';
-import { Crowd, type HeldFloor, type Someone, type Stray, type Surroundings } from '../../src/sim/zombie/crowd.ts';
+import { Crowd, type CrowdKept, type HeldFloor, type Someone, type Stray, type Surroundings } from '../../src/sim/zombie/crowd.ts';
 import type { Air } from '../../src/sim/zombie/senses.ts';
 import { cityOf } from './city.ts';
 import type { Landmark } from './landmarks.ts';
@@ -34,22 +35,28 @@ export interface Told {
   /** Nobody but those who are put there. */
   empty?: true;
   states?: DoorStates;
+  homes?: KnownHomes;
+  /** What a save remembers of the crowd. */
+  kept?: CrowdKept;
+  /** Before anybody is looked for: the counts are changed, or the hours go by. */
+  before?(spread: Spread): void;
 }
 
 const heldOf = new WeakMap<LiveFloor, HeldFloor>();
 const held = (f: LiveFloor): HeldFloor => {
-  const had = heldOf.get(f) ?? { building: f.building, floor: f.floor, plan: f.mesh.plan, frame: f.frame, things: f.things, doors: f.doors };
+  const had = heldOf.get(f) ?? { building: f.building, floor: f.floor, plan: f.mesh.plan, frame: f.frame, things: f.things, doors: f.doors, stories: f.stories };
   heldOf.set(f, had);
   return had;
 };
 
-export function sceneIn(place: PlaceFile, at: Spot, { strays, empty, states = new DoorStates() }: Told = {}, city = propsAndMap(place, 1)): Scene {
+export function sceneIn(place: PlaceFile, at: Spot, { strays, empty, states = new DoorStates(), homes = new KnownHomes(), kept, before }: Told = {}, city = propsAndMap(place, 1)): Scene {
   const spread = runAll(beginSteps(place, 1));
   if (empty) for (const list of [spread.turned, spread.bitten]) list.fill(0);
-  const insides = createInsides(place, city.map, city.doors, 1, undefined, undefined, { stories: (plan, frame) => storiesOf(spread, plan, frame), power: () => true, left: () => [] });
+  before?.(spread);
+  const insides = createInsides(place, city.map, city.doors, 1, undefined, undefined, { stories: (plan, frame) => storiesOf(spread, plan, frame, homes), power: () => true, left: () => [] });
   const air: Air = { night: 0, rain: 0 };
-  const world: Surroundings = { ways: insides, spread, doors: states, outside: coverOutside(city.map, city.props), floors: () => insides.floors().map(held), air: () => air, player: defaultLook };
-  const crowd = new Crowd(world, 1, strays);
+  const world: Surroundings = { ways: insides, spread, doors: states, homes, outside: coverOutside(city.map, city.props), floors: () => insides.floors().map(held), air: () => air, player: defaultLook };
+  const crowd = new Crowd(world, 1, kept ?? { strays });
   const scene: Scene = {
     crowd, spread, insides, states, air, person: { at, speed: 0, crouched: false },
     play(seconds, each) {

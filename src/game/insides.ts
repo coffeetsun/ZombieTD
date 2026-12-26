@@ -60,6 +60,8 @@ export interface LiveFloor {
   doors: readonly HungDoor[];
   /** What lies about on it since it began. */
   left: readonly Placed[];
+  /** What had happened there when it was made. */
+  stories: Stories;
 }
 
 /** The floors that are there when this one is looked at: it, the one above and the one below. */
@@ -176,7 +178,7 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     const left = map ? meanwhile.left(plan, h.house.frame, map, stories) : [];
     // While this waited somebody went away, and the plan was let go of. It begins again.
     if (h.house.known(floor) !== plan) return;
-    h.live.set(floor, { building, floor, base: storey.base, top: storey.base + storey.height, mesh, stairs: stairsMesh(h.house.frame, storey), cores: h.house.frame.cores, things: h.house.things(floor), lamps, pools, sunspots, frame: h.house.frame, doors: hung, left });
+    h.live.set(floor, { building, floor, base: storey.base, top: storey.base + storey.height, mesh, stairs: stairsMesh(h.house.frame, storey), cores: h.house.frame.cores, things: h.house.things(floor), lamps, pools, sunspots, frame: h.house.frame, doors: hung, left, stories });
     list = null;
   }
 

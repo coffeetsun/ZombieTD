@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { KnownHomes } from '../../../../src/sim/outbreak/homes.ts';
 import { packOutbreak, type Remembered, unpackOutbreak } from '../../../../src/sim/outbreak/kept.ts';
 import { ok } from '../../../../src/core/result.ts';
 import { parseSave } from '../../../../src/sim/save/migrate.ts';
@@ -12,6 +13,8 @@ const kept: Remembered = {
   ],
   shifts: new Map([['s1,1', 3], ['s2,2', 0], ['s1,2', -3]]),
   doors: { 'b:0:3': [2, 46], 'b:out:0': [0, 12] },
+  homes: { 'bb/2/0': [[0, 3], 3], 'bb/-1/0': [[], 0] },
+  waiting: { 'bb/2': [4, 5] },
 };
 
 test('what is kept of the outbreak goes into a save and comes back, to the centimetre', () => {
@@ -25,7 +28,9 @@ test('what is kept of the outbreak goes into a save and comes back, to the centi
     { ...rest(kept.strays[1]), knew: 12, way: [100, 0] },
   ]);
   expect([...again.shifts]).toEqual([['s1,1', 3], ['s1,2', -3]]);
-  expect([again.began, again.doors]).toEqual([571, kept.doors]);
+  expect([again.began, again.doors, again.homes, again.waiting]).toEqual([571, kept.doors, kept.homes, kept.waiting]);
+  // Every home that was gone into is known again.
+  expect(new KnownHomes(again.homes).kept()).toEqual(kept.homes);
 });
 const rest = (s: Remembered['strays'][number] | undefined) => {
   const { hx: _, hz: __, ...more } = s as Remembered['strays'][number];
@@ -33,7 +38,7 @@ const rest = (s: Remembered['strays'][number] | undefined) => {
 };
 
 test('one of them costs a save about a hundred letters, and nonsense is no save', () => {
-  expect(JSON.stringify(packOutbreak(kept)).length).toBeLessThan(320);
+  expect(JSON.stringify(packOutbreak(kept)).length).toBeLessThan(420);
   const bad = { ...newSave('a', 'x', 5), doors: { 'b:0:3': [3, 0] } };
   expect(parseSave(bad).ok).toBe(false);
   expect(parseSave({ ...newSave('a', 'x', 5), outbreak: { ...packOutbreak(kept), rule: 99 } }).ok).toBe(false);

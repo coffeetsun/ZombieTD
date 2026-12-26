@@ -1,15 +1,18 @@
 import { z } from 'zod';
+import { STORIES } from '../../content/outbreak.ts';
 import { PARTS } from '../../content/people.ts';
 import { WARDROBES } from '../../content/wear.ts';
 import type { KeptDoors } from '../building/shutting.ts';
 import type { Spot } from '../city/levels.ts';
 import { STATES } from '../zombie/body.ts';
 import type { Stray } from '../zombie/crowd.ts';
+import type { KeptHomes } from './homes.ts';
 import { beginsAt, SPREAD_RULE } from './spread.ts';
 
 /**
  * What a save keeps of the outbreak. Who turned where follows again from the seed and the hour, so only this is kept:
- * when it began, those who are not where the counts have them, counts that a noise moved, and doors that were touched.
+ * when it began, those who are not where the counts have them, counts that a noise moved, doors that were touched, and
+ * homes that the person has been in.
  */
 
 const int = z.number().int();
@@ -33,6 +36,10 @@ export const OutbreakSchema = z.object({
   began: z.number().min(0),
   strays: z.array(StraySchema),
   shifts: z.record(z.string(), int),
+  /** Homes that the person has been in, by the name of the floor and their number: who of the floor's count was in it, and its story. */
+  homes: z.record(z.string(), z.tuple([z.array(int.min(0)), int.min(0).lt(STORIES.length)])),
+  /** Those of a count who have to wait until nobody looks. */
+  waiting: z.record(z.string(), z.array(int.min(0))),
 });
 /** By a door's name: 0 shut, 1 open, 2 broken for good, and how many blows it has taken. */
 export const DoorsSchema = z.record(z.string(), z.tuple([z.union([z.literal(0), z.literal(1), z.literal(2)]), int.min(0)]));
@@ -40,7 +47,7 @@ export const DoorsSchema = z.record(z.string(), z.tuple([z.union([z.literal(0), 
 export type StoredOutbreak = z.infer<typeof OutbreakSchema>;
 
 /** The outbreak of a game that has not begun. */
-export const freshOutbreak = (seed: number): StoredOutbreak => ({ rule: SPREAD_RULE, began: beginsAt(seed), strays: [], shifts: {} });
+export const freshOutbreak = (seed: number): StoredOutbreak => ({ rule: SPREAD_RULE, began: beginsAt(seed), strays: [], shifts: {}, homes: {}, waiting: {} });
 
 const cm = (v: number): number => Math.round(v * 100) / 100;
 type StoredSpot = z.infer<typeof SpotSchema>;
@@ -52,9 +59,11 @@ export interface Remembered {
   strays: readonly Stray[];
   shifts: ReadonlyMap<string, number>;
   doors: KeptDoors;
+  homes: KeptHomes;
+  waiting: Readonly<Record<string, readonly number[]>>;
 }
 
-export function packOutbreak({ began, strays, shifts }: Omit<Remembered, 'doors'>): StoredOutbreak {
+export function packOutbreak({ began, strays, shifts, homes, waiting }: Omit<Remembered, 'doors'>): StoredOutbreak {
   return {
     rule: SPREAD_RULE,
     began,
@@ -63,10 +72,12 @@ export function packOutbreak({ began, strays, shifts }: Omit<Remembered, 'doors'
       packSpot(s.at), cm(Math.atan2(s.hz, s.hx)), STATES.indexOf(s.state), s.after && packSpot(s.after), s.knew === null ? null : Math.round(Math.max(0, s.knew)),
     ]),
     shifts: Object.fromEntries([...shifts].filter(([, n]) => n !== 0)),
+    homes,
+    waiting: Object.fromEntries(Object.entries(waiting).map(([from, list]) => [from, [...list]])),
   };
 }
 
-export function unpackOutbreak({ began, strays, shifts }: StoredOutbreak, doors: KeptDoors): Remembered {
+export function unpackOutbreak({ began, strays, shifts, homes, waiting }: StoredOutbreak, doors: KeptDoors): Remembered {
   return {
     began,
     strays: strays.map(([id, wardrobe, old, from, nth, part, at, angle, state, after, knew]): Stray => ({
@@ -82,5 +93,7 @@ export function unpackOutbreak({ began, strays, shifts }: StoredOutbreak, doors:
     })),
     shifts: new Map(Object.entries(shifts)),
     doors,
+    homes,
+    waiting,
   };
 }

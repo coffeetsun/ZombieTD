@@ -104,6 +104,24 @@ test('an inner door gives after a while, and stays broken; a front door holds fo
   expect(again.wear(front)).toBeCloseTo(states.wear(front), 2);
 }, 60_000);
 
+test('three of them beat a weak door down, and come in through it', () => {
+  const states = new DoorStates();
+  const { scene, front, room } = home(1, ({ plan: p, front: f }) => [before(f, p, 0.8, 0), before(f, p, 0.9, 1), before(f, p, 1.4, -1)], states);
+  // The door of the flat is as thin as one between two rooms.
+  const door = scene.insides.floors().find((f) => f.floor === 1)?.doors.find((d) => d.name === front.name) as HungDoor;
+  door.kind = 'inner';
+  const gave: number[] = [];
+  for (let second = 0; second < 90 && gave.length === 0; second++) {
+    if (second % 20 === 0) scene.crowd.noise('run', room, true);
+    scene.play(1, () => gave.push(...scene.crowd.happened.filter((h) => h.what === 'gave').map(() => second)));
+  }
+  // It holds for a while: long enough to go somewhere else.
+  expect(gave[0]).toBeGreaterThan(12);
+  expect(states.isBroken(front)).toBe(true);
+  scene.play(6);
+  expect(scene.crowd.bodies.some((b) => Math.hypot(b.at.x - room.x, b.at.z - room.z) < 1.1)).toBe(true);
+}, 30_000);
+
 test('up the stairs they come very slowly, one after the other, and down again', () => {
   const { scene, room } = home(1, () => []);
   // From the street, through the door that somebody left open.

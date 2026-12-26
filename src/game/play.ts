@@ -25,6 +25,7 @@ import type { Someone } from '../sim/zombie/crowd.ts';
 import { doorFinder, type Path } from '../sim/city/path.ts';
 import { doorFor, pick } from '../sim/city/pick.ts';
 import { propSteps } from '../sim/city/props.ts';
+import { KnownHomes } from '../sim/outbreak/homes.ts';
 import { packOutbreak, type Remembered, unpackOutbreak } from '../sim/outbreak/kept.ts';
 import type { Look } from '../sim/person/look.ts';
 import type { PlaceFile } from '../sim/place/shape.ts';
@@ -120,7 +121,8 @@ export async function openWorld(
 ): Promise<World> {
   const { props, map, doors, cars: bays } = await spread(propSteps(place, seed, doorsRule), (done, total) => onProgress((0.42 * done) / Math.max(1, total)));
   let counts = own && (await spread(outbreakSteps(place, seed, clock, own.kept?.began ?? own.began), (done, total) => onProgress(0.42 + (0.08 * done) / Math.max(1, total))));
-  const insides = createInsides(place, map, doors, seed, visited, undefined, meanwhileOf(() => counts));
+  let homes = new KnownHomes(own?.kept?.homes);
+  const insides = createInsides(place, map, doors, seed, visited, undefined, meanwhileOf(() => counts, { homes: () => homes }));
   if (start.inside) insides.settle(start);
   let crouched = false;
   /** Where they want to go just now: whoever stands there holds them up. */
@@ -129,7 +131,7 @@ export async function openWorld(
     const slows = outbreak.slows(toward.x, toward.z);
     return { share: slows * (crouched ? CROUCHES : 1), runs: !crouched && slows > 0.5 };
   });
-  const startOutbreak = (kept?: Remembered): Outbreak => createOutbreak({ spread: counts, insides, outside: map, props, seed, kept, air: () => ({ night: city.night(), rain: time.shown().sky.rain }), look: () => shape });
+  const startOutbreak = (kept?: Remembered): Outbreak => createOutbreak({ spread: counts, homes, insides, outside: map, props, seed, kept, air: () => ({ night: city.night(), rain: time.shown().sky.rain }), look: () => shape });
   const city = await buildCity(stage.scene, place, quality, (done, total) => onProgress(0.5 + (0.5 * done) / total), { seed, props, doors, cars: bays });
   let shape = look;
   let person: PersonView = createPerson(stage.scene, look);
@@ -264,6 +266,7 @@ export async function openWorld(
     outbreak: () => outbreak,
     beginAt(minute) {
       counts = runAll(outbreakSteps(place, seed, time.clock(), minute));
+      homes = new KnownHomes();
       outbreak = startOutbreak();
       insides.forget();
       frame(0, { dx: 0, dz: 0 }, true);
