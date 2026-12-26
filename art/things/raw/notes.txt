@@ -1,0 +1,26 @@
+Pictures of things — notes
+
+All 349 pictures in the brief were made. None were skipped.
+
+Anchor: tin-beans, candidate 4 of 4. The first three candidates were
+rejected because the background drifted pink/dark instead of flat
+magenta #FF00FF; the kept anchor's dominant background was close to
+magenta, with clean cel shading and a plain-block label.
+
+Model behaviour difficulties:
+- Background colour drift: the model tends towards pink or slightly
+  dark magenta rather than exact #FF00FF. Every picture's dominant
+  background colour was checked; kept pictures sit close to magenta
+  (roughly R 246-255, G 0-4, B 234-252) with a flat, unshadowed field.
+- A few objects came out slightly off-description but still passed the
+  brief's check list and were kept: tin-fish round rather than oval,
+  tin-meat's key shaped like a door key, pocket-knife fully rather than
+  half open, metal-pipe short and thick-bored, t-shirt plain folded
+  without collar/sleeve detail, glass with a pale pink transparency
+  tint (not pure magenta).
+- Labels, screens, dials and packaging stayed free of readable text,
+  letters, numbers and logos throughout; only plain colour blocks,
+  simple shapes, tick marks and wavy lines were used.
+- People appear only where the description asks for them (family-photo,
+  photo-frame, id-card), small and clearly adult; child-drawing is
+  stick figures, as briefed.
