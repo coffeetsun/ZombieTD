@@ -15,6 +15,12 @@ for (const [name, address] of [
   ['night-fog', 'place=shibuya-crossing&distance=30&pitch=25&hour=23&weather=fog'],
   ['rain', 'place=marina-bay-sands&x=-120&z=-60&distance=26&pitch=26&yaw=20&weather=rain'],
   ['cut-down', 'place=shibuya-crossing&x=-134.3&z=-60.8'],
+  // Strips of glass in a hall of one storey, plant on roofs, and shutters half down in the small hours.
+  ['hall-of-glass', 'place=bowdoin-square&x=-14&z=20&yaw=30&pitch=16&distance=46&hour=20'],
+  ['roofs', 'place=toa-payoh&x=0&z=0&yaw=40&pitch=30&distance=90'],
+  ['small-hours', `${STREET}&hour=2.5`],
+  ['palms', 'place=marina-bay-sands&x=-49&z=459&yaw=30&pitch=14&distance=26'],
+  ['lights-left-on', 'place=shibuya-crossing&x=-21&z=126&yaw=20&pitch=25&distance=16&hour=21'],
   ['whole-place', 'place=marina-bay-sands&distance=1200&pitch=40'],
 ] as const) {
   test(`the city: ${name}`, async ({ page }) => {

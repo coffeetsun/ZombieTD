@@ -3,7 +3,7 @@ import type { Rng } from '../../core/rng.ts';
 import type { Steps } from '../../core/steps.ts';
 import type { WalkMap } from '../city/walk.ts';
 import { at as inCore, type Core } from './cores.ts';
-import { meet, type Placed, type Quad } from './fit.ts';
+import { meet, type Placed, type Quad, quadOf } from './fit.ts';
 import type { FloorPlan, Room } from './plan.ts';
 import { wallsAs, zonesOf } from './ranks.ts';
 import { groundOf } from './room.ts';
@@ -211,7 +211,13 @@ export function* deckOf(plan: FloorPlan, room: Room, map: WalkMap, cores: readon
       if (!free(q) || outside.some((o) => meet(o, q, 0)) || bays.some((b) => meet(q, { x: b.x, z: b.z, c: b.c, s: b.s, hw: BAY.wide / 2, hd: BAY.deep / 2, y0: 0, y1: 2 }, 0))) continue;
       put('booth-park', x, z, wayIn.nz * way, -wayIn.nx * way);
       const [ax, az] = side(way * (wayIn.width / 2 + 0.35), 3.55);
-      if (free({ x: ax, z: az, c: 1, s: 0, hw: 0.2, hd: 0.2, y0: 0, y1: 1 })) put('barrier-up', ax, az, wayIn.nz * way, -wayIn.nx * way);
+      if (free({ x: ax, z: az, c: 1, s: 0, hw: 0.2, hd: 0.2, y0: 0, y1: 1 })) {
+        put('barrier-up', ax, az, wayIn.nz * way, -wayIn.nx * way);
+        // No lamp hangs where its arm goes up.
+        const arm = quadOf(out.at(-1) as Placed, pieceOf('barrier-up'));
+        const over = out.findIndex((p) => p.piece === 'lamp-tube' && meet(quadOf(p, pieceOf(p.piece)), arm, 0));
+        if (over >= 0) out.splice(over, 1);
+      }
       break;
     }
   }

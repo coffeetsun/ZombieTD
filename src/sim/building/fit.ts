@@ -290,7 +290,8 @@ export class Fit {
         for (const o of raw) {
           if (taken.has(o) || o.outer !== f.outer || o.nx * f.nx + o.nz * f.nz < 0.99995) continue;
           const [px, pz] = [o.x - face.x, o.z - face.z];
-          if (Math.abs(px * f.nx + pz * f.nz) > 0.02) continue;
+          // Both of its ends: a long one that bends by half a degree ends a hand's breadth beside the line.
+          if (Math.abs(px * f.nx + pz * f.nz) > 0.02 || Math.abs((px + o.ax * o.long) * f.nx + (pz + o.az * o.long) * f.nz) > 0.02) continue;
           const t = px * f.ax + pz * f.az;
           if (Math.abs(t - face.long) < 0.03) face.long = t + o.long;
           else if (Math.abs(t + o.long) < 0.03) [face.x, face.z, face.long] = [face.x + f.ax * t, face.z + f.az * t, face.long - t];

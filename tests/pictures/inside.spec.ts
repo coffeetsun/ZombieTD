@@ -19,6 +19,9 @@ for (const [name, address] of [
   ['tower-floor-6', 'place=shibuya-crossing&building=115&floor=6&x=163.4&z=100.8&distance=13&yaw=30'],
   ['hall', 'place=shibuya-crossing&building=288&floor=0&distance=24&pitch=30&yaw=80'],
   ['yard', 'place=marina-bay-sands&building=141&floor=1&x=-212.5&z=-63.5&distance=80&pitch=50'],
+  // Rain falls outside the panes and not in the room, and the sun lies on the floor behind them.
+  ['house-rain', `${HOUSE}&floor=0&x=98&z=-162&distance=20&pitch=30&yaw=200&weather=rain`],
+  ['house-sun', `${HOUSE}&floor=0&x=98&z=-162&distance=11&pitch=50&yaw=200&hour=9`],
   ['basement', 'place=sapporo-station&building=3&floor=-1&distance=12'],
 ] as const) {
   test(`inside: ${name}`, async ({ page }) => {
