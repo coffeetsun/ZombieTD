@@ -20,6 +20,13 @@ export interface Steer {
 const KEYS = { up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], run: ['ShiftLeft', 'ShiftRight'] } as const;
 const STEERING: ReadonlySet<string> = new Set(Object.values(KEYS).flat());
 
+const WRITES: Readonly<Record<string, string>> = { w: 'KeyW', a: 'KeyA', s: 'KeyS', d: 'KeyD', shift: 'ShiftLeft' };
+/** The place of a key on the keyboard. One that does not say it is known by what it writes. */
+export function codeOf({ code, key }: Pick<KeyboardEvent, 'code' | 'key'>): string {
+  if (code !== '' && code !== 'Unidentified') return code;
+  return key.startsWith('Arrow') ? key : (WRITES[key.toLowerCase()] ?? '');
+}
+
 /** Which way to go over the ground, in metres a second. Up is away from the camera. */
 export function steer({ drag, keys }: Steer, cameraYaw: number): { dx: number; dz: number; run: boolean } {
   const held = (codes: readonly string[]): number => (codes.some((code) => keys.has(code)) ? 1 : 0);
@@ -99,15 +106,16 @@ export function attachStick(canvas: HTMLElement, root: HTMLElement): Stick {
   window.addEventListener(
     'keydown',
     (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || !STEERING.has(e.code)) return;
+      const code = codeOf(e);
+      if (e.ctrlKey || e.metaKey || e.altKey || !STEERING.has(code)) return;
       e.preventDefault();
-      keys.add(e.code);
+      keys.add(code);
     },
     on,
   );
-  window.addEventListener('keyup', (e) => keys.delete(e.code), on);
-  // A key lifted while the page is away is never heard of.
+  // A key lifted while the page is away is never heard of, nor, on Apple's keyboards, one lifted while Command is down.
   const all = (): void => keys.clear();
+  window.addEventListener('keyup', (e) => (e.key === 'Meta' ? all() : keys.delete(codeOf(e))), on);
   window.addEventListener('blur', all, on);
   document.addEventListener('visibilitychange', all, on);
 

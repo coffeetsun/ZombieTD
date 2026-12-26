@@ -9,6 +9,8 @@ export interface Debug {
   setOrbit(orbit: Orbit): void;
   /** Where the person is. Null outside a game with a place. */
   person(): Spot | null;
+  /** Which drawing of the person is on the screen: the way they face as the camera sees it, and whether it is turned over. */
+  view(): { row: string; flip: boolean } | null;
   /** Sends the person there, as a tap on the area map does; with 1, onto the deck of a bridge. */
   walkTo(x: number, z: number, level?: 0 | 1, run?: boolean): void;
   /** Puts the person into a building at once: its place in the list, or its id. False when there is no such floor. */

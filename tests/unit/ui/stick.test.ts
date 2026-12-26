@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { inStickCorner, steer } from '../../../src/ui/stick.ts';
+import { codeOf, inStickCorner, steer } from '../../../src/ui/stick.ts';
 
 const keys = (...codes: string[]) => ({ drag: null, keys: new Set(codes) });
 const push = (dx: number, dy: number) => ({ drag: { dx, dy }, keys: new Set<string>() });
@@ -24,6 +24,16 @@ test('keys do the same, and corners are not faster', () => {
   expect(speed(steer(keys('KeyW', 'KeyD'), 0.7))).toBeCloseTo(1.4);
   expect(speed(steer(keys('KeyW', 'ArrowUp'), 0.7))).toBeCloseTo(1.4);
   expect(speed(steer(keys('KeyW', 'KeyS'), 0))).toBe(0);
+});
+
+test('a keyboard that does not say which key it is, but only what it writes, steers too', () => {
+  // As some keyboards of tablets do, or while Chinese is being written.
+  expect(codeOf({ code: 'KeyW', key: 'w' })).toBe('KeyW');
+  expect(codeOf({ code: '', key: 'w' })).toBe('KeyW');
+  expect(codeOf({ code: 'Unidentified', key: 'D' })).toBe('KeyD');
+  expect(codeOf({ code: '', key: 'ArrowLeft' })).toBe('ArrowLeft');
+  expect(codeOf({ code: '', key: 'Shift' })).toBe('ShiftLeft');
+  expect(codeOf({ code: '', key: 'x' })).toBe('');
 });
 
 test('pushed past 70% or with shift, they run', () => {

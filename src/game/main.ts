@@ -2,6 +2,7 @@ import { Vector3 } from 'three';
 import { S } from '../content/strings/zh.ts';
 import { buildGreyScene } from '../render/greyScene.ts';
 import { attachOrbit, clampOrbit, DEFAULT_ORBIT, type Orbit } from '../render/orbit.ts';
+import { rowFor } from '../render/person.ts';
 import { firstQuality, QUALITIES } from '../render/quality.ts';
 import { aimCamera, createStage, type Stage } from '../render/stage.ts';
 import { defaultLook } from '../sim/person/look.ts';
@@ -57,6 +58,7 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
     orbit: () => orbit,
     setOrbit,
     person: () => world?.walk.at() ?? null,
+    view: () => (world ? rowFor(world.walk.heading(), orbit.yaw) : null),
     walkTo: (x, z, level, run) => world?.sendTo(x, z, level, run),
     enter: (building, floor, near) => {
       const index = indexOf(building);
