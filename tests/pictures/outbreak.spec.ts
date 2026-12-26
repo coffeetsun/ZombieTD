@@ -142,22 +142,28 @@ test('by touch: the right thumb crouches and stands up again while the left one 
 });
 
 test('whoever looks through a cupboard is heard as long as it lasts', async ({ page }) => {
-  await page.goto(`/?shot=1&debug=1&ui=0&${SHIBUYA}&${FLAT}`);
+  // A small screen: nobody looks at it, and a picture is drawn for every bit of play.
+  await page.setViewportSize({ width: 300, height: 200 });
+  await page.goto(`/?shot=1&debug=1&ui=0&quality=low&${SHIBUYA}&${FLAT}`);
   await page.locator('body[data-ready="1"]').waitFor();
   const heard = await page.evaluate(() => {
     const debug = window.__debug;
-    const [first] = debug?.holders() ?? [];
-    if (!debug || !first) throw new Error('nothing to look into');
-    debug.look(first.x, first.z);
-    const seen: { search: boolean; loud: number }[] = [];
-    for (let n = 0; n < 400 && !debug.things()?.open; n++) {
+    const me = debug?.person();
+    if (!debug || !me) throw new Error('nobody there');
+    const far = (o: { x: number; z: number }): number => Math.hypot(o.x - me.x, o.z - me.z);
+    // The nearest thing that they can get to.
+    if (!debug.holders().sort((a, b) => far(a) - far(b)).some((o) => debug.look(o.x, o.z))) throw new Error('nothing to look into');
+    // Every `play` draws a picture, and a machine without a graphics card is slow at that: so only a few.
+    for (let n = 0; n < 40 && debug.things()?.search == null; n++) debug.play(0.4);
+    const loud: number[] = [];
+    for (let n = 0; n < 14 && debug.things()?.search != null; n++) {
       debug.play(0.1);
-      seen.push({ search: debug.things()?.search != null, loud: debug.outbreak()?.loud ?? 0 });
+      loud.push(debug.outbreak()?.loud ?? 0);
     }
-    return seen.filter((o) => o.search).map((o) => o.loud);
+    return loud;
   });
   expect(heard.length).toBeGreaterThan(5);
-  // Five metres off, where a step is three. It fades between two sounds.
+  // Five metres off, where a step is three. It fades between two sounds, of which one comes in that time.
   expect(Math.max(...heard)).toBeGreaterThan(4);
 });
 

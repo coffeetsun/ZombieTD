@@ -578,7 +578,13 @@ None of this can be tried in Safari from the cloud. **Start a new game for it** 
 
 ## Known and left for later
 
-- **From part 2, step 3.** Past 320 remembered ones the oldest are back where they came from. Three pictures of things have had the same name twice since part 1 (`switches`, `rungs`, `bread-top`): the later one is drawn for both; a test holds that there are no more. A crowd drawn to a noise far off sets out up to 0.6 s late, while its way is worked out. Doors to the street of a building nobody is near are not beaten down.
+- **From part 2, step 3.** Past 320 remembered ones the oldest are back where they came from. Three pictures of things have had the same name twice since part 1 (`switches`, `rungs`, `bread-top`): the later one is drawn for both; a test holds that there are no more. A crowd drawn to a noise far off sets out up to 0.6 s late, while its way is worked out; while somebody runs from others at the same time their way comes first, and two in five of the crowd wait longer. Doors to the street of a building nobody is near are beaten and do not give.
+  - Those who chase stop once one is two floors away, because only the floor one is on and those beside it are there.
+  - A door that moves in the very largest malls (30,000 m²) costs one frame some 20 ms more, because its whole floor is looked at again (`shutOn`, `cover.ts`).
+  - A door that nobody touched is found again as the story of the building says at that hour: one that was seen shut may stand open days later. Doors that were touched and homes that one was in stay.
+  - After some weeks the turned have left most homes through doors that are shut (`RATES.flats` in `src/content/outbreak.ts`): in Toa Payoh one home in seven holds somebody on the third day, and about one in forty after two months.
+  - A double tap on a leaf that one stands beside shuts it and opens it again. The leaf of a door to the street cannot be tapped shut, because a tap there leads out: 关门 does it.
+  - Counts that a noise of over 120 m moves (`shifts`) have been tried with no more than a few hours: step 4, whose guns make the first such noise, should look at them over days.
 - **From step 9.** If one drags the small map in the moment after 改到… (the better pin that a thin place offers) and before it has loaded, the pin may land beside where it should. 导入存档 reads the whole of a file before it looks at what it is, so a film of gigabytes picked by mistake may close the page (no save is lost). A door's width is any number now, so the compiler no longer catches a wrong one (`Door` in `doors.ts`).
 - A way across a block with cars under it goes by another gap where a car stands behind the nearest; it tries six pairs of gaps and then says that it cannot get there.
 
