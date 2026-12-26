@@ -3,14 +3,18 @@ import { HOME_PIECES } from './pieces/home.ts';
 import { FOOD_PIECES } from './pieces/food.ts';
 import type { Piece } from './pieces/kit.ts';
 import { OFFICE_PIECES } from './pieces/office.ts';
+import { PUBLIC_PIECES } from './pieces/public.ts';
 import { SCHOOL_PIECES } from './pieces/school.ts';
 import { HOTEL_PIECES } from './pieces/hotel.ts';
 import { MALL_PIECES } from './pieces/mall.ts';
 import { SHELVES } from './pieces/shelves.ts';
 import { SHOP_PIECES } from './pieces/shop.ts';
+import { SMALL_PIECES } from './pieces/small.ts';
 import { STATION_PIECES } from './pieces/station.ts';
 import { WARD_PIECES } from './pieces/ward.ts';
+import { TERMINAL_PIECES } from './pieces/terminal.ts';
 import { WORK_PIECES } from './pieces/work.ts';
+import { WORKS_PIECES } from './pieces/works.ts';
 
 export type { Is, Piece, Wears } from './pieces/kit.ts';
 
@@ -25,6 +29,10 @@ export const FURNITURE = {
   ...WARD_PIECES,
   ...STATION_PIECES,
   ...OFFICE_PIECES, ...SCHOOL_PIECES, ...HOTEL_PIECES, ...MALL_PIECES,
+  ...WORKS_PIECES,
+  ...TERMINAL_PIECES,
+  ...PUBLIC_PIECES,
+  ...SMALL_PIECES,
 } as const satisfies Record<string, Piece>;
 
 export type PieceId = keyof typeof FURNITURE;

@@ -103,7 +103,7 @@ function urinals(n: number): Part[] {
 }
 
 export const WORK_NEEDS: Partial<Record<Role, readonly (readonly PieceId[])[]>> = {
-  office: [['desk-office', 'desk']], meeting: [['table-meeting', 'table-dine', 'table-round', 'table-coffee']], 'back-office': [['desk-office', 'desk', 'table-small']], staffroom: [['locker', 'wall-cartons']], changing: [['locker', 'wall-cartons']],
+  office: [['desk-office', 'desk']], meeting: [['table-meeting', 'table-dine', 'table-round', 'table-coffee'], ['chair-metal', 'chair-pad', 'chair-office', 'chair-dine', 'sofa-two', 'armchair']], 'back-office': [['desk-office', 'desk', 'table-small']], staffroom: [['locker', 'wall-cartons']], changing: [['locker', 'wall-cartons']],
   toilet: [['toilet'], ['basin', 'basin-small']], stock: [['wall-cartons', 'shelf-cartons', 'boxes']], clinic: [['desk-front']], consult: [['couch'], ['desk-office', 'desk']], treat: [['couch', 'dentist-chair'], ['medicine-cupboard']],
 };
 export const WORK_TIGHT: Partial<Record<Role, readonly (readonly Part[])[]>> = {
@@ -138,5 +138,9 @@ export const STOCK_OF: Readonly<Record<string, readonly PieceId[]>> = {
   department: ['garment-rail', 'wall-folded', 'wall-cosmetics', 'wall-shoes', 'wall-ceramics', 'wall-linen', 'dummy', 'boxes'], mall: ['wall-household', 'wall-paper', 'chairs-stacked', 'ladders', 'boxes', 'cones'],
   hotel: ['rack-towels', 'wall-linen', 'chairs-stacked', 'crates-drinks', 'wall-household', 'bed-ward-bare', 'boxes'],
   school: ['wall-paper', 'wall-novels', 'chairs-stacked', 'wall-files', 'ball-cage', 'wall-household', 'cart-books'], office: ['wall-paper', 'wall-files', 'cabinet-high', 'boxes', 'wall-household'],
+  small: ['boxes', 'shelf-metal', 'cones', 'ladders', 'crates-drinks'], below: ['boxes', 'shelf-metal', 'wall-household', 'chairs-stacked', 'ladders', 'crate-art', 'cones'],
+  public: ['chairs-stacked', 'wall-paper', 'boxes', 'wall-household', 'ladders', 'cabinet-high', 'cart-cleaner'],
+  terminal: ['wall-household', 'wall-paper', 'cones', 'trolleys', 'boxes', 'cart-cleaner', 'ladders'], parking: ['cones', 'wall-household', 'ladders', 'boxes', 'drum-oil'],
+  works: ['wall-household', 'wall-paper', 'boxes', 'cabinet-high', 'cones', 'ladders'],
   hospital: ['wall-linen', 'wall-household', 'wall-medicine', 'cart-linen', 'bed-ward-bare', 'wheelchair', 'wall-files', 'chairs-stacked'], police: ['shelf-evidence', 'wall-files', 'filing-cabinet', 'cones', 'bike-police'], fire: ['rack-hoses', 'wall-parts', 'cones', 'rack-air', 'generator', 'wall-tools'],
 };

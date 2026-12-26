@@ -1,4 +1,5 @@
 import type { Kind } from './kinds.ts';
+import type { Sort } from './sorts.ts';
 import type { Trade } from './trades.ts';
 
 /** Overture Maps' words, turned into the game's. Only this file and the fetcher know them. */
@@ -44,6 +45,55 @@ const BUILDING_SUBTYPE = kinds<KindHint>({
 export function buildingHint(subtype: string | undefined, cls: string | undefined): KindHint | null {
   return BUILDING_CLASS.get(cls ?? '') ?? BUILDING_SUBTYPE.get(subtype ?? '') ?? null;
 }
+
+/** The words that say more than the kind. A broad one, as `industrial` or `civic`, says nothing here. */
+const BUILDING_SORT = kinds<Sort>({
+  warehouse: 'warehouse',
+  factory: 'factory manufacture works',
+  depot: 'hangar',
+  farm: 'barn cowshed stable sty farm_auxiliary greenhouse',
+  tank: 'silo storage_tank',
+  church: 'church chapel cathedral monastery presbytery',
+  mosque: 'mosque',
+  temple: 'temple',
+  shrine: 'shrine',
+  synagogue: 'synagogue',
+  worship: 'religious',
+  library: 'library',
+  museum: 'museum',
+  sports: 'sports_centre sports_hall stadium grandstand',
+  hall: 'pavilion',
+  decks: 'parking',
+  shed: 'shed hut outbuilding beach_hut allotment_house',
+  garage: 'garage garages carport',
+  kiosk: 'kiosk',
+  toilets: 'toilets',
+  guard: 'guardhouse',
+  shelter: 'roof shelter',
+  plant: 'service transformer_tower digester bridge_structure',
+  boathouse: 'boathouse',
+  bunker: 'bunker',
+});
+
+/** What the map says that such a building really is, where it says so. */
+export const buildingSort = (subtype: string | undefined, cls: string | undefined): Sort | null => BUILDING_SORT.get(cls ?? '') ?? BUILDING_SORT.get(subtype ?? '') ?? null;
+
+/** The same for who is in a building: the map marks a church twice. */
+const PLACE_SORT = kinds<Sort>({
+  workshop: 'automotive_service vehicle_service',
+  library: 'library',
+  museum: 'museum',
+  theatre: 'theatre_venue movie_theater',
+  sports: 'stadium_arena',
+  hall: 'community_center',
+  church: 'christian_place_of_worship',
+  temple: 'buddhist_place_of_worship hindu_place_of_worship',
+  mosque: 'muslim_place_of_worship',
+  synagogue: 'jewish_place_of_worship',
+  worship: 'place_of_worship',
+  civic: 'government_office government_department courthouse',
+});
+export const placeSort = (category: string | undefined): Sort | null => PLACE_SORT.get(category ?? '') ?? null;
 
 export interface PlaceFacts {
   kind: Kind;

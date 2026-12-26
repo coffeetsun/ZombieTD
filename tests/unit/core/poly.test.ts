@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { area, centroid, clipToCircle, contains, distanceToRing, lineInCircle, simplify } from '../../../src/core/poly.ts';
+import { area, centroid, clipToCircle, contains, distanceToRing, fewerCorners, lineInCircle, simplify } from '../../../src/core/poly.ts';
 
 const square = [0, 0, 10, 0, 10, 10, 0, 10];
 const hole = [2, 2, 4, 2, 4, 4, 2, 4];
@@ -75,4 +75,13 @@ test('broken rings are worth nothing and never throw', () => {
     expect(Number.isFinite(c.x) && Number.isFinite(c.z)).toBe(true);
     expect(clipToCircle(ring, 100)).toEqual([]);
   }
+});
+
+test('a ring loses the corners that matter least, down to so many', () => {
+  const round = Array.from({ length: 200 }, (_, i) => [30 * Math.cos((i / 200) * 2 * Math.PI), 30 * Math.sin((i / 200) * 2 * Math.PI)]).flat();
+  const less = fewerCorners(round, 48);
+  expect(less.length / 2).toBe(48);
+  expect(Math.abs(area(less))).toBeGreaterThan(Math.abs(area(round)) * 0.99);
+  expect(fewerCorners(square, 48)).toEqual(square);
+  expect(fewerCorners([0, 0, 5, 0.01, 10, 0, 10, 10, 0, 10], 4)).toEqual([0, 0, 10, 0, 10, 10, 0, 10]);
 });

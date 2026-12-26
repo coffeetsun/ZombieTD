@@ -25,7 +25,7 @@ export const STATION_PIECES = {
   'table-bolted': piece('table', 1.1, 0.7, 0.76, 'own', ['metal 3', 'metal 2'], { stand: 'any' }),
   'desk-high': piece('counter', 1.8, 0.82, 1.24, 'own', ['wood 1', 'wood 2', 'blue 0', 'tile 2'], { stand: 'front', holds: true, goods: 'records' }),
   'post-measure': piece('decor', 0.9, 0.04, 1.9, 'own', ['paint 2', 'plaster 3'], { hangs: 0.15 }),
-  'flag-pole': piece('decor', 0.4, 0.4, 1.95, 'own', ['blue 1', 'green 1', 'red 1']),
+  'flag-pole': piece('decor', 0.4, 0.4, 1.95, 'own', ['blue 1', 'green 1', 'red 1'], { show: true }),
   'bike-police': piece('decor', 1.65, 0.5, 1.02, 'own', ['paint 2', 'blue 1']),
 
   'engine-fire': piece('engine', 2.45, 7.7, 3.05, 'own', ENGINE, { holds: true, goods: 'tools', stand: 'any', show: true }),

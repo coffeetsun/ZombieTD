@@ -3,7 +3,7 @@ import type { RoomLook } from './insides.ts';
 import type { InsideFloor, InsideWall } from './surfaces.ts';
 
 /** Large houses with a purpose. */
-export type HouseKind = 'hospital' | 'station' | 'office' | 'school' | 'hotel' | 'mall';
+export type HouseKind = 'hospital' | 'station' | 'office' | 'school' | 'hotel' | 'mall' | 'works' | 'terminal' | 'parking' | 'public' | 'small' | 'below';
 
 /** What the rooms of such a house wear: one of each list for a floor, so that one knows where one is. */
 interface WingLook {
@@ -106,6 +106,115 @@ const MALL: Readonly<Record<string, WingLook>> = {
   guard: looks(['plaster', 'blue'], ['lino', 'concrete']),
   office: looks(['white', 'plaster', 'green'], ['carpet', 'lino']),
 };
+/** Block, sheet and concrete; only where people sit is there any paint. */
+const WORKS: Readonly<Record<string, WingLook>> = {
+  hall: looks(['block', 'steel', 'block', 'brick'], ['concrete', 'polished', 'concrete']),
+  service: looks(['block', 'plaster'], ['concrete', 'polished']),
+  'garage-hall': looks(['block', 'white', 'brick', 'yellow'], ['polished', 'concrete']),
+  barn: looks(['board', 'block', 'brick'], ['concrete']),
+  glasshouse: looks(['white', 'plaster'], ['concrete', 'tile']),
+  'tank-hall': looks(['steel'], ['concrete']),
+  kept: looks(['block', 'steel'], ['concrete']),
+  cage: looks(['steel', 'block'], ['concrete']),
+  'works-office': looks(['plaster', 'white', 'green'], ['lino', 'carpet', 'lino-brown']),
+  drivers: looks(['paint', 'yellow', 'blue'], ['lino', 'tile']),
+  toolroom: looks(['block', 'steel'], ['concrete', 'rubber']),
+  quality: looks(['white', 'tiles'], ['white', 'lino']),
+  'front-office': looks(['yellow', 'white', 'red'], ['tile', 'lino', 'check']),
+  'oil-store': looks(['block'], ['concrete']),
+  'fuel-store': looks(['block', 'red'], ['concrete']),
+  'duty-room': looks(['paint', 'plaster'], ['lino', 'lino-brown']),
+  'feed-store': looks(['board', 'block'], ['concrete']),
+  mess: looks(['yellow', 'green', 'paint'], ['check', 'lino', 'red-tiles']),
+};
+/** Tiles that are washed every night, and concrete where it rains in. */
+const TERMINAL: Readonly<Record<string, WingLook>> = {
+  'station-hall': looks(['tiles', 'white', 'brick', 'tiles-green'], ['tile', 'small-tiles', 'polished']),
+  'paid-hall': looks(['tiles', 'white', 'tiles-green'], ['tile', 'polished', 'small-tiles']),
+  'metro-hall': looks(['tiles', 'tiles-green', 'white'], ['small-tiles', 'tile', 'red-tiles']),
+  'bus-hall': looks(['white', 'plaster', 'blue'], ['polished', 'tile', 'lino']),
+  'ferry-hall': looks(['board', 'white', 'blue'], ['boards', 'tile', 'polished']),
+  'ticket-office': looks(['plaster', 'white', 'blue'], ['lino', 'carpet']),
+  'waiting-room': looks(['board', 'green', 'yellow', 'plaster'], ['boards', 'lino-brown', 'tile']),
+  'lost-property': looks(['plaster', 'block'], ['lino', 'concrete']),
+  'control-room': looks(['blue', 'plaster'], ['carpet', 'lino']),
+  service: looks(['tiles', 'white'], ['tile', 'lino']),
+};
+const PARKING: Readonly<Record<string, WingLook>> = {
+  deck: looks(['block', 'white', 'block'], ['concrete', 'polished', 'concrete']),
+  'deck-lobby': looks(['yellow', 'blue', 'green', 'red'], ['tile', 'lino', 'polished']),
+  'sweeper-store': looks(['block'], ['concrete']),
+  service: looks(['block'], ['concrete']),
+};
+/** Every hall has its own: plaster and boards to pray in, dark walls around a stage, white ones behind pictures. */
+const PUBLIC: Readonly<Record<string, WingLook>> = {
+  nave: looks(['plaster', 'white', 'block', 'brick'], ['boards-dark', 'tile', 'boards', 'red-tiles']),
+  'synagogue-hall': looks(['plaster', 'white', 'board'], ['boards-dark', 'boards', 'carpet-red']),
+  'prayer-hall': looks(['white', 'plaster', 'tiles-green'], ['carpet-red', 'carpet', 'carpet-sand']),
+  'temple-hall': looks(['board', 'yellow', 'red'], ['boards-dark', 'boards', 'tile']),
+  'shrine-room': looks(['board', 'plaster'], ['boards', 'boards-dark']),
+  'quiet-hall': looks(['white', 'plaster', 'board'], ['boards', 'carpet', 'tile']),
+  vestry: looks(['plaster', 'board'], ['boards', 'boards-dark', 'lino-brown']),
+  parish: looks(['yellow', 'green', 'white'], ['lino', 'boards', 'lino-brown']),
+  ablution: looks(['tiles', 'tiles-green'], ['small-tiles', 'tile']),
+  stacks: looks(['white', 'board', 'plaster', 'green'], ['carpet', 'boards', 'carpet-sand', 'lino-brown']),
+  childrens: looks(['yellow', 'pink', 'blue', 'green'], ['carpet-red', 'boards', 'carpet']),
+  'study-room': looks(['white', 'plaster', 'blue'], ['carpet', 'lino']),
+  'closed-stack': looks(['white', 'block'], ['lino', 'concrete']),
+  gallery: looks(['white', 'white', 'red', 'navy', 'green'], ['boards', 'polished', 'boards-dark']),
+  cloakroom: looks(['board', 'white'], ['boards', 'tile']),
+  collection: looks(['white', 'block'], ['concrete', 'lino']),
+  conservation: looks(['white'], ['lino', 'white']),
+  foyer: looks(['red', 'board', 'yellow', 'navy'], ['carpet-red', 'terrazzo', 'boards-dark']),
+  auditorium: looks(['dark', 'red', 'navy'], ['carpet-red', 'boards-dark', 'carpet']),
+  'box-office': looks(['board', 'plaster'], ['lino', 'carpet']),
+  'foyer-bar': looks(['red', 'board', 'navy'], ['boards-dark', 'terrazzo', 'carpet-red']),
+  dressing: looks(['white', 'pink', 'plaster'], ['lino', 'boards']),
+  props: looks(['block', 'plaster'], ['boards-dark', 'concrete']),
+  projection: looks(['dark'], ['carpet', 'lino']),
+  'sports-hall': looks(['block', 'board', 'white'], ['boards', 'boards']),
+  'pool-hall': looks(['tiles', 'tiles-green'], ['small-tiles', 'tile']),
+  'kit-store': looks(['block'], ['concrete', 'lino']),
+  'public-hall': looks(['white', 'board', 'plaster'], ['terrazzo', 'tile', 'polished']),
+  chamber: looks(['board', 'green', 'red'], ['carpet-red', 'boards-dark', 'carpet']),
+  courtroom: looks(['board', 'plaster'], ['boards-dark', 'carpet', 'boards']),
+  'community-hall': looks(['yellow', 'green', 'white', 'plaster'], ['boards', 'lino-brown', 'lino']),
+  service: looks(['white', 'plaster'], ['tile', 'lino', 'terrazzo']),
+};
+const SMALL: Readonly<Record<string, WingLook>> = {
+  shed: looks(['board', 'board', 'steel'], ['boards', 'concrete', 'boards-dark']),
+  garage: looks(['block', 'brick', 'white'], ['concrete']),
+  kiosk: looks(['yellow', 'white', 'red', 'blue'], ['lino', 'tile', 'check']),
+  toilet: looks(['tiles', 'tiles-green'], ['small-tiles', 'tile']),
+  hut: looks(['plaster', 'blue', 'green'], ['lino', 'lino-brown']),
+  shelter: looks(['block', 'board', 'steel'], ['concrete', 'tile']),
+  'plant-hut': looks(['block', 'steel'], ['concrete']),
+  boathouse: looks(['board', 'steel'], ['boards', 'concrete']),
+  bunker: looks(['block'], ['concrete']),
+};
+/** Nobody paints what is below ground, but where people sit or wash. */
+const BELOW: Readonly<Record<string, WingLook>> = {
+  'cellar-hall': looks(['block', 'brick', 'plaster', 'block'], ['concrete', 'red-tiles', 'concrete']),
+  larder: looks(['brick', 'block'], ['concrete', 'red-tiles']),
+  'hobby-room': looks(['board', 'green', 'yellow', 'navy'], ['carpet', 'boards', 'lino-brown', 'carpet-red']),
+  'boiler-room': looks(['block', 'brick'], ['concrete']),
+  'cages-hall': looks(['block', 'white', 'brick'], ['concrete', 'polished']),
+  'stock-hall': looks(['block', 'steel', 'white'], ['concrete', 'polished']),
+  stock: looks(['block', 'steel', 'white'], ['concrete']),
+  washing: looks(['tiles', 'white'], ['tile', 'small-tiles']),
+  cycles: looks(['block', 'yellow'], ['concrete', 'polished']),
+  refuse: looks(['tiles', 'block'], ['concrete']),
+  cold: looks(['steel', 'tiles'], ['tile']),
+  'closed-stack': looks(['white', 'block'], ['lino', 'concrete']),
+  archive: looks(['white', 'block'], ['lino', 'concrete']),
+  staffroom: looks(['yellow', 'green', 'white'], ['lino', 'check']),
+  collection: looks(['white', 'block'], ['concrete', 'lino']),
+  props: looks(['block', 'plaster'], ['concrete']),
+  bunker: looks(['block'], ['concrete']),
+  deck: looks(['block', 'white', 'block'], ['concrete', 'polished', 'concrete']),
+  'deck-lobby': looks(['yellow', 'blue', 'green', 'red'], ['tile', 'lino', 'polished']),
+};
+const HALL_LIKE = /^(racks|line|depot)-/;
 /** The rooms of guests: old and plain, for people on business, or grand. */
 const GUESTS: readonly { rooms: WingLook; ways: WingLook; halls: WingLook }[] = [
   { rooms: looks(['flowers', 'stripes', 'paper', 'plaster'], ['boards', 'carpet-sand', 'lino-brown', 'boards-dark']), ways: looks(['stripes', 'plaster', 'paper'], ['carpet-red', 'lino-brown', 'carpet-sand']), halls: looks(['board', 'plaster', 'paper'], ['check', 'boards-dark', 'tile']) },
@@ -146,11 +255,11 @@ const EITHER: Readonly<Record<string, WingLook>> = {
   mortuary: looks(['tiles', 'tiles-green'], ['tile', 'small-tiles']),
 };
 
-const LOOKS: Readonly<Record<HouseKind, Readonly<Record<string, WingLook>>>> = { hospital: HOSPITAL, station: STATION, office: OFFICE, school: SCHOOL, hotel: HOTEL, mall: MALL };
+const LOOKS: Readonly<Record<HouseKind, Readonly<Record<string, WingLook>>>> = { hospital: HOSPITAL, station: STATION, office: OFFICE, school: SCHOOL, hotel: HOTEL, mall: MALL, works: WORKS, terminal: TERMINAL, parking: PARKING, public: PUBLIC, small: SMALL, below: BELOW };
 const from = <T>(list: readonly T[], i: number): T => list[i % list.length] as T;
 /** `turn` is the same for all rooms of a kind on a floor. Null for what has no look of its own. */
 export function wingLook(role: string, house: HouseKind, turn: number): RoomLook | null {
-  const own = LOOKS[house][role] ?? EITHER[role];
+  const own = LOOKS[house][role] ?? (house === 'works' ? WORKS[HALL_LIKE.test(role) ? 'hall' : role.startsWith('kept-') ? 'kept' : role] : undefined) ?? EITHER[role];
   return own ? { wall: from(own.walls, turn), floor: from(own.floors, turn) } : null;
 }
 /** Of a firm's rooms, small ones have a wall of their own now and then. */

@@ -23,6 +23,8 @@ export interface Cut {
    * null where there must be none. The floor begins at what is `shared` then, and `order` is not asked.
    */
   leads?(from: Use, to: Use): number | null;
+  /** Rooms that have a door between them although both can be reached already: a visit goes round then. */
+  also?(a: Use, b: Use): boolean;
   /** How wide a door between two rooms is, the first that finds room. */
   widths?(a: Use, b: Use): readonly number[];
 }
@@ -257,7 +259,7 @@ class Doors {
 }
 
 /** Makes the plan of a floor from a rule's lines. */
-export function* cutFloor(frame: Frame, storey: Storey, { lines, useAt, order, leads, widths }: Cut, rule: string, version: number): Steps<FloorPlan> {
+export function* cutFloor(frame: Frame, storey: Storey, { lines, useAt, order, leads, also, widths }: Cut, rule: string, version: number): Steps<FloorPlan> {
   const cores = coresOn(frame, storey.floor);
   const grounds = storey.shapes.map(groundOf);
   const outside = storey.floor === 0 ? frame.doors : [];
@@ -369,7 +371,14 @@ export function* cutFloor(frame: Frame, storey: Storey, { lines, useAt, order, l
         }
       }
     }
-    if (alone === null) break;
+    if (alone === null) {
+      if (also) for (const a of rooms) for (const b of make.beside.get(a)?.keys() ?? []) {
+        if (a >= b || !also(piece(a).use, piece(b).use) || doors.some((d) => (d.a === a && d.b === b) || (d.a === b && d.b === a))) continue;
+        const door = make.between(a, b);
+        if (door) doors.push(door);
+      }
+      break;
+    }
     // Every wall it has is too short for a door: it is opened to whatever it shares the most wall with.
     const long = [...(make.beside.get(alone) ?? [])].map(([i, r]) => [i, r.reduce((s, e) => s + Math.hypot(e.bx - e.ax, e.bz - e.az), 0) - (piece(i).use.use === 'lift' || (leads && piece(i).use.core !== undefined && piece(alone as number).use.core === undefined) ? 1000 : 0) + (leads && reached.has(i) ? 200 : 0) + (piece(i).use.home !== undefined && piece(i).use.home === piece(alone as number).use.home ? 500 : 0)] as const).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
     const [into] = long[0] as readonly [number, number];

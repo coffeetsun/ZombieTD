@@ -31,6 +31,8 @@ describe.each(Object.entries(SHAPES))('%s', (name, make) => {
       const where = `${name}, floor ${floor}`;
       expect(planFlaws(p, f), where).toEqual([]);
       expect(p.fellBack, where).toBe(false);
+      // Under some of them are cars in place of shops.
+      if (floor < 0 && p.rule === 'below') continue;
       expect(p.rule, where).toBe('mall');
       expect(storeFlaws(p, f), where).toEqual([]);
       const shops = shopsOf(p);

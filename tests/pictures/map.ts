@@ -13,6 +13,7 @@ const NAMES: Record<Landmark, string> = {
   levittown: 'Levittown, New York',
   'bowdoin-square': 'Bowdoin Square, Boston',
   'harvard-yard': 'Harvard Yard',
+  digbeth: 'Digbeth, Birmingham',
 };
 
 const CORS = { 'access-control-allow-origin': '*' };

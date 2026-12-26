@@ -34,7 +34,7 @@ describe.each(Object.entries(SHAPES))('%s', (name, [ring, floors]) => {
       const at = `${name}, floor ${floor}`;
       expect(planFlaws(p, f), at).toEqual([]);
       expect(p.fellBack, at).toBe(false);
-      expect(p.rule, at).toBe('hotel');
+      expect(p.rule, at).toBe(floor < 0 && p.rule === 'below' ? 'below' : 'hotel');
       if (floor < 0) continue;
       expect(storeFlaws(p, f), at).toEqual([]);
       const glass = new Set(windowsOf(f, p).map((g) => g.room));

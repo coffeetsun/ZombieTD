@@ -86,6 +86,8 @@ export interface InsideMesh {
 
 /** A door inside is this high, and one for lorries. */
 const DOOR_HIGH = 2.1;
+/** Metres: a way between two halls that is wider than this has no wall over it. */
+const OPEN = 6;
 const BAY_HIGH = 2.78;
 /** Floors lie this much over the one that a cut building shows from outside, and nothing but the outer face comes so near to the outline. */
 const HAIR = 0.012;
@@ -130,7 +132,7 @@ export function doorsOn(plan: FloorPlan, w: Wall, base: number, tall: number): O
     const along = px * dx + pz * dz;
     if (Math.abs(px * dz - pz * dx) > (w.outer ? 0.3 : 0.05) || Math.abs(door.nx * dx + door.nz * dz) > 0.5) return [];
     const [from, to] = [Math.max(0, along - door.width / 2), Math.min(long, along + door.width / 2)];
-    return to - from < 0.05 ? [] : [{ from, to, low: base, high: base + Math.min(door.width > 2 ? BAY_HIGH : DOOR_HIGH, tall - 0.1), kind: 'door', door }];
+    return to - from < 0.05 ? [] : [{ from, to, low: base, high: base + Math.min(door.width > OPEN && door.outer === null ? tall : door.width > 2 ? BAY_HIGH : DOOR_HIGH, tall - 0.1), kind: 'door', door }];
   });
 }
 

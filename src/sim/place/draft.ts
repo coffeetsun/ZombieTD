@@ -1,5 +1,6 @@
 import type { Kind } from '../../content/kinds.ts';
 import type { PlaceFacts } from '../../content/overtureKinds.ts';
+import type { Sort } from '../../content/sorts.ts';
 import type { Building } from './shape.ts';
 
 /** Metres around a building that count as its neighbourhood. */
@@ -26,7 +27,7 @@ export interface Draft {
   realHeight: number | undefined;
   realFloors: number | undefined;
   /** The shops and services inside. */
-  shops: { index: number; facts: PlaceFacts }[];
+  shops: { index: number; facts: PlaceFacts; sort: Sort | null }[];
   kind: Kind | null;
   kindFrom: Building['kindFrom'];
 }

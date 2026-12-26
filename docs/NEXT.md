@@ -22,13 +22,42 @@
 
 - **Part 1, step 8b: offices, schools, hotels and malls.** Branch `claude/part1-step8b-work`. An office block has a lobby and, floor over floor, firms of eight types, each with its own colours and its own way to work. A school has classrooms, science, art and music rooms, a hall, a canteen and a gym; small ones are nurseries or a floor of evening classes. A hotel has a lobby, somewhere to eat, now and then a pool, and floors of numbered rooms with their bathrooms; suites are at the top. A mall has concourses lined with open shops, a food court with stalls, a department store or a market hall, toilets and a guard. 166 new things to stand in them. Halls are furnished a part at a time, the nearest first. No door, stair or kept floor of an old save has moved, and bare floors that were visited are furnished as what they are; the save's shape is the same (version 5). Sixteen pictures: `docs/look/work.html`.
 
+- **Part 1, step 8c: everything else.** Branch `claude/part1-step8c-rest`. Warehouses have racks to the roof with a forklift's way between them, factories lines of machines for one of seven trades, garages cars on lifts. A station is a hall, a line of gates and what lies behind them, with shops and offices above a large one. Car parks have lanes, numbered bays, columns and a ramp on every deck, and cars in fewer bays the higher one goes. Churches, mosques, synagogues, temples and shrines are each furnished as their own; libraries have stacks and a corner for children, museums a round of rooms, theatres rows before a stage, town halls counters and a council chamber, courts courtrooms and cells. Sheds, garages, kiosks and huts are what they are there for. Every basement has something in it: cages with the numbers of flats, cellars, stores, closed stacks, plant rooms with a generator, or cars. About 200 new things to stand in them, and two new goods, `fuel` and `materials`. A new landmark for looking, `digbeth`. No door, storey or kept floor of an old save has moved, and bare floors that were visited are furnished as what they are. The save is version 6: a building may say its `sort`. Sixteen pictures: `docs/look/rest.html`.
+
 ## Next
 
-- **The owner looks at steps 5 to 8b on the iPad** (lists below).
-- **Part 1, step 8c: industry, stations, public buildings, car parks, small buildings and basements.** Plan: `docs/superpowers/plans/2026-12-25-part1-step8c-everything-else.md`. It starts after step 8b is merged. Those with many rooms can be programmes for `rules/wings.ts`; large halls are furnished in parts already (`halls.ts`).
-- **Part 1, step 9: finishing.** Plan: `docs/superpowers/plans/2026-12-25-part1-step9-finish.md`. The owner's notes of 26 Dec first (the person's profile and detail, diagonal steering, fewer and wider sliding doors on malls, void decks under blocks of flats), then thin-data places, variety, Medium, export and import, and the weak spots seen most. It starts after step 8c is merged. After it, part 2 needs a design with the owner.
+- **The owner looks at steps 5 to 8c on the iPad** (lists below).
+- **Part 1, step 9: finishing.** Plan: `docs/superpowers/plans/2026-12-25-part1-step9-finish.md`. The owner's notes of 26 Dec first (the person's profile and detail, diagonal steering, fewer and wider sliding doors on malls, void decks under blocks of flats), then thin-data places, variety, Medium, export and import, and the weak spots seen most. It starts after step 8c is merged.
 - **Part 1, step 10: a truer map.** Plan: `docs/superpowers/plans/2026-12-26-part1-step10-truer-map.md`, from the owner's notes of 26 Dec on their own neighbourhood: piers and footbridges that are no buildings, railways with all their tracks, parks, cars parked where cars park, drop-offs, ramps to car parks below ground, balconies. New games only. The owner said yes on 26 Dec: it starts after step 9 is merged.
 - **Part 2, survival.** The owner answered the questions (`docs/superpowers/specs/2026-12-26-part2-questions.md`); the design is `docs/superpowers/specs/2026-12-26-part2-survival-design.md` and is approved (26 Dec 2026). Its section 15 is the order of steps; each needs a plan.
+
+## Numbers from step 8c
+
+In the cloud, three landmarks at a time, all seven of them. Floors up to the third and the highest of every building of these kinds, the ground floors of stations, and every floor below ground of all kinds.
+
+| | Works | Stations | Car parks | Public | Small | Below ground |
+|---|---|---|---|---|---|---|
+| Floors, and bare or fallen back | 61, 0 | 8, 0 | 14, 0 | 27, 0 | 145, 0 | 160, 0 |
+| A floor on average, the largest | 1,624, 32,829 m² | 4,319, 19,819 m² | 3,942, 7,277 m² | 1,234, 6,856 m² | 206, 4,108 m² | 1,684, 27,607 m² |
+| Things in a room | 41 | 29 | 215 | 35 | 31 | 38 |
+| Rooms that lack what they are for | 0 of 585 | 0 of 250 | 0 of 45 | 2 of 389 | 5 of 186 | 2 of 3,183 |
+| Plan: half under (by landmark), worst | 10 to 367 ms, 0.4 s | 1 to 1,292 ms, 1.3 s | 2 to 89 ms, 0.2 s | 4 to 98 ms, 1.0 s | 1 to 4 ms, 0.04 s | 11 to 71 ms, 4.3 s |
+| Furniture: half under, worst | 36 to 1,424 ms, 1.4 s | 7 to 1,595 ms, 1.6 s | 2 to 258 ms, 0.4 s | 9 to 229 ms, 0.7 s | 2 to 40 ms, 0.3 s | 25 to 253 ms, 4.3 s |
+
+The worst below ground is a mall's floor of 27,607 m². It is spread over frames; the longest single step on any of these floors was 51 ms. On none of them does furniture shut off a room.
+
+| Inside | High: triangles / calls / script | Medium: triangles / calls / script |
+|---|---|---|
+| The largest warehouse (32,829 m²) | 134,602 / 96 / 1.0 ms | 58,180 / 54 / 0.9 ms |
+| A warehouse of 3,114 m² | 130,799 / 96 / 1.0 ms | 44,155 / 56 / 0.6 ms |
+| The hall of Sapporo station | 157,446 / 86 / 1.0 ms | 62,533 / 56 / 0.8 ms |
+| The same from 60 m | 206,127 / 134 / 1.1 ms | 76,440 / 68 / 0.8 ms |
+| A parking deck of 7,277 m² | 81,982 / 83 / 1.1 ms | 31,276 / 54 / 0.8 ms |
+| A church | 102,659 / 74 / 0.9 ms | 47,592 / 53 / 0.5 ms |
+| A theatre | 198,455 / 100 / 1.0 ms | 96,247 / 60 / 0.6 ms |
+| Cages under a block | 14,565 / 25 / 0.4 ms | 13,338 / 22 / 0.4 ms |
+
+`npm test` takes 5 min 26 s on 4 processors (2,189 tests).
 
 ## Numbers from step 8b
 
@@ -172,6 +201,7 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 ## For the owner, whenever they like
 
 - **The fixes after 8a, on the iPad:** swipe up from the bottom with a finger on the game, come back, and tap: does the person walk, and does one finger still only turn the camera? Play a few minutes, throw the app away from the app switcher, and open it again: are you where you were? Open the game twice side by side: does the second one offer to go on there? Does 下载文件 give a file? None of this could be tried in Safari from the cloud.
+- **Step 8c:** open `docs/look/rest.html`, then **start a new game** (old ones have no cellars under houses) and on the iPad walk through a station's gates, round a warehouse, up two decks of a car park at night, into a church or a temple, a library, a garden shed, and down into a cellar and under a block. Can you tell at once what each is? Is any place of worship shown in a way you would not want? Is it smooth in a warehouse at 画质 高?
 - **Step 8b:** open `docs/look/work.html`, then on the iPad go up an office block by its lift and get out on five floors: do you know each time that it is another firm? Walk through a school from its door to the canteen, into a hotel and up to a room by its number, and round a mall to the food court. Is a concourse too empty, too full, or right? Is it smooth in a mall at 画质 高? Is it clear at night which places are shut?
 - **Step 8a:** open `docs/look/shops.html`, then on the iPad walk along a street of shops and into five of them, up a narrow block of bars and places to eat, through a supermarket, and in a place with a hospital from its entrance to a ward. Can you tell at once what each place is? Do any two feel like the same room? Do the doors between rooms swing as you expect, or are they in the way? Is it smooth in a supermarket at 画质 高? **A new game is needed for the engines behind their bay**: old saves keep their doors.
 - **Step 7:** open `docs/look/homes.html`, then on the iPad walk into a house, and up a block into five or six flats on one floor. Do they feel like different people's homes? Is there too much in them, or too little? Is anything in the way when you walk? Does a house open quickly enough after the first tap?
@@ -183,6 +213,11 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 
 ## To know
 
+- **What looks weakest in works, stations, public buildings and basements, in order.** Very large roofs with nothing under them on the map (a canopy of 4,000 m²) are a few benches on a wide floor. A theatre with an awkward outline has a small stage at one end of a wide hall, and its floor is flat. A swimming hall has one basin of 9 m however large it is. Where the map puts a building inside a car park (Marina Bay Sands 70) its walls lie across the bays. The largest station halls are benches and boards for a hundred metres. A long narrow station is parted across, so its gates are few. Prayer rugs face the wall across from the door: which way Mecca is nobody asks.
+- What is beyond the gates of a station ends at its wall: platforms and trains are outside and not made. The way down to a metro is drawn and closed.
+- **Small faults the review of step 8c left:** a car park of one storey has the end of a ramp to nowhere. About one small basement in twenty (64 to 140 m²) has no room for a boiler. What a warehouse stores comes from the seed, not from who rents it. In small town halls the council sits at a table for eight with one chair.
+- A block of flats in Digbeth (62 in the list, 1,982 m²) has no flat on any floor, only rooms for all. It was so before step 8c; `rules/flats.ts` finds no cut for its outline.
+- No landmark has a mosque, a synagogue, a sports hall, a farm or a bus station: they are tested on made-up buildings and were looked at once, but have no kept picture.
 - **What looks weakest in offices, schools, hotels and malls, in order.** In a mall that is a bent ring or two streets long (four at Marina Bay Sands, 9 of 146 floors) straight concourses do not reach every stair: one goes through a shop. In one school (Harvard 74, an arm that narrows to a point) the second stair is reached through a classroom, and on some ground floors through the gym or by the street. Where the map draws a mall over a hotel (Marina Bay Sands 1 and 109) a patch of the mall's floor lies in the hotel's lobby, and where it runs a railway through an office (Sapporo 102) the rails are seen through the floor. The deep middle of a large hotel floor is function rooms, treatment rooms and gyms, which is more of them than a hotel has. Large open offices have many sofas. Large fitness rooms have their machines along the walls and an empty middle. A department store is one room in one colour from end to end. Lecture halls are flat.
 - The map's finer words (law firm, preschool) are not in a place file, so which firm or school a building has comes from its size, its shops and the seed.
 - **What looks weakest in shops, hospitals and stations, in order.** Very large hospitals have meeting rooms far from any window, one beside the other. Where a stair stands in the middle of a small floor the shop goes around it and is crooked. In some narrow blocks the stairs are reached only through a shop (95 of 277 in Shibuya), because there is one door. One place to eat in sixteen, of an awkward shape, has no kitchen behind its counter. Large halls are only lit evenly.
@@ -197,8 +232,8 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 
 ## Known and left for later
 
-- **From step 6, what looks weakest, in order.** Rooms of the kinds that wait for step 8c are empty, so large ones are plain floors. Rooms on deep floors are long and narrow: the bare rule only cuts blocks into strips. The sun does not come in through windows.
-- A place file says nothing about basements, so the frame decides: half of the flat blocks, offices and malls of 600 m² and more have one level.
+- **From step 6, what looks weakest, in order.** Rooms on deep floors are long and narrow: the bare rule only cuts blocks into strips. The sun does not come in through windows.
+- The map says nothing about basements. Half of the flat blocks, offices and malls of 600 m² and more have one level by rule; since step 8c a new place also gives one to some houses, shops, hotels, schools, hospitals and others that have a stair (`CELLARS` in `src/sim/place/make.ts`).
 - A building that says it has one floor but is over 9 m tall, and is no hall, gets the floors that its windows show.
 - In saves from before step 8a one wing of a mall at Marina Bay Sands (2,629 m²) has no door of its own, and cannot be entered. The same for three of four small houses in one outline. New games have doors there.
 - Where a building is too small or narrow for a stair 1.2 m wide, the stair is narrower and steeper, down to 0.7 m, and some have no lift though they have five floors.
@@ -212,7 +247,7 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 - A mall or station has a door for each shop the map lists in it, as far as they fit, so long fronts are rows of doors 3 m apart.
 - A door on a building whose every part begins above the ground (none in the landmarks) has a place but is not drawn. The same for outlines under 1 square metre.
 - Under a bridge lower than 1.9 m nobody passes, except where a street runs there: then the person's head goes through the deck.
-- Car parks have a way in for cars since step 8a, in new games. What is behind it is for step 8c.
+- Car parks have a way in for cars since step 8a, in new games.
 - The person's eye colour and the shape of their face are kept but not shown; the person screen does not offer them.
 - A new game that starts in a closed courtyard is moved to the nearest open ground.
 - Railway land is walkable; only the tracks block. A street drawn over water can be walked on even if the map did not call it a bridge.

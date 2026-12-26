@@ -50,6 +50,33 @@ export interface Measured {
   labels: Uint8Array;
 }
 
+/** The walls of a shape, turned: p and q of both ends of each. */
+function wallsAlong(shape: Shape, c: number, s: number): Float64Array {
+  const out = new Float64Array(shape.reduce((n, ring) => n + ring.length * 2, 0));
+  let n = 0;
+  for (const ring of shape) {
+    for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2, n += 4) {
+      out[n] = (ring[j] as number) * c + (ring[j + 1] as number) * s;
+      out[n + 1] = (ring[j + 1] as number) * c - (ring[j] as number) * s;
+      out[n + 2] = (ring[i] as number) * c + (ring[i + 1] as number) * s;
+      out[n + 3] = (ring[i + 1] as number) * c - (ring[i] as number) * s;
+    }
+  }
+  return out;
+}
+/** Where a straight line crosses them, in order: along q at one p (`across` is 0), or along p at one q (1). Between the first and the second one is inside. */
+function cutsAt(walls: Float64Array, at: number, across: 0 | 1): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < walls.length; i += 4) {
+    const a = walls[i + across] as number;
+    const b = walls[i + 2 + across] as number;
+    if (a > at === b > at) continue;
+    const from = walls[i + 1 - across] as number;
+    out.push(from + ((at - a) / (b - a)) * ((walls[i + 3 - across] as number) - from));
+  }
+  return out.length > 2 ? out.sort((a, b) => a - b) : out.length === 2 && (out[0] as number) > (out[1] as number) ? [out[1] as number, out[0] as number] : out;
+}
+
 export class Plot {
   readonly shape: Shape;
   private readonly turn: number;
@@ -122,11 +149,15 @@ export class Plot {
       const runs = new Map<number, [from: number, to: number, last: number]>();
       const done: [at: number, from: number, to: number][] = [];
       const step = this.cell;
-      if (isWay) for (let p = box[0] + step / 2; p < box[2]; p += step) {
-        let here = g.has(p * c - (box[1] - step / 2) * s, p * s + (box[1] - step / 2) * c);
+      const walls = isWay ? wallsAlong(shape, c, s) : null;
+      if (isWay && walls) for (let p = box[0] + step / 2; p < box[2]; p += step) {
+        const cuts = cutsAt(walls, p, 0);
+        let k = 0;
+        let here = false;
         for (let q = box[1] - step / 2; q < box[3]; q += step) {
           const outside = !here;
-          here = g.has(p * c - (q + step) * s, p * s + (q + step) * c);
+          while (k < cuts.length && (cuts[k] as number) <= q + step) k++;
+          here = k % 2 === 1;
           if (!outside || !here || !isWay(p * c - q * s, p * s + q * c)) continue;
           const row = Math.round((q - box[1]) / step);
           const had = runs.get(row);
@@ -155,13 +186,17 @@ export class Plot {
     this.rows = Math.ceil(this.deep / this.cell - 0.01) + 2;
     this.base = new Uint8Array(this.cols * this.rows).fill(OUT);
     this.spare = { grown: new Uint8Array(this.base.length), runs: new Runs(this.base.length) };
+    const walls = wallsAlong(shape, c, s);
     for (let r = 0; r < this.rows; r++) {
+      const v = (r - 0.5) * this.cell + this.z0;
+      const cuts = cutsAt(walls, v, 1);
+      let n = 0;
       for (let k = 0; k < this.cols; k++) {
         const u = (k - 0.5) * this.cell + this.x0;
-        const v = (r - 0.5) * this.cell + this.z0;
+        while (n < cuts.length && (cuts[n] as number) <= u) n++;
         const x = u * this.c - v * this.s;
         const z = u * this.s + v * this.c;
-        this.base[r * this.cols + k] = g.has(x, z) && !solid(x, z) ? 0 : isWay?.(x, z) ? WAY : OUT;
+        this.base[r * this.cols + k] = n % 2 === 1 && !solid(x, z) ? 0 : isWay?.(x, z) ? WAY : OUT;
       }
     }
     for (let i = 0; i < this.base.length; i++) {

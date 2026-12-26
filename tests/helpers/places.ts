@@ -30,6 +30,7 @@ export function solid(id: string, rings: number[][], height = 9, more: Partial<B
     basements: 0,
     kind: 'office',
     kindFrom: 'data',
+    sort: null,
     name: null,
     shops: [],
     ...more,

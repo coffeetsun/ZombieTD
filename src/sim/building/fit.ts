@@ -49,6 +49,8 @@ const BEFORE_GLASS = 0.6;
 /** A person's half width between walls, in centimetres on the walk map. */
 const BODY = 30;
 const HAIR = 0.008;
+/** Metres more to every side of the square before a thing in a rank. */
+const WAY = 0.25;
 /** Spots in the open that are tried for a set. */
 const MIDDLES = 14;
 /** Doors wider than this are for vehicles, in metres. */
@@ -151,6 +153,8 @@ interface Standing {
   placed: Placed;
   piece: Piece;
   quad: Quad;
+  /** It was laid out with the whole hall, and whoever did that knows that one gets to it. */
+  laid?: true;
 }
 
 export interface Snapshot {
@@ -420,6 +424,22 @@ export class Fit {
     this.lost = this.unreached(new Set(this.groups.map((g) => this.region[g[0] as number] as number)));
   }
 
+  /** Takes over what was laid out through the whole hall: `own` stands here, and `others` right beside this part. The walk map has it all already. */
+  adopt(own: readonly Placed[], others: readonly Placed[]): void {
+    for (const placed of own) {
+      const piece = pieceOf(placed.piece);
+      this.standing.push({ placed, piece, quad: quadOf(placed, piece), laid: true });
+    }
+    // Whoever uses them stands before them, so that stays free, with space to get there.
+    for (const placed of [...own, ...others]) {
+      const piece = pieceOf(placed.piece);
+      if (!piece.stand || placed.y >= 1.2) continue;
+      const before = squareBefore(quadOf(placed, piece));
+      this.stands.push({ ...before, x: before.x + before.c * WAY, z: before.z + before.s * WAY, hw: before.hw + WAY, hd: before.hd + WAY });
+    }
+    for (const placed of others) if (!pieceOf(placed.piece).flat) this.walls.push(quadOf(placed, pieceOf(placed.piece)));
+  }
+
   private squareOf(x: number, z: number): number {
     const [c, r] = [Math.floor((x - this.x0) / this.cell), Math.floor((z - this.z0) / this.cell)];
     return c < 0 || r < 0 || c >= this.wide || r >= this.high ? -1 : r * this.wide + c;
@@ -477,8 +497,8 @@ export class Fit {
     }
     // No large corner is shut off.
     if (this.unreached(reached) > this.lost + POCKET) return false;
-    return this.standing.every(({ piece, quad }) => {
-      if (!piece.stand || quad.y0 > 1.2) return true;
+    return this.standing.every(({ piece, quad, laid }) => {
+      if (laid || !piece.stand || quad.y0 > 1.2) return true;
       if (piece.stand === 'front') return this.standsIn(squareBefore(quad), reached);
       return this.sides(quad).some((q) => this.standsIn(q, reached) && !this.walls.some((w) => meet(w, q, 0.03)) && !this.standing.some((o) => stops(o.piece, o.quad.y0) && meet(o.quad, q, 0.02)));
     });

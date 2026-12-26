@@ -1,5 +1,6 @@
-import { KIND_TABLE } from '../../content/kinds.ts';
-import { groundClass, placeFacts, streetClass, type StreetClass } from '../../content/overtureKinds.ts';
+import { type Kind, KIND_TABLE } from '../../content/kinds.ts';
+import { buildingSort, groundClass, placeFacts, placeSort, streetClass, type StreetClass } from '../../content/overtureKinds.ts';
+import { type Sort, sortFits } from '../../content/sorts.ts';
 import { type LatLon, toMetres } from '../../core/geo.ts';
 import { area, centroid, clipToCircle, contains, lineInCircle, simplify } from '../../core/poly.ts';
 import { err, ok, type Result } from '../../core/result.ts';
@@ -245,10 +246,16 @@ function pointsOf(raw: RawFeatures, centre: LatLon, radius: number, drafts: read
     const here = cells.get(`${Math.floor(x / cell)},${Math.floor(z / cell)}`) ?? [];
     const building = here.find((index) => drafts[index]?.pieces.some((piece) => contains(piece, x, z))) ?? null;
     if (outside && building === null) continue;
-    if (building !== null) drafts[building]?.shops.push({ index: points.length, facts });
+    if (building !== null) drafts[building]?.shops.push({ index: points.length, facts, sort: placeSort(p.category) });
     points.push({ x, z, cls: facts.cls, kind: facts.kind, gives: facts.gives, trade: createRng(seed).fork('trade', Math.round(x * 100), Math.round(z * 100), p.name ?? '').pick(facts.trades), name: p.name ?? null, building });
   }
   return points;
+}
+
+/** What the map says that a building really is: its own word, else that of whoever is in it. */
+function sortFrom(d: Draft, kind: Kind): Sort | null {
+  const words = [buildingSort(d.subtype, d.cls), ...d.shops.map((s) => s.sort)].filter((s) => s !== null && sortFits(s, kind));
+  return words.find((s) => s !== 'worship') ?? words[0] ?? null;
 }
 
 function streetsOf(raw: RawFeatures, centre: LatLon, radius: number): Street[] {
@@ -282,6 +289,15 @@ export function sketchPlace(raw: RawFeatures, centre: LatLon, radius: number): P
   return { streets: streetsOf(raw, centre, radius), ground: groundOf(raw, centre, radius, () => false) };
 }
 
+/** How often a kind has a floor below ground, from so many square metres and floors on: only where there is a stair already. Those that are not here go by the rule in `src/sim/building/storeys.ts`, which every old place has. */
+const CELLARS: Readonly<Partial<Record<Kind, readonly [share: number, size: number, floors: number]>>> = {
+  house: [0.16, 60, 2], shop: [0.22, 70, 2], food: [0.22, 70, 2], supermarket: [0.3, 400, 2], hotel: [0.6, 300, 3], school: [0.3, 700, 2], hospital: [0.7, 500, 2], police_fire: [0.35, 200, 2], public: [0.5, 300, 2], parking: [0.4, 900, 2], station: [0.4, 600, 2], industrial: [0.2, 400, 2],
+};
+function cellarOf(kind: Kind, size: number, floors: number, luck: number): number {
+  const facts = CELLARS[kind];
+  return facts && size >= facts[1] && floors >= facts[2] && luck < facts[0] ? 1 : 0;
+}
+
 /** Turns loose map features into the game's own description of the place. The same input and seed always give the same place. */
 export function makePlace(raw: RawFeatures, seed: number, centre: LatLon, radius: number): Result<PlaceFile, 'too-few-buildings'> {
   const drafts = draftAll(raw, centre, radius);
@@ -303,9 +319,10 @@ export function makePlace(raw: RawFeatures, seed: number, centre: LatLon, radius
       height,
       heightFrom,
       floors,
-      basements: 0,
+      basements: cellarOf(kind, d.pieces.reduce((s, p) => s + Math.abs(area(p[0] ?? [])), 0), floors.length, rng.fork('cellar', d.id).next()),
       kind,
       kindFrom: d.kindFrom,
+      sort: sortFrom(d, kind),
       name: d.name,
       shops: d.shops.map((s) => s.index),
     };

@@ -26,14 +26,14 @@ const SHAPES: Record<string, number[][]> = {
   slanted: [[0, 0, 30, 6, 26, 24, 8, 20]],
 };
 
-/** What nobody has written a rule for yet. */
+/** The first rule cuts what no other does: every kind has one of its own now, so this one is asked for by hand. */
 const plain = (b: Building): Building => ({ ...b, kind: 'industrial' });
 function made(b: Building, seed = 1, shops: [number, number][] = []): Frame {
   const place = town({ radius: 150, buildings: [{ ...b, shops: shops.map((_, i) => i) }], streets: [street([-100, -8, 100, -8])] });
   place.points = shops.map(([x, z]) => ({ x, z, cls: 'shop', kind: 'shop', gives: null, trade: null, name: null, building: 0 }));
   const frame = frameOf(place, 0, seed, doorsOn(place, seed));
   if (!frame) throw new Error('no frame');
-  return frame;
+  return b.kind === 'industrial' ? { ...frame, rule: 'bare' } : frame;
 }
 const plans = (frame: Frame, seed = 1): FloorPlan[] => frame.storeys.map((s) => planFloor(frame, s.floor, seed) as FloorPlan);
 

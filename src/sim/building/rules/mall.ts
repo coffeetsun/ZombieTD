@@ -57,6 +57,8 @@ const ALIKE = 15;
 const STOCK = 35;
 /** Whoever looks after the house. */
 const HOUSE: Wanted = { uses: ['guard', 'bureau'], wide: [6.4, 2], deep: [3.2, 1.4], want: 26, most: 42, floor: 80 };
+/** What the whole house hangs on is below it. */
+const PLANT: Wanted = { uses: ['boiler-room'], wide: [4.2, 3], deep: [3.6, 2.4], want: 26, most: 60, floor: 70 };
 const HOUSE_SMALL: Wanted = { uses: ['guard'], wide: [2.6, 0.6], deep: [2.8, 0.8], want: 8.5, most: 15, floor: 40 };
 
 export function* mall(frame: Frame, storey: Storey, rng: Rng, whole: Rng): Steps<FloorPlan> {
@@ -138,6 +140,7 @@ function* floorOf(frame: Frame, storey: Storey, whole: Rng): Steps<FloorPlan> {
       yield* carve(g.size > 450 ? [TWO_TOILETS, ONE_TOILET] : [ONE_TOILET], luck.fork('toilets', k));
       yield STOP;
     }
+    if (floor < 0 && n === 0) yield* carve([PLANT], luck.fork('plant'));
     if (floor === 0 && n === 0 && g.size > 700) yield* carve([HOUSE, HOUSE_SMALL], luck.fork('house'));
     yield STOP;
     const doors = floor === 0 ? [...frame.tenants.doors.keys()].map((i) => ({ i, d: frame.doors[i] as Door })).filter(({ d }) => g.has(d.x - d.nx * 0.45, d.z - d.nz * 0.45)) : [];

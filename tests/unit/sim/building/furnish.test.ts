@@ -117,10 +117,10 @@ test('floors that older saves hold are furnished as they are', () => {
   }
 });
 
-test('nothing is put into buildings that are no homes yet', () => {
+test('a bare floor of works, as old saves have them, is furnished as what it is', () => {
   const place = town({ radius: 150, buildings: [solid('a', [block], 9, { kind: 'industrial' })], streets: [street([-100, -12, 100, -12])] });
-  const frame = frameOf(place, 0, 1, doorsOn(place, 1)) as Frame;
-  expect(filled(frame, 1, 1).placed).toEqual([]);
+  const frame = { ...(frameOf(place, 0, 1, doorsOn(place, 1)) as Frame), rule: 'bare' };
+  for (const floor of [0, 1]) expect(filled(frame, floor, 1).placed.length).toBeGreaterThan(10);
 });
 
 test('somebody whose spot is taken stands in the same room, and can walk out of it', () => {
