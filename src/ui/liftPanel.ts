@@ -6,8 +6,10 @@ export const floorLabel = (floor: number): string => (floor < 0 ? `B${-floor}` :
 
 export interface LiftPanel {
   readonly element: HTMLElement;
-  /** Shows the floors of the lift that somebody is in, the highest first, or nothing. */
-  /** While one rides there are no buttons, only which floor goes by and which way. */
+  /**
+   * Shows the floors of the lift that somebody is in, the highest first, or nothing. While one rides there are no
+   * buttons, only which floor goes by and which way.
+   */
   show(lift: { floors: readonly number[]; floor: number } | null, ride?: { at: number; way: -1 | 0 | 1 } | null): void;
 }
 

@@ -4,14 +4,14 @@ const [SHIBUYA, SAPPORO, LEVITTOWN, MARINA] = ['place=shibuya-crossing', 'place=
 
 /** Homes with what stands in them. Angles are in degrees and distances in metres. */
 for (const [name, address] of [
-  ['living-room', `${SAPPORO}&building=2&floor=4&x=-251.5&z=-94.59&distance=11&pitch=48&yaw=120`],
-  ['kitchen', `${SAPPORO}&building=2&floor=4&x=-254.6&z=-92.55&distance=8&pitch=48&yaw=30`],
+  ['living-room', `${SAPPORO}&building=4&floor=3&x=-252.4&z=-130.3&distance=11&pitch=48&yaw=120`],
+  ['kitchen', `${SAPPORO}&building=3&floor=2&x=-132.5&z=-198.4&distance=9&pitch=48&yaw=30`],
   ['bedroom', `${SAPPORO}&building=4&floor=4&x=-245.84&z=-134.55&distance=9&pitch=48&yaw=30`],
   ['bathroom', `${SHIBUYA}&building=9&floor=2&x=-84.73&z=211.75&distance=7&pitch=50&yaw=200`],
-  ['child', `${SAPPORO}&building=3&floor=4&x=-135.14&z=-207.4&distance=9&pitch=48&yaw=30`],
+  ['child', `${SAPPORO}&building=29&floor=2&x=-157.6&z=-183&distance=9&pitch=48&yaw=30`],
   ['studio', `${SHIBUYA}&building=9&floor=2&x=-73.53&z=215.55&distance=11&pitch=48&yaw=200`],
   ['house-ground', `${LEVITTOWN}&building=15&floor=0&x=-28.6&z=235.26&distance=16&pitch=60&yaw=20`],
-  ['house-above', `${MARINA}&building=9&floor=1&x=67.54&z=722.79&distance=14&pitch=55&yaw=20`],
+  ['house-above', `${MARINA}&building=78&floor=1&x=-28.7&z=139.2&distance=16&pitch=55&yaw=20`],
   ['corridor', `${SHIBUYA}&building=9&floor=2&x=-93.83&z=218.25&distance=10&pitch=45&yaw=20`],
   ['lobby', `${SAPPORO}&building=1&floor=0&x=-133.96&z=-134.97&distance=10&pitch=45&yaw=120`],
   ['night', `${SAPPORO}&building=3&floor=4&x=-133.69&z=-203.24&distance=12&pitch=48&yaw=30&hour=21`],

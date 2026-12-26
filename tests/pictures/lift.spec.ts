@@ -35,7 +35,9 @@ test('the buttons in a lift: every floor is there, one rides down to a basement,
   if (!clip) throw new Error('no panel');
   await expect(page).toHaveScreenshot('lift-panel.png', { clip });
   await tap(page, 'B2');
-  await expect(panel).toBeHidden();
+  // On the way there are no buttons: it says which floor the car is at.
+  await expect(panel.locator('.passing')).toBeVisible();
+  await expect(panel.locator('button')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.__debug?.floor())).toBe(-2);
   await expect(panel.locator('[aria-current]')).toHaveText('B2');
   await tap(page, S.backToTitle);
