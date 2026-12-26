@@ -59,3 +59,6 @@ export const coloursOf = (id: ThingId): readonly number[] => {
   const { garment } = THINGS[id];
   return !garment || (garment.slot !== 'top' && garment.slot !== 'bottom') ? [0] : (garment.colours ?? CLOTH_COLOURS.map((_, i) => i));
 };
+
+/** So many of a thing as they come from nowhere: a garment in its usual cut and its first colour. */
+export const someOf = (id: ThingId, n: number): Stack => ({ id, n, ...(THINGS[id].garment ? { v: cut(stylesOf(id)?.[0] ?? 0, coloursOf(id)[0] ?? 0) } : {}) });

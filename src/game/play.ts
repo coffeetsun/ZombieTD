@@ -13,10 +13,11 @@ import type { Quality } from '../render/quality.ts';
 import { spread } from '../render/spread.ts';
 import type { Stage } from '../render/stage.ts';
 import { createPathMark } from '../render/pathMark.ts';
+import { Lying, type LyingOn } from '../render/lying.ts';
 import { type DoorsRule, outsideOf } from '../sim/building/doors.ts';
 import { footOf, headOf, heightIn } from '../sim/building/house.ts';
 import { freeIn } from '../sim/building/floorWalk.ts';
-import { inLift, type Meant, pickInside } from '../sim/building/pickInside.ts';
+import { inLift, type Meant, pickAlong } from '../sim/building/pickInside.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import { doorFinder, type Path } from '../sim/city/path.ts';
 import { doorFor, pick } from '../sim/city/pick.ts';
@@ -24,6 +25,11 @@ import { propSteps } from '../sim/city/props.ts';
 import type { Look } from '../sim/person/look.ts';
 import type { PlaceFile } from '../sim/place/shape.ts';
 import type { Clock } from '../sim/world/clock.ts';
+import { floorName } from '../sim/building/stored.ts';
+import { FLOOR } from '../sim/city/mesh.ts';
+import { type Carry, startingCarry } from '../sim/things/carry.ts';
+import { STREET } from '../sim/things/contents.ts';
+import type { Kept, Pile } from '../sim/things/stuff.ts';
 import type { Save } from '../sim/save/shape.ts';
 import type { Hold } from '../sim/save/store.ts';
 import { showAreaMap } from '../ui/areaMap.ts';
@@ -39,12 +45,15 @@ import { lookPanel } from '../ui/lookPanel.ts';
 import { qualityButton } from '../ui/quality.ts';
 import { attachStick, steer, type Stick } from '../ui/stick.ts';
 import { attachTaps } from '../ui/tap.ts';
+import { searchRing } from '../ui/searchRing.ts';
+import { inWords, type ThingsPanel, thingsPanel } from '../ui/thingsPanel.ts';
 import { createInsides, type Insides, type Visited } from './insides.ts';
 import { type Calls, createCars, createRide, type Ride } from './lift.ts';
 import { createPlayClock } from './playClock.ts';
 import type { SaveStore } from './saves.ts';
 import { createSqueezer } from './squeeze.ts';
 import { createKeeper } from './keeper.ts';
+import { createThings, DECK, type Things } from './things.ts';
 import { createWalk, LONGEST, type Walk } from './walker.ts';
 import { createWorldTime, type WorldTime } from './worldTime.ts';
 
@@ -63,6 +72,13 @@ export interface World {
   walk: Walk;
   time: WorldTime;
   insides: Insides;
+  things: Things;
+  /** What lies around where somebody points: from -1 to 1 across the screen, and from the bottom up. */
+  liesAt(right: number, up: number): readonly Pile[];
+  /** Goes to the nearest thing that can be searched or picked up. */
+  reach(): void;
+  /** Where on the screen a spot is, from -1 to 1, or null behind the camera. */
+  onScreen(at: { x: number; y: number; z: number }): { right: number; up: number } | null;
   /** Puts the person into a building at once, near a spot of a floor or in the middle of it. False when there is no such floor. */
   enter(building: number, floor: number, near?: { x: number; z: number }): boolean;
   /** The lift that the person stands in, with the floors it goes to. Null elsewhere, while they walk and while it goes. */
@@ -92,15 +108,20 @@ export interface World {
 export async function openWorld(
   stage: Stage,
   view: View,
-  { place, look, start, quality, seed, clock, visited, doorsRule, onShort = () => undefined }: { place: PlaceFile; doorsRule?: DoorsRule; look: Look; start: Spot; visited?: Visited; quality: Quality; seed: number; clock: Clock; onShort?: () => void },
+  { place, look, start, quality, seed, clock, visited, doorsRule, carry, kept, onShort = () => undefined, onPicked = () => undefined, onOpened = () => undefined, onLooks = () => undefined }: { place: PlaceFile; carry?: Carry; kept?: Kept; doorsRule?: DoorsRule; look: Look; start: Spot; visited?: Visited; quality: Quality; seed: number; clock: Clock; onShort?: () => void; onPicked?: (pile: Pile, taken: number) => void; onOpened?: (found: ReturnType<Things['open']>) => void; onLooks?: (look: Look) => void },
   onProgress: (share: number) => void,
 ): Promise<World> {
   const { props, map, doors, cars: bays } = await spread(propSteps(place, seed, doorsRule), (done, total) => onProgress((0.5 * done) / Math.max(1, total)));
   const insides = createInsides(place, map, doors, seed, visited);
   if (start.inside) insides.settle(start);
-  const walk = createWalk(map, sound(start, insides), undefined, insides);
+  const walk: Walk = createWalk(map, sound(start, insides), undefined, insides, () => things.burden());
   const city = await buildCity(stage.scene, place, quality, (done, total) => onProgress(0.5 + (0.5 * done) / total), { seed, props, doors, cars: bays });
   let person: PersonView = createPerson(stage.scene, look);
+  const redraw = (next: Look): void => {
+    person.dispose();
+    person = createPerson(stage.scene, next);
+  };
+  const lying = new Lying(stage.scene);
   const mark = createPathMark(stage.scene);
   const rooms = new InsideView(stage.scene, city);
   const doorAt = doorFinder(place, doors);
@@ -110,6 +131,43 @@ export async function openWorld(
   const isIndoors = ({ x, z, inside }: Spot): boolean => inside != null && !(inside.floor === 0 && !inside.stair && insides.under(x, z) === inside.building);
   /** The floor that is looked at from a spot, or null outside. */
   const floorOf = (s: Spot): number | null => (s.inside ? (insides.house(s.inside.building)?.looksAt(s) ?? s.inside.floor) : null);
+  const things: Things = createThings({
+    place, seed, outside: map, props, insides, walk: () => walk, floorOf,
+    start: { carry: carry ?? startingCarry(look), look, kept },
+    on: {
+      short: onShort,
+      picked: onPicked,
+      opened: onOpened,
+      looks(next) {
+        redraw(next);
+        onLooks(next);
+      },
+    },
+  });
+  /** What lies on the floors that are seen just now. */
+  const showLying = (floor: number | null, light: readonly [number, number, number]): void => {
+    const at = walk.at();
+    const on: LyingOn[] = [];
+    let name = `${things.stuff.version}`;
+    const add = (where: string, y: LyingOn['y']): void => {
+      const piles = things.stuff.lying(where);
+      if (piles.length === 0) return;
+      on.push({ piles, y });
+      name += ` ${where}`;
+    };
+    for (const f of insides.floors()) {
+      const own = at.inside?.building === f.building;
+      if (own ? f.floor !== floor : f.floor !== 0 || (at.inside && floor !== 0)) continue;
+      const house = insides.house(f.building);
+      if (house) add(floorName(house.frame.id, f.floor), () => f.base + FLOOR);
+    }
+    if (floor === null || floor === 0) {
+      add(STREET, (p) => heightIn(insides, { x: p.x, z: p.z, level: 0 }));
+      add(DECK, (p) => heightIn(insides, { x: p.x, z: p.z, level: 1 }));
+    }
+    lying.setLight(light);
+    lying.update(on, name, at);
+  };
   view.setOrbit({ ...view.orbit(), target: standing() });
   const time = createWorldTime(clock, seed);
   /** How far the camera was before they went in, and where it is on its way to. */
@@ -161,9 +219,11 @@ export async function openWorld(
     time.step(dt);
     const { minute, sky } = time.shown();
     city.setSky(sky, minute);
-    person.setLight(walk.at().inside ? indoorLight(personLight(sky), city.night()) : personLight(sky), walk.at().inside ? 0 : city.night());
+    const light = walk.at().inside ? indoorLight(personLight(sky), city.night()) : personLight(sky);
+    person.setLight(light, walk.at().inside ? 0 : city.night());
     if (riding) go(riding, dt);
     else walk.step(dt, way);
+    things.step(dt);
     const rider = walk.at().inside;
     cars.step(settle ? 1e6 : Math.min(dt, LONGEST), calling(walk.at()), riding && rider ? { building: rider.building, core: riding.core, at: riding.at() } : null);
     if (sure) insides.settle(walk.at());
@@ -180,7 +240,9 @@ export async function openWorld(
     mark.update(dt, view.orbit().distance);
     rooms.update(insides.floors(), stage.camera.position, { ...at, inside: spot.inside && floor !== null ? { building: spot.inside.building, floor } : null }, settle ? Infinity : dt, { car: carAt, riding: riding?.core ?? null });
     city.update(stage.camera, at, settle ? Infinity : dt);
+    showLying(floor, light as readonly [number, number, number]);
   };
+  const lineAt = (right: number, up: number) => ({ from: { ...stage.camera.position }, to: new Vector3(right, up, 0.5).unproject(stage.camera) });
   const found = ({ reached }: Path): void => {
     if (!reached) onShort();
   };
@@ -197,6 +259,26 @@ export async function openWorld(
     walk,
     time,
     insides,
+    things,
+    liesAt(right, up) {
+      const line = lineAt(right, up);
+      const here = walk.at();
+      const [house, floor] = [here.inside && insides.house(here.inside.building), floorOf(here)];
+      const along = house && floor !== null ? pickAlong(house, floor, line) : null;
+      const spot = along?.meant.kind === 'floor' ? along.meant : here.inside ? null : pick(place, map, line, city.topOf, insides.isOpen);
+      if (!spot) return [];
+      const where = house && floor !== null ? floorName(house.frame.id, floor) : 'level' in spot && spot.level === 1 ? DECK : STREET;
+      return things.stuff.lying(where).filter((p) => Math.hypot(p.x - spot.x, p.z - spot.z) < 0.6);
+    },
+    reach() {
+      if (riding) return;
+      const next = things.nearest();
+      if (next) things.go(next, false);
+    },
+    onScreen({ x, y, z }) {
+      const at = new Vector3(x, y, z).project(stage.camera);
+      return at.z > 1 ? null : { right: at.x, up: at.y };
+    },
     floor: () => floorOf(walk.at()),
     drawnFloors: () => rooms.stats().floors,
     enter(building, floor, near) {
@@ -225,17 +307,30 @@ export async function openWorld(
       walk.put(at);
       riding = { ...createRide(at.inside.floor, floor), core: core.id };
     },
-    sendInto: (building, floor, x, z) => walk.send({ x, z, level: 0, inside: { building, floor, stair: null } }, { found }),
-    sendTo: (x, z, level = 0, run = false) => walk.send({ x, z, level }, { doorAt, found, run }),
+    sendInto(building, floor, x, z) {
+      things.stop();
+      walk.send({ x, z, level: 0, inside: { building, floor, stair: null } }, { found });
+    },
+    sendTo(x, z, level = 0, run = false) {
+      things.stop();
+      walk.send({ x, z, level }, { doorAt, found, run });
+    },
     sendToSeen(right, up, run) {
       if (riding) return;
-      const { position } = stage.camera;
-      const to = new Vector3(right, up, 0.5).unproject(stage.camera);
+      things.stop();
+      const line = lineAt(right, up);
       const here = walk.at();
       const [house, floor] = [here.inside && insides.house(here.inside.building), floorOf(here)];
-      const meant = house && floor !== null ? pickInside(house, floor, { from: position, to }) : null;
-      if (house && floor !== null && meant) return goTo(meant, house.frame.building, floor, run);
-      const hit = pick(place, map, { from: position, to }, city.topOf, insides.isOpen);
+      const along = house && floor !== null ? pickAlong(house, floor, line) : null;
+      const thing = things.pointed(line, house && floor !== null ? rooms.shownOn(house.frame.building, floor) : null, floor, along);
+      if (thing) return things.go(thing, run);
+      if (house && floor !== null && along) return goTo(along.meant, house.frame.building, floor, run);
+      const hit = pick(place, map, line, city.topOf, insides.isOpen);
+      const far = Math.hypot(line.to.x - line.from.x, line.to.z - line.from.z) || 1e-9;
+      const car = things.carAt(line, Math.hypot(hit.x - line.from.x, hit.z - line.from.z) / far);
+      if (car) return things.go(car, run);
+      const pile = here.inside || hit.building !== null ? null : things.pileOutside(hit);
+      if (pile) return things.go(pile, run);
       const door = hit.building === null ? null : doorFor(doors, hit.building, hit, here);
       if (!door) return walk.send(hit, { run, found });
       const own = house?.frame.building === door.building;
@@ -249,13 +344,14 @@ export async function openWorld(
       walk.send(room ? { x: hit.x, z: hit.z, level: 0, inside: { building: door.building, floor: 0, stair: null } } : hit, { run, door, enter, found });
     },
     setLook(next) {
-      person.dispose();
-      person = createPerson(stage.scene, next);
+      things.moves.setLook(next);
+      redraw(things.moves.look);
       frame(0, { dx: 0, dz: 0 });
     },
     frame: (dt, way, sure) => frame(dt, way, false, sure),
     dispose() {
       mark.dispose();
+      lying.dispose();
       rooms.dispose();
       person.dispose();
       city.dispose();
@@ -314,6 +410,8 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   const { place } = save;
   let world: World | null = null;
   let look: Look = save.person;
+  /** What lies before them and what they carry, while it is on the screen. */
+  let panel: ThingsPanel | null = null;
   let { backup } = save;
   if (place) {
     const line = h('p', '');
@@ -323,7 +421,10 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     stage.stop();
     ui.replaceChildren(h('div', 'building', line));
     try {
-      world = await openWorld(stage, view, { place, look, start: startOf(save, place), doorsRule: save.doorsRule, visited: { floors: save.floors, stairs: save.stairs }, quality: deps.quality, seed: save.seed, clock: save.clock, onShort: () => notify(S.cannotReach) }, tell);
+      world = await openWorld(stage, view, { place, look, start: startOf(save, place), doorsRule: save.doorsRule, visited: { floors: save.floors, stairs: save.stairs }, quality: deps.quality, seed: save.seed, clock: save.clock, carry: save.carry, kept: { opened: save.opened, lying: save.lying }, onShort: () => notify(S.cannotReach),
+        onPicked: (pile, taken) => notify(taken === 0 ? S.noRoom : taken < pile.n ? fill(S.someLeft, { n: taken }) : fill(S.picked, { what: inWords({ ...pile, n: taken }) })),
+        onOpened: (found) => (found ? showThings() : shutThings()),
+        onLooks: (next) => void (look = next) }, tell);
     } catch {
       notify(S.buildFailed);
       hold.release();
@@ -339,7 +440,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   const asItIs = (): Save => {
     const at = world?.walk.at();
     const player = at && place ? playerAt(at, place) : save.player;
-    return { ...save, ...world?.insides.visited(), person: look, backup, player, clock: world ? { ...world.time.clock() } : save.clock, playedSeconds: clock.seconds(performance.now()) };
+    return { ...save, ...world?.insides.visited(), ...world?.things.kept(), person: look, backup, player, clock: world ? { ...world.time.clock() } : save.clock, playedSeconds: clock.seconds(performance.now()) };
   };
   const write = async (): Promise<void> => {
     if (left) return;
@@ -350,7 +451,8 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     if (kept.error === 'changed-elsewhere') lost();
     else notify(S.notSaved);
   };
-  const steppedOn = (): number => world?.insides.steppedOn() ?? 0;
+  /** Floors that are new and cupboards that were changed: both are worth keeping soon. */
+  const steppedOn = (): number => (world?.insides.steppedOn() ?? 0) + (world?.things.stuff.changes ?? 0);
   const { keep, tick } = createKeeper(write, clock.seconds(performance.now()), steppedOn());
   const onVisibility = (): void => {
     if (document.visibilityState === 'visible') return clock.resume(performance.now());
@@ -364,8 +466,27 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
 
   /** Closes the screen that lies over the game, when there is one. */
   let over: (() => void) | null = null;
+  /** The screen of things: with what was searched before them, or with only the floor. The world goes on behind it. */
+  function showThings(): void {
+    if (!world || left) return;
+    shutPanel();
+    const { moves } = world.things;
+    panel = thingsPanel(moves, { close: shutThings, say: notify });
+    ui.append(panel.element);
+  }
+  function shutPanel(): void {
+    panel?.stop();
+    panel?.element.remove();
+    panel = null;
+  }
+  function shutThings(): void {
+    shutPanel();
+    world?.things.stop();
+  }
   /** Play stops, and the game stands still. */
   const halt = (): void => {
+    shutThings();
+    window.removeEventListener('keydown', onKey);
     over?.();
     back.disabled = true;
     document.removeEventListener('visibilitychange', onVisibility);
@@ -422,11 +543,12 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
         stage.start();
       };
       const maker = makePerson(look, createRng(clock.seconds(performance.now()) * 1000).fork('person', save.seed), {
-        note: S.personNote,
+        note: S.personInPlay,
+        clothes: false,
         back: shut,
         done(next) {
-          look = next;
           world?.setLook(next);
+          look = world?.things.moves.look ?? next;
           shut();
           void keep();
         },
@@ -436,9 +558,24 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
       maker.start();
       over = shut;
     });
+  /** Closes what is open, or shows what they carry. */
+  const toggleBag = (): void => {
+    const was = panel !== null;
+    shutThings();
+    if (!was) showThings();
+  };
+  const openBag = world && button(S.bag, toggleBag);
+  /** On a PC: E searches what is nearest, B or I opens the bag, Escape closes it. */
+  const onKey = (e: KeyboardEvent): void => {
+    if (over || !world || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'Escape' && panel) shutThings();
+    else if (e.code === 'KeyB' || e.code === 'KeyI') toggleBag();
+    else if (e.code === 'KeyE') panel ? shutThings() : world.reach();
+  };
+  window.addEventListener('keydown', onKey);
   const time = world?.time;
   const sky = time && lookPanel(time.override(), () => time.shown().minute / 60, (choice) => time.show(choice));
-  ui.replaceChildren(h('div', 'hud', back, openMap, level, sky?.toggle ?? null, openMaker));
+  ui.replaceChildren(h('div', 'hud', back, openMap, openBag, level, sky?.toggle ?? null, openMaker));
   if (sky) ui.append(sky.panel);
   /** How long was played when the file was made that the player may take. */
   let madeAt = 0;
@@ -466,7 +603,15 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   if (lift) ui.append(lift.element);
 
   const stick = world && attachStick(canvas, ui);
-  const noTaps = world && attachTaps(canvas, (x, y, double) => world?.sendToSeen((x / canvas.clientWidth) * 2 - 1, 1 - (y / canvas.clientHeight) * 2, double));
+  const across = (x: number): number => (x / canvas.clientWidth) * 2 - 1;
+  const upward = (y: number): number => 1 - (y / canvas.clientHeight) * 2;
+  const ring = searchRing();
+  ui.append(ring.element);
+  const noTaps = world && attachTaps(canvas, (x, y, double) => world?.sendToSeen(across(x), upward(y), double), true, (x, y) => {
+    // A hold says what lies there.
+    const piles = world?.liesAt(across(x), upward(y)) ?? [];
+    if (piles.length > 0) notify(piles.map(inWords).join('、'));
+  });
   deps.setStick(stick);
   deps.setWorld(world);
   if (world && stick) {
@@ -474,6 +619,11 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     stage.onFrame((dt) => {
       frame(dt, steer(stick.read(), view.orbit().yaw));
       lift?.show(world?.lift() ?? null, world?.rides() ?? null);
+      // Whoever walks on has closed their bag.
+      if (panel && (world?.walk.speed() ?? 0) > 0.1) shutThings();
+      const searched = world?.things.search() ?? null;
+      const seen = searched && world?.onScreen(searched.top);
+      ring.show(searched && seen ? { share: searched.share, x: ((seen.right + 1) / 2) * canvas.clientWidth, y: ((1 - seen.up) / 2) * canvas.clientHeight } : null);
       const seconds = clock.seconds(performance.now());
       tick(seconds, steppedOn());
       if (remindNow(backup, lastSeen, seconds)) note?.show(hoursSince(backup, seconds));

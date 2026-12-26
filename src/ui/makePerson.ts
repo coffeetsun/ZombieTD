@@ -76,6 +76,15 @@ export function pick(look: Look, key: RowKey, choice: number): Look {
   }
 }
 
+/** What somebody wears and carries, which in play is put on and taken off as things. */
+const OF_THINGS: ReadonlySet<RowKey> = new Set<RowKey>(['top', 'topColour', 'bottom', 'bottomColour', 'shoes', 'carried']);
+const WORN_MARKS: ReadonlySet<number> = new Set((['cap', 'glasses', 'mask'] as const).map((m) => MARKS.indexOf(m)));
+/** Another head and body in the same clothes. */
+export function dressedAs(worn: Look, other: Look): Look {
+  const { top, topColour, bottom, bottomColour, shoes, carried } = worn;
+  return { ...other, top, topColour, bottom, bottomColour, shoes, carried, marks: [...other.marks.filter((m) => !WORN_MARKS.has(m)), ...worn.marks.filter((m) => WORN_MARKS.has(m))].sort((a, b) => a - b) };
+}
+
 /** Anybody at all. */
 export const randomise = (rng: Rng): Look => randomLook(rng);
 
@@ -111,8 +120,10 @@ function paint(canvas: HTMLCanvasElement, look: Look, row: number, col: number, 
 }
 
 /** The screen where somebody makes their person: large on one side, turning and walking; what can be chosen on the other. */
-export function makePerson(from: Look | null, rng: Rng, on: { note: string; done(look: Look): void; back(): void }): Maker {
+export function makePerson(from: Look | null, rng: Rng, on: { note: string; done(look: Look): void; back(): void; /** Whether they can choose clothes and bags too: only before a game begins. In play these are things. */ clothes?: boolean }): Maker {
   let look: Look = structuredClone(from ?? defaultLook());
+  const { clothes = true } = on;
+  const own = clothes ? ROWS : ROWS.filter((r) => !OF_THINGS.has(r.key)).map((r) => (r.key === 'marks' ? { ...r, choices: (l: Look) => r.choices(l).filter((at) => !WORN_MARKS.has(at)) } : r));
   const figure = h('canvas', 'figure');
   figure.setAttribute('aria-hidden', 'true');
   const rows = h('div', 'rows');
@@ -121,7 +132,7 @@ export function makePerson(from: Look | null, rng: Rng, on: { note: string; done
   warning.hidden = true;
   const buttons = [
     button(S.done, () => on.done(structuredClone(look)), 'primary'),
-    button(S.random, () => change(randomise(rng))),
+    button(S.random, () => change(clothes ? randomise(rng) : dressedAs(look, randomise(rng)))),
     button(S.back, on.back),
   ];
   const element = h('main', 'maker', h('div', 'stand', figure), h('section', 'panel', h('h2', '', S.personTitle), h('p', 'quiet', on.note), rows, warning, h('div', 'choices', ...buttons)));
@@ -139,7 +150,7 @@ export function makePerson(from: Look | null, rng: Rng, on: { note: string; done
   const made = new Map<string, HTMLButtonElement>();
   function show(): void {
     waiting = [];
-    for (const row of ROWS) {
+    for (const row of own) {
       const { key, shows } = row;
       const choices = row.choices(look);
       const old = rows.querySelector<HTMLElement>(`[data-row="${key}"]`);

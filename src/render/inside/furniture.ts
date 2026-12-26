@@ -148,6 +148,8 @@ export function layOut(laid: Laid, placed: readonly Placed[]): Item[] {
 
 export class Furniture {
   readonly group = new THREE.Group();
+  /** By the place of a thing in the floor's list: the number of what it is cut down with, and whether it goes altogether then. */
+  readonly cutBy: { number: number; goes: boolean }[] = [];
   private readonly cells = new Map<string, Patch>();
   private readonly things: Things;
   private readonly materials: Materials;
@@ -168,6 +170,7 @@ export class Furniture {
     const touched = new Set<Patch>();
     for (const item of items) {
       const { p } = item;
+      this.cutBy.push({ number: item.number, goes: item.cut === CUT.gone });
       const name = `${Math.floor(p.x / PATCH)} ${Math.floor(p.z / PATCH)}`;
       const patch = this.cells.get(name) ?? { items: [], x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity, mesh: null, shade: null, stale: false };
       this.cells.set(name, patch);

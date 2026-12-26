@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Shown } from '../../sim/things/point.ts';
 import { type Core, longOf, offBox, stairBox } from '../../sim/building/cores.ts';
 import { FOOT, type InsideMesh, type Part } from '../../sim/building/insideMesh.ts';
 import { contains } from '../../core/poly.ts';
@@ -180,6 +181,22 @@ class FloorView {
     this.shown = things.length;
   }
 
+  /** How high its things and its walls are drawn just now, for whoever points at them. */
+  heights(): Shown {
+    const { levels } = this.levels;
+    const { cutBy } = this.furniture;
+    return {
+      thing(at) {
+        const by = cutBy[at];
+        // What has come to the floor since the last frame is not drawn yet.
+        if (!by) return null;
+        const level = by.number === 0 ? Infinity : (levels[by.number] as number);
+        return by.goes && level < WHOLE ? null : level;
+      },
+      wall: (at) => levels[at + 1] as number,
+    };
+  }
+
   /** Which room of it a spot is in. */
   private roomAt(x: number, z: number): number | null {
     return this.data.mesh.plan.rooms.find((r) => contains([r.ring, ...r.holes], x, z))?.id ?? null;
@@ -326,6 +343,12 @@ export class InsideView {
     const open = floors.filter((f) => f.floor === 0).map((f) => f.building);
     if (open.join() !== this.open) this.city.setOpen(open);
     this.open = open.join();
+  }
+
+  /** How high things and walls of a floor are drawn, or null for a floor that is not. */
+  shownOn(building: number, floor: number): Shown | null {
+    for (const view of this.views.values()) if (view.data.building === building && view.data.floor === floor) return view.heights();
+    return null;
   }
 
   stats(): { floors: number } {

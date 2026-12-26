@@ -1,3 +1,4 @@
+import type { Colour } from '../../core/colour.ts';
 import { PALETTE, inRamp, type RampName } from '../../content/palette.ts';
 import { PICTURES } from '../../content/thingPictures.ts';
 import type { ThingId } from '../../content/things.ts';
@@ -20,8 +21,8 @@ const colour = (name: string): Rgb => {
 
 const SHARED = ['metal 3', 'wood 2', 'asphalt 0', 'paint 2', 'brick 3'] as const;
 
-/** The plain picture of a thing, drawn by code: `SKETCH` pixels square, red, green, blue and see-through. */
-export function drawThing(id: ThingId): Uint8ClampedArray<ArrayBuffer> {
+/** The plain picture of a thing, drawn by code, in its own colour or `dyed` in another: `SKETCH` pixels square, red, green, blue and see-through. */
+export function drawThing(id: ThingId, dyed?: Colour): Uint8ClampedArray<ArrayBuffer> {
   const [shape, a, b = a, c = a] = PICTURES[id];
   const inks: Rgb[] = [[0, 0, 0], [23, 16, 22]];
   const known = new Map<string, Ramp>();
@@ -35,6 +36,10 @@ export function drawThing(id: ThingId): Uint8ClampedArray<ArrayBuffer> {
     return made;
   };
   const [steel, wood, dark, white, skin] = SHARED.map(add) as [Ramp, Ramp, Ramp, Ramp, Ramp];
+  if (dyed) {
+    known.set(a, [inks.length, inks.length + 1, inks.length + 2, inks.length + 3]);
+    inks.push(...ramp(dyed));
+  }
   const paints: Paints = { a: add(a), b: add(b), c: add(c), steel, wood, dark, white, skin };
   const p = new Pixels(SKETCH, SKETCH);
   SHAPES_DRAWN[shape](p, paints);

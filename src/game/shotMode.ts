@@ -25,11 +25,23 @@ export interface Shot {
   /** The hour of the day, from 0 to 24, and the weather. */
   hour: number;
   weather: Weather;
+  /** A piece of the floor that is searched already and stands open: `fridge`, or `car` in the street. `bag` shows only what they carry. */
+  open: string | null;
+  /** What they were given, and what lies around their feet: ids with how many of each. */
+  carry: readonly (readonly [id: string, n: number])[];
+  lay: readonly (readonly [id: string, n: number])[];
+  /** Which tile of the screen of things is chosen, counted from its first. */
+  choose: number | null;
 }
+
+const things = (text: string | null): Shot['carry'] => (text ?? '').split(',').flatMap((one) => {
+  const [, id, n] = /^([a-z-]+)(?::(\d+))?$/.exec(one) ?? [];
+  return id ? [[id, Number(n ?? 1)] as const] : [];
+});
 
 const NOON = 12;
 
-/** Reads `?shot=1&yaw=&pitch=&distance=&quality=&ui=&place=&x=&z=&hour=&weather=&building=&floor=&doors=`. Angles in the address are in degrees. */
+/** Reads `?shot=1&yaw=&pitch=&distance=&quality=&ui=&place=&x=&z=&hour=&weather=&building=&floor=&doors=&open=&carry=&lay=&choose=`. Angles in the address are in degrees. */
 export function parseShot(search: string): Shot | null {
   const query = new URLSearchParams(search);
   if (query.get('shot') !== '1') return null;
@@ -53,5 +65,5 @@ export function parseShot(search: string): Shot | null {
   const inside = query.get('building') ?? '';
   const building = inside === '' ? null : /^\d+$/.test(inside) ? Number(inside) : inside;
   const at = query.has('x') || query.has('z');
-  return { yaw, pitch, distance, quality, ui: query.get('ui') !== '0', place, x: number('x', 1, 0), z: number('z', 1, 0), at, building, floor: Math.round(number('floor', 1, 0)), doors: ([1, 2, 3] as const).find((v) => v === number('doors', 1, 0)) ?? DOORS_RULE, hour, weather };
+  return { yaw, pitch, distance, quality, ui: query.get('ui') !== '0', place, x: number('x', 1, 0), z: number('z', 1, 0), at, building, floor: Math.round(number('floor', 1, 0)), doors: ([1, 2, 3] as const).find((v) => v === number('doors', 1, 0)) ?? DOORS_RULE, hour, weather, open: /^[a-z-]+$/.exec(query.get('open') ?? '')?.[0] ?? null, carry: things(query.get('carry')), lay: things(query.get('lay')), choose: query.has('choose') ? number('choose', 1, 0) : null };
 }

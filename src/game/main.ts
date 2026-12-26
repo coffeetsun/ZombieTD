@@ -1,5 +1,7 @@
 import { Vector3 } from 'three';
+import { pieceOf } from '../content/furniture.ts';
 import { S } from '../content/strings/zh.ts';
+import { isThing } from '../content/things.ts';
 import { buildGreyScene } from '../render/greyScene.ts';
 import { attachOrbit, clampOrbit, DEFAULT_ORBIT, type Orbit } from '../render/orbit.ts';
 import { rowFor } from '../render/person.ts';
@@ -20,7 +22,9 @@ import { createMapSource } from './fetch/source.ts';
 import { createHolds } from './holds.ts';
 import { openWorld, startPlay, type View, type World } from './play.ts';
 import { openSaves } from './saves.ts';
-import { parseShot } from './shotMode.ts';
+import { parseShot, type Shot } from './shotMode.ts';
+import { someOf, type Stack } from '../sim/things/stack.ts';
+import { thingsPanel } from '../ui/thingsPanel.ts';
 
 const QUALITY_SETTING = 'quality';
 
@@ -34,6 +38,28 @@ function byId<T extends HTMLElement>(id: string): T {
 async function recorded(name: string): Promise<PlaceFile> {
   const answer = await fetch(`/places/${name}.json`);
   return PlaceSchema.parse(await answer.json());
+}
+
+/** What a still shows of things: what they carry, what lies about, and the screen for it. */
+function showThings(world: World, shot: Shot, ui: HTMLElement): void {
+  const { things } = world;
+  const { moves, stuff } = things;
+  if (shot.open && shot.open !== 'bag') things.settle(shot.open);
+  const some = (id: string, n: number): Stack | null => (isThing(id) ? someOf(id, n) : null);
+  for (const [id, n] of shot.carry) {
+    const s = some(id, n);
+    if (!s) continue;
+    moves.receive(s);
+  }
+  for (const [id, n] of shot.lay) {
+    const [s, here] = [some(id, n), things.ground()];
+    if (s) stuff.lay(here.place, here, s, here.free);
+  }
+  world.frame(0, { dx: 0, dz: 0 }, true);
+  if (!shot.open) return;
+  const panel = thingsPanel(moves, { close: () => undefined, say: () => undefined });
+  ui.append(panel.element);
+  if (shot.choose !== null) panel.choose(shot.choose);
 }
 
 async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Promise<void> {
@@ -84,6 +110,26 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
       return at && world ? { building: at.building, floors: world.insides.floors().map((f) => f.floor), drawn: world.drawnFloors() } : null;
     },
     path: () => world?.walk.path() ?? null,
+    things() {
+      if (!world) return null;
+      const { things } = world;
+      return { carry: things.moves.carry, look: things.moves.look, open: things.open()?.piece ?? null, piles: things.stuff.lying(things.ground().place), search: things.search()?.share ?? null };
+    },
+    reach: () => world?.reach(),
+    lay(id, n, at) {
+      const ground = world?.things.ground();
+      if (world && ground && isThing(id)) world.things.stuff.lay(ground.place, at ?? ground, someOf(id, n), at ? undefined : ground.free);
+    },
+    give(id, n) {
+      if (!world || !isThing(id)) return;
+      world.things.moves.receive(someOf(id, n));
+    },
+    pieces(name) {
+      const at = world?.walk.at().inside;
+      const house = at && world?.insides.house(at.building);
+      const storey = house?.storey(at?.floor ?? 0);
+      return !house || !storey || !at ? [] : house.things(at.floor).filter((p) => p.piece === name).map((p) => ({ x: p.x, y: storey.base + p.y + pieceOf(p.piece).size[2] * 0.5, z: p.z, room: p.room }));
+    },
     play(seconds) {
       world?.walk.find();
       for (let i = 0; i < seconds * 30; i++) world?.frame(1 / 30, { dx: 0, dz: 0 }, true);
@@ -120,6 +166,7 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
       world.time.show({ hour: shot.hour, weather: shot.weather }, true);
       world.frame(0, { dx: 0, dz: 0 });
       if (shot.building !== null) world.enter(indexOf(shot.building) ?? -1, shot.floor, shot.at ? { x: shot.x, z: shot.z } : undefined);
+      showThings(world, shot, ui);
     }
   } else {
     attachOrbit(canvas, () => orbit, setOrbit, (e) => stick?.takes(e) ?? false);

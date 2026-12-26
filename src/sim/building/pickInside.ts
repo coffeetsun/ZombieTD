@@ -31,7 +31,10 @@ function throughDoor({ from, to }: { from: At3; to: At3 }, d: Pick<Door, 'x' | '
  * What a line from the eye meets on one floor of a house: a stair, a lift, a door to the street, or the floor. Walls
  * are looked through, because those in the way are cut down. Null when it goes past the house.
  */
-export function pickInside(house: House, floor: number, line: { from: At3; to: At3 }): Meant | null {
+export const pickInside = (house: House, floor: number, line: { from: At3; to: At3 }): Meant | null => pickAlong(house, floor, line)?.meant ?? null;
+
+/** The same, and where along the line it is, in lengths of the line. */
+export function pickAlong(house: House, floor: number, line: { from: At3; to: At3 }): { meant: Meant; t: number } | null {
   const plan = house.known(floor);
   const storey = house.storey(floor);
   const { from, to } = line;
@@ -65,15 +68,15 @@ export function pickInside(house: House, floor: number, line: { from: At3; to: A
   }
   if (floor === 0) for (const door of house.frame.doors) take(throughDoor(line, door, 0), { kind: 'door', door });
   const found = best as { t: number; meant: Meant } | null;
-  if (found) return found.meant;
+  if (found) return found;
   const [x, z] = [from.x + dx * ground, from.z + dz * ground];
   for (const core of cores) {
     const lift = liftBox(core);
-    if (lift && offBox(core, lift, x, z) < INNER / 2) return { kind: 'lift', core };
+    if (lift && offBox(core, lift, x, z) < INNER / 2) return { meant: { kind: 'lift', core }, t: ground };
     // Through the hole in the floor one sees the flight that comes up.
-    if (offBox(core, [core.land, -core.lane, longOf(core), core.lane], x, z) === 0) return { kind: 'stair', core, up: core.from >= floor };
+    if (offBox(core, [core.land, -core.lane, longOf(core), core.lane], x, z) === 0) return { meant: { kind: 'stair', core, up: core.from >= floor }, t: ground };
   }
-  return plan.rooms.some((r) => contains([r.ring, ...r.holes], x, z)) ? { kind: 'floor', x, z } : null;
+  return plan.rooms.some((r) => contains([r.ring, ...r.holes], x, z)) ? { meant: { kind: 'floor', x, z }, t: ground } : null;
 }
 
 /** The middle of a lift. */

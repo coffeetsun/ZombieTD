@@ -34,6 +34,8 @@ export interface SendOptions {
   doorAt?: DoorAt;
   /** They go in by that door instead: to the target when it is inside, else a few steps behind the door. */
   enter?: boolean;
+  /** What they turn to once they are there. */
+  face?: Way;
   /** Told once when the way is known. */
   found?(path: Path): void;
 }
@@ -125,7 +127,7 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
         path = opts.door && !opts.enter && step.value.reached ? { ...step.value, door: opts.door } : step.value;
         next = 1;
         pace = opts.run || path.length > FAR ? RUN : WALK;
-        face = path.door ? { x: -path.door.nx, z: -path.door.nz } : null;
+        face = opts.face ?? (path.door ? { x: -path.door.nx, z: -path.door.nz } : null);
         opts.found?.(path);
       } else if (now() - began > budget) return;
     }
