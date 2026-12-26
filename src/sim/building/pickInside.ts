@@ -33,8 +33,8 @@ function throughDoor({ from, to }: { from: At3; to: At3 }, d: Pick<Door, 'x' | '
  */
 export const pickInside = (house: House, floor: number, line: { from: At3; to: At3 }): Meant | null => pickAlong(house, floor, line)?.meant ?? null;
 
-/** The same, and where along the line it is, in lengths of the line. */
-export function pickAlong(house: House, floor: number, line: { from: At3; to: At3 }): { meant: Meant; t: number } | null {
+/** The same, and where along the line it is, in lengths of the line. `drawnTo` says how high a stair is drawn now: what is cut off it for the camera is looked through. */
+export function pickAlong(house: House, floor: number, line: { from: At3; to: At3 }, drawnTo: (core: Core) => number = () => Infinity): { meant: Meant; t: number } | null {
   const plan = house.known(floor);
   const storey = house.storey(floor);
   const { from, to } = line;
@@ -57,10 +57,11 @@ export function pickAlong(house: House, floor: number, line: { from: At3; to: At
     if (core.to <= floor) continue;
     // Down along the line until it goes into the steps of a flight.
     const { tall } = turnHeight(core, storey.height);
+    const top = drawnTo(core);
     for (let t = Math.max(0, (foot + storey.height - from.y) / dy); t < ground; t += LOOK / size) {
       const [x, y, z] = [from.x + dx * t, from.y + dy * t, from.z + dz * t];
       const [u, v] = within(core, x, z);
-      if (u < core.land || u > longOf(core) || Math.abs(v) > core.lane) continue;
+      if (y > top || u < core.land || u > longOf(core) || Math.abs(v) > core.lane) continue;
       if (y > foot + heightOnStair(core, tall, x, z)) continue;
       take(t, { kind: 'stair', core, up: true });
       break;

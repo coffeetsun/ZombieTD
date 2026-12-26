@@ -264,7 +264,8 @@ export async function openWorld(
       const line = lineAt(right, up);
       const here = walk.at();
       const [house, floor] = [here.inside && insides.house(here.inside.building), floorOf(here)];
-      const along = house && floor !== null ? pickAlong(house, floor, line) : null;
+      const shown = house && floor !== null ? rooms.shownOn(house.frame.building, floor) : null;
+      const along = house && floor !== null ? pickAlong(house, floor, line, shown ? (c) => shown.stair(c.id) : undefined) : null;
       const spot = along?.meant.kind === 'floor' ? along.meant : here.inside ? null : pick(place, map, line, city.topOf, insides.isOpen);
       if (!spot) return [];
       const where = house && floor !== null ? floorName(house.frame.id, floor) : 'level' in spot && spot.level === 1 ? DECK : STREET;
@@ -321,8 +322,9 @@ export async function openWorld(
       const line = lineAt(right, up);
       const here = walk.at();
       const [house, floor] = [here.inside && insides.house(here.inside.building), floorOf(here)];
-      const along = house && floor !== null ? pickAlong(house, floor, line) : null;
-      const thing = things.pointed(line, house && floor !== null ? rooms.shownOn(house.frame.building, floor) : null, floor, along);
+      const shown = house && floor !== null ? rooms.shownOn(house.frame.building, floor) : null;
+      const along = house && floor !== null ? pickAlong(house, floor, line, shown ? (c) => shown.stair(c.id) : undefined) : null;
+      const thing = things.pointed(line, shown, floor, along);
       if (thing) return things.go(thing, run);
       if (house && floor !== null && along) return goTo(along.meant, house.frame.building, floor, run);
       const hit = pick(place, map, line, city.topOf, insides.isOpen);

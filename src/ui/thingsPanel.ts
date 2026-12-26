@@ -70,6 +70,8 @@ export function thingsPanel(moves: Moves, on: { close(): void; say(text: string)
   const takeAll = button(S.takeAll, () => {
     const all = moves.takeAll(source);
     if (moves.inSource(source).length > 0) on.say(all > 0 ? fill(S.someLeft, { n: all }) : S.noRoom);
+    chosen = null;
+    refresh();
   });
   const close = button(S.close, on.close);
   const there = h('div', 'pile');

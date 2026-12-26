@@ -181,7 +181,7 @@ class FloorView {
     this.shown = things.length;
   }
 
-  /** How high its things and its walls are drawn just now, for whoever points at them. */
+  /** How high its things, walls and stairs are drawn just now, for whoever points at them. */
   heights(): Shown {
     const { levels } = this.levels;
     const { cutBy } = this.furniture;
@@ -194,6 +194,7 @@ class FloorView {
         return by.goes && level < WHOLE ? null : level;
       },
       wall: (at) => levels[at + 1] as number,
+      stair: (core) => this.stairLevels[core + 1] as number,
     };
   }
 

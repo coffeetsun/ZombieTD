@@ -50,8 +50,10 @@ const PAST: ReadonlySet<string> = new Set(['seat', 'light', 'decor']);
 export interface Shown {
   thing(at: number): number | null;
   wall(at: number): number;
+  /** By the id of its core. */
+  stair(core: number): number;
 }
-export const ALL_SHOWN: Shown = { thing: () => Infinity, wall: () => Infinity };
+export const ALL_SHOWN: Shown = { thing: () => Infinity, wall: () => Infinity, stair: () => Infinity };
 
 /**
  * Which of the things of a floor a line from the eye meets first, if somebody can search it. What stands before it hides it, as
