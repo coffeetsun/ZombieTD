@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { S } from '../../src/content/strings/zh.ts';
 import { newSave } from '../../src/sim/save/shape.ts';
@@ -30,22 +29,6 @@ test('a new game is kept, listed and goes on after opening the game again', asyn
   await expect(page).toHaveScreenshot('title-saves.png');
   await tap(page, S.continue);
   await expect(page.getByRole('button', { name: S.backToTitle })).toBeVisible();
-});
-
-test('a save goes out to a file and to the clipboard', async ({ page, context }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  await page.goto('/');
-  await playOnce(page);
-  await tap(page, S.saves);
-  await tap(page, S.export);
-
-  const downloading = page.waitForEvent('download');
-  await tap(page, S.download);
-  const file = await (await downloading).path();
-  await tap(page, S.copy);
-  await expect(page.getByText(S.copied)).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await readFile(file, 'utf8'));
-  expect(JSON.parse(await readFile(file, 'utf8'))).toMatchObject({ game: 'moshi', version: 7 });
 });
 
 test('a save comes in from a file, a cut one does not, and deleting asks first', async ({ page }) => {

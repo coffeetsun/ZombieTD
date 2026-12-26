@@ -1,9 +1,12 @@
 import { IDBDatabase as FakeDatabase, IDBFactory, IDBObjectStore } from 'fake-indexeddb';
+import { gunzipSync } from 'node:zlib';
 import { afterEach, expect, test, vi } from 'vitest';
 import { err, ok } from '../../../src/core/result.ts';
 import { type ListedSave, openSaves, type SaveStore } from '../../../src/game/saves.ts';
 import { defaultLook } from '../../../src/sim/person/look.ts';
-import { newSave } from '../../../src/sim/save/shape.ts';
+import { newSave, SAVE_VERSION, type Save } from '../../../src/sim/save/shape.ts';
+import { toFile } from '../../../src/sim/save/file.ts';
+import { createSqueezer } from '../../../src/game/squeeze.ts';
 import type { PlaceFile } from '../../../src/sim/place/shape.ts';
 import { twoBuildings } from '../sim/place/twoBuildings.ts';
 import v0Fixture from '../sim/save/fixtures/v0.json' with { type: 'json' };
@@ -30,11 +33,13 @@ async function listOf(store: SaveStore): Promise<ListedSave[]> {
   return r.value;
 }
 
-async function exported(store: SaveStore, id: string): Promise<string> {
-  const r = await store.exportText(id);
+async function exported(store: SaveStore, id: string): Promise<Uint8Array> {
+  const r = await store.exportFile(id);
   if (!r.ok) throw new Error('nothing to export');
   return r.value;
 }
+/** What is in such a file, whoever may read it. */
+const inside = (file: Uint8Array): unknown => JSON.parse(gunzipSync(file.slice(20)).toString());
 
 test('write, list, load', async () => {
   const factory = new IDBFactory();
@@ -55,43 +60,71 @@ test('writing again replaces the copy', async () => {
   expect(await listOf(store)).toEqual([{ id: 'a', name: 'first', day: 1, playedSeconds: 60, savedAt: 2 }]);
 });
 
-test('export then import gives an equal save under the new id', async () => {
+/** It was a file a moment ago, so nobody has to be reminded to make one. */
+const justOut = (save: Save): Save => ({ ...save, backup: { ...save.backup, at: save.playedSeconds } });
+
+test('a save taken out and put back into another browser is the same, under its own id', async () => {
   const store = await openSaves(new IDBFactory());
-  await store.write(saveA, 1);
-  const text = await exported(store, 'a');
-  expect(JSON.parse(text)).toMatchObject({ game: 'moshi', version: 7 });
-  expect(await store.importText(text, 'b', 2)).toEqual(ok({ ...saveA, id: 'b' }));
-  expect(await store.load('b')).toEqual(ok({ ...saveA, id: 'b' }));
-  expect(await store.load('a')).toEqual(ok(saveA));
+  const played = { ...withPlace, playedSeconds: 900, player: { ...withPlace.player, x: 3.5, floor: 1 } };
+  await store.write(played, 1);
+  const file = await exported(store, 'a');
+  const other = await openSaves(new IDBFactory());
+  expect(await other.importFile(file, 'b', 2)).toEqual(ok(justOut(played)));
+  expect(await other.load('a')).toEqual(ok(justOut(played)));
+  expect(await listOf(other)).toEqual([{ id: 'a', name: 'first', day: 1, playedSeconds: 900, savedAt: 2 }]);
 });
 
-test('import refuses what is not a whole save of this version or older, and changes nothing', async () => {
+test('put back where it still is, it gets a new id and the old one stays as it is', async () => {
+  const store = await openSaves(new IDBFactory());
+  await store.write(withPlace, 1);
+  const file = await exported(store, 'a');
+  await store.write({ ...withPlace, playedSeconds: 77 }, 2);
+  expect(await store.importFile(file, 'b', 3)).toEqual(ok(justOut({ ...withPlace, id: 'b' })));
+  expect(await store.load('a')).toEqual(ok({ ...withPlace, playedSeconds: 77 }));
+  expect(await store.load('b')).toEqual(ok(justOut({ ...withPlace, id: 'b' })));
+  // Both can be played on, and a save that is gone can come back under its id.
+  expect(await store.write({ ...withPlace, id: 'b', playedSeconds: 5 }, 4)).toEqual(ok(undefined));
+  await store.remove('a');
+  expect(await store.importFile(file, 'c', 5)).toEqual(ok(justOut(withPlace)));
+});
+
+test('a file that is refused changes nothing', async () => {
   const store = await openSaves(new IDBFactory());
   await store.write(saveA, 1);
   const before = await listOf(store);
-  const text = await exported(store, 'a');
-  const newer = JSON.stringify({ game: 'moshi', version: 99, save: { ...saveA, version: 99 } });
-  const cases: [string, string][] = [
-    ['hello', 'not-a-save'],
-    ['', 'not-a-save'],
-    ['null', 'not-a-save'],
-    ['{"a":1}', 'not-a-save'],
-    [JSON.stringify({ game: 'other', version: 1, save: saveA }), 'not-a-save'],
-    [text.slice(0, -20), 'damaged'],
-    [text.slice(0, 40), 'damaged'],
-    [JSON.stringify({ game: 'moshi', version: 1 }), 'damaged'],
+  const file = await exported(store, 'a');
+  const newer = await openSaves(new IDBFactory()).then(async (s) => {
+    await s.write({ ...saveA, version: SAVE_VERSION + 1 } as unknown as Save, 1);
+    return exported(s, 'a');
+  });
+  const cases: [Uint8Array, string][] = [
+    [new TextEncoder().encode('hello'), 'not-a-save'],
+    [file.slice(0, -20), 'damaged'],
     [newer, 'from-newer-version'],
   ];
   for (const [bad, problem] of cases) {
-    expect(await store.importText(bad, 'b', 2), bad).toEqual(err(problem));
+    expect(await store.importFile(bad, 'b', 2)).toEqual(err(problem));
     expect(await listOf(store)).toEqual(before);
   }
+  expect(await store.load('a')).toEqual(ok(saveA));
 });
 
-test('an old export is brought up to date on import', async () => {
+test('an old file as text is brought up to date on import', async () => {
   const store = await openSaves(new IDBFactory());
-  const r = await store.importText(JSON.stringify({ game: 'moshi', version: 0, save: v0Fixture }), 'b', 2);
+  const r = await store.importFile(new TextEncoder().encode(JSON.stringify({ game: 'moshi', version: 0, save: { ...v0Fixture, id: 'b' } })), 'c', 2);
   expect(r).toEqual(ok({ ...v0Fixture, id: 'b', version: 7, backup: { at: 0, remind: true }, doorsRule: 1, player: { ...v0Fixture.player, building: null, stair: null }, person: defaultLook(), floors: {}, stairs: {}, playedSeconds: 0 }));
+});
+
+test('that a save was taken out is written down, and its place in the list stays', async () => {
+  const store = await openSaves(new IDBFactory());
+  await store.write({ ...withPlace, playedSeconds: 7300 }, 1);
+  await store.tookOut('a');
+  expect(await store.load('a')).toEqual(ok(justOut({ ...withPlace, playedSeconds: 7300 })));
+  expect((await listOf(store))[0]?.savedAt).toBe(1);
+  // Nor does it stand in the way of whoever plays on.
+  expect(await store.write({ ...withPlace, playedSeconds: 7400 }, 2)).toEqual(ok(undefined));
+  await store.tookOut('nobody');
+  expect((await listOf(store)).length).toBe(1);
 });
 
 test('loading an old save writes the new shape back and keeps its time', async () => {
@@ -100,7 +133,7 @@ test('loading an old save writes the new shape back and keeps its time', async (
   await putRaw(factory, { id: 'old', savedAt: 7, save: v0Fixture });
   expect((await listOf(store))[0]).toMatchObject({ id: 'old', day: 3, playedSeconds: 0, savedAt: 7 });
   expect((await store.load('old')).ok).toBe(true);
-  expect(JSON.parse(await exported(store, 'old'))).toMatchObject({ version: 7, save: { version: 7, floors: {} } });
+  expect(inside(await exported(store, 'old'))).toMatchObject({ version: 7, floors: {} });
   expect((await listOf(store))[0]?.savedAt).toBe(7);
 });
 
@@ -112,13 +145,13 @@ test('a save that cannot be read is still listed, refused on load, and can be ex
   expect((await listOf(store)).map((s) => s.id).sort()).toEqual(['n', 'x']);
   expect(await store.load('n')).toEqual(err('from-newer-version'));
   expect(await store.load('x')).toEqual(err('not-a-save'));
-  expect(JSON.parse(await exported(store, 'n'))).toMatchObject({ version: 99 });
+  expect(inside(await exported(store, 'n'))).toMatchObject({ version: 99 });
 });
 
 test('an unknown id is missing', async () => {
   const store = await openSaves(new IDBFactory());
   expect(await store.load('zzz')).toEqual(err('missing'));
-  expect(await store.exportText('zzz')).toEqual(err('missing'));
+  expect(await store.exportFile('zzz')).toEqual(err('missing'));
 });
 
 test('remove then list is empty', async () => {
@@ -180,9 +213,9 @@ test('storage that throws on open is not usable, and nothing else throws', async
   expect(await listOf(store)).toEqual([]);
   expect(await store.write(saveA, 1)).toEqual(err('storage-failed'));
   expect(await store.load('a')).toEqual(err('missing'));
-  expect(await store.exportText('a')).toEqual(err('missing'));
-  const text = JSON.stringify({ game: 'moshi', version: 1, save: saveA });
-  expect(await store.importText(text, 'b', 1)).toEqual(err('storage-failed'));
+  expect(await store.exportFile('a')).toEqual(err('missing'));
+  const file = await toFile(saveA, createSqueezer());
+  expect(await store.importFile(file, 'b', 1)).toEqual(err('storage-failed'));
   await store.remove('a');
 });
 
@@ -200,7 +233,7 @@ test('a list or a save that cannot be read is said so, not shown as gone, and ca
   vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementation(broken);
   expect(await store.list()).toEqual(err('storage-failed'));
   expect(await store.load('a')).toEqual(err('storage-failed'));
-  expect(await store.exportText('a')).toEqual(err('storage-failed'));
+  expect(await store.exportFile('a')).toEqual(err('storage-failed'));
   vi.restoreAllMocks();
   expect((await listOf(store)).map((l) => l.id)).toEqual(['a']);
   expect(await store.load('a')).toEqual(ok(saveA));
@@ -237,7 +270,7 @@ test('a transaction that neither completes nor aborts is a failure, not a wait, 
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   try {
     const transaction = vi.spyOn(FakeDatabase.prototype, 'transaction').mockImplementation(deafTransaction() as never);
-    const answers = Promise.all([store.write(saveA, 2), store.list(), store.load('a'), store.exportText('a'), store.remove('a')]);
+    const answers = Promise.all([store.write(saveA, 2), store.list(), store.load('a'), store.exportFile('a'), store.remove('a')]);
     await vi.advanceTimersByTimeAsync(5_000);
     const failed = err('storage-failed');
     expect(await Promise.race([answers, new Promise((resolve) => setImmediate(() => resolve('waiting')))])).toEqual([
@@ -362,7 +395,7 @@ test('the place of a save is written once, and always comes back with it', async
   await later.write({ ...(read.ok ? read.value : saveA), playedSeconds: 10 }, 3);
   expect(put).toHaveBeenCalledTimes(1);
   expect((await rawOf(factory, 'saves')).a).toMatchObject({ apart: true, save: { place: null, playedSeconds: 10 } });
-  expect(JSON.parse(await exported(later, 'a'))).toEqual({ game: 'moshi', version: 7, save: { ...withPlace, playedSeconds: 10 } });
+  expect(inside(await exported(later, 'a'))).toEqual({ ...withPlace, playedSeconds: 10 });
   await later.remove('a');
   expect([await rawOf(factory, 'saves'), await rawOf(factory, 'places')]).toEqual([{}, {}]);
 });

@@ -23,8 +23,12 @@ export interface SaveStore {
   /** Nothing is written over what somebody else has written since this store last read or wrote that save. */
   write(save: Save, now: number): Promise<Result<void, 'storage-failed' | 'changed-elsewhere'>>;
   remove(id: string): Promise<void>;
-  exportText(id: string): Promise<Result<string, 'missing' | 'storage-failed'>>;
-  importText(text: string, newId: string, now: number): Promise<Result<Save, SaveProblem | 'storage-failed'>>;
+  /** The save as one file, whatever state it is in. */
+  exportFile(id: string): Promise<Result<Uint8Array, 'missing' | 'storage-failed'>>;
+  /** It keeps its id, or gets the new one when there is a save with it here. Nothing that is here is touched. */
+  importFile(file: Uint8Array, newId: string, now: number): Promise<Result<Save, SaveProblem | 'storage-failed'>>;
+  /** Writes down that the player has the save as a file now. Only for whoever holds it, as writing is. */
+  tookOut(id: string): Promise<void>;
   /** What the player chose for this device, such as the picture quality. Null when it was never chosen or cannot be read. */
   readSetting(key: string): Promise<string | null>;
   /** One that cannot be kept is let go: it only has to be chosen again. */

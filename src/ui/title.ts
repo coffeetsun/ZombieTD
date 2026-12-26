@@ -5,6 +5,7 @@ import type { SaveProblem } from '../sim/save/migrate.ts';
 import type { Save } from '../sim/save/shape.ts';
 import type { Hold, Holds, ListedSave, SaveStore } from '../sim/save/store.ts';
 import { button, h, randomId } from './dom.ts';
+import { handOver, hasSheet, saveFile } from './handOver.ts';
 import { notify } from './notice.ts';
 import { oneAtATime } from './once.ts';
 
@@ -12,7 +13,7 @@ export interface TitleModel {
   canContinue: boolean;
   /** The id of the save written last. */
   newest: string | null;
-  rows: { id: string; line: string }[];
+  rows: { id: string; line: string; name: string; day: number }[];
   notice: string | null;
 }
 
@@ -30,6 +31,8 @@ export function titleModel(saves: ListedSave[], usable: boolean): TitleModel {
     rows: sorted.map((s) => ({
       id: s.id,
       line: fill(S.saveLine, { name: s.name, day: s.day, time: playedTime(s.playedSeconds) }),
+      name: s.name,
+      day: s.day,
     })),
     notice: usable ? null : S.storageOff,
   };
@@ -51,19 +54,6 @@ const PROBLEMS: Record<SaveProblem | 'missing' | 'storage-failed', string> = {
   missing: S.missing,
   'storage-failed': S.notSaved,
 };
-
-function download(name: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
-  const link = h('a', '');
-  link.href = url;
-  link.download = name;
-  link.hidden = true;
-  // Safari may take no notice of a link that is not in the page, and reads the file only after the click returns.
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
 
 /** Shows the title, with a line above it when there is something to say. It settles when the screen is up. `start` gets the save that is chosen, which this tab then has to itself. */
 export async function showTitle(root: HTMLElement, store: SaveStore, holds: Holds, on: { newGame(): void; start(save: Save, hold: Hold): void }, note: string | null = null): Promise<void> {
@@ -104,35 +94,34 @@ export async function showTitle(root: HTMLElement, store: SaveStore, holds: Hold
 
   const importFile = (file: File) =>
     once(async () => {
-      // A file that cannot be read at all is treated as one that is not a save.
-      const text = await file.text().catch(() => '');
-      const save = await store.importText(text, randomId(), Date.now());
+      // One that lies in a cloud may not be here yet.
+      const bytes = await file.arrayBuffer().catch(() => null);
+      if (!bytes) return notify(S.fileUnread);
+      const save = await store.importFile(new Uint8Array(bytes), randomId(), Date.now());
       notify(save.ok ? S.imported : PROBLEMS[save.error]);
       if (!save.ok) return;
       listOpen = true;
       await render();
     })();
 
-  const saveRow = ({ id, line }: TitleModel['rows'][number]): HTMLElement => {
+  const saveRow = ({ id, line, name, day }: TitleModel['rows'][number]): HTMLElement => {
     const actions = h('div', 'actions');
     const plain = (): void =>
       actions.replaceChildren(button(S.load, load(id)), button(S.export, showExport), button(S.remove, askRemove));
     const showExport = once(async () => {
-      // The text is fetched first: Safari only copies straight from a tap.
-      const text = await store.exportText(id);
-      if (!text.ok) return notify(text.error === 'storage-failed' ? S.readFailed : PROBLEMS[text.error]);
-      const copy = (): void => {
-        const done = navigator.clipboard?.writeText(text.value) ?? Promise.reject(new Error('no clipboard'));
-        done.then(
-          () => notify(S.copied),
-          () => notify(S.copyFailed),
-        );
-      };
-      actions.replaceChildren(
-        button(S.download, safely(() => download(`moshi-${id.slice(0, 8)}.json`, text.value))),
-        button(S.copy, safely(copy)),
-        button(S.cancel, plain),
-      );
+      // The file is made first: Safari opens its sheet only straight from a tap.
+      const bytes = await store.exportFile(id);
+      if (!bytes.ok) return notify(bytes.error === 'storage-failed' ? S.readFailed : PROBLEMS[bytes.error]);
+      const file = saveFile(bytes.value, { name, day });
+      const give = once(async () => {
+        if (!(await handOver(file))) return;
+        notify(S.exported);
+        plain();
+        // Whoever plays it in another tab is told there in time.
+        const hold = await holds.hold(id);
+        if (hold) await store.tookOut(id).finally(() => hold.release());
+      });
+      actions.replaceChildren(h('span', 'quiet', S.exportNote), button(hasSheet(file) ? S.shareFile : S.download, give, 'primary'), button(S.cancel, plain));
     });
     const askRemove = (): void => {
       const remove = once(async () => {
@@ -147,8 +136,8 @@ export async function showTitle(root: HTMLElement, store: SaveStore, holds: Hold
 
   const importButton = (): HTMLElement => {
     const input = h('input', '');
+    // Of any kind: an iPad would grey out a file whose kind it does not know.
     input.type = 'file';
-    input.accept = '.json,.txt,application/json,text/plain';
     input.hidden = true;
     input.addEventListener('change', () => {
       const file = input.files?.[0];

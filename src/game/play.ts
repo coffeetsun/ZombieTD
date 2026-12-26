@@ -27,7 +27,10 @@ import type { Clock } from '../sim/world/clock.ts';
 import type { Save } from '../sim/save/shape.ts';
 import type { Hold } from '../sim/save/store.ts';
 import { showAreaMap } from '../ui/areaMap.ts';
+import { hoursSince, remindNow } from '../sim/save/backup.ts';
+import { backupNote } from '../ui/backupNote.ts';
 import { button, h } from '../ui/dom.ts';
+import { saveFile } from '../ui/handOver.ts';
 import { notify } from '../ui/notice.ts';
 import { makePerson } from '../ui/makePerson.ts';
 import { liftPanel } from '../ui/liftPanel.ts';
@@ -309,6 +312,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   const { place } = save;
   let world: World | null = null;
   let look: Look = save.person;
+  let { backup } = save;
   if (place) {
     const line = h('p', '');
     const tell = (share: number): void => void (line.textContent = fill(S.building, { percent: Math.floor(share * 100) }));
@@ -333,7 +337,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     if (left) return;
     const at = world?.walk.at();
     const player = at && place ? playerAt(at, place) : save.player;
-    const kept = await store.write({ ...save, ...world?.insides.visited(), person: look, player, clock: world ? { ...world.time.clock() } : save.clock, playedSeconds: clock.seconds(performance.now()) }, Date.now());
+    const kept = await store.write({ ...save, ...world?.insides.visited(), person: look, backup, player, clock: world ? { ...world.time.clock() } : save.clock, playedSeconds: clock.seconds(performance.now()) }, Date.now());
     // Without storage the title already says that nothing is kept.
     // By the time a slow write comes back there may be another game.
     if (kept.ok || !store.usable || left) return;
@@ -430,6 +434,25 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   const sky = time && lookPanel(time.override(), () => time.shown().minute / 60, (choice) => time.show(choice));
   ui.replaceChildren(h('div', 'hud', back, openMap, level, sky?.toggle ?? null, openMaker));
   if (sky) ui.append(sky.panel);
+  const note =
+    place &&
+    backupNote({
+      async file() {
+        await keep();
+        const bytes = await store.exportFile(save.id);
+        return bytes.ok ? saveFile(bytes.value, { name: save.name, day: world?.time.clock().day ?? save.clock.day }) : null;
+      },
+      given() {
+        backup = { ...backup, at: clock.seconds(performance.now()) };
+        void keep();
+      },
+      never() {
+        backup = { ...backup, remind: false };
+        void keep();
+      },
+    });
+  if (note) ui.append(note.element);
+  let lastSeen = save.playedSeconds;
   const lift = world && liftPanel((floor) => world?.ride(floor));
   if (lift) ui.append(lift.element);
 
@@ -442,7 +465,10 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     stage.onFrame((dt) => {
       frame(dt, steer(stick.read(), view.orbit().yaw));
       lift?.show(world?.lift() ?? null, world?.rides() ?? null);
-      tick(clock.seconds(performance.now()), steppedOn());
+      const seconds = clock.seconds(performance.now());
+      tick(seconds, steppedOn());
+      if (remindNow(backup, lastSeen, seconds)) note?.show(hoursSince(backup, seconds));
+      lastSeen = seconds;
     });
   }
   stage.start();

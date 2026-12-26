@@ -146,6 +146,30 @@ button.danger {
   gap: 12px;
 }
 
+/* Over the game, at its top, and never in the way of the stick or of a tap beside it. */
+.backup {
+  position: absolute;
+  top: calc(max(16px, env(safe-area-inset-top)) + 60px);
+  left: max(16px, env(safe-area-inset-left));
+  max-width: min(420px, calc(100vw - 32px));
+  padding: 14px 16px 16px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--night);
+}
+.backup[hidden] {
+  display: none;
+}
+.backup p {
+  margin: 0 0 12px;
+  line-height: 1.6;
+}
+.backup .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .notices {
   position: fixed;
   right: 0;

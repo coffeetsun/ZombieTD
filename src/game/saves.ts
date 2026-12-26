@@ -1,7 +1,9 @@
 import { err, ok, type Result } from '../core/result.ts';
-import { parseSave, type SaveProblem } from '../sim/save/migrate.ts';
+import { parseSave } from '../sim/save/migrate.ts';
+import { fromFile, toFile } from '../sim/save/file.ts';
 import { SAVE_VERSION, type Save } from '../sim/save/shape.ts';
 import type { ListedSave, SaveStore } from '../sim/save/store.ts';
+import { createSqueezer } from './squeeze.ts';
 
 export type { ListedSave, SaveStore } from '../sim/save/store.ts';
 
@@ -16,8 +18,6 @@ const DATABASE_VERSION = 3;
 const OPEN_WAIT_MS = 4000;
 /** Safari can leave a transaction that never ends. After this long it has failed. */
 const TRANSACTION_WAIT_MS = 4000;
-/** Marks an exported file as ours. */
-const GAME = 'moshi';
 
 interface SaveRecord {
   id: string;
@@ -32,6 +32,8 @@ interface SaveRecord {
 class Refused extends Error {}
 /** Another tab has written this save since it was last read or written here. */
 class Changed extends Error {}
+/** There is a save with this id already. */
+class Taken extends Error {}
 
 function openDatabase(factory: IDBFactory | undefined): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -80,23 +82,9 @@ function listed({ id, savedAt, save }: SaveRecord): ListedSave {
   };
 }
 
-/** Reads an exported file's text into a save. */
-function readExport(text: string): Result<Save, SaveProblem> {
-  let file: unknown;
-  try {
-    file = JSON.parse(text);
-  } catch {
-    // A file of ours that was cut short still starts with our header.
-    return err(text.startsWith(`{"game":"${GAME}"`) ? 'damaged' : 'not-a-save');
-  }
-  if (prop(file, 'game') !== GAME) return err('not-a-save');
-  if (numberOr(prop(file, 'version'), 0) > SAVE_VERSION) return err('from-newer-version');
-  const save = parseSave(prop(file, 'save'));
-  return !save.ok && save.error === 'not-a-save' ? err('damaged') : save;
-}
-
 /** `storage` is what is asked not to throw our saves away when the device runs short of room. */
 export async function openSaves(factory?: IDBFactory, storage: Partial<Pick<StorageManager, 'persist'>> | undefined = globalThis.navigator?.storage): Promise<SaveStore> {
+  const squeezer = createSqueezer();
   let db: IDBDatabase | null = null;
   /** The one that is being opened, for everybody who waits for it. */
   let opening: Promise<IDBDatabase> | null = null;
@@ -185,7 +173,8 @@ export async function openSaves(factory?: IDBFactory, storage: Partial<Pick<Stor
     void (async () => storage?.persist?.())().catch(() => undefined);
   };
 
-  const put = async (id: string, savedAt: number, save: unknown): Promise<Result<void, 'storage-failed' | 'changed-elsewhere'>> => {
+  /** With `fresh` only where there is none with that id. */
+  const put = async (id: string, savedAt: number, save: unknown, fresh = false): Promise<Result<void, 'storage-failed' | 'changed-elsewhere' | 'taken'>> => {
     const place = prop(save, 'place') ?? null;
     const isApart = place !== null;
     const record: SaveRecord = isApart ? { id, savedAt, save: { ...(save as object), place: null }, apart: true } : { id, savedAt, save };
@@ -195,7 +184,10 @@ export async function openSaves(factory?: IDBFactory, storage: Partial<Pick<Stor
     known.set(id, mine);
     try {
       await run('readwrite', isApart ? [STORE, PLACES] : [STORE], (store, undo) => {
-        if (before) {
+        if (fresh) {
+          const there = store(STORE).get(id);
+          there.onsuccess = () => there.result !== undefined && undo(new Taken());
+        } else if (before) {
           // Asked for together with the write, so that all of it is under way at once. What it finds is what was there before.
           const was = store(STORE).get(id) as IDBRequest<SaveRecord | undefined>;
           was.onsuccess = () => {
@@ -213,6 +205,11 @@ export async function openSaves(factory?: IDBFactory, storage: Partial<Pick<Stor
     } catch (error) {
       // Whether the place is there is no longer sure.
       placed.delete(id);
+      if (error instanceof Taken) {
+        if (before) known.set(id, before);
+        else known.delete(id);
+        return err('taken');
+      }
       return err(error instanceof Changed ? 'changed-elsewhere' : 'storage-failed');
     }
   };
@@ -272,7 +269,8 @@ export async function openSaves(factory?: IDBFactory, storage: Partial<Pick<Stor
       else if (apart) placed.set(id, save.value.place);
       return save;
     },
-    write: (save, now) => put(save.id, now, save),
+    // `taken` is only said to whoever asked for a fresh one.
+    write: (save, now) => put(save.id, now, save) as Promise<Result<void, 'storage-failed' | 'changed-elsewhere'>>,
     async remove(id) {
       if (state === 'refused') return;
       try {
@@ -286,18 +284,30 @@ export async function openSaves(factory?: IDBFactory, storage: Partial<Pick<Stor
         // The save is still in the list, which is what the player will see.
       }
     },
-    async exportText(id) {
+    async exportFile(id) {
       const found = await get(id);
-      if (!found.ok) return found;
-      const record = found.value;
-      return ok(JSON.stringify({ game: GAME, version: prop(record.save, 'version'), save: record.save }));
+      return found.ok ? ok(await toFile(found.value.save, squeezer)) : found;
     },
-    async importText(text, newId, now) {
-      const read = readExport(text);
+    async importFile(file, newId, now) {
+      const read = await fromFile(file, squeezer);
       if (!read.ok) return read;
-      const save: Save = { ...read.value, id: newId };
-      const written = await put(newId, now, save);
-      return written.ok ? ok(save) : err('storage-failed');
+      for (const id of new Set([read.value.id, newId])) {
+        // It was a file a moment ago.
+        const save: Save = { ...read.value, id, backup: { ...read.value.backup, at: read.value.playedSeconds } };
+        const written = id === '' ? err('taken' as const) : await put(id, now, save, true);
+        if (written.ok) return ok(save);
+        if (written.error !== 'taken') break;
+      }
+      return err('storage-failed');
+    },
+    async tookOut(id) {
+      const found = await get(id);
+      if (!found.ok || prop(found.value.save, 'version') !== SAVE_VERSION) return;
+      const save = parseSave(found.value.save);
+      if (!save.ok) return;
+      const { savedAt } = found.value;
+      known.set(id, new Set(known.get(id)).add(savedAt));
+      await put(id, savedAt, { ...save.value, backup: { ...save.value.backup, at: save.value.playedSeconds } });
     },
     async readSetting(key) {
       if (state !== 'open') return null;
