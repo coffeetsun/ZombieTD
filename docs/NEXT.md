@@ -34,6 +34,7 @@
 - **The owner plays part 1 as a whole on the iPad** (one list below, the most important first).
 - **Part 2, step 1: things, bags and looting.** The plan is `docs/superpowers/plans/2026-12-26-part2-step1-things.md`. Its session needs the owner's yes. The pictures of its 349 things are drawn by the owner's image agent by `docs/art/things-brief.md`, onto the branch `art/things`; a second batch of portrait parts (things worn on the face, marks, make-up, the dead: 110 pictures) by `docs/portraits/more-brief.md`, onto `portraits/full`.
 - **Part 2, step 2: the body, needs, time and sleep.** The plan is `docs/superpowers/plans/2026-12-26-part2-step2-body.md`. It starts after step 1 is merged, and its session needs the owner's yes.
+- **Part 2, step 3: the outbreak and the zombies.** The plan is `docs/superpowers/plans/2026-12-26-part2-step3-outbreak.md`. It is built beside steps 1 and 2 on a branch of its own (the owner, 26 Dec 2026), and merges `main` before it ends.
 - **Portraits.** All 250 raw pictures are on the branch `portraits/full` (made by the owner's image agent, 26 Dec 2026). A session is building the tool that cuts, stacks and repaints them, on `claude/portraits-tool`; it ends with `docs/look/portraits.html` for the owner to judge.
 - **Part 2, survival.** The owner answered the questions (`docs/superpowers/specs/2026-12-26-part2-questions.md`); the design is `docs/superpowers/specs/2026-12-26-part2-survival-design.md` and is approved (26 Dec 2026). Its section 15 is the order of steps; each needs a plan.
 
