@@ -6,36 +6,54 @@ The pilot is on the branch `portraits/pilot`, in `art/portraits/raw/pilot/`: `st
 
 ## Limits
 
-- Make pictures only. Do not write or change code. Change no file outside `art/portraits/raw/`. Do not touch `CLAUDE.md`, `docs/` or `vercel.json`.
-- Work on a new branch named `portraits/full`, made from `portraits/pilot`. Commit only PNG files, and one text file `art/portraits/raw/notes.txt` for your report. Push that branch after every set. No pull request, no merge, no deploy.
+- Pictures only. Change no code and no file outside `art/portraits/raw/`. Do not touch `CLAUDE.md`, `docs/` or `vercel.json`.
+- Work on a branch named **`portraits/full`**, made from `portraits/pilot` (if it is already on the remote, check it out and go on from it). Commit only PNG files, and one text file `art/portraits/raw/notes.txt`. **Never push to `main`**, open no pull request, merge nothing, deploy nothing.
+- **Push seldom**: once at the end of each set (the woman's eyes, her eyebrows, and so on), and once more if you must stop early.
 - **Every person drawn is clearly an adult.** Anime styles drift young: reject any picture that could be read as under 20.
-- No artist, studio, game or show names in any prompt. No real brand, logo, badge, flag or readable text on any clothing.
+- No names of artists, studios, games, shows or real people in any prompt. No real brand, logo, badge, flag or readable text on any clothing.
 - Ordinary clothes of ordinary people and of survivors. Nothing revealing, nothing sexual.
-- Use the guide's prompts word for word, changing only the part in braces. Always edit the **master**, never an earlier result. One change a picture. Same size as the master (1024 by 1024), PNG.
-- Check every picture against its master, as the guide says. Only the asked part may differ. Up to four tries each; if it still fails, skip it and note it.
-- Start a fresh conversation with the image model every five or six pictures, giving it the master again.
+- Use the guide's prompts word for word, changing only what is in braces. Always edit the **master**, never an earlier result. One change a picture. Same size as the master (1024 by 1024), PNG.
+- A new conversation with the image model every five or six pictures, with the master given again.
+
+## Nobody checks between runs
+
+The owner does not look at the pictures while you work, and you do not wait for anybody. You are the only check, so be strict: a picture that fails the checks is made again, never kept because it is nearly right.
+
+## The image limit
+
+The image model allows only so many pictures in five hours. So:
+
+- Before making a picture, look whether its file is already in `art/portraits/raw/f/` or `art/portraits/raw/m/`, or is noted as skipped in `notes.txt`. If so, skip it. This is how a later run goes on where an earlier one stopped.
+- When the limit is reached: commit what there is, push, and **schedule yourself to run this brief again as soon as the limit has cooled down** (about five hours on), with no need to ask the owner. Go on so, run after run, until every file is made or noted as skipped.
+- Each run ends with one line for the owner: how many of the 242 files there are, and which comes next.
+
+## First, check you can do it
+
+Confirm you can hand an existing image file to the image model as the thing to edit, and get back an edited image of the same size. If you can only make new images from words, stop and tell the owner. This is the only reason to stop.
 
 ## Order of work
 
-### 1. The woman master, then stop and ask
+### 1. The two masters
 
-Give the image model `art/portraits/raw/pilot/style.png` and the guide's step 2 prompt with `woman` chosen, changing "aged about 30" to "aged about 25 to 30" and adding one sentence at the end of its second paragraph: "An attractive face with soft, well-balanced features." Everything else stays word for word: bald, plain features, blue eyes, beige skin, grey vest, magenta background.
+Copy the pilot's `art/portraits/raw/pilot/master.png` to `art/portraits/raw/m/master.png`: that is the man.
 
-Check: head straight and centred, at the same size and in the same place as `master.png` (lay one over the other); truly bald with magenta above and beside the head; flat magenta to every edge; clearly an adult woman. Up to five tries.
+For the woman, give the image model `art/portraits/raw/pilot/style.png` and the guide's step 2 prompt with `woman` chosen, changing "aged about 30" to "aged about 25 to 30" and adding one sentence at the end of its second paragraph: "An attractive face with soft, well-balanced features." Everything else stays word for word: bald, plain features, blue eyes, beige skin, grey vest, magenta background.
 
-Save it as `art/portraits/raw/f/master.png`, copy the man's `master.png` to `art/portraits/raw/m/master.png`, commit, push, **show the woman master to the owner and wait for their yes**. Everything after is drawn onto it, so do not go on without that.
+Check it yourself, strictly, because everything of hers is drawn onto it: head straight, level and centred, at the same size and in the same place as the man's master (lay one over the other); truly bald, with magenta above and beside the head; both ears seen; flat magenta to every edge; clearly an adult woman, and attractive. Make it up to eight times and keep the best that passes every check. Save it as `art/portraits/raw/f/master.png`, commit, push, and go straight on.
 
-### 2. The woman's parts
+### 2. The woman's parts (178)
 
-Edit `art/portraits/raw/f/master.png`. Save into `art/portraits/raw/f/` as `eyes-01.png`, `brows-01.png`, `nose-01.png`, `mouth-01.png`, `hair-01.png`, `clothes-01.png`, and so on, numbered as in the lists below. Commit and push after each set.
+Edit `art/portraits/raw/f/master.png`. Save into `art/portraits/raw/f/` as `eyes-01.png`, `brows-01.png`, `nose-01.png`, `mouth-01.png`, `hair-01.png`, `clothes-01.png`, and so on, numbered as in the lists below, in that order.
 
-### 3. The man's parts
+For each: give the image model the master and the prompt, then compare the result with the master. Reject and try again, up to four tries, if anything but the asked part changed, the head moved or changed size, the background is not flat magenta, the size differs, the irises are not blue, hair is not light grey, or the face no longer reads as an adult. A part that still fails after four tries is skipped and written into `notes.txt` with the reason.
+
+### 3. The man's parts (62)
 
 Edit `art/portraits/raw/m/master.png`. Save into `art/portraits/raw/m/` the same way, with `beard-01.png` and so on for beards. The pilot's 20 parts are not copied: the lists below begin again, and include them.
 
-### 4. Report
+### 4. Finish
 
-Write `art/portraits/raw/notes.txt`: which files were made, which were skipped and why, and anything about the model that made the work hard. Commit, push, and tell the owner the same in a short list.
+When every file is made or noted: complete `art/portraits/raw/notes.txt` (the files skipped and why, and anything in the model's behaviour that made the work hard, for example "it redraws the mouth whenever the nose changes"), commit, push, schedule nothing more, and tell the owner: "All portrait parts are pushed on portraits/full. Tell the main Claude session."
 
 ## The prompt for beards (men only)
 
