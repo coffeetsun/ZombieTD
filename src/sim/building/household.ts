@@ -4,10 +4,11 @@ import type { Role, Who } from '../../content/patterns.ts';
 import { SURFACES } from '../../content/surfaces.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
 import type { Frame } from './frame.ts';
+import { type Habit, habitsIn } from '../../content/district.ts';
 import { type Home, homesOf } from './home.ts';
 import type { FloorPlan, Room } from './plan.ts';
 import { shopLook, shopsOn } from './shop.ts';
-import { lookOfWing, wingOn } from './wing.ts';
+import { lookOfWing, peopleIn, wingOn } from './wing.ts';
 
 /** Who lives in a home and how, as far as rooms show it. Nobody is at home yet. */
 export interface Household {
@@ -16,6 +17,10 @@ export interface Household {
   tidy: 0 | 1 | 2;
   wealth: 0 | 1 | 2;
   era: 'old' | 'new';
+  /** From 0 to 1: how far what they have is worn, and the walls around it stained. */
+  wear: number;
+  /** What they do as people do in that part of the world. Null where nobody lives: there is everything. */
+  habits: ReadonlySet<Habit> | null;
   /** Which finish its wooden, its woven and its painted things have. */
   wood: number;
   cloth: number;
@@ -45,10 +50,13 @@ export function livingOn(plan: FloorPlan, frame: Frame, seed: number): Living[] 
   const house = homes.length === 1 && homes[0]?.number === null;
   const building = createRng(seed).fork('homes', frame.id);
   const floor = house ? building : building.fork(plan.floor);
-  const old = isOld(frame) || (house && building.fork('age').next() < 0.45);
+  const old = isOld(frame) || frame.age.era === 'old';
   const base = Array.from({ length: 6 }, () => floor.int(0, 59));
   return homes.map((home) => {
     const luck = house ? building.fork('home') : floor.fork('home', home.id);
+    // Some have done up what they live in, and some never will.
+    const [hand, does] = [luck.fork('wear').next(), luck.fork('habits')];
+    const wear = hand < 0.22 ? frame.age.wear * 0.15 : Math.min(1, frame.age.wear * (0.55 + 0.75 * hand));
     const size = home.rooms.reduce((s, r) => s + (plan.rooms[r] as Room).area, 0);
     const beds = home.rooms.filter((r) => plan.rooms[r]?.use === 'bedroom').length;
     const own = (list: readonly Who[]): Who => luck.pick(list);
@@ -65,7 +73,9 @@ export function livingOn(plan: FloorPlan, frame: Frame, seed: number): Living[] 
         who,
         tidy: step(who === 'sharers' || who === 'family' ? [0, 0, 1, 1, 2] : who === 'old' ? [1, 1, 2, 2] : [0, 1, 1, 2]),
         wealth: step(old ? [0, 0, 1, 1, 2] : [0, 1, 1, 2]),
-        era: old ? 'old' : 'new',
+        era: isOld(frame) || (old && hand >= 0.22) ? 'old' : 'new',
+        wear,
+        habits: habitsIn(frame.region, (habit) => does.fork(habit).next()),
         wood: turn(0, 1),
         cloth: turn(1, 1),
         paint: turn(2, 1),
@@ -105,18 +115,18 @@ const TILED: ReadonlySet<Role> = new Set<Role>(['mortuary', 'washhouse', 'changi
 
 /** What the walls and the floor of each room of a floor wear. */
 export function looksOf(plan: FloorPlan, frame: Frame, seed: number, kind: Kind): RoomLook[] {
-  const out = plan.rooms.map((r) => roomLook(kind, r.use, plan.floor));
+  const out = plan.rooms.map((r): RoomLook => ({ ...roomLook(kind, r.use, plan.floor), wear: frame.age.wear * (r.core !== null || r.use === 'core' ? 0.8 : 0.6) }));
   // Under a mall there are shops like everywhere in it.
   const cellar = plan.floor < 0 && plan.rule !== 'mall' && plan.rule !== 'below';
-  for (const { rooms, trade, people } of shopsOn(plan, frame, seed)) if (!cellar) for (const [id, role] of rooms) out[id] = shopLook(role, trade, people);
+  for (const { rooms, trade, people } of shopsOn(plan, frame, seed)) if (!cellar) for (const [id, role] of rooms) out[id] = { ...shopLook(role, trade, people), wear: people.wear };
   const wing = wingOn(plan, frame, seed);
-  if (wing) for (const [id, role] of wing.rooms) if (!cellar || TILED.has(role)) out[id] = lookOfWing(wing, role, id) ?? (out[id] as RoomLook);
+  if (wing) for (const [id, role] of wing.rooms) if (!cellar || TILED.has(role)) out[id] = { ...(lookOfWing(wing, role, id) ?? (out[id] as RoomLook)), wear: peopleIn(wing, id).wear };
   if (!hasHomes(plan, frame)) return out;
   for (const { home, people } of livingOn(plan, frame, seed)) {
     let beds = 0;
     for (const id of home.rooms) {
       const { use } = plan.rooms[id] as Room;
-      out[id] = homeLook(plan.floor < 0 ? 'cellar' : use, people, beds);
+      out[id] = { ...homeLook(plan.floor < 0 ? 'cellar' : use, people, beds), wear: people.wear };
       if (use === 'bedroom') beds++;
     }
   }

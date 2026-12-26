@@ -45,6 +45,12 @@ export interface PersonView {
   dispose(): void;
 }
 
+/** A hair in from the edges of a drawing, in pixels: or what is next to it on the sheet would show at its edge. */
+const IN = 0.02;
+/** Where one drawing is on the sheet, as shares of it. The sheet's first row of pixels is at the bottom of the texture's space. */
+export const cellBox = ({ width, height, cell: { w, h } }: Pick<Sheet, 'width' | 'height' | 'cell'>, row: number, col: number): { left: number; right: number; top: number; bottom: number } =>
+  ({ left: (col * w + IN) / width, right: ((col + 1) * w - IN) / width, top: (row * h + IN) / height, bottom: ((row + 1) * h - IN) / height });
+
 export function createPerson(scene: THREE.Scene, look: Look): PersonView {
   const sheet = drawSheet(look);
   const texture = new THREE.DataTexture(sheet.pixels, sheet.width, sheet.height, THREE.RGBAFormat);
@@ -68,10 +74,7 @@ export function createPerson(scene: THREE.Scene, look: Look): PersonView {
 
   const show = (row: number, col: number, flip: boolean): void => {
     const uv = geometry.getAttribute('uv') as THREE.BufferAttribute;
-    const across = sheet.width / sheet.cell.w;
-    const [left, right] = [col / across, (col + 1) / across];
-    // The sheet's first row of pixels is at the bottom of the texture's space.
-    const [top, bottom] = [row / sheet.rows.length, (row + 1) / sheet.rows.length];
+    const { left, right, top, bottom } = cellBox(sheet, row, col);
     const [a, b] = flip ? [right, left] : [left, right];
     uv.setXY(0, a, top);
     uv.setXY(1, b, top);

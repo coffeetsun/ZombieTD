@@ -5,7 +5,7 @@ import { type BuildingRange, buildingSteps, type Chunk } from '../../sim/city/bu
 import { type GroundMeshes, groundSteps } from '../../sim/city/ground.ts';
 import type { MeshData } from '../../sim/city/mesh.ts';
 import type { PlaceFile } from '../../sim/place/shape.ts';
-import { type Sky, skyAt, sunAt } from '../../sim/world/sun.ts';
+import { shutAt, type Sky, skyAt, sunAt } from '../../sim/world/sun.ts';
 import { QUALITY, type Quality } from '../quality.ts';
 import { Dome } from '../sky.ts';
 import { FRAMES, type Pace, spread } from '../spread.ts';
@@ -146,7 +146,7 @@ class BuiltCity implements City {
   private readonly field: PropField;
   private readonly signs: Signs;
   private readonly dome = new Dome();
-  private readonly rain = new Rain();
+  private readonly rain = new Rain(this.without);
   private readonly person = new THREE.Vector3();
   private quality: Quality;
 
@@ -276,8 +276,6 @@ class BuiltCity implements City {
     this.without.count.value = ring.length / 2;
     this.without.from.value = (at?.from ?? 0) - 0.2;
     for (let i = 0; i < ring.length; i += 2) this.without.corners[i / 2]?.set(ring[i] as number, ring[i + 1] as number);
-    // No rain falls through the floors above, which are only not drawn.
-    this.rain.group.visible = at === null;
   }
 
   setOpen(buildings: readonly number[]): void {
@@ -322,12 +320,17 @@ class BuiltCity implements City {
     this.sunHigh = elevation;
     this.light.uLit.value = sky.windowsLit;
     this.light.uNight.value = Math.max(0, Math.min(1, (0.2 - elevation) / 0.24));
+    this.light.uShut.value = shutAt(minute);
     this.light.uWet.value = sky.wet;
+    // Only the sun does this: the moon is too faint.
+    this.light.uToSun.value.copy(this.toSun);
+    const beam = elevation > 0 ? sky.sunStrength * Math.min(1, elevation / 0.2) * 0.42 : 0;
+    colour(this.light.uBeam.value, sky.sun).multiplyScalar(beam);
     this.lightRooms(sky);
     this.field.setNight(this.light.uNight.value);
     this.dome.setSky(sky, this.toSun, this.light.uNight.value);
     this.rain.setRain(sky.rain, sky.fog);
-    if (this.entered !== null) this.rain.group.visible = false;
+    if (this.buried) this.rain.group.visible = false;
     this.shade();
   }
 

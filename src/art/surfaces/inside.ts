@@ -1,5 +1,5 @@
 import type { InsideId, ThingTile } from '../../content/surfaces.ts';
-import { THING_TILES } from '../../content/surfaces.ts';
+import { INSIDE_WEAR, THING_TILES } from '../../content/surfaces.ts';
 import { drawThings } from '../furniture/pictures.ts';
 import { glass, panels, stone } from './parts.ts';
 import type { RampName } from '../../content/palette.ts';
@@ -98,7 +98,7 @@ const slabs = (each: number, ink: Ink, dark: Ink, line: Ink): Paint => (t) => {
 };
 const lighterOf = ([ramp, at]: Ink): Ink => [ramp, at + 1];
 
-const PAINTS: Record<Exclude<InsideId, ThingTile>, Paint> = {
+const PAINTS: Record<Exclude<InsideId, ThingTile | (typeof INSIDE_WEAR)[number]>, Paint> = {
   'wall-plaster': (t) => {
     painted('paint', 1)(t);
     scuffs(t, 12);
@@ -377,6 +377,86 @@ const PAINTS: Record<Exclude<InsideId, ThingTile>, Paint> = {
   },
 };
 
+/**
+ * The marks of years, laid half over whatever a wall or a floor wears. Here `glow` is not light but says how soon a mark
+ * comes: 255 as soon as anything shows at all, and next to nothing only where nobody has painted for a lifetime.
+ */
+const blot = (t: Tile, cx: number, cy: number, r: number, ink: Ink, soon: number, squeeze = 1): void => {
+  const turn = t.rng.next() * 6;
+  for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
+    const way = Math.atan2(y, x);
+    const edge = r * (0.72 + 0.16 * Math.sin(way * 3 + turn) + 0.12 * Math.sin(way * 5 - turn * 2));
+    const off = Math.hypot(x, y / squeeze);
+    if (off < edge) t.dot(cx + x, cy + y, ink, Math.round(soon * (1.15 - (off / edge) * 0.75)));
+  }
+};
+const crack = (t: Tile, x: number, y: number, down: number, soon: number, way: number): void => {
+  let at = x;
+  for (let i = 0; i < down; i++) {
+    t.dot(Math.round(at), y + i, ['ink', 0], Math.round(soon * (1.2 - (i / down) * 0.8)));
+    at += (t.rng.next() - 0.5) * 1.6 + way;
+    // It forks once.
+    if (i === Math.floor(down * 0.4)) for (let k = 1; k < 8; k++) t.dot(Math.round(at - k * Math.sign(way) * 0.8), y + i + k, ['ink', 0], Math.round(soon * (0.9 - k * 0.06)));
+  }
+};
+/** Damp that climbs from the floor: as high at both sides of every tile, so that one goes on in the next. */
+const damp = (t: Tile, ink: Ink): void => {
+  let high = 4;
+  for (let x = 0; x < TILE; x++) {
+    high = Math.max(3, Math.min(17, high + t.rng.int(-2, 2)));
+    const own = Math.min(high, 4 + Math.min(x, TILE - 1 - x));
+    for (let y = 0; y < own; y++) if ((x + y) % 2 === 0 || y < own - 3) t.dot(x, TILE - 1 - y, ink, Math.round(215 - (y / own) * 150));
+  }
+};
+/** Where hands, chairs and bags have been. */
+const smudges = (t: Tile, count: number, from: number, to: number): void => {
+  for (let i = 0; i < count; i++) {
+    const [x, y, r] = [t.rng.int(8, TILE - 9), t.rng.int(from, to), t.rng.int(2, 4)];
+    const soon = t.rng.int(90, 230);
+    for (let k = -r; k <= r; k++) for (let j = -r; j <= r; j++) if (Math.hypot(k, j * 1.6) < r && (k + j) % 2 === 0) t.dot(x + k, y + j, ['earth', 0], soon);
+  }
+};
+const scratches = (t: Tile, count: number): void => {
+  for (let i = 0; i < count; i++) {
+    const [x, y, long] = [t.rng.int(4, TILE - 16), t.rng.int(4, TILE - 5), t.rng.int(2, 9)];
+    const slant = t.rng.int(-1, 1);
+    const soon = t.rng.int(40, 235);
+    for (let k = 0; k < long; k++) t.dot(x + k, y + Math.round((k * slant) / 3), i % 4 === 0 ? ['plaster', 2] : ['earth', 0], soon);
+  }
+};
+const WEAR: Record<(typeof INSIDE_WEAR)[number], Paint> = {
+  'wear-wall-a': (t) => {
+    t.fill(['earth', 1]);
+    damp(t, ['earth', 1]);
+    smudges(t, 9, 42, 76);
+    blot(t, 70, 44, 11, ['plaster', 3], 95);
+    crack(t, 26, 26, 38, 150, 0.25);
+  },
+  'wear-wall-b': (t) => {
+    t.fill(['earth', 1]);
+    damp(t, ['earth', 0]);
+    smudges(t, 7, 46, 78);
+    // Water came through: a brown edge around what has dried.
+    blot(t, 34, 40, 15, ['earth', 2], 150, 0.8);
+    blot(t, 34, 40, 12, ['plaster', 1], 125, 0.8);
+    crack(t, 74, 28, 30, 125, -0.3);
+    blot(t, 60, 72, 6, ['concrete', 3], 80);
+  },
+  'wear-floor-a': (t) => {
+    t.fill(['earth', 0]);
+    scratches(t, 70);
+    blot(t, 62, 30, 9, ['earth', 1], 120, 0.8);
+    blot(t, 24, 66, 6, ['earth', 0], 170);
+  },
+  'wear-floor-b': (t) => {
+    t.fill(['earth', 0]);
+    scratches(t, 54);
+    crack(t, 30, 20, 34, 105, 0.5);
+    blot(t, 58, 62, 12, ['earth', 1], 100, 0.7);
+  },
+};
+
+const isWear = (id: InsideId): id is (typeof INSIDE_WEAR)[number] => (INSIDE_WEAR as readonly string[]).includes(id);
 const isThings = (id: InsideId): id is ThingTile => (THING_TILES as readonly string[]).includes(id);
 
-export const drawInside = (t: Tile, id: InsideId): void => (isThings(id) ? drawThings(t, id) : PAINTS[id](t));
+export const drawInside = (t: Tile, id: InsideId): void => (isThings(id) ? drawThings(t, id) : isWear(id) ? WEAR[id](t) : PAINTS[id](t));

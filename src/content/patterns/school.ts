@@ -18,6 +18,11 @@ const four = (desk: PieceId = 'desk-pupil', chair: PieceId = 'chair-pupil'): Par
   { piece: desk, u, v: deep(desk) / 2 + 0.002, turn: 0 }, { piece: desk, u, v: -deep(desk) / 2 - 0.002, turn: 2 },
   may({ piece: chair, u, v: deep(desk) + deep(chair) / 2 + 0.03, turn: 2 }), may({ piece: chair, u, v: -deep(desk) - deep(chair) / 2 - 0.03, turn: 0 }),
 ]);
+/** Three desks for two, in one block. */
+const six = (): Part[] => [-0.62, 0.62].flatMap((u): Part[] => [
+  { piece: 'desk-pair', u, v: 0.262, turn: 0 }, { piece: 'desk-pair', u, v: -0.262, turn: 2 },
+  ...[-0.3, 0.3].flatMap((o): Part[] => [may({ piece: 'chair-pupil', u: u + o, v: 0.76, turn: 2 }), may({ piece: 'chair-pupil', u: u + o, v: -0.76, turn: 0 })]),
+]);
 const looks = (unit: readonly (readonly Part[])[], between: number, aisle: number, more: Partial<Rows> = {}): Rows => ({ units: unit, face: true, front: 2.5, aisle, end: 0.66, between, gap: 99, ...more });
 /** Desks in a bow around the board. */
 const horseshoe = (n: number): Part[] => {
@@ -54,6 +59,10 @@ export const SCHOOL_PATTERNS: Partial<Record<Role, readonly Pattern[]>> = {
     { name: 'a horseshoe', groups: [g('head', ...FRONT), maybe('middle', horseshoe(4), horseshoe(3), horseshoe(2)), instead('middle', 'seat', four()), ...walls('cubbies'), maybe('corner', one('plant-tall'))], fill: [couple()] },
     { name: 'before a test', groups: [g('head', ...FRONT), maybe('corner', one('coat-stand')), maybe('blank', one('cabinet'))], rows: looks([pupil()], 1.15, 0.55), spare: [pupil()] },
     { name: 'for the small ones', groups: [g('head', front('blackboard-small'), front('whiteboard')), ...walls('cubbies', 'cubbies'), maybe('corner', one('toy-box')), maybe('blank', one('bookcase-low'))], rows: { units: [four('desk-pupil-small', 'chair-pupil-small')], aisle: 0.85, end: 0.8, between: 0.85, front: 1.6, gap: 99 }, fill: [four('desk-pupil-small', 'chair-pupil-small')] },
+    { name: 'in long rows', groups: [g('head', ...FRONT), ...walls('bookcase-low'), maybe('blank', one('cabinet')), maybe('corner', one('coat-stand'))], rows: looks([couple()], 0.03, 0.35), spare: [couple()] },
+    { name: 'three columns', groups: [g('head', ...FRONT), maybe('blank', row('locker-school', 'locker-school', 'locker-school?')), maybe('corner', one('plant-tall'))], rows: looks([couple()], 0.03, 0.3, { gap: 2.7 }), spare: [pupil()] },
+    { name: 'sixes at the windows', groups: [g('head', ...FRONT), maybe('glass', table('table-read', 'chair-pupil', [3, 0, 1, 1])), maybe('blank', ...run('cubbies', 3)), maybe('corner', one('beanbag'))], rows: { units: [six()], aisle: 1, end: 0.9, between: 1, front: 1.7, gap: 99 }, fill: [four(), couple()] },
+    { name: 'half of them in a circle', groups: [g('head', ...FRONT), maybe('middle', single('rug-play')), maybe('blank', ...run('bookcase-low', 2)), maybe('blank', ...run('cubbies', 2)), maybe('corner', one('armchair'))], fill: [couple(), pupil()] },
     { name: 'desks pushed aside', groups: [g('head', ...FRONT), g('wall', row('desk-pupil', 'desk-pupil', 'desk-pupil', 'desk-pupil?'), row('desk-pupil', 'desk-pupil')), maybe('wall', row('desk-pupil', 'desk-pupil', 'desk-pupil')), maybe('corner', one('chairs-stacked')), maybe('corner', one('chairs-stacked')), ...walls('cubbies')], fill: [couple(), pupil()] },
   ],
   'class-small': [
@@ -203,7 +212,7 @@ export const SCHOOL_NEEDS: Partial<Record<Role, readonly (readonly PieceId[])[]>
   caretaker: [['tool-chest', 'tool-wall', 'tool-bench']], 'sick-room': [['couch', 'bed-single'], ['medicine-cupboard']], 'desk-hall': [['desk-front']], 'school-hall': [['shoes-cubby', 'trophies']], canteen: [['counter-trays'], ['table-canteen', 'table-six', 'table-dine']],
 };
 export const SCHOOL_EXTRAS: Partial<Record<Role, readonly PieceId[]>> = {
-  classroom: ['cubbies', 'bookcase-low', 'plant', 'cabinet', 'bin-paper', 'coat-stand', 'bookcase'], 'class-small': ['bookcase-low', 'coat-stand', 'plant', 'bin-paper', 'cabinet'], playroom: ['cubbies', 'toy-box', 'blocks', 'bookcase-low', 'house-play', 'beanbag', 'plant'], nap: ['cubbies', 'laundry-basket', 'plant'],
+  classroom: ['cubbies', 'bookcase-low', 'plant', 'cabinet', 'bin-paper', 'coat-stand', 'bookcase', 'cart-books', 'fish-tank', 'trolley', 'locker-school', 'broom', 'television-old', 'skeleton'], 'class-small': ['bookcase-low', 'coat-stand', 'plant', 'bin-paper', 'cabinet', 'cart-books', 'locker-school', 'broom'], playroom: ['cubbies', 'toy-box', 'blocks', 'bookcase-low', 'house-play', 'beanbag', 'plant'], nap: ['cubbies', 'laundry-basket', 'plant'],
   science: ['cupboard-glass', 'cabinet', 'bench-flasks', 'skeleton'], prep: ['cupboard-glass', 'shelf-metal', 'cabinet', 'boxes'], art: ['rack-drying', 'wall-paper', 'easel', 'shelf-metal', 'wall-paint'], music: ['case-strings', 'bookcase-low', 'stand-music', 'cabinet', 'guitar'], library: ['bookcase', 'plant-tall', 'cart-books', 'armchair', 'bookcase'],
   computers: ['cabinet', 'plant', 'copier', 'server-rack'], lecture: ['plant', 'cabinet-low'], seminar: ['bookcase', 'plant-tall', 'cabinet-low', 'coat-stand'], caretaker: ['shelf-metal', 'locker', 'boxes', 'mop', 'vacuum', 'wall-cartons'], 'sick-room': ['chair-metal', 'cabinet', 'bedside', 'plant'], 'desk-hall': ['chairs-row', 'plant-tall', 'coat-stand', 'bookcase-low'],
   'school-hall': ['shoes-cubby', 'plant-tall', 'umbrella-stand', 'bench', 'trophies'], 'sports-hall': ['stand-rows', 'cones', 'horse', 'bench-gym', 'boxing-bag', 'weights-rack'], assembly: ['chairs-stacked', 'bench-gym', 'plant-tall'], canteen: ['bins-sorted', 'plant-tall', 'drinks-machine', 'water-cooler'],
@@ -214,7 +223,7 @@ export const SCHOOL_ON_WALLS: Partial<Record<Role, readonly PieceId[]>> = {
   'school-hall': ['work-pupils', 'clock', 'photos', 'notice', 'work-pupils', 'picture'], 'sports-hall': ['clock', 'notice', 'lamp-alarm'], assembly: ['picture', 'clock', 'photos'], canteen: ['chalkboard', 'clock', 'work-pupils', 'poster'], 'school-way': ['work-pupils', 'photos', 'notice', 'work-pupils', 'clock', 'board-pins'],
 };
 export const SCHOOL_ON_TOP: Partial<Record<Role, readonly PieceId[]>> = {
-  classroom: ['papers', 'books', 'globe', 'papers', 'papers', 'books', 'plant-small'], 'class-small': ['papers', 'papers', 'books', 'glasses'], playroom: ['toy-bear', 'papers', 'books'], science: ['microscope', 'papers', 'flasks', 'microscope'], art: ['bottles', 'papers'], seminar: ['papers', 'glasses', 'papers', 'books'], caretaker: ['radio', 'kettle', 'papers'], 'sick-room': ['bottles', 'papers'], canteen: ['dishes', 'bowls', 'glasses'],
+  classroom: ['papers', 'books', 'homework', 'papers', 'papers', 'books', 'homework'], 'class-small': ['papers', 'papers', 'books', 'glasses'], playroom: ['toy-bear', 'papers', 'books'], science: ['microscope', 'papers', 'flasks', 'microscope'], art: ['bottles', 'papers'], seminar: ['papers', 'glasses', 'papers', 'books'], caretaker: ['radio', 'kettle', 'papers'], 'sick-room': ['bottles', 'papers'], canteen: ['dishes', 'bowls', 'glasses'],
 };
 export const SCHOOL_ABOUT: Partial<Record<Role, readonly PieceId[]>> = {
   classroom: ['bags', 'papers', 'bags', 'bin-paper'], 'class-small': ['bags', 'papers'], playroom: ['toys', 'toys', 'shoes', 'cushion'], nap: ['cushion', 'shoes', 'toys'], science: ['bags', 'bin-paper'], art: ['papers', 'box', 'papers'], music: ['bags', 'papers'], library: ['book-pile', 'bags'], lecture: ['papers', 'bags'], seminar: ['bags', 'papers'], caretaker: ['box', 'papers'],

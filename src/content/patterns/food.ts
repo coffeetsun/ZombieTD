@@ -27,6 +27,7 @@ export const FOOD_PATTERNS: Partial<Record<Role, readonly Pattern[]>> = {
     { name: 'bar and tables', groups: [g('blank', ...bar(3)), maybe('blank', ...booths(3)), pay('corner'), maybe('corner', one('plant-tall'))], ...tables([four('chair-dine', 'lamp-shade'), two('chair-dine', 'lamp-shade')]) },
     { name: 'tables for many', groups: [pay(), maybe('blank', one('fish-lucky')), maybe('corner', one('coat-stand'))], ...tables([laid('table-long', 'chair-dine', [3, 3, 0, 0], 'lantern-red'), laid('table-long', 'chair-dine', [3, 3, 0, 0], 'lantern-red')], { aisle: 0.85 }) },
     { name: 'close and simple', groups: [pay('corner'), maybe('blank', one('chiller')), maybe('glass', ...banquette(3, 'chair-metal'))], ...tables([four('chair-metal'), two('chair-metal')], { aisle: 0.7, end: 0.65 }) },
+    { name: 'round tables by the glass', groups: [pay(), g('glass', laid('table-cloth', 'chair-pad', [1, 0, 1, 1]), two('chair-pad', 'lamp-shade')), maybe('glass', two('chair-pad', 'lamp-shade')), maybe('blank', one('cupboard-glass')), maybe('blank', one('piano')), maybe('corner', one('lamp-floor'))], ...tables([laid('table-round', 'chair-pad', [1, 1, 1, 1], 'lamp-shade'), two('chair-pad', 'lamp-shade')], { aisle: 0.9, end: 0.8 }) },
     { name: 'half in the kitchen', groups: [g('blank', ...cooking(3, 'stool-bar', ['griddle', 'steel-table'], ['menu-board'])), pay(), maybe('blank', ...booths(3))], ...tables([two('chair-dine', 'lamp-shade'), four('chair-dine')]) },
   ],
 

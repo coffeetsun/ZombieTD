@@ -1,5 +1,5 @@
 import type { RoomLook } from '../../content/insides.ts';
-import { BACK_LOOKS, TRADE_LOOKS } from '../../content/tradeLooks.ts';
+import { BACK_LOOKS, OLD_SHOP, TRADE_LOOKS } from '../../content/tradeLooks.ts';
 import { MALL_FLOORS } from '../../content/mall.ts';
 import type { Role } from '../../content/patterns.ts';
 import { TRADE_FACTS, type Trade } from '../../content/trades.ts';
@@ -55,7 +55,7 @@ export function shopsOn(plan: FloorPlan, frame: Frame, seed: number): Shop[] {
   };
   fronts.sort((a, b) => along(a.room) - along(b.room) || a.room.id - b.room.id);
   const base = Array.from({ length: 6 }, () => luck.int(0, 59));
-  const old = isOld(frame);
+  const old = isOld(frame) || frame.age.era === 'old';
   // A back room with a way to two shops is the first one's.
   const claimed = new Set<number>();
   const out = fronts.map(({ room, trade }, id): Shop => {
@@ -74,7 +74,7 @@ export function shopsOn(plan: FloorPlan, frame: Frame, seed: number): Shop[] {
       trade,
       front: room.id,
       rooms,
-      people: { who: 'one', tidy: own.pick([1, 1, 2, 2, 2, 0] as const), wealth: own.pick([0, 1, 1, 2] as const), era: old ? 'old' : 'new', wood: turn(0), cloth: turn(1), paint: turn(2), wall: turn(3), floor: turn(4), tiles: turn(5) },
+      people: { who: 'one', tidy: own.pick([1, 1, 2, 2, 2, 0] as const), wealth: own.pick([0, 1, 1, 2] as const), era: old ? 'old' : 'new', wear: Math.min(1, frame.age.wear * (0.3 + 0.9 * own.fork('wear').next())), habits: null, wood: turn(0), cloth: turn(1), paint: turn(2), wall: turn(3), floor: turn(4), tiles: turn(5) },
     };
   });
   known.set(plan, out);
@@ -97,7 +97,10 @@ const from = <T>(list: readonly T[], i: number): T => list[i % list.length] as T
 export function shopLook(role: Role, trade: Trade, people: Household): RoomLook {
   const back = BACK_LOOKS[role as BackUse];
   const { walls, floors } = back ?? TRADE_LOOKS[trade];
-  return back ? { wall: from(walls, people.tiles), floor: from(floors, people.tiles + people.floor) } : { wall: from(walls, people.wall), floor: from(floors, people.floor) };
+  if (back) return { wall: from(walls, people.tiles), floor: from(floors, people.tiles + people.floor) };
+  // In an old house every other shop has what was there before it.
+  if (people.era === 'old' && people.paint % 2 === 0) return { wall: from(OLD_SHOP.walls, people.wall), floor: from(OLD_SHOP.floors, people.floor) };
+  return { wall: from(walls, people.wall), floor: from(floors, people.floor) };
 }
 
 /** Whether light burns there all night: behind every shopfront, and where somebody is always up. */

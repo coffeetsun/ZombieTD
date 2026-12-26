@@ -13,12 +13,13 @@ import { MALL_PICTURES } from './pictures/mall.ts';
 import { SHOP_PICTURES } from './pictures/shop.ts';
 import { SMALL_PICTURES } from './pictures/small.ts';
 import { STATION_PICTURES } from './pictures/station.ts';
+import { TRACE_PICTURES } from './pictures/traces.ts';
 import { WARD_PICTURES } from './pictures/ward.ts';
 import { TERMINAL_PICTURES } from './pictures/terminal.ts';
 import { WORKS_PICTURES } from './pictures/works.ts';
 
 /** The faces of all furniture. They are drawn in `src/art/furniture/pictures/`, one file for each subject, and packed into tiles by size here. */
-const PICTURES = { ...HOME_PICTURES, ...BLOCK_PICTURES, ...DOOR_PICTURES, ...GOODS_PICTURES, ...SHOP_PICTURES, ...WARD_PICTURES, ...STATION_PICTURES, ...OFFICE_PICTURES, ...SCHOOL_PICTURES, ...HOTEL_PICTURES, ...MALL_PICTURES, ...WORKS_PICTURES, ...TERMINAL_PICTURES, ...PUBLIC_PICTURES, ...SMALL_PICTURES } satisfies Record<string, Picture>;
+const PICTURES = { ...HOME_PICTURES, ...BLOCK_PICTURES, ...DOOR_PICTURES, ...GOODS_PICTURES, ...SHOP_PICTURES, ...WARD_PICTURES, ...STATION_PICTURES, ...OFFICE_PICTURES, ...SCHOOL_PICTURES, ...HOTEL_PICTURES, ...MALL_PICTURES, ...WORKS_PICTURES, ...TERMINAL_PICTURES, ...PUBLIC_PICTURES, ...SMALL_PICTURES, ...TRACE_PICTURES } satisfies Record<string, Picture>;
 
 export type PictureId = keyof typeof PICTURES;
 export type Region = readonly [x: number, y: number, w: number, h: number];

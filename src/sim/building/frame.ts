@@ -6,6 +6,8 @@ import type { Building, PlaceFile } from '../place/shape.ts';
 import type { Sort } from '../../content/sorts.ts';
 import { namedAs, sortOf } from '../place/sort.ts';
 import { stationOf } from '../place/trade.ts';
+import { type Region, regionOf } from '../../content/regions.ts';
+import { type Age, ageOf } from './age.ts';
 import { at, type Core, placeCores, SMALL } from './cores.ts';
 import type { Door } from './doors.ts';
 import { groundUse, isOpen } from './ground.ts';
@@ -42,6 +44,8 @@ export interface Frame {
   named: 'court' | 'police' | null;
   /** What a block of flats has at street level. Open only where its doors are the gaps for it. */
   ground: GroundUse | null;
+  age: Age;
+  region: Region;
   /** Pieces that no stair fits into, by floor. From outside they are there; inside they are shut. */
   shut: { floor: number; shape: Shape }[];
   /** What its walls show to the street: where the windows are, and the balconies. */
@@ -58,7 +62,7 @@ export function* frameSteps(place: PlaceFile, building: number, seed: number, do
   if (!frame) return null;
   const b = place.buildings[building] as Building;
   yield { done: 0, total: 1 };
-  return { ...frame, ...facadeOf(place, building, seed, doors), tenants: tenantsOf(place, building, seed, frame.doors, frame.storeys), station: b.kind === 'police_fire' ? stationOf(place, building, seed) : null, sort: sortOf(place, building, seed), named: b.kind === 'public' ? namedAs(b.name) : null, ground: groundIn(place, building, seed, frame.doors) };
+  return { ...frame, ...facadeOf(place, building, seed, doors), tenants: tenantsOf(place, building, seed, frame.doors, frame.storeys), station: b.kind === 'police_fire' ? stationOf(place, building, seed) : null, sort: sortOf(place, building, seed), named: b.kind === 'public' ? namedAs(b.name) : null, ground: groundIn(place, building, seed, frame.doors), age: ageOf(place, building, seed), region: regionOf(place.centre) };
 }
 
 function groundIn(place: PlaceFile, building: number, seed: number, doors: readonly Door[]): GroundUse | null {
@@ -142,7 +146,7 @@ function reachedFrom(b: Building, building: number, all: readonly Storey[], own:
     const piece = pieceAt(c.from, c);
     return piece !== undefined && has(c.from, piece);
   });
-  return { building, id: b.id, storeys, cores: used.map((c, id) => ({ ...c, id })), doors: [...own], rule: ruleFor(b.kind), kind: b.kind, tenants: { doors: new Map(), floors: new Map(), left: [] }, station: null, sort: null, named: null, ground: null, shut, pieces: [], balconies: [] };
+  return { building, id: b.id, storeys, cores: used.map((c, id) => ({ ...c, id })), doors: [...own], rule: ruleFor(b.kind), kind: b.kind, tenants: { doors: new Map(), floors: new Map(), left: [] }, station: null, sort: null, named: null, ground: null, age: { years: 0, wear: 0, era: 'new' }, region: 'elsewhere', shut, pieces: [], balconies: [] };
 }
 
 export const storeyOf = (frame: Frame, floor: number): Storey | undefined => storeyAt(frame.storeys, floor);

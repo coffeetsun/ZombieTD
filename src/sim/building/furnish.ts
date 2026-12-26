@@ -3,6 +3,8 @@ import { DESK_LIGHT, DESKS, firmOfRoom } from '../../content/firms.ts';
 import { ABOUT, type At, EXTRAS, type Group, HOTEL_FULL, KITCHENS_IN, NEEDS, MALL_FULL, OFFICE_FULL, PUBLIC_FULL, ON_TOP, ON_WALLS, ON_WORKTOPS, type Part, type Pattern, PATTERNS, type Role, type Rows, SCHOOL_FULL, SMALL_FULL, STOCK_OF, TERMINAL_FULL, TIGHT, WORKS_FULL, ZONES } from '../../content/patterns.ts';
 import { COMMON, SHARED } from '../../content/homes.ts';
 import { LOTS } from '../../content/pieces/shelves.ts';
+import { type Habit, HABIT_OF } from '../../content/district.ts';
+import { type Other, OTHERS, SHOP_TRACES, TABLE_TRACES, type Trace, TRACES, WITH_TABLES } from '../../content/traces.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
 import { copyAll, type Steps } from '../../core/steps.ts';
 import type { WalkMap } from '../city/walk.ts';
@@ -110,7 +112,7 @@ export class Filling {
         yield STOP;
       }
       if (!best.ready) {
-        best.ready = job.fit.standing.map((o) => o.placed);
+        best.ready = job.done();
         // In a hut that somebody hardly turns around in, what came first is enough.
         if (this.frame.kind === 'misc' && best.room.area < TINY) best.ready = best.ready.slice(0, FEW);
         const { id } = best.room;
@@ -194,7 +196,7 @@ export function* fillingOf(plan: FloorPlan, frame: Frame, seed: number): Steps<F
   if (!lived && !let_ && !wing && shops.length === 0) return new Filling(plan, frame, bare, map, list, [], begin);
   yield STOP;
   const homes = lived || plan.rule === 'shops' ? livingOn(plan, frame, seed) : [];
-  const shared: Household = { who: 'one', tidy: 1, wealth: 1, era: 'new', wood: luck.int(0, 59), cloth: luck.int(0, 59), paint: luck.int(0, 59), wall: 0, floor: 0, tiles: 0 };
+  const shared: Household = { who: 'one', tidy: 1, wealth: 1, era: frame.age.era, wear: frame.age.wear * 0.7, habits: null, wood: luck.int(0, 59), cloth: luck.int(0, 59), paint: luck.int(0, 59), wall: 0, floor: 0, tiles: 0 };
   const add = (room: Room, role: Role, people: Household, at: number, trade: Deals | null = null): void => {
     if (!PATTERNS[role]) return;
     const parts = room.area > HALL_FROM ? partsOf(room, plan) : [null];
@@ -307,6 +309,9 @@ class RoomJob {
   /** Square metres. */
   private readonly area: number;
   private readonly aid: boolean;
+  private readonly laid: ReadonlySet<Placed>;
+  /** What somebody has left here. The room beside it has something else. */
+  private readonly trace: Trace | null;
 
   constructor(plan: FloorPlan, frame: Frame, room: Room, role: Role, people: Household, map: WalkMap, glass: readonly Glass[], rng: Rng, order: Rng, at: number, trade: Deals | null, part: HallPart | null, leaves: boolean, aid: boolean, laid: readonly Placed[]) {
     this.aid = aid;
@@ -315,6 +320,10 @@ class RoomJob {
     this.part = part;
     this.fit = new Fit(plan, room, map, coresOn(frame, plan.floor), glass, this.tall, { part, leaves, ...(firmOfRoom(role) ? { near: { pieces: DESKS, metres: DESK_LIGHT } } : {}) });
     this.area = this.fit.area;
+    this.laid = new Set(laid);
+    const traces = (TRACES[role] ?? (trade !== role ? [] : WITH_TABLES.has(role) ? TABLE_TRACES : SHOP_TRACES)).filter((t) => !t.who || people.habits === null || t.who.includes(people.who)).filter((t) => !t.worn || people.wear > 0.3);
+    // By turns, in an order that is this floor's own.
+    this.trace = traces.length === 0 ? null : (shuffled(order.fork('traces'), traces)[(at + room.id) % traces.length] as Trace);
     if (laid.length > 0) {
       const own = part ? laid.filter((p) => inPart(part, p.x, p.z)) : laid;
       // Those of the next part that reach over here.
@@ -334,11 +343,121 @@ class RoomJob {
     yield STOP;
     if (this.once) yield* this.needs();
     yield STOP;
+    if (this.once) yield* this.habits();
     yield* this.zones();
     if (role === 'corridor') this.mats();
+    // What somebody left finds a place before what only fills the room.
+    if (this.once) yield* this.leaves();
     yield* this.extras();
     yield STOP;
     yield* this.finishing();
+  }
+
+  /** All that came of it, with something else of the same size here and there. */
+  done(): Placed[] {
+    const { people, rng } = this;
+    const luck = rng.fork('others');
+    const once = new Map<string, Other | null>();
+    const swap = ({ piece }: Placed, i: number): Other | null => {
+      const list = OTHERS[piece as PieceId];
+      if (!list) return null;
+      const own = luck.fork(piece, i);
+      const draw = (each: boolean): Other | null => {
+        const lot = each ? own : luck.fork(piece);
+        for (const o of list) {
+          if ((o.each === true) !== each || (o.era && o.era !== people.era) || (o.who && !o.who.includes(people.who)) || !this.does(o.habit)) continue;
+          const often = o.share * (o.worn ? Math.min(1, people.wear * 1.5) : 1) * (o.loose ? ([1.5, 1, 0.3][people.tidy] as number) : 1);
+          if (this.trace?.empty && pieceOf(piece).is === 'bed') continue;
+          if (lot.next() < often) return o;
+        }
+        return null;
+      };
+      if (!once.has(piece)) once.set(piece, draw(false));
+      return draw(true) ?? once.get(piece) ?? null;
+    };
+    return this.fit.standing.map(({ placed }, i) => {
+      const other = this.laid.has(placed) ? null : swap(placed, i);
+      return other ? { ...placed, piece: other.piece, finish: placed.finish % pieceOf(other.piece).finishes.length } : placed;
+    });
+  }
+
+  /** Whether they have the habit. Where nobody lives there is everything. */
+  private does(habit: Habit | undefined): boolean {
+    return habit === undefined || this.people.habits === null || this.people.habits.has(habit);
+  }
+  private allows(id: PieceId): boolean {
+    return this.does(HABIT_OF[id]);
+  }
+
+  /** What a home has because of what they do: a fan or a stove, an altar, shoes at the door. */
+  private *habits(): Steps<void> {
+    const { people, role, rng } = this;
+    if (!people.habits || this.plan.floor < 0) return;
+    const luck = rng.fork('habits');
+    const stays = role === 'living' || role === 'open' || role === 'studio';
+    const sleeps = role === 'bedroom' || role === 'child' || role === 'bedsit';
+    const put = (at: At, ...ids: PieceId[]): boolean => ids.some((id) => !this.fit.standing.some((s) => s.placed.piece === id) && this.place(at, this.alone(id)) !== null);
+    if (stays || role === 'entry') this.shoes(luck);
+    if (stays) {
+      if (people.habits.has('altar')) put('blank', ...(luck.next() < 0.6 ? ['altar-wall', 'shrine'] as const : ['shrine', 'altar-wall'] as const));
+      yield STOP;
+      if (people.habits.has('wood')) put('corner', 'stove-wood');
+      else if (people.habits.has('oil')) put('corner', 'heater-oil');
+      yield STOP;
+      if (people.habits.has('woven')) put('corner', 'pouf');
+    }
+    if (stays || sleeps) {
+      if (people.habits.has('radiator')) put('glass', 'radiator') || put('blank', 'radiator');
+      yield STOP;
+      if (people.habits.has('cool')) put('blank', 'air-con');
+      if (people.habits.has('fan')) (this.tall > 2.55 && luck.next() < 0.45 && put('middle', 'fan-ceiling')) || put('corner', 'fan');
+      yield STOP;
+    }
+  }
+
+  /** Shoes at the door that one comes home by, where people take them off. */
+  private shoes(luck: Rng): void {
+    if (!this.does('shoes')) return;
+    for (const d of this.plan.doors) {
+      if (d.a !== this.room.id && d.b !== this.room.id) continue;
+      const beyond = this.plan.rooms[d.a === this.room.id ? d.b : d.a]?.use ?? '';
+      if (d.outer === null && !SHARED.has(beyond)) continue;
+      const way = d.a === this.room.id ? -1 : 1;
+      for (const side of luck.next() < 0.5 ? [1, -1] : [-1, 1]) {
+        const off = d.width / 2 + 0.62;
+        const o = { x: d.x + d.nx * way * (d.outer !== null ? 0.56 : 0.3) - d.nz * side * off, z: d.z + d.nz * way * (d.outer !== null ? 0.56 : 0.3) + d.nx * side * off, nx: d.nx * way, nz: d.nz * way };
+        if (this.fit.put([{ piece: 'shoes-row', u: 0, v: 0, turn: 0 }], o, 1, this.finish)) {
+          if (luck.next() < 0.6) this.fit.put([{ piece: 'slippers', u: 0, v: 0, turn: 0 }], { ...o, x: o.x + d.nx * way * 0.45, z: o.z + d.nz * way * 0.45 }, 1, this.finish);
+          return;
+        }
+      }
+    }
+  }
+
+  /** What somebody has left along the walls and on the floor. What lies on tables waits until all of them stand. */
+  private *leaves(): Steps<void> {
+    const { trace } = this;
+    if (!trace || this.plan.floor < 0) return;
+    for (const id of trace.corners ?? []) {
+      if (this.allows(id)) this.place('corner', this.alone(id)) ?? this.place('blank', this.alone(id));
+      yield STOP;
+    }
+    for (const id of trace.walls ?? []) {
+      this.hang(id);
+      yield STOP;
+    }
+    for (const id of trace.floor ?? []) this.strew(id);
+  }
+
+  /** Lays something on the floor wherever there is space for it. */
+  private strew(id: PieceId): void {
+    const piece = pieceOf(id);
+    for (let tries = 0; tries < 6; tries++) {
+      const o = this.fit.somewhere(this.rng);
+      // Papers lie on the floor when they are about.
+      if (this.fit.atDoor(o.x, o.z)) continue;
+      if (this.fit.put([{ piece: id, u: 0, v: 0, turn: 0, y: piece.flat || piece.small ? 0.002 : 0 }], o, 1, this.finish)) return;
+    }
   }
 
   /** One of a list of patterns: the first, in this home's own order, that all goes in. */
@@ -346,7 +465,7 @@ class RoomJob {
     const { people } = this;
     // A part of a hall goes by the size of the hall.
     const { area } = this.room;
-    const fits = list.filter((p) => (!p.who || p.who.includes(people.who)) && (!p.era || p.era === people.era) && (!p.size || (area >= p.size[0] && area <= p.size[1])));
+    const fits = list.filter((p) => (!p.who || p.who.includes(people.who)) && (!p.era || p.era === people.era) && this.does(p.habit) && (!p.size || (area >= p.size[0] && area <= p.size[1])));
     // Shuffled the same way for the whole floor, and begun one further along at each home: so no two beside each other begin alike.
     const luck = this.order.fork(what);
     const key = new Map(list.map((p) => [p, luck.next()]));
@@ -417,9 +536,10 @@ class RoomJob {
     return { missed, count };
   }
 
-  private group({ at, ways }: Group): boolean {
+  private group({ at, ways: all }: Group): boolean {
     const { rng } = this;
     const mirror = rng.next() < 0.5 ? 1 : -1;
+    const ways = this.people.habits === null ? all : all.flatMap((w) => (w.some((p) => !p.may && !this.allows(p.piece)) ? [] : [w.filter((p) => this.allows(p.piece))]));
     // Something smaller at the right end of a room is better than something large along its side.
     for (const [where, parts] of [...(at === 'head' ? ways.map((w) => ['end', w] as const) : []), ...ways.map((w) => [at, w] as const)]) {
       const spot = this.place(where, parts, mirror);
@@ -529,12 +649,12 @@ class RoomJob {
   /** More things while there is space for them. */
   private *extras(): Steps<void> {
     const { trade } = this;
-    const some = shuffled(this.rng, EXTRAS[this.role] ?? []);
+    const some = shuffled(this.rng, EXTRAS[this.role] ?? []).filter((id) => this.allows(id));
     const list = trade === null ? some : this.role === 'stock' ? [...shuffled(this.rng, STOCK_OF[trade] ?? []), ...some] : some;
     const goal = (FULL[this.role] ?? 0) * (0.8 + this.people.wealth * 0.1 + (this.people.tidy === 0 ? 0.12 : 0));
     let count = 0;
     for (const id of list) {
-      if (this.filled() >= goal || count > 6) break;
+      if (this.filled() >= goal || count > (this.area < 8 ? 2 : 6)) break;
       // One of a kind is enough of most things.
       if (this.fit.standing.some((s) => s.placed.piece === id) && pieceOf(id).is !== 'storage') continue;
       if (this.place(id.startsWith('plant') || id.startsWith('lamp') ? 'corner' : 'blank', this.alone(id))) count++;
@@ -578,9 +698,12 @@ class RoomJob {
     }
     // Worktops first, then tables and cupboards.
     const tops = fit.standing.filter((s) => s.piece.top !== undefined && s.quad.y0 < 0.1);
-    const kitchen = shuffled(rng, ON_WORKTOPS);
-    const small = ON_TOP[role] ?? [];
+    const kitchen = shuffled(rng, ON_WORKTOPS).filter((id) => this.allows(id));
+    // Whoever eats rice has the cooker out.
+    if (people.habits?.has('rice')) kitchen.sort((a, b) => Number(b === 'rice-cooker') - Number(a === 'rice-cooker'));
+    const small = this.trace?.every ?? ON_TOP[role] ?? [];
     const other = shuffled(rng, small);
+    const left = shuffled(rng, [...(this.trace?.tops ?? []), ...(people.habits?.has('flask') && (role === 'living' || role === 'open') ? ['flask-tea' as const] : [])]).filter((id) => this.allows(id));
     const chance = people.tidy === 2 ? 0.45 : people.tidy === 1 ? 0.7 : 0.95;
     for (const { placed, piece } of tops) {
       const list = ['worktop', 'island', 'trolley', 'washer', 'fridge-small'].includes(placed.piece) ? kitchen : other;
@@ -588,23 +711,30 @@ class RoomJob {
       for (let i = 0; i < slots; i++) {
         // In a shop every table is laid.
         if (list === other && other.length === 0 && this.trade !== null) other.push(...shuffled(rng, small));
+        // First what somebody left there, wherever it fits.
+        const at = slots === 1 ? 0 : ((i + 0.5) / slots - 0.5) * piece.size[0];
+        const mine = left.findIndex((id) => pieceOf(id).size[0] <= piece.size[0] && pieceOf(id).size[1] <= piece.size[1]);
+        if (mine >= 0 && rng.next() < 0.8) {
+          const [id] = left.splice(mine, 1) as [PieceId];
+          if (this.setOn(id, placed, piece, at)) continue;
+        }
         const id = list.length > 0 && rng.next() < chance ? list.shift() : undefined;
         if (!id) continue;
-        this.setOn(id, placed, piece, slots === 1 ? 0 : ((i + 0.5) / slots - 0.5) * piece.size[0]);
+        this.setOn(id, placed, piece, at);
         // In a hall there are hundreds of tables.
         yield STOP;
       }
     }
     yield STOP;
-    const walls = [...(ON_WALLS[role] ?? [])];
+    const walls = (ON_WALLS[role] ?? []).filter((id) => this.allows(id));
     const many = Math.min(walls.length, Math.round(this.area / 9) + (people.wealth > 0 ? 1 : 0) + (rng.next() < 0.4 ? 1 : 0));
     const first = rng.int(0, Math.max(0, walls.length - 1));
     if (this.aid) this.place('blank', this.alone('first-aid'), 1, true);
     for (let i = 0; i < many; i++) this.hang(walls[(first + i) % walls.length] as PieceId);
     if (role === 'bath' || role === 'wc' || role === 'toilet' || role === 'hotel-bath') {
-      for (const basin of fit.standing.filter((s) => s.piece.is === 'sink')) this.over('mirror', basin.placed);
-      if (role === 'bath') this.place('wall', this.alone('towel-rail'));
-      if (role === 'bath' && people.wealth < 2) this.place('blank', this.alone('heater'));
+      for (const basin of fit.standing.filter((s) => s.piece.is === 'sink')) this.over(role === 'toilet' ? 'mirror' : rng.pick(['mirror', 'cabinet-mirror', 'mirror-round'] as const), basin.placed);
+      if (role === 'bath') this.place('wall', this.alone(rng.pick(['towel-rail', 'towel-rail', 'hooks-towel', 'shelf-bath'] as const)));
+      if (role === 'bath' && people.wealth < 2 && rng.next() < 0.6) this.place('blank', this.alone('heater'));
       if (role === 'bath' && people.tidy > 0) this.before('bath-mat', fit.standing.find((s) => s.piece.is === 'bath')?.placed ?? null);
     }
     if (role === 'bedroom' && !fit.standing.some((s) => s.placed.piece.startsWith('rug')) && rng.next() < 0.6) this.before('rug-long', fit.standing.find((s) => s.piece.is === 'bed')?.placed ?? null, true);
@@ -613,13 +743,7 @@ class RoomJob {
     const about = shuffled(rng, ABOUT[role] ?? []);
     const lies = people.tidy === 2 ? (rng.next() < 0.3 ? 1 : 0) : people.tidy === 1 ? rng.int(1, 2) : rng.int(3, 5);
     for (const id of about.slice(0, this.area < 5 ? Math.min(1, lies) : lies)) {
-      for (let tries = 0; tries < 6; tries++) {
-        const piece = pieceOf(id);
-        const o = fit.somewhere(rng);
-        // Papers lie on the floor when they are about.
-        if (this.fit.atDoor(o.x, o.z)) continue;
-        if (fit.put([{ piece: id, u: 0, v: 0, turn: 0, y: piece.flat || piece.small ? 0.002 : 0 }], o, 1, this.finish)) break;
-      }
+      this.strew(id);
     }
   }
 

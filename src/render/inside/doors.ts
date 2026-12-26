@@ -120,11 +120,11 @@ export class DoorLeaves {
     this.positions.needsUpdate = true;
   }
 
-  /** Opens the ones beside the person and closes the rest. `held` keeps doors of lifts shut while one rides. */
-  update(person: { x: number; y: number; z: number }, dt: number, held = false): void {
+  /** Opens the ones beside the person and closes the rest. The doors of a lift stay shut until `ready` says that its car is there. */
+  update(person: { x: number; y: number; z: number }, dt: number, ready: (core: number) => boolean = () => true): void {
     this.list.forEach((l, i) => {
       const before = this.open[i] as number;
-      const now = held && l.tile === null ? Math.max(0, before - dt / SWING) : openness(before, l, person, dt);
+      const now = l.tile === null && !ready(l.core ?? -1) ? Math.max(0, before - dt / SWING) : openness(before, l, person, dt);
       if (now === before) return;
       this.open[i] = now;
       this.lay(i);

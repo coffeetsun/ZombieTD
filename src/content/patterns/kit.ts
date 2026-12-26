@@ -1,4 +1,5 @@
 import { type Is, pieceOf, type PieceId } from '../furniture.ts';
+import type { Habit } from '../district.ts';
 import type { Trade } from '../trades.ts';
 import type { BackUse } from '../units.ts';
 import type { HallUse, WingUse } from '../wings.ts';
@@ -89,6 +90,8 @@ export interface Pattern {
   who?: readonly Who[];
   /** Only in homes of this age. */
   era?: 'old' | 'new';
+  /** Only in homes that do it. */
+  habit?: Habit;
 }
 
 export const wide = (id: PieceId): number => pieceOf(id).size[0];

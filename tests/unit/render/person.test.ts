@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { expect, test } from 'vitest';
 import { type Weather, WEATHERS } from '../../../src/content/sky.ts';
 import { skyAt } from '../../../src/sim/world/sun.ts';
-import { cellFor, personLight, createPerson, rowFor } from '../../../src/render/person.ts';
+import { cellBox, cellFor, personLight, createPerson, rowFor } from '../../../src/render/person.ts';
 import { defaultLook } from '../../../src/sim/person/look.ts';
 
 const NORTH = { x: 0, z: -1 };
@@ -65,4 +65,13 @@ test('the person is as light as the world by day, and never darker than 55% at n
   expect(at(12, 'clear')).toBeGreaterThan(0.95);
   for (const weather of WEATHERS) for (let hour = 0; hour < 24; hour++) expect(at(hour, weather)).toBeGreaterThanOrEqual(0.55);
   expect(at(0, 'clear')).toBeLessThan(at(12, 'clear') - 0.2);
+});
+
+test('a drawing never shows a line of the one beside it on the sheet, even as a small float', () => {
+  const sheet = { width: 14 * 48, height: 5 * 72, cell: { w: 48, h: 72 } } as const;
+  for (let row = 0; row < 5; row++) for (let col = 0; col < 14; col++) {
+    const { left, right, top, bottom } = cellBox(sheet, row, col);
+    const pixel = (share: number, of: number): number => Math.floor(Math.fround(share) * of);
+    expect([pixel(left, sheet.width), pixel(right, sheet.width), pixel(top, sheet.height), pixel(bottom, sheet.height)]).toEqual([col * 48, col * 48 + 47, row * 72, row * 72 + 71]);
+  }
 });

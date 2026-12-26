@@ -36,7 +36,7 @@ import { qualityButton } from '../ui/quality.ts';
 import { attachStick, steer, type Stick } from '../ui/stick.ts';
 import { attachTaps } from '../ui/tap.ts';
 import { createInsides, type Insides, type Visited } from './insides.ts';
-import { createRide, type Ride } from './lift.ts';
+import { type Calls, createCars, createRide, type Ride } from './lift.ts';
 import { createPlayClock } from './playClock.ts';
 import type { SaveStore } from './saves.ts';
 import { createKeeper } from './keeper.ts';
@@ -62,6 +62,8 @@ export interface World {
   enter(building: number, floor: number, near?: { x: number; z: number }): boolean;
   /** The lift that the person stands in, with the floors it goes to. Null elsewhere, while they walk and while it goes. */
   lift(): { floors: number[]; floor: number } | null;
+  /** Where the car is that they ride in, and which way it goes. Null while nobody rides. */
+  rides(): { at: number; way: -1 | 0 | 1 } | null;
   /** Rides the lift they are in to another floor of it. */
   ride(floor: number): void;
   /** Sends the person into a building, to a spot of one of its floors, by the way they would take. */
@@ -121,7 +123,24 @@ export async function openWorld(
     goal = next.goal;
     view.setOrbit({ ...view.orbit(), distance: next.distance });
   };
-  let riding: Ride | null = null;
+  /** Metres from the middle of a lift at which its car is called. */
+  const CALLED = 5.5;
+  let riding: (Ride & { core: number }) | null = null;
+  const cars = createCars(seed);
+  /** The lifts whose doors somebody is near: their cars come. */
+  const calling = ({ x, z, inside }: Spot): Calls | null => {
+    const house = inside && !inside.stair ? insides.house(inside.building) : undefined;
+    if (!house || !inside) return null;
+    const calls = house.frame.cores.filter((c) => {
+      const [lx, lz] = inLift(c);
+      return c.lift !== 0 && c.from <= inside.floor && c.to >= inside.floor && Math.hypot(lx - x, lz - z) < CALLED;
+    });
+    return { building: inside.building, floor: inside.floor, calls: calls.map((c) => ({ core: c.id, from: c.from, to: c.to })) };
+  };
+  const carAt = (building: number, core: number) => {
+    const c = insides.house(building)?.frame.cores.find((o) => o.id === core);
+    return cars.at(building, core, c?.from ?? 0, c?.to ?? 0);
+  };
   const go = (ride: Ride, dt: number): void => {
     const at = walk.at();
     if (!at.inside) return void (riding = null);
@@ -140,6 +159,8 @@ export async function openWorld(
     person.setLight(walk.at().inside ? indoorLight(personLight(sky), city.night()) : personLight(sky), walk.at().inside ? 0 : city.night());
     if (riding) go(riding, dt);
     else walk.step(dt, way);
+    const rider = walk.at().inside;
+    cars.step(settle ? 1e6 : Math.min(dt, LONGEST), calling(walk.at()), riding && rider ? { building: rider.building, core: riding.core, at: riding.at() } : null);
     if (sure) insides.settle(walk.at());
     else insides.update(walk.at());
     zoom(Math.min(dt, LONGEST));
@@ -152,7 +173,7 @@ export async function openWorld(
     const hidden = path?.points.findIndex((p) => floorOf(p) !== floor && !((floor === 0 || floor === null) && atStreet(p, floorOf(p)))) ?? -1;
     mark.show(path ? (hidden < 0 ? path.points : path.points.slice(0, hidden)) : null, path?.reached ?? true, height);
     mark.update(dt, view.orbit().distance);
-    rooms.update(insides.floors(), stage.camera.position, { ...at, inside: spot.inside && floor !== null ? { building: spot.inside.building, floor } : null }, settle ? Infinity : dt, riding !== null);
+    rooms.update(insides.floors(), stage.camera.position, { ...at, inside: spot.inside && floor !== null ? { building: spot.inside.building, floor } : null }, settle ? Infinity : dt, { car: carAt, riding: riding?.core ?? null });
     city.update(stage.camera, at, settle ? Infinity : dt);
   };
   const found = ({ reached }: Path): void => {
@@ -189,11 +210,15 @@ export async function openWorld(
       const core = riding || walk.busy() ? null : liftHere();
       return core && { floors: Array.from({ length: core.to - core.from + 1 }, (_, i) => core.from + i), floor: walk.at().inside?.floor ?? 0 };
     },
+    rides: () => {
+      const { inside } = walk.at();
+      return riding && inside ? carAt(inside.building, riding.core) : null;
+    },
     ride(floor) {
       const [core, at] = [liftHere(), walk.at()];
       if (riding || !core || !at.inside || floor === at.inside.floor || floor < core.from || floor > core.to) return;
       walk.put(at);
-      riding = createRide(at.inside.floor, floor);
+      riding = { ...createRide(at.inside.floor, floor), core: core.id };
     },
     sendInto: (building, floor, x, z) => walk.send({ x, z, level: 0, inside: { building, floor, stair: null } }, { found }),
     sendTo: (x, z, level = 0, run = false) => walk.send({ x, z, level }, { doorAt, found, run }),
@@ -416,7 +441,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     const { frame } = world;
     stage.onFrame((dt) => {
       frame(dt, steer(stick.read(), view.orbit().yaw));
-      lift?.show(world?.lift() ?? null);
+      lift?.show(world?.lift() ?? null, world?.rides() ?? null);
       tick(clock.seconds(performance.now()), steppedOn());
     });
   }

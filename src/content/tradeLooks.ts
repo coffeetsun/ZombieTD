@@ -47,6 +47,9 @@ export const TRADE_LOOKS: Readonly<Record<Trade, TradeLook>> = {
   department: looks(w('white', 'slats', 'plaster', 'rose'), w('polished', 'terrazzo', 'white', 'boards-pale')),
 };
 
+/** What a shop in an old house was left with: paint and paper on the walls, small tiles and dark boards on the floor. */
+export const OLD_SHOP: TradeLook = looks(w('paint', 'green', 'board', 'yellow', 'tiles', 'paper', 'tiles-green', 'blue'), w('check', 'lino-brown', 'red-tiles', 'boards-dark', 'small-tiles', 'terrazzo', 'boards'));
+
 /** Rooms behind. What is not here wears what its shop does. */
 export const BACK_LOOKS: Readonly<Partial<Record<BackUse, TradeLook>>> = {
   stock: looks(w('block', 'plaster'), w('concrete', 'lino')),

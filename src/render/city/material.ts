@@ -14,6 +14,8 @@ const FADE = 260;
 export interface Light {
   /** The share of windows with a light behind them. */
   uLit: { value: number };
+  /** The share of shopfronts with their shutter down. */
+  uShut: { value: number };
   /** From 0 to 1: how far lamps, signs and windows stand out from the daylight. */
   uNight: { value: number };
   uWet: { value: number };
@@ -21,9 +23,12 @@ export interface Light {
   uTime: { value: number };
   /** The light in rooms: daylight that comes in, and lamps by night. */
   uIndoor: { value: THREE.Color };
+  /** The way to the sun, and how strongly it shines through windows onto floors: nothing at night and under cloud. */
+  uToSun: { value: THREE.Vector3 };
+  uBeam: { value: THREE.Color };
 }
 
-export const createLight = (): Light => ({ uLit: { value: 0 }, uNight: { value: 0 }, uWet: { value: 0 }, uTime: { value: 0 }, uIndoor: { value: new THREE.Color(1, 1, 1) } });
+export const createLight = (): Light => ({ uLit: { value: 0 }, uShut: { value: 0 }, uNight: { value: 0 }, uWet: { value: 0 }, uTime: { value: 0 }, uIndoor: { value: new THREE.Color(1, 1, 1) }, uToSun: { value: new THREE.Vector3(0, 1, 0) }, uBeam: { value: new THREE.Color(0, 0, 0) } });
 
 /** The doors of so many buildings at once can open. Their leaves are drawn apart then. */
 export const OPEN = 8;
@@ -100,6 +105,7 @@ export function cityMaterial(radius: number, light: Light, name: string, pick: s
         varying vec3 vAt;
         uniform float uEdge;
         uniform float uLit;
+        uniform float uShut;
         uniform float uNight;
         uniform float uWet;
         uniform float uTime;
@@ -212,6 +218,18 @@ const WALL = `
     vec2 smoothly = vec2(vUvs.x, -vAt.y) * 32.0;
     surface = texelOf(vec2(vUvs.x * 32.0, row), dFdx(smoothly), dFdy(smoothly), float(layer));
     ${LAMP_BEHIND}
+    if (storey == 0 && layer >= ${FIRST_FRONT} && layer <= ${LAST_FRONT} && bay != vDoor && luck(ivec3(own, 5, 77)) < uShut) {
+      // After hours a shutter is down before the glass, or half down: there is light under it. The door is left as it is.
+      float to = luck(ivec3(own, 6, 77)) < 0.5 ? 92.0 : 61.0;
+      float x = vUvs.x * 32.0 - float(bay) * 96.0;
+      if (row >= 25.0 && row < to && x >= 3.0 && x < 93.0) {
+        float rib = mod(floor(row), 4.0);
+        float near = 1.0 - smoothstep(0.3, 1.0, abs(dFdy(smoothly.y)) + abs(dFdx(smoothly.y)));
+        vec3 metal = luck(ivec3(own, 7, 77)) < 0.5 ? vec3(0.21, 0.246, 0.279) : luck(ivec3(own, 8, 77)) < 0.5 ? vec3(0.23, 0.31, 0.29) : vec3(0.4, 0.355, 0.265);
+        surface = vec4(metal * mix(0.86, rib < 1.0 ? 1.18 : rib > 2.5 ? 0.55 : 0.92, near) * (row > to - 3.0 ? 0.5 : 1.0), 0.0);
+        shine = vec3(0.0);
+      }
+    }
     shine += surface.rgb * max(surface.a * 2.0 - 1.0, 0.0) * uNight * 1.6;
     // Dirt from the street, and the shade where a wall meets the ground.
     surface.rgb *= mix(0.72, 1.0, smoothstep(0.0, 0.9, floor(vAt.y * 16.0) / 16.0));
@@ -587,6 +605,15 @@ const ROOM = `
     }
     surface = texelOf(at, dx, dy, float(vTiles.x));
     if (vMore.z == ${SURFACE.cutout} && surface.a < 0.25) discard;
+    if (vMore.x > 0) {
+      // The marks of its years, one of two tiles for each three metres, and now and then the other way round. The more there are of them the older it is.
+      bool upright = vMore.z == ${SURFACE.wall};
+      float which = luck(upright ? ivec3(int(floor(vUvs.x / 3.0)), int(vFacts.z + 0.5), 71) : ivec3(ivec2(floor(vUvs)), 72));
+      if (fract(which * 7.0) < 0.5) at.x = -at.x;
+      vec4 mark = texelOf(at, dx, dy, float(upright ? (which < 0.5 ? ${insideIndex('wear-wall-a')} : ${insideIndex('wear-wall-b')}) : (which < 0.5 ? ${insideIndex('wear-floor-a')} : ${insideIndex('wear-floor-b')})));
+      float years = 1.0 - float(vMore.x) / 255.0;
+      surface.rgb = mix(surface.rgb, mark.rgb, 0.5 * smoothstep(years - 0.05, years + 0.05, mark.a) * step(0.01, mark.a));
+    }
     if (vInside > 0.5) surface = vec4(0.02, 0.018, 0.024, 0.0);
     //stairs
     vec3 way = abs(normalize(cross(dFdx(vAt), dFdy(vAt))));
@@ -654,6 +681,13 @@ const FURNITURE = `
       lit = max(surface.a * 2.0 - 1.0, 0.0) * step(float(vMore.y) / 255.0, uLit) * uNight;
     }
     surface.rgb *= mix(vTint * 1.35, vec3(1.0), own);
+    if (vMore.z > 0) {
+      // Faded, and chipped where one is near enough to see it.
+      float worn = float(vMore.z) / 255.0;
+      vec2 wide = abs(dFdx(at)) + abs(dFdy(at));
+      surface.rgb *= mix(vec3(1.0), vec3(0.93, 0.89, 0.82), worn);
+      surface.rgb *= 1.0 - step(luck(ivec3(ivec2(floor(at)), vTiles.x)), worn * 0.13) * (1.0 - smoothstep(0.6, 1.6, max(wide.x, wide.y))) * 0.3;
+    }
     vec3 way = abs(normalize(cross(dFdx(vAt), dFdy(vAt))));
     float side = way.y > 0.6 ? 1.06 : mix(0.74, 0.88, way.x * way.x);
     shine += surface.rgb * uIndoor * side * poolAt(vAt.xz) * (1.0 - lit) + surface.rgb * vec3(1.0, 0.84, 0.6) * lit * 1.5;
@@ -709,6 +743,59 @@ export function lampMaterial(light: Light): THREE.ShaderMaterial {
         if (far > 1.0 || vLamp > uLit) discard;
         float level = floor((1.0 - far) * 6.0 + 0.5) / 6.0;
         gl_FragColor = vec4(vec3(1.0, 0.62, 0.3) * level * level * 0.34 * uNight, 1.0);
+      }`,
+  });
+}
+
+/** The sun on a floor, through the window that a corner names, by the same rule as `sunOn` in `src/sim/building/sunspots.ts`. The floor under it grows lighter. */
+export function beamMaterial(light: Light): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { uToSun: light.uToSun, uBeam: light.uBeam },
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.DstColorFactor,
+    blendDst: THREE.OneFactor,
+    vertexShader: `
+      attribute vec4 ends;
+      attribute vec3 edges;
+      flat varying vec4 vEnds;
+      flat varying vec3 vEdges;
+      varying vec2 vSpot;
+      void main() {
+        vEnds = ends;
+        vEdges = edges;
+        vSpot = position.xz;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform vec3 uToSun;
+      uniform vec3 uBeam;
+      flat varying vec4 vEnds;
+      flat varying vec3 vEdges;
+      varying vec2 vSpot;
+      void main() {
+        float level = length(uToSun.xz);
+        float rise = uToSun.y / level;
+        if (rise <= max(0.0, vEdges.z)) discard;
+        vec2 way = uToSun.xz / level;
+        // Whole texels.
+        vec2 at = (floor(vSpot * 32.0) + 0.5) / 32.0;
+        vec2 wall = vEnds.zw - vEnds.xy;
+        float across = way.x * wall.y - way.y * wall.x;
+        if (abs(across) < 1e-4) discard;
+        vec2 to = vEnds.xy - at;
+        float far = (to.x * wall.y - to.y * wall.x) / across;
+        float along = (to.x * way.y - to.y * way.x) / across;
+        float up = far * rise;
+        if (far <= 0.0 || along < 0.0 || along > 1.0 || up < vEdges.x || up > vEdges.y) discard;
+        // The frame around the glass, and one bar for so many metres of it.
+        float wide = length(wall);
+        float panes = max(1.0, floor(wide / 1.3 + 0.5));
+        float bar = abs(fract(along * panes + 0.5) - 0.5) * wide / panes;
+        if (bar < 0.04 || up < vEdges.x + 0.05 || up > vEdges.y - 0.05) discard;
+        gl_FragColor = vec4(uBeam * (1.0 - smoothstep(2.5, 5.2, abs(dot(at - vEnds.xy, vec2(-wall.y, wall.x)) / wide))), 1.0);
       }`,
   });
 }

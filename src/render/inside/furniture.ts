@@ -22,7 +22,7 @@ const REACH: Record<Quality, number> = { high: 20, medium: 13, low: 9 };
 /** Patches that are drawn at most, the nearest: each is two calls, one for its things and one for what lies under them. */
 const MOST: Record<Quality, number> = { high: 34, medium: 12, low: 8 };
 /** The floor of a room lies this much over the foot of its storey. */
-const LIES = FLOOR + 0.012;
+export const LIES = FLOOR + 0.012;
 /** Metres around a lamp that it shines: `lampMaterial` has the same. */
 const SHINES = 2.6;
 /** So many meshes of light and they are joined. */
@@ -34,6 +34,8 @@ export interface Things {
   plan: FloorPlan;
   /** For each room when its lamps are on: they are once this share of windows in the city is lit. */
   lamps: readonly number[];
+  /** For each room how worn what stands in it is. */
+  wear: readonly number[];
   base: number;
   top: number;
   walls: readonly Standing[];
@@ -284,7 +286,7 @@ export class Furniture {
   private write(work: Work): boolean {
     const { items } = work;
     const { positions, uvs, tiles, more, tints, building, indexes } = work.into;
-    const { base, lamps } = this.things;
+    const { base, lamps, wear } = this.things;
     const until = work.into.corner + AT_ONCE;
     while (work.at < items.length && work.into.corner < until) {
       const { p, piece, model, number, cut } = items[work.at++] as Item;
@@ -293,7 +295,9 @@ export class Furniture {
       const first = work.into.corner;
       const colour = colourOfFinish(piece, p.finish);
       const [r, g, b] = colour as [number, number, number];
-      const lamp = Math.round((lamps[p.room] ?? 1) * 255);
+      // What was left on shines whether or not there is a lamp.
+      const lamp = piece.on ? 0 : Math.round((lamps[p.room] ?? 1) * 255);
+      const old = Math.round((wear[p.room] ?? 0) * 255);
       for (let i = 0; i < n; i++) {
         const [x, y, z] = [model.positions[i * 3] as number, model.positions[i * 3 + 1] as number, model.positions[i * 3 + 2] as number];
         const k = first + i;
@@ -305,6 +309,7 @@ export class Furniture {
         tiles[k] = model.layers[i] as number;
         more[k * 4] = model.cards[i] as number;
         more[k * 4 + 1] = lamp;
+        more[k * 4 + 2] = old;
         more[k * 4 + 3] = cut;
         tints[k * 4] = r;
         tints[k * 4 + 1] = g;

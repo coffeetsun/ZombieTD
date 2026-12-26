@@ -117,7 +117,7 @@ export const WORK_EXTRAS: Partial<Record<Role, readonly PieceId[]>> = {
   changing: ['locker', 'bench-locker', 'basin', 'laundry-basket'],
   stock: ['wall-cartons', 'boxes', 'roll-cage', 'pallet', 'wall-cartons', 'box', 'hand-truck'],
   clinic: ['chairs-row', 'plant-tall', 'water-cooler', 'shelf-magazines', 'chair-pad', 'medicine-cupboard', 'toy-box'],
-  consult: ['medicine-cupboard', 'filing-cabinet', 'chair-pad', 'scales', 'basin', 'plant'],
+  consult: ['medicine-cupboard', 'filing-cabinet', 'chair-pad', 'scales', 'basin', 'plant', 'coat-stand', 'trolley-steel', 'bookcase', 'cabinet-low', 'screen-fold', 'bin-paper'],
   treat: ['medicine-cupboard', 'trolley-steel', 'wall-linen', 'chair-pad', 'scales'],
   passage: ['extinguisher', 'plant', 'boxes'],
 };

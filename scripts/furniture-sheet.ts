@@ -18,6 +18,7 @@ import { SMALL_PIECES } from '../src/content/pieces/small.ts';
 import { STATION_PIECES } from '../src/content/pieces/station.ts';
 import { WARD_PIECES } from '../src/content/pieces/ward.ts';
 import { WORK_PIECES } from '../src/content/pieces/work.ts';
+import { TRACE_PIECES } from '../src/content/pieces/traces.ts';
 import { TERMINAL_PIECES } from '../src/content/pieces/terminal.ts';
 import { WORKS_PIECES } from '../src/content/pieces/works.ts';
 import { inRamp, PALETTE, type RampName } from '../src/content/palette.ts';
@@ -26,12 +27,12 @@ import { defaultLook } from '../src/sim/person/look.ts';
 
 /**
  * Every piece of furniture on one picture beside the person, seen as in a room:
- * `node scripts/furniture-sheet.ts [out folder] [pixels a metre] [part of a name, or home, block, shelves, shop, food, work, ward, station, office, school, hotel, mall, works, terminal, public, small]`. It draws the models itself, without a browser.
+ * `node scripts/furniture-sheet.ts [out folder] [pixels a metre] [part of a name, or home, block, shelves, shop, food, work, ward, station, office, school, hotel, mall, works, terminal, public, small, traces]`. It draws the models itself, without a browser.
  */
 const [folder = 'out', scaleText = '64', only = ''] = process.argv.slice(2);
 const SCALE = Number(scaleText);
 const [CELL_W, CELL_H, COLS] = [Math.round(3.4 * SCALE), Math.round(3 * SCALE), 9];
-const SUBJECTS: Readonly<Record<string, object>> = { home: HOME_PIECES, block: BLOCK_PIECES, shelves: SHELVES, shop: SHOP_PIECES, food: FOOD_PIECES, work: WORK_PIECES, ward: WARD_PIECES, station: STATION_PIECES, office: OFFICE_PIECES, school: SCHOOL_PIECES, hotel: HOTEL_PIECES, mall: MALL_PIECES, works: WORKS_PIECES, terminal: TERMINAL_PIECES, public: PUBLIC_PIECES, small: SMALL_PIECES };
+const SUBJECTS: Readonly<Record<string, object>> = { home: HOME_PIECES, block: BLOCK_PIECES, shelves: SHELVES, shop: SHOP_PIECES, food: FOOD_PIECES, work: WORK_PIECES, ward: WARD_PIECES, station: STATION_PIECES, office: OFFICE_PIECES, school: SCHOOL_PIECES, hotel: HOTEL_PIECES, mall: MALL_PIECES, works: WORKS_PIECES, terminal: TERMINAL_PIECES, public: PUBLIC_PIECES, small: SMALL_PIECES, traces: TRACE_PIECES };
 const ids = PIECES.filter((id) => (SUBJECTS[only] ? id in (SUBJECTS[only] as object) : id.includes(only)) && id !== 'figure');
 const wide = CELL_W * COLS;
 const high = CELL_H * Math.ceil(ids.length / COLS);

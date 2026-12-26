@@ -74,6 +74,16 @@ export function skyAt(minute: number, weather: Weather): Sky {
   };
 }
 
+/** Hours: shops begin to close, the last that close have, and the first and the last open again. Some never close. */
+const [CLOSING, CLOSED, OPENING, OPEN] = [20, 23, 6.5, 8.5];
+const CLOSE = 0.55;
+/** The share of shopfronts with their shutter down, all of it or half. */
+export function shutAt(minute: number): number {
+  const hour = (((minute / 60) % 24) + 24) % 24;
+  if (hour >= CLOSING) return CLOSE * Math.min(1, (hour - CLOSING) / (CLOSED - CLOSING));
+  return hour < OPENING ? CLOSE : CLOSE * Math.max(0, (OPEN - hour) / (OPEN - OPENING));
+}
+
 /** The first sky with this share of the second in it. Lamps are those of the first. */
 export function blendSky(a: Sky, b: Sky, share: number): Sky {
   const colour = (key: 'sun' | 'sky' | 'ground' | 'zenith' | 'fog'): Colour => mixed(a[key], b[key], share);

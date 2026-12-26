@@ -118,7 +118,7 @@ export function wingOn(plan: FloorPlan, frame: Frame, seed: number): WingOn | nu
   const turn = (): number => luck.int(0, 59);
   const style = house === 'hotel' ? STYLES[hotelOf(frame, seed).style] : {};
   // A whole house buys the same of everything; each floor has walls of its own.
-  const people: Household = { who: 'one', tidy: luck.pick([1, 1, 2] as const), wealth: 1, era: 'new', wood: turn(), cloth: turn(), paint: turn(), wall: turn() + (house === 'hotel' || house === 'mall' ? 0 : Math.abs(plan.floor)), floor: turn(), tiles: turn(), ...style };
+  const people: Household = { who: 'one', tidy: luck.pick([1, 1, 2] as const), wealth: 1, era: frame.age.era, wear: frame.age.wear, habits: null, wood: turn(), cloth: turn(), paint: turn(), wall: turn() + (house === 'hotel' || house === 'mall' ? 0 : Math.abs(plan.floor)), floor: turn(), tiles: turn(), ...style };
   // Under a shop lies what it sells.
   const sells = house === 'below' && lets(frame.kind) ? [...frame.tenants.doors.values()][0]?.trade : undefined;
   const trade: Deals = sells ?? (house === 'station' ? (frame.station ?? 'police') : house);

@@ -5,12 +5,14 @@ import { contains } from '../../core/poly.ts';
 import { type City, geometryOf, warmUp } from '../city/build.ts';
 import type { Placed } from '../../sim/building/furnish.ts';
 import type { Pools } from '../../sim/building/pools.ts';
-import { buildingMaterial, footMaterial, furnitureMaterial, type Inner, lampMaterial, roomMaterial } from '../city/material.ts';
+import { PANE_SIZE, type Sunspots } from '../../sim/building/sunspots.ts';
+import { beamMaterial, buildingMaterial, footMaterial, furnitureMaterial, type Inner, lampMaterial, roomMaterial } from '../city/material.ts';
 import type { Quality } from '../quality.ts';
-import { Furniture, type Laid, layOut, nothingLaid } from './furniture.ts';
+import { Furniture, type Laid, layOut, LIES, nothingLaid } from './furniture.ts';
 import type { Standing } from '../../sim/building/insideMesh.ts';
 import { hangingToCut, wallsToCut, WallLevels, WHOLE } from './cut.ts';
 import { DoorLeaves, InnerLeaves } from './doors.ts';
+import { type CarNow, LiftSigns } from './lifts.ts';
 
 /** A floor as `game` hands it over. */
 export interface FloorToDraw {
@@ -26,6 +28,8 @@ export interface FloorToDraw {
   lamps: readonly number[];
   /** Where the lamps of its large halls shine. */
   pools: Pools | null;
+  /** The floor behind its windows, for the sun. */
+  sunspots: Sunspots | null;
 }
 
 /** Where the person is, and which floor of which building is looked at. Null outside. */
@@ -35,6 +39,13 @@ export interface Looking {
   z: number;
   inside: { building: number; floor: number } | null;
 }
+
+/** Where the cars of all lifts are, and the core of the one that somebody rides in just now. */
+export interface Lifts {
+  car(building: number, core: number): CarNow;
+  riding: number | null;
+}
+const STILL: Lifts = { car: () => ({ at: 0, way: 0 }), riding: null };
 
 const ACROSS = 128;
 
@@ -52,6 +63,24 @@ function poolTexture(pools: Pools | null): Pick<Inner, 'pools' | 'box'> {
   return { pools: texture, box: new THREE.Vector4(x0, z0, wide, high) };
 }
 
+/** The floor behind the windows, a hair over it. */
+function beamGeometry({ at, pane, panes, indexes }: Sunspots, y: number): THREE.BufferGeometry {
+  const corners = at.length / 2;
+  const [positions, ends, edges] = [new Float32Array(corners * 3), new Float32Array(corners * 4), new Float32Array(corners * 3)];
+  for (let i = 0; i < corners; i++) {
+    positions.set([at[i * 2] as number, y, at[i * 2 + 1] as number], i * 3);
+    const first = (pane[i] as number) * PANE_SIZE;
+    ends.set(panes.subarray(first, first + 4), i * 4);
+    edges.set(panes.subarray(first + 4, first + PANE_SIZE), i * 3);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('ends', new THREE.BufferAttribute(ends, 4));
+  geometry.setAttribute('edges', new THREE.BufferAttribute(edges, 3));
+  geometry.setIndex(indexes);
+  return geometry;
+}
+
 /** One floor of one building on the screen. */
 class FloorView {
   readonly group = new THREE.Group();
@@ -60,7 +89,10 @@ class FloorView {
   private readonly stairs: THREE.Mesh | null;
   private readonly street: DoorLeaves | null;
   private readonly lifts: DoorLeaves | null;
+  private readonly signs: LiftSigns | null;
   private readonly inner: InnerLeaves | null;
+  private readonly beams: THREE.Mesh | null;
+  private readonly light: City['light'];
   private readonly told: Inner;
   private readonly levels: WallLevels;
   private readonly texture: THREE.DataTexture;
@@ -84,7 +116,7 @@ class FloorView {
     // With room for all the high things that may still come: there is hardly one to a square metre.
     const area = mesh.plan.rooms.reduce((s, r) => s + r.area, 0);
     const rows = Math.ceil((mesh.walls.length + data.things.length + area * 0.7 + 60) / ACROSS);
-    this.laid = nothingLaid({ plan: mesh.plan, lamps: data.lamps, base: data.base, top: data.top, walls: mesh.walls }, ACROSS * rows);
+    this.laid = nothingLaid({ plan: mesh.plan, lamps: data.lamps, wear: mesh.wear, base: data.base, top: data.top, walls: mesh.walls }, ACROSS * rows);
     this.standing = [...mesh.walls];
     this.levels = new WallLevels(this.standing, ACROSS * rows);
     this.texture = new THREE.DataTexture(this.levels.levels, ACROSS, rows, THREE.RedFormat, THREE.FloatType);
@@ -118,11 +150,20 @@ class FloorView {
     this.lifts = leaves(true, plain);
     const things = furnitureMaterial(radius, light, this.told);
     this.materials.push(things);
+    const cars = mesh.leaves.filter((l) => l.core !== undefined);
+    this.signs = cars.length > 0 ? new LiftSigns(cars, data.cores, mesh.walls, data.top - data.base, things) : null;
+    if (this.signs) this.group.add(this.signs.mesh);
     this.inner = mesh.inner.length > 0 ? new InnerLeaves(mesh.inner, things) : null;
     if (this.inner) this.group.add(this.inner.mesh);
     const materials = { things, shade: footMaterial(), glow: lampMaterial(light) };
     Object.assign(materials.shade, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
     this.materials.push(materials.shade, materials.glow);
+    this.light = light;
+    this.beams = data.sunspots && data.sunspots.indexes.length > 0 ? add(beamGeometry(data.sunspots, data.base + LIES + 0.004), beamMaterial(light)) : null;
+    if (this.beams) {
+      this.beams.renderOrder = 1;
+      this.materials.push(this.beams.material as THREE.Material);
+    }
     this.furniture = new Furniture(this.laid.things, materials);
     this.group.add(this.furniture.group);
     this.takeIn();
@@ -143,7 +184,7 @@ class FloorView {
     return this.data.mesh.plan.rooms.find((r) => contains([r.ring, ...r.holes], x, z))?.id ?? null;
   }
 
-  update(camera: THREE.Vector3, at: Looking, cityTop: number, dt: number, riding: boolean, quality: Quality, night: number): void {
+  update(camera: THREE.Vector3, at: Looking, cityTop: number, dt: number, lifts: Lifts, quality: Quality, night: number): void {
     const { building, floor } = this.data;
     const here = at.inside?.building === building;
     const seen = here && at.inside?.floor === floor;
@@ -157,12 +198,17 @@ class FloorView {
     if (changed) this.texture.needsUpdate = true;
     if (this.stairs?.visible) this.cutStairs(camera, at);
     this.street?.update(at, dt);
-    this.lifts?.update(at, dt, riding);
+    this.lifts?.update(at, dt, (core) => lifts.riding === null && lifts.car(building, core).at === floor);
+    if (this.signs) {
+      this.signs.mesh.visible = seen;
+      if (seen) this.signs.update((core) => lifts.car(building, core), lifts.riding);
+    }
     if (this.inner) {
       this.inner.mesh.visible = !below;
       this.inner.update(at, dt);
     }
     this.furniture.group.visible = !below;
+    if (this.beams) this.beams.visible = !below && quality !== 'low' && this.light.uBeam.value.r > 0.01;
     if (!below) this.furniture.update(at, camera.distanceTo(new THREE.Vector3(at.x, at.y, at.z)), quality, night, dt === Infinity);
   }
 
@@ -200,9 +246,10 @@ class FloorView {
 
   dispose(): void {
     this.stairTexture.dispose();
-    for (const m of [this.rooms, this.shell, this.stairs]) m?.geometry.dispose();
+    for (const m of [this.rooms, this.shell, this.stairs, this.beams]) m?.geometry.dispose();
     this.street?.dispose();
     this.lifts?.dispose();
+    this.signs?.dispose();
     this.inner?.dispose();
     this.furniture.dispose();
     for (const m of this.materials) m.dispose();
@@ -245,7 +292,7 @@ export class InsideView {
   }
 
   /** One frame: `floors` are all that there are. */
-  update(floors: readonly FloorToDraw[], camera: THREE.Vector3, at: Looking, dt: number, riding = false): void {
+  update(floors: readonly FloorToDraw[], camera: THREE.Vector3, at: Looking, dt: number, lifts: Lifts = STILL): void {
     for (const [data, view] of this.views) {
       if (floors.includes(data)) continue;
       this.group.remove(view.group);
@@ -259,7 +306,7 @@ export class InsideView {
       this.group.add(view.group);
     }
     this.enter(floors, at);
-    for (const view of this.views.values()) view.update(camera, at, this.city.topOf(view.data.building), dt, riding, this.city.level(), this.city.night());
+    for (const view of this.views.values()) view.update(camera, at, this.city.topOf(view.data.building), dt, lifts, this.city.level(), this.city.night());
   }
 
   /** Tells the city what it need not draw, only when that changed. */

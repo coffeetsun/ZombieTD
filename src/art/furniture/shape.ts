@@ -129,4 +129,4 @@ export class Shape {
 }
 
 /** Pictures of what things are made of. Of these a face takes as much as it is large; all others are shown whole. */
-const PLAIN: ReadonlySet<PictureId> = new Set<PictureId>(['wood', 'paint', 'cloth', 'steel', 'iron', 'black', 'white', 'oak', 'pale', 'water', 'soil', 'straw', 'red', 'top-stone', 'cushions', 'board', 'basket', 'brass', 'leaf', 'pane', 'gold', 'sky', 'rubber', 'brown', 'glow', 'jug', 'stripes', 'upright', 'tarmac', 'drum-side', 'concrete', 'stone', 'golden', 'bags-sand', 'boat-side']);
+const PLAIN: ReadonlySet<PictureId> = new Set<PictureId>(['wood', 'paint', 'cloth', 'steel', 'iron', 'black', 'white', 'oak', 'pale', 'water', 'soil', 'straw', 'red', 'top-stone', 'cushions', 'board', 'basket', 'brass', 'leaf', 'pane', 'gold', 'sky', 'rubber', 'brown', 'glow', 'jug', 'stripes', 'upright', 'tarmac', 'drum-side', 'concrete', 'stone', 'golden', 'bags-sand', 'boat-side', 'gingham', 'tiles-small']);

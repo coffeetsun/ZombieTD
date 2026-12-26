@@ -11,6 +11,8 @@ import { stairsMesh } from '../sim/building/stairsMesh.ts';
 import type { Placed } from '../sim/building/furnish.ts';
 import { litOf } from '../sim/building/lamps.ts';
 import { type Pools, poolsOf } from '../sim/building/pools.ts';
+import { type Sunspots, sunspotSteps } from '../sim/building/sunspots.ts';
+import { windowsOf } from '../sim/building/windows.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import type { WalkMap } from '../sim/city/walk.ts';
 import type { Building, PlaceFile } from '../sim/place/shape.ts';
@@ -48,6 +50,8 @@ export interface LiveFloor {
   lamps: readonly number[];
   /** Where the lamps of its large halls shine. */
   pools: Pools | null;
+  /** The floor behind its windows, for the sun. */
+  sunspots: Sunspots | null;
 }
 
 /** The floors that are there when this one is looked at: it, the one above and the one below. */
@@ -145,9 +149,10 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     const mesh = yield* insideSteps(plan, h.house.frame, storey, kind, seed, isLarge(plan) ? [] : h.house.things(floor));
     const lamps = litOf(plan, h.house.frame, seed);
     const pools = yield* poolsOf(plan, lamps);
+    const sunspots = floor < 0 ? null : yield* sunspotSteps(place, h.house.frame, plan, windowsOf(h.house.frame, plan));
     // While this waited somebody went away, and the plan was let go of. It begins again.
     if (h.house.known(floor) !== plan) return;
-    h.live.set(floor, { building, floor, base: storey.base, top: storey.base + storey.height, mesh, stairs: stairsMesh(h.house.frame, storey), cores: h.house.frame.cores, things: h.house.things(floor), lamps, pools });
+    h.live.set(floor, { building, floor, base: storey.base, top: storey.base + storey.height, mesh, stairs: stairsMesh(h.house.frame, storey), cores: h.house.frame.cores, things: h.house.things(floor), lamps, pools, sunspots });
     list = null;
   }
 

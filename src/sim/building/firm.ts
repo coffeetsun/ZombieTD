@@ -35,7 +35,7 @@ export function firmsOn(plan: FloorPlan, frame: Frame, seed: number): Firm[] {
     const n = out.length;
     // Each colour goes on by a step of its own from floor to floor, so that no two floors one over the other are alike.
     const turn = (i: number, by: number): number => (base[i] as number) + n + floor * by;
-    out.push({ type, main: main.id, rooms, people: { who: 'one', tidy: own.pick(TIDY[type] ?? [1, 1, 2]), wealth: WEALTH[type] ?? 1, era: 'new', wood: turn(0, 1), cloth: turn(1, 3), paint: turn(2, 2), wall: turn(3, 1), floor: turn(4, 2), tiles: turn(5, 1) } });
+    out.push({ type, main: main.id, rooms, people: { who: 'one', tidy: own.pick(TIDY[type] ?? [1, 1, 2]), wealth: WEALTH[type] ?? 1, era: frame.age.era, wear: Math.min(1, frame.age.wear * (0.3 + 0.9 * own.fork('wear').next())), habits: null, wood: turn(0, 1), cloth: turn(1, 3), paint: turn(2, 2), wall: turn(3, 1), floor: turn(4, 2), tiles: turn(5, 1) } });
   };
   if (plan.rule === 'bare') {
     kept(plan, frame, add);

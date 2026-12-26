@@ -4,6 +4,7 @@ import type { FloorPlan } from '../../src/sim/building/plan.ts';
 import { runAll } from '../../src/core/steps.ts';
 import { furnishing } from '../../src/sim/building/furnish.ts';
 import { isOpen } from '../../src/sim/building/ground.ts';
+import { pairsOf, type Unit, unitsOn } from './sameness.ts';
 import { planFloor } from '../../src/sim/building/rules/index.ts';
 import type { Building } from '../../src/sim/place/shape.ts';
 import { addBlock, type Blocks, inWords, noBlocks, shareOut } from './blocks.ts';
@@ -48,6 +49,8 @@ export const SAMPLES: Record<Landmark, Sampled> = {
 
 /** Rules that give every end of a room a door. */
 const OPENED: ReadonlySet<string> = new Set(['offices', 'school', 'hotel', 'mall', 'works', 'terminal', 'decks', 'publics', 'under']);
+/** No two rooms of a kind share more of their things, places and colours. */
+const ALIKE = 0.6;
 /** Square metres. */
 const [VAST, HUGE] = [2500, 10_000];
 
@@ -65,6 +68,8 @@ export interface Swept {
   /** Rooms with an end that nobody can walk to, large rooms with nothing in them, and floors of schools above the ground with a stair that is only found through a room. */
   halves: string[];
   empty: string[];
+  /** Rooms of one kind that are too much alike, on one floor or on floors beside each other. */
+  alike: string[];
   schools: string[];
   /** Shops of malls, those of them that no concourse goes past, and floors of malls with those whose concourses do not lead to every stair. */
   malls: { shops: number; away: string[]; floors: number; apart: string[] };
@@ -112,7 +117,7 @@ export function sweep(name: Landmark, group: Group, part = 0, parts = 1): Swept 
   // All houses are in one group, and in its first part: what is asked of them is asked of all of them together.
   const isHouse = (i: number): boolean => buildings[i]?.kind === 'house';
   const groupOf = (i: number): Group => (furnish.has(i) || block.has(i) || (isHouse(i) && SAMPLES[name].homes) ? (isHome(buildings[i] as Building) ? 'homes' : 'others') : 'rest');
-  const out: Swept = { walked: noFloors(), furnished: noFurniture(), blocks: noBlocks(), houses: { count: 0, awkward: [] }, stores: [], open: { count: 0, shut: [], lived: [] }, halves: [], empty: [], schools: [], malls: { shops: 0, away: [], floors: 0, apart: [] } };
+  const out: Swept = { walked: noFloors(), furnished: noFurniture(), blocks: noBlocks(), houses: { count: 0, awkward: [] }, stores: [], open: { count: 0, shut: [], lived: [] }, halves: [], empty: [], alike: [], schools: [], malls: { shops: 0, away: [], floors: 0, apart: [] } };
   const { kinds } = SAMPLES[name];
   const own = buildings.flatMap((b, i) => (groupOf(i) === group && (!kinds || kinds.includes(b.kind)) ? [i] : []));
   const [houses, larger] = [true, false].map((is) => own.filter((i) => isHouse(i) === is)) as [number[], number[]];
@@ -125,6 +130,8 @@ export function sweep(name: Landmark, group: Group, part = 0, parts = 1): Swept 
     if ((storeys[0]?.area ?? 0) < 2) return;
     const above = storeys.filter((s) => s.floor > 0);
     const plans: FloorPlan[] = [];
+    /** What is on the floor below, for holding this one against it. */
+    let under: Unit[] = [];
     for (const s of storeys) {
       // Floors that are alike differ only by luck: a tower's every third will do. Of what is as large as a mall, and
       // takes as long, there are the ground, the middle and the top, and of the largest not even that.
@@ -150,6 +157,9 @@ export function sweep(name: Landmark, group: Group, part = 0, parts = 1): Swept 
       if (OPENED.has(plan.rule)) out.halves.push(...halves.map((id) => `${at}: ${plan.rooms[id]?.use} ${id}`));
       if (fill) addFurnished(out.furnished, plan, frame, i, () => {
         const full = runAll(furnishing(plan, frame, 1));
+        const units = unitsOn(plan, frame, 1, full.placed);
+        for (const { role, sameness, a, b } of pairsOf([...units, ...under])) if (sameness > ALIKE && (a.floor === plan.floor || b.floor === plan.floor)) out.alike.push(`${role}: ${i}/${a.floor}/${a.room} and ${b.floor}/${b.room} by ${sameness.toFixed(2)}`);
+        under = units;
         // Most of a landing is its stair.
         for (const r of plan.rooms) if (r.area > (r.use === 'landing' ? 20 : 14) && (full.patterns.has(r.id) || isPurpose(r.use)) && !full.placed.some((p) => p.room === r.id)) out.empty.push(`${at}: ${r.use} of ${r.area.toFixed(0)} m²`);
         return full;

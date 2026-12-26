@@ -6,6 +6,8 @@ import type { InsideFloor, InsideWall } from './surfaces.ts';
 export interface RoomLook {
   wall: InsideWall;
   floor: InsideFloor;
+  /** From 0 to 1: how far the wall is stained and the floor worn. */
+  wear?: number;
 }
 
 /** A building's own rooms, its halls and corridors, and the shops on its ground floor. */

@@ -11,6 +11,7 @@ import { SHELVES } from './pieces/shelves.ts';
 import { SHOP_PIECES } from './pieces/shop.ts';
 import { SMALL_PIECES } from './pieces/small.ts';
 import { STATION_PIECES } from './pieces/station.ts';
+import { TRACE_PIECES } from './pieces/traces.ts';
 import { WARD_PIECES } from './pieces/ward.ts';
 import { TERMINAL_PIECES } from './pieces/terminal.ts';
 import { WORK_PIECES } from './pieces/work.ts';
@@ -33,6 +34,7 @@ export const FURNITURE = {
   ...TERMINAL_PIECES,
   ...PUBLIC_PIECES,
   ...SMALL_PIECES,
+  ...TRACE_PIECES,
 } as const satisfies Record<string, Piece>;
 
 export type PieceId = keyof typeof FURNITURE;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createRng } from '../core/rng.ts';
 import type { Quality } from './quality.ts';
+import { type Without, WITHOUT } from './city/material.ts';
 
 /** Drops in the air at each level. At Low rain is only the wet ground and the haze. */
 export const DROPS: Record<Quality, number> = { high: 1500, medium: 600, low: 0 };
@@ -10,15 +11,42 @@ const BOX = 28;
 /** Splashes are drawn this far around the person. */
 const AROUND = 26;
 
+/**
+ * Nothing falls where somebody is inside: not within the walls of the building they are in, and not in the air before it
+ * either, where it would look as if it rained in the rooms. What falls beyond the windows is seen.
+ */
+const COVERED = `
+  bool within(vec2 p) {
+    bool odd = false;
+    for (int i = 0, j = uCorners - 1; i < uCorners; j = i++) {
+      vec2 a = uWithout[i], b = uWithout[j];
+      if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) odd = !odd;
+    }
+    return odd;
+  }
+  bool covered(vec3 at) {
+    if (uCorners == 0) return false;
+    if (within(at.xz)) return true;
+    float down = uEye.y - at.y;
+    if (down < 0.05) return false;
+    // Where the sight over it comes down to the floor, and to the tops of the walls.
+    float low = uFrom + 0.2;
+    vec2 way = (at.xz - uEye.xz) / down;
+    return (at.y > low && within(uEye.xz + way * (uEye.y - low))) || (at.y > low + 2.7 && within(uEye.xz + way * (uEye.y - low - 2.7)));
+  }`;
+
 /** Rain: streaks that fall around the camera, and where they hit the ground around the person. */
 export class Rain {
   readonly group = new THREE.Group();
   private readonly streaks: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   private readonly splashes: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   private readonly uniforms = { uTime: { value: 0 }, uHard: { value: 0 }, uCamera: { value: new THREE.Vector3() }, uEye: { value: new THREE.Vector3() }, uFocus: { value: new THREE.Vector3() }, uTint: { value: new THREE.Color() } };
+  private readonly without: Without;
   private quality: Quality = 'high';
 
-  constructor() {
+  /** `without` is the outline that no rain falls in: that of the building somebody is in. */
+  constructor(without: Without) {
+    this.without = without;
     this.streaks = this.many(
       DROPS.high,
       `
@@ -30,7 +58,7 @@ export class Rain {
         vec3 way = normalize(fall);
         vec3 side = normalize(cross(way, at - uEye));
         // Asked of the whole drop, or half of it would be sent away and the other half stay.
-        bool gone = at.y < 0.3 || spot.z > uHard || distance(at, uEye) < 2.5;
+        bool gone = at.y < 0.3 || spot.z > uHard || distance(at, uEye) < 2.5 || covered(at);
         float far = distance(at, uEye);
         at += way * position.y * 0.55 + side * position.x * (0.008 + far * 0.0009);
         vEnd = position.y + 0.5;
@@ -58,7 +86,7 @@ export class Rain {
         vAt = position.xy;
         vec3 place = vec3(at.x + position.x * 0.24, 0.17, at.y + position.y * 0.24);
         gl_Position = projectionMatrix * viewMatrix * vec4(place, 1.0);
-        if (vAge > 0.5 || spot.x > uHard) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        if (vAge > 0.5 || spot.x > uHard || covered(place)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }`,
       `
       varying vec2 vAt;
@@ -83,8 +111,8 @@ export class Rain {
     geometry.setIndex([0, 1, 2, 0, 2, 3]);
     geometry.setAttribute('spot', new THREE.InstancedBufferAttribute(Float32Array.from({ length: count * 3 }, () => luck.next()), 3));
     geometry.instanceCount = count;
-    const uniforms = `uniform float uTime;\nuniform float uHard;\nuniform vec3 uCamera;\nuniform vec3 uEye;\nuniform vec3 uFocus;\nuniform vec3 uTint;\n`;
-    const material = new THREE.ShaderMaterial({ uniforms: this.uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: `attribute vec3 spot;\n${uniforms}${vertex}`, fragmentShader: `${uniforms}${fragment}` });
+    const uniforms = `uniform float uTime;\nuniform float uHard;\nuniform vec3 uCamera;\nuniform vec3 uEye;\nuniform vec3 uFocus;\nuniform vec3 uTint;\nuniform vec2 uWithout[${WITHOUT}];\nuniform int uCorners;\nuniform float uFrom;\n`;
+    const material = new THREE.ShaderMaterial({ uniforms: { ...this.uniforms, uWithout: { value: this.without.corners }, uCorners: this.without.count, uFrom: this.without.from }, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: `attribute vec3 spot;\n${uniforms}${COVERED}${vertex}`, fragmentShader: `${uniforms}${fragment}` });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.frustumCulled = false;
     mesh.renderOrder = 3;

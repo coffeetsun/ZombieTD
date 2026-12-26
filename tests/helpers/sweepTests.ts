@@ -49,6 +49,7 @@ export function sweepTests(name: Landmark, group: 'homes' | 'others' | 'rest', p
       expect(floors).toBeGreaterThan(name === 'kansas-crossroads' ? 0 : 5);
       expect(wrong).toEqual([]);
       expect(all().empty).toEqual([]);
+      expect(all().alike).toEqual([]);
       // A few rooms are too narrow for what belongs in them.
       expect(lack.length, lack.join('\n')).toBeLessThan(Math.max(2, rooms * 0.025));
     }, 240_000);

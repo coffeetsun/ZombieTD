@@ -61,6 +61,8 @@ export interface Leaves {
   outer: number | null;
   /** The door of a flat: its picture is one of the inside's. */
   own?: true;
+  /** For the door of a lift which core it is. */
+  core?: number;
 }
 
 /** The leaf of a door between two rooms. It wears a picture of the furniture's. */
@@ -88,6 +90,8 @@ export interface InsideMesh {
   walls: Standing[];
   leaves: Leaves[];
   inner: InnerLeaf[];
+  /** For each room how worn it is, from 0 to 1. */
+  wear: number[];
 }
 
 /** A door inside is this high, and one for lorries. */
@@ -121,6 +125,9 @@ const wall = (tile: InsideId, base: number, tall: number, cut: number = CUT.foll
   walls: [0, 0, 0, 0],
 });
 const flat = (tile: InsideId, cut: number = CUT.follow): Brush => wall(tile, 0, 3, cut, SURFACE.plain);
+
+/** The same with the marks of its years: `more.x` says how many of them show, and `facts.z` which wall it is, so that no two have the same. */
+const worn = (brush: Brush, look: RoomLook | undefined, n: number): Brush => ({ ...brush, more: [Math.round((look?.wear ?? 0) * 255), 0, brush.more[2], brush.more[3]], facts: [brush.facts[0], brush.facts[1], n, 0] });
 
 class Builder {
   readonly mesh = new MeshBuilder();
@@ -229,7 +236,7 @@ export function* insideSteps(plan: FloorPlan, frame: Frame, storey: Storey, kind
     shell.note();
   }
   yield { done: 1, total: 1 };
-  return { plan, rooms: rooms.done(), shell: shell.done(), walls, leaves, inner };
+  return { plan, rooms: rooms.done(), shell: shell.done(), walls, leaves, inner, wear: looks.map((l) => l.wear ?? 0) };
 
   function onBalcony(w: Wall): boolean {
     return w.rooms.some((r) => plan.rooms[r]?.use === 'balcony');
@@ -264,7 +271,7 @@ export function* insideSteps(plan: FloorPlan, frame: Frame, storey: Storey, kind
     const holes = openings.map((o) => ({ ...o, from: Math.max(o.from, -start), to: Math.min(o.to, long + end) })).filter((o) => o.to > o.from);
     for (const [off, room, way] of faces) {
       const [from, to] = [-startFace, long + endFace];
-      mesh.brush = wall(own(room), base, tall);
+      mesh.brush = worn(wall(own(room), base, tall), looks[room], n);
       for (const [a, b, low, high] of solidIn(from, to, base, top, holes)) {
         if (under && w.outer && low === base && b - a <= COLUMN_LONGEST + OUTER) continue;
         if (way > 0) mesh.wall(...p(a, off), ...p(b, off), low, high, [a, b]);
@@ -387,7 +394,7 @@ export function* insideSteps(plan: FloorPlan, frame: Frame, storey: Storey, kind
     }
     if (door.outer === null) {
       const way = lift === door.a ? 1 : -1;
-      leaves.push({ x: door.x, z: door.z, nx: door.nx * way, nz: door.nz * way, y, width: door.width, high: high - y, kind: 'slide', tile: null, box: { from: 4, to: 92, top: 29 }, tint: [255, 255, 255], luck: [0, 0], wall: walls.length, outer: null });
+      leaves.push({ x: door.x, z: door.z, nx: door.nx * way, nz: door.nz * way, y, width: door.width, high: high - y, kind: 'slide', tile: null, box: { from: 4, to: 92, top: 29 }, tint: [255, 255, 255], luck: [0, 0], wall: walls.length, outer: null, core: plan.rooms[lift as number]?.core ?? -1 });
       return;
     }
     const { dx, dz } = lineOf(w);
@@ -477,7 +484,7 @@ function floorOf(mesh: MeshBuilder, room: Room, look: RoomLook, plan: FloorPlan,
   const triangles = fillRings(rings);
   const filled = triangles ? { rings, triangles } : fillArea(rings, Infinity);
   if (!filled) return;
-  mesh.brush = flat(room.use === 'lift' ? 'lift-floor' : look.floor);
+  mesh.brush = room.use === 'lift' ? flat('lift-floor') : worn(flat(look.floor), look, 0);
   mesh.flat(filled.rings, filled.triangles, y);
 }
 

@@ -7,7 +7,8 @@ export const floorLabel = (floor: number): string => (floor < 0 ? `B${-floor}` :
 export interface LiftPanel {
   readonly element: HTMLElement;
   /** Shows the floors of the lift that somebody is in, the highest first, or nothing. */
-  show(lift: { floors: readonly number[]; floor: number } | null): void;
+  /** While one rides there are no buttons, only which floor goes by and which way. */
+  show(lift: { floors: readonly number[]; floor: number } | null, ride?: { at: number; way: -1 | 0 | 1 } | null): void;
 }
 
 /** The buttons in a lift. */
@@ -19,7 +20,14 @@ export function liftPanel(onChoose: (floor: number) => void): LiftPanel {
   let shown = '';
   return {
     element,
-    show(lift) {
+    show(lift, ride = null) {
+      if (ride) {
+        const now = `${ride.way > 0 ? '▲' : ride.way < 0 ? '▼' : ''} ${floorLabel(Math.round(ride.at))}`;
+        if (now === shown) return;
+        shown = now;
+        element.hidden = false;
+        return void keys.replaceChildren(h('p', 'passing', now));
+      }
       const name = lift ? `${lift.floor}: ${lift.floors.join()}` : '';
       if (name === shown) return;
       shown = name;

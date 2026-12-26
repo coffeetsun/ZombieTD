@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { runAll } from '../../../src/core/steps.ts';
 import { createInsides, type Insides, type Visited } from '../../../src/game/insides.ts';
-import { createRide } from '../../../src/game/lift.ts';
+import { createCars, createRide } from '../../../src/game/lift.ts';
 import { playerAt, startOf } from '../../../src/game/play.ts';
 import { createWalk, type Walk } from '../../../src/game/walker.ts';
 import { headOf, heightIn } from '../../../src/sim/building/house.ts';
@@ -123,3 +123,36 @@ test('40 floors by the stairs leave three of them there at most, and no step is 
   // Each was made once.
   expect(ever.size).toBe(40);
 }, 60_000);
+
+test('the car of a lift comes to whoever stands before its door, from wherever it is, and soon', () => {
+  const cars = createCars(1);
+  const before = (floor: number) => ({ building: 3, floor, calls: [{ core: 0, from: -2, to: 40 }] });
+  const waits = (floor: number): number => {
+    let n = 0;
+    for (; cars.at(3, 0, -2, 40).at !== floor && n < 1000; n++) cars.step(1 / 60, before(floor), null);
+    return n / 60;
+  };
+  const first = cars.at(3, 0, -2, 40).at;
+  expect(first).toBeGreaterThanOrEqual(-2);
+  expect(first).toBeLessThanOrEqual(40);
+  // Nobody asks for it: it stays.
+  for (let i = 0; i < 60; i++) cars.step(1 / 60, null, null);
+  expect(cars.at(3, 0, -2, 40).at).toBe(first);
+  for (const floor of [40, -2, 0, 7, 8]) expect(waits(floor), `to ${floor}`).toBeLessThan(2);
+  expect(cars.at(3, 0, -2, 40)).toEqual({ at: 8, way: 0 });
+});
+
+test('while somebody rides the car passes every floor in between, and stands at the other one when the doors may open', () => {
+  const cars = createCars(1);
+  const ride = createRide(0, 6);
+  const seen = new Set<number>();
+  for (let n = 0; n < 1000 && !ride.done(); n++) {
+    ride.step(1 / 60);
+    cars.step(1 / 60, null, { building: 3, core: 0, at: ride.at() });
+    const { at, way } = cars.at(3, 0, 0, 6);
+    seen.add(Math.round(at));
+    if (at > 0 && at < 6) expect(way).toBe(1);
+  }
+  expect([...seen]).toEqual([0, 1, 2, 3, 4, 5, 6]);
+  expect(cars.at(3, 0, 0, 6).at).toBe(6);
+});
