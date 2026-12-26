@@ -68,6 +68,10 @@ Nothing is over the budget in any of the ten places (before, three views were), 
 
 **The plan of a large mall** with the new entrances took 8 s until the look ahead from each door was made only as deep as it has to be; it takes under 2 s now, and 573 ground floors came out the same.
 
+**The long walk** goes in and out of twenty buildings of each of nine landmarks, 13 to 37 minutes of play each, 210 in all, with 301 floors: nothing stops anybody. A frame takes 0.2 to 0.9 ms to work out on average, and the worst one 62 ms (it was 146).
+
+`npm test` takes 5 min 25 s on 4 processors (2,518 tests), `npm run pictures` 9 min 20 s (161).
+
 **A file of a save.** Shibuya with its place and some floors is 516 KB as text and 130 KB as a file.
 
 ### Before
