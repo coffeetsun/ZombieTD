@@ -5,9 +5,9 @@ import type { Rng } from '../../core/rng.ts';
 import type { Steps } from '../../core/steps.ts';
 import type { WalkMap } from '../city/walk.ts';
 import { deckOf } from './bays.ts';
-import { INNER } from './cores.ts';
+import { INNER, OUTER } from './cores.ts';
 import { coresOn } from './cut.ts';
-import { meet, type Placed, quadOf } from './fit.ts';
+import { meet, type Placed, type Quad, quadOf } from './fit.ts';
 import type { Frame } from './frame.ts';
 import type { Household } from './household.ts';
 import type { FloorPlan, Room } from './plan.ts';
@@ -64,6 +64,8 @@ function numbered(cages: readonly Placed[], flats: readonly string[]): Placed[] 
 
 /** Metres from one lane through the gates to the next, and how far behind the way in they begin: a door needs that much floor. */
 const [LANE, BEHIND] = [1.2, 1];
+/** Metres behind a gate for whoever has come through it. */
+const WALKS = 0.75;
 const HALLS: ReadonlySet<string> = new Set(['station-hall', 'metro-hall']);
 /** The line of gates behind a way in from the hall, and glass at both of its ends, so that nobody goes around it. */
 function gatesBefore(plan: FloorPlan, room: Room, people: Household): Placed[] {
@@ -71,20 +73,26 @@ function gatesBefore(plan: FloorPlan, room: Room, people: Household): Placed[] {
   const [gate, fence] = [pieceOf('gate-ticket'), pieceOf('fence-glass')];
   const walls = wallsAs(plan, room);
   return plan.doors.flatMap((d): Placed[] => {
-    if (d.outer !== null || (d.a !== room.id && d.b !== room.id)) return [];
-    const from = plan.rooms[d.a === room.id ? d.b : d.a];
-    if (!from || !HALLS.has(from.use)) return [];
+    if (d.a !== room.id && d.b !== room.id) return [];
+    // A wide way in from the street that leads right to the trains has gates of its own.
+    const from = d.outer !== null ? null : plan.rooms[d.a === room.id ? d.b : d.a];
+    if (from === null ? d.width <= 2 : !from || !HALLS.has(from.use)) return [];
     const way = d.a === room.id ? -1 : 1;
     const [nx, nz] = [d.nx * way, d.nz * way];
     const put = (piece: string, u: number, v: number, across: boolean): Placed => ({ piece, x: d.x + nx * v - nz * u, z: d.z + nz * v + nx * u, y: 0, turn: Math.atan2(nz, nx) + (across ? Math.PI / 2 : 0), finish: people.paint % pieceOf(piece).finishes.length, room: room.id });
     const lanes = Math.max(1, Math.round(d.width / LANE));
-    const v = BEHIND + gate.size[1] / 2;
+    const v = BEHIND + (from ? 0 : 0.5) + gate.size[1] / 2;
     const half = (lanes * LANE) / 2;
     // One gate more than there are lanes: the last ones stand at the glass.
     const row = Array.from({ length: lanes + 1 }, (_, i) => put('gate-ticket', -half + i * LANE, v, false));
+    // One can go on along the hall behind each of them, or it is not put there.
+    const beyond = (p: Placed): Quad => {
+      const far = (p.piece === 'gate-ticket' ? gate.size[1] : fence.size[0]) / 2 + WALKS / 2;
+      return { x: p.x + nx * far, z: p.z + nz * far, c: nx, s: nz, hw: 0.1, hd: WALKS / 2, y0: 0, y1: 2 };
+    };
     const side = half + gate.size[0] / 2 + fence.size[1] / 2 + 0.01;
     // Where a wall is that near, it does what the glass would.
-    return [...row, ...[-1, 1].map((s) => put('fence-glass', s * side, INNER / 2 + fence.size[0] / 2 + 0.01, true))].filter((p) => !walls.some(({ w, q }) => Math.abs((w.bx - w.ax) * d.nx + (w.bz - w.az) * d.nz) > 0.1 * Math.hypot(w.bx - w.ax, w.bz - w.az) && meet(q, quadOf(p, pieceOf(p.piece)), 0.02)));
+    return [...row, ...[-1, 1].map((s) => put('fence-glass', s * side, (from ? INNER / 2 : OUTER) + fence.size[0] / 2 + 0.01, true))].filter((p) => !walls.some(({ w, q }) => Math.abs((w.bx - w.ax) * d.nx + (w.bz - w.az) * d.nz) > 0.1 * Math.hypot(w.bx - w.ax, w.bz - w.az) && meet(q, quadOf(p, pieceOf(p.piece)), 0.02)) && !walls.some(({ q }) => meet(q, beyond(p), 0)));
   });
 }
 

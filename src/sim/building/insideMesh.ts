@@ -8,7 +8,8 @@ import { corners, INNER, longOf, OUTER } from './cores.ts';
 import type { Frame } from './frame.ts';
 import type { Placed } from './furnish.ts';
 import { looksOf } from './household.ts';
-import { frontsOf, type Leaf, leafSteps } from './leaves.ts';
+import { isEntrance } from './doors.ts';
+import { frontsOf, type Leaf, leafSteps, type ShopFront, shopFronts } from './leaves.ts';
 import type { FloorPlan, InnerDoor, Room, Wall } from './plan.ts';
 import type { Storey } from './storeys.ts';
 import { balconyGlass, LEAST, type Line, lineOf, type Opening, outsideOn, windowsOn } from './windows.ts';
@@ -45,6 +46,8 @@ export interface Leaves {
   width: number;
   high: number;
   kind: 'swing' | 'slide' | 'roll';
+  /** How many panes slide: two when it is left out. */
+  panes?: 1 | 2 | 3;
   /** The picture on it, as a layer of the city's stack, and where on it the leaves are in texels. Null for a lift. */
   tile: number | null;
   box: { from: number; to: number; top: number };
@@ -71,6 +74,8 @@ export interface InnerLeaf extends Pick<Leaf, 'look' | 'hinge' | 'rest' | 'into'
   high: number;
   /** Number of the wall it is in. */
   wall: number;
+  /** A pane that slides: how far along x and z when it is open, and the middle and the width of the whole front. */
+  slides?: { dx: number; dz: number; x: number; z: number; width: number };
 }
 
 export interface InsideMesh {
@@ -89,6 +94,10 @@ const DOOR_HIGH = 2.1;
 /** Metres: a way between two halls that is wider than this has no wall over it. */
 const OPEN = 6;
 const BAY_HIGH = 2.78;
+/** Glass that slides is so high, and there is wall over it. */
+const GLASS_HIGH = 2.45;
+/** How far a rolled shutter comes down from the top of its opening, and out of the wall on both sides, in metres. */
+const [ROLL, ROLL_OUT] = [0.3, 0.1];
 /** Floors lie this much over the one that a cut building shows from outside, and nothing but the outer face comes so near to the outline. */
 const HAIR = 0.012;
 /** What is left standing of a wall that is cut, in metres. */
@@ -124,7 +133,7 @@ class Builder {
 }
 
 /** The doors of a plan that are in this wall. */
-export function doorsOn(plan: FloorPlan, w: Wall, base: number, tall: number): Opening[] {
+export function doorsOn(plan: FloorPlan, w: Wall, base: number, tall: number, shops?: ReadonlyMap<InnerDoor, ShopFront>, frame?: Pick<Frame, 'doors'>): Opening[] {
   const { dx, dz, long } = lineOf(w);
   return plan.doors.flatMap((door): Opening[] => {
     if ((door.outer !== null) !== w.outer) return [];
@@ -132,7 +141,7 @@ export function doorsOn(plan: FloorPlan, w: Wall, base: number, tall: number): O
     const along = px * dx + pz * dz;
     if (Math.abs(px * dz - pz * dx) > (w.outer ? 0.3 : 0.05) || Math.abs(door.nx * dx + door.nz * dz) > 0.5) return [];
     const [from, to] = [Math.max(0, along - door.width / 2), Math.min(long, along + door.width / 2)];
-    return to - from < 0.05 ? [] : [{ from, to, low: base, high: base + Math.min(door.width > OPEN && door.outer === null ? tall : door.width > 2 ? BAY_HIGH : DOOR_HIGH, tall - 0.1), kind: 'door', door }];
+    return to - from < 0.05 ? [] : [{ from, to, low: base, high: base + Math.min(shops?.get(door)?.panes || (door.outer !== null && frame?.doors[door.outer] && isEntrance(frame.doors[door.outer] as Frame['doors'][number])) ? GLASS_HIGH : door.width > OPEN && door.outer === null ? tall : door.width > 1.7 && shops?.has(door) ? BAY_HIGH : door.width > 2 ? BAY_HIGH : DOOR_HIGH, tall - 0.1), kind: 'door', door }];
   });
 }
 
@@ -162,6 +171,7 @@ export function* insideSteps(plan: FloorPlan, frame: Frame, storey: Storey, kind
   const leaves: Leaves[] = [];
   const inner: InnerLeaf[] = [];
   const between = new Map((yield* leafSteps(plan, frame, seed, things)).map((l) => [plan.doors[l.door], l]));
+  const shops = new Map(shopFronts(plan, frame, seed).map((f) => [plan.doors[f.door] as InnerDoor, f]));
   yield { done: 0, total: 1 };
   const looks = looksOf(plan, frame, seed, kind);
   // Every home has a door to the corridor or the landing, and it is shut.
@@ -182,10 +192,13 @@ export function* insideSteps(plan: FloorPlan, frame: Frame, storey: Storey, kind
     if (line.long < 1e-3) continue;
     walls.push({ ax: w.ax, az: w.az, bx: w.bx, bz: w.bz, base, top, rooms: w.rooms });
     rooms.number = shell.number = walls.length;
-    const doors = doorsOn(plan, w, base, tall);
+    const doors = doorsOn(plan, w, base, tall, shops, frame);
     const windows = plan.floor < 0 ? [] : w.outer ? (onBalcony(w) ? openAir(line, base, top) : windowsOn(pieces, w, base, top).flatMap((o) => without(o, doors))) : balconyGlass(plan, w).map(({ from, to, low, high }): Opening => ({ from, to, low: base + low, high: base + high, kind: 'glass' }));
     raise(w, line, [...doors, ...windows], n);
-    for (const { door, high } of doors) if (door) moving(door, high, w);
+    for (const o of doors) if (o.door) {
+      if (shops.has(o.door)) front(o, o.door, line, w);
+      else moving(o.door, o.high, w);
+    }
     rooms.note();
     shell.note();
   }
@@ -300,6 +313,36 @@ export function* insideSteps(plan: FloorPlan, frame: Frame, storey: Storey, kind
     }
   }
 
+  /** The front of a shop: panes of glass that slide past each other, or a shutter rolled up over it. */
+  function front(o: Opening, door: InnerDoor, { dx, dz, lx, lz }: Line, w: Wall): void {
+    const { panes } = shops.get(door) as ShopFront;
+    const y = base + FLOOR;
+    if (panes === 0) {
+      const { mesh } = rooms;
+      const p = (along: number, off: number): [number, number] => [w.ax + dx * along + lx * off, w.az + dz * along + lz * off];
+      const [out, low] = [INNER / 2 + ROLL_OUT, o.high - ROLL];
+      mesh.brush = { ...wall('wall-steel', base, tall), more: [0, 0, SURFACE.wall, CUT.gone] };
+      mesh.wall(...p(o.from - 0.08, out), ...p(o.to + 0.08, out), low, o.high + 0.12, [0, o.to - o.from]);
+      mesh.wall(...p(o.to + 0.08, -out), ...p(o.from - 0.08, -out), low, o.high + 0.12, [0, o.to - o.from]);
+      for (const [y1, way] of [[low, -1], [o.high + 0.12, 1]] as const) {
+        mesh.brush = flat('frame', CUT.gone);
+        mesh.face([p(o.from - 0.08, -out), p(o.to + 0.08, -out), p(o.to + 0.08, out), p(o.from - 0.08, out)].map(([x, z]) => [x, y1, z] as const), [0, way, 0], ([x, , z]) => [x / 3, z / 3]);
+      }
+      return;
+    }
+    const wide = door.width / panes;
+    for (let k = 0; k < panes; k++) {
+      // The outer ones go to their side, and the middle one behind the last.
+      const by = panes === 1 ? 0.96 : panes === 2 ? (k === 0 ? -0.96 : 0.96) : k === 0 ? -0.96 : k === 1 ? 1.94 : 0.98;
+      const at = (k + 0.5) * wide - door.width / 2;
+      const off = (k % 2 === 0 ? 0.03 : -0.03) + (panes === 1 ? INNER / 2 : 0);
+      inner.push({
+        look: 'pane', hinge: 1, rest: 0, into: [true, true], x: door.x + dx * at + lx * off, z: door.z + dz * at + lz * off, nx: lx, nz: lz, y, width: wide + 0.04, high: o.high - y, wall: walls.length,
+        slides: { dx: dx * by * wide, dz: dz * by * wide, x: door.x, z: door.z, width: door.width },
+      });
+    }
+  }
+
   function moving(door: InnerDoor, high: number, w: Wall): void {
     const own = between.get(door);
     if (own) {
@@ -328,9 +371,18 @@ export function* insideSteps(plan: FloorPlan, frame: Frame, storey: Storey, kind
     const along = (door.x - w.ax) * dx + (door.z - w.az) * dz;
     const seen = outsideOn(pieces, w, 0, 1).find((o) => o.from <= along + 0.05 && o.to >= along - 0.05 && o.piece.brush.door !== 255);
     const tile = seen ? (seen.piece.brush.more[0] as number) : tileIndex('door-single');
-    leaves.push({ x: door.x, z: door.z, nx: door.nx, nz: door.nz, y: 0, width: door.width, high: high - base, kind: door.width > 2 ? 'roll' : 'swing', tile, box: leavesOf(SURFACES[tile] as (typeof SURFACES)[number], door.width), tint: seen?.piece.brush.tint ?? [255, 255, 255], luck: [seen?.piece.brush.walls[1] ?? 0, seen?.piece.brush.door ?? 0], wall: walls.length, outer: door.outer });
+    leaves.push({ x: door.x, z: door.z, nx: door.nx, nz: door.nz, y: 0, width: door.width, high: high - base, kind: slidesOut(door, frame) ? 'slide' : door.width > 2 ? 'roll' : 'swing', tile, box: leavesOf(SURFACES[tile] as (typeof SURFACES)[number], door.width), tint: seen?.piece.brush.tint ?? [255, 255, 255], luck: [seen?.piece.brush.walls[1] ?? 0, seen?.piece.brush.door ?? 0], wall: walls.length, outer: door.outer, panes: SURFACES[tile] === 'door-slide-three' ? 3 : door.width > 1 ? 2 : 1 });
   }
 }
+
+/** Whether a door to the street is glass that slides: every wide way in, and the main doors of houses that many people go into. Those for lorries roll up. */
+const slidesOut = (d: Pick<InnerDoor, 'outer' | 'width'>, frame: Pick<Frame, 'doors' | 'kind'>): boolean => {
+  const door = d.outer === null ? undefined : frame.doors[d.outer];
+  return door !== undefined && (isEntrance(door) || (SLIDES.has(frame.kind) && d.width > 1 && door.kind !== 'bay') || (GLAZED.has(frame.kind) && door.kind === 'shop'));
+};
+const SLIDES: ReadonlySet<Kind> = new Set<Kind>(['mall', 'station', 'supermarket', 'hospital']);
+/** In saves from before the wide ways in these have a door for each shop, which is a pane of their front. */
+const GLAZED: ReadonlySet<Kind> = new Set<Kind>(['mall', 'station']);
 
 /** The side of a balcony that is open to the air, over its rail. */
 const openAir = ({ long }: Line, base: number, top: number): Opening[] =>

@@ -5,7 +5,7 @@ import { StoredCoreSchema, StoredFloorSchema } from '../building/stored.ts';
 import { PlaceSchema } from '../place/shape.ts';
 
 /** Raise this with every change of shape, and add a migration in migrate.ts. */
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 export const SaveSchema = z.object({
   version: z.literal(SAVE_VERSION),
@@ -15,7 +15,7 @@ export const SaveSchema = z.object({
   /** The place file. Null only in saves from before there were places. */
   place: PlaceSchema.nullable(),
   /** Which version of the rule for doors its city was made with: `src/sim/building/doors.ts`. */
-  doorsRule: z.union([z.literal(1), z.literal(2)]),
+  doorsRule: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   /** How the player's person looks. */
   person: LookSchema,
   player: z.object({
@@ -39,6 +39,8 @@ export const SaveSchema = z.object({
   /** What the player changed in the world. Later parts. */
   changes: z.record(z.string(), z.unknown()),
   playedSeconds: z.number().min(0),
+  /** The last time it was taken out as a file, in seconds played, and whether the player wants to be reminded. */
+  backup: z.object({ at: z.number().min(0), remind: z.boolean() }),
 });
 
 export type Save = z.infer<typeof SaveSchema>;
@@ -59,5 +61,6 @@ export function newSave(id: string, name: string, seed: number): Save {
     stairs: {},
     changes: {},
     playedSeconds: 0,
+    backup: { at: 0, remind: true },
   };
 }

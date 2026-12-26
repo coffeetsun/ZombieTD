@@ -89,4 +89,16 @@ export const DOOR_PICTURES = {
     p.rect(1, 56, 36, 9, ['metal', 3], 1);
     p.rect(32, 33, 3, 6, ['metal', 1], 1);
   }),
+  // A sheet of glass that slides: a thin rail above and below, a line of dots so that nobody walks into it, and light on it.
+  'leaf-pane': card(WIDE + 14, HIGH, (p) => {
+    const wide = WIDE + 14;
+    // Two short streaks of light, in the upper half.
+    for (let y = 7; y < 27; y++) for (const at of [44, 48]) if (at - y > 5 && at - y < wide - 5) p.dot(at - y, y, ['glass', 4], 1);
+    for (let x = 4; x < wide - 3; x += 5) p.rect(x, 31, 2, 2, ['paint', 3], 1);
+    p.rect(0, 0, wide, 3, ['metal', 2], 1);
+    p.rect(0, HIGH - 4, wide, 4, ['metal', 2], 1);
+    p.rect(0, HIGH - 4, wide, 1, ['metal', 3], 1);
+    p.rect(0, 0, 1, HIGH, ['metal', 1], 1);
+    p.rect(wide - 1, 0, 1, HIGH, ['metal', 1], 1);
+  }),
 } satisfies Record<`leaf-${LeafLook}`, Picture>;

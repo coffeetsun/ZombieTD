@@ -319,6 +319,7 @@ function dress(b: Building, index: number, solids: readonly { rings: number[][];
         const look = looks[i] as (typeof looks)[number];
         const here = onWall.get(e.run) ?? [];
         const grid = baysAround(e.long, here.map((d) => d.along));
+        const panes = MANY.has(b.kind) ? glazedOf(here) : NONE;
         const blankTile = part(style, 'blank');
         const shopFront = shop(i);
         // Low buildings and gaps have small windows at the back. Towers look out on every side.
@@ -333,7 +334,7 @@ function dress(b: Building, index: number, solids: readonly { rings: number[][];
             tint,
             door: d ? Math.min(NO_DOOR, forward ? bays - 1 - bay : bay) : NO_DOOR,
             tiles: look.front ? [shopFront ? tileIndex(`${shopFront}-open`) : part(style, 'ground'), part(style, 'upper'), part(style, 'top'), blankTile] : look.shut >= top - PARAPET ? [blankTile, blankTile, blankTile, blankTile] : [side, side, part(style, 'top'), blankTile],
-            more: [d ? tileIndex(doorTileOf(style, shopFront, d.door)) : blankTile, look.front || side === part(style, 'upper') ? part(style, 'odd') : blankTile, SURFACE.wall, CUT.follow],
+            more: [d ? (panes.has(d.door) && look.front ? part(style, 'ground') : tileIndex(doorTileOf(style, shopFront, d.door, own % 3 === 0))) : blankTile, look.front || side === part(style, 'upper') ? part(style, 'odd') : blankTile, SURFACE.wall, CUT.follow],
             facts: [storeys.low, storeys.first, storeys.each, storeys.count],
             walls: [bays, own, look.shut, base],
           };
@@ -411,6 +412,15 @@ export function facadeOf(place: PlaceFile, building: number, seed: number, doors
   if (solids.length > 0) dress(b, building, solids, doors.filter((d) => d.building === building), { mesh: notes, trim: new MeshBuilder(), signs: [], spill: { positions: [], dark: [], indexes: [] }, balconies: notes.balconies }, around, seed);
   return { pieces: notes.pieces, balconies: notes.balconies };
 }
+
+/** Saves from before the wide ways in have a door in these for every shop. */
+const MANY: ReadonlySet<Building['kind']> = new Set<Building['kind']>(['mall', 'station']);
+const NONE: ReadonlySet<Door> = new Set();
+/** Of a row of shop doors one in four is seen as a door. The others are panes of the front, which slide when somebody comes. */
+const glazedOf = (row: readonly { door: Door }[]): ReadonlySet<Door> => {
+  const shops = row.filter(({ door }) => door.kind === 'shop');
+  return new Set(shops.flatMap(({ door }, n) => (n % 4 === (shops.length > 1 ? 1 : 0) ? [] : [door])));
+};
 
 /** Which of the doors stand on each run of edges, and how far along it, in order. */
 function doorsAlong(edges: readonly Edge[], looks: readonly { out: readonly [number, number] }[], doors: readonly Door[]): Map<number, { along: number; door: Door }[]> {

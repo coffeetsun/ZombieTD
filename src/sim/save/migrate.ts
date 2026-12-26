@@ -22,6 +22,8 @@ const MIGRATIONS: readonly Migration[] = [
   { from: 4, run: (old) => ({ ...old, version: 5, doorsRule: 1, ...('place' in old ? { place: withTrades(old.place) } : {}) }) },
   // Nobody had asked yet what a building of a broad kind really is: `sortOf` works it out.
   { from: 5, run: (old) => ({ ...old, version: 6, ...('place' in old ? { place: withSorts(old.place) } : {}) }) },
+  // Nobody was reminded yet to take a game out as a file. Its city keeps its doors, and its place is not touched.
+  { from: 6, run: (old) => ({ ...old, version: 7, backup: { at: 0, remind: true } }) },
 ];
 
 const isObject = (v: unknown): v is object => typeof v === 'object' && v !== null;

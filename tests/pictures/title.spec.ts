@@ -45,7 +45,7 @@ test('a save goes out to a file and to the clipboard', async ({ page, context })
   await tap(page, S.copy);
   await expect(page.getByText(S.copied)).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await readFile(file, 'utf8'));
-  expect(JSON.parse(await readFile(file, 'utf8'))).toMatchObject({ game: 'moshi', version: 6 });
+  expect(JSON.parse(await readFile(file, 'utf8'))).toMatchObject({ game: 'moshi', version: 7 });
 });
 
 test('a save comes in from a file, a cut one does not, and deleting asks first', async ({ page }) => {

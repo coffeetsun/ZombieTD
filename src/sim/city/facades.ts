@@ -145,9 +145,11 @@ export function doorRow(tile: DoorId, x: number, h: number, row: number): number
 /** Styles with a wide door that have a narrow one as well. */
 const SINGLES: ReadonlySet<StyleId> = new Set<StyleId>(['flats-slab', 'flats-tiled', 'flats-shophouse', 'police']);
 
-/** The picture of a door, as wide as the door is. `front` is the shop front around it, if any. */
-export function doorTileOf(style: StyleId, front: FrontId | null, { kind, width }: { kind: 'main' | 'shop' | 'back' | 'bay'; width: number }): SurfaceId {
+/** The picture of a door, as wide as the door is. `front` is the shop front around it, if any, and `three` whether a wide one has three leaves in place of two. */
+export function doorTileOf(style: StyleId, front: FrontId | null, { kind, width }: { kind: 'main' | 'shop' | 'back' | 'bay'; width: number }, three = false): SurfaceId {
   if (kind === 'bay') return 'door-bay';
+  // A wide way in is of glass that slides, whatever its house wears.
+  if (width > 2) return three ? 'door-slide-three' : 'door-slide-two';
   if (kind === 'back') return 'door-back';
   const wide = width > 1;
   if (front || kind === 'shop') {

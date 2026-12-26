@@ -135,11 +135,15 @@ export class Filling {
     const { plan, frame, patterns } = this;
     const out: Furnished = { placed: this.placed, patterns, map: this.map };
     const bare = yield* reachSteps(plan, frame);
+    const laid = new Set(this.list.flatMap((w) => w.laid));
     for (let tries = 0; ; tries++) {
       const cut = (yield* reachSteps(plan, frame, { map: out.map, bare })).cutOff.filter((id) => !bare.cutOff.includes(id));
       if (cut.length === 0) return out;
-      const near = new Set(tries === 0 ? cut : plan.doors.flatMap((d) => (cut.includes(d.a) || cut.includes(d.b) ? [d.a, d.b] : [])));
-      out.placed = tries > 1 ? [] : out.placed.filter((p) => !near.has(p.room));
+      const off = new Set(cut);
+      // What shuts them is in the first of them that one comes to, or right before it: first goes what stands there by itself, then the glass at the ends of its gates, then its ranks and gates as well.
+      const first = new Set(plan.doors.flatMap((d) => (d.outer !== null ? (off.has(d.a) ? [d.a] : []) : off.has(d.a) !== off.has(d.b) ? [off.has(d.a) ? d.a : d.b] : [])));
+      const near = new Set(tries < 3 && first.size > 0 ? first : tries < 4 ? cut : plan.doors.flatMap((d) => (off.has(d.a) || off.has(d.b) ? [d.a, d.b] : [])));
+      out.placed = tries > 4 ? [] : out.placed.filter((p) => !near.has(p.room) || (tries < 2 && laid.has(p) && (tries === 0 || pieceOf(p.piece).is !== 'wall')));
       yield STOP;
       out.map = walkAround(this.bare, out.placed.flatMap((p) => (stops(pieceOf(p.piece), p.y) ? [quadOf(p, pieceOf(p.piece))] : [])));
       yield STOP;

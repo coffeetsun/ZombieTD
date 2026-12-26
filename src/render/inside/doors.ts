@@ -10,6 +10,8 @@ const [NEAR, SWING] = [1.5, 0.28];
 /** Metres to its side at which somebody is still before it. */
 const ASIDE = 0.35;
 const TEXELS = 32;
+/** A door has no more leaves than this. */
+const MOST = 3;
 
 /** How far open each door is. Pure, for tests: `y` is the height of the feet. */
 export function openness(before: number, leaf: Pick<Leaves, 'x' | 'z' | 'y' | 'nx' | 'nz' | 'width'>, person: { x: number; y: number; z: number }, dt: number): number {
@@ -29,7 +31,7 @@ export class DoorLeaves {
   constructor(list: readonly Leaves[], material: THREE.Material) {
     this.list = list;
     this.open = list.map(() => 0);
-    const quads = list.length * 2;
+    const quads = list.length * MOST;
     const geometry = new THREE.BufferGeometry();
     this.positions = new THREE.BufferAttribute(new Float32Array(quads * 12), 3);
     const [normals, uvs] = [new Float32Array(quads * 12), new Float32Array(quads * 8)];
@@ -39,10 +41,12 @@ export class DoorLeaves {
     const index: number[] = [];
     list.forEach((l, i) => {
       const tile = l.tile ?? insideIndex('lift-door');
-      for (let half = 0; half < 2; half++) {
-        const first = (i * 2 + half) * 4;
-        const middle = (l.box.from + l.box.to) / 2;
-        const [from, to] = this.leavesOf(l) === 2 ? (half === 0 ? [l.box.from, middle] : [middle, l.box.to]) : [l.box.from, l.box.to];
+      const count = this.leavesOf(l);
+      for (let part = 0; part < MOST; part++) {
+        const first = (i * MOST + part) * 4;
+        const each = (l.box.to - l.box.from) / count;
+        const nth = Math.min(part, count - 1);
+        const [from, to] = [l.box.from + each * nth, l.box.from + each * (nth + 1)];
         for (let k = 0; k < 4; k++) {
           const n = first + k;
           normals.set([l.nx, 0, l.nz], n * 3);
@@ -67,8 +71,8 @@ export class DoorLeaves {
     list.forEach((_, i) => this.lay(i));
   }
 
-  private leavesOf(l: Leaves): 1 | 2 {
-    return l.kind === 'slide' || (l.kind === 'swing' && l.width > 1) ? 2 : 1;
+  private leavesOf(l: Leaves): 1 | 2 | 3 {
+    return l.kind === 'slide' ? (l.panes ?? 2) : l.kind === 'swing' && l.width > 1 ? 2 : 1;
   }
 
   /** Puts the corners of a door where they are now. */
@@ -78,36 +82,40 @@ export class DoorLeaves {
     const eased = open * open * (3 - 2 * open);
     // Right as somebody outside sees it.
     const [rx, rz] = [l.nz, -l.nx];
-    const two = this.leavesOf(l) === 2;
-    // A little in from the face of the wall, or in the middle of an inner one.
-    const deep = l.kind === 'slide' ? 0 : 0.015;
-    const [cx, cz] = [l.x - l.nx * deep, l.z - l.nz * deep];
-    for (let half = 0; half < 2; half++) {
-      const first = (i * 2 + half) * 4;
-      if (!two && half === 1) {
-        for (let k = 0; k < 4; k++) this.positions.setXYZ(first + k, cx, l.y - 60, cz);
+    const count = this.leavesOf(l);
+    // A little in from the face of the wall, or in the middle of an inner one. What slides at the street does so before the glass beside it.
+    const deep = l.kind !== 'slide' ? 0.015 : l.outer === null ? 0 : -0.02;
+    const wide = l.width / count;
+    for (let part = 0; part < MOST; part++) {
+      const first = (i * MOST + part) * 4;
+      if (part >= count) {
+        for (let k = 0; k < 4; k++) this.positions.setXYZ(first + k, l.x, l.y - 60, l.z);
         continue;
       }
-      const wide = two ? l.width / 2 : l.width;
-      // Each leaf from its hinge to its edge. The first is the left one.
-      const side = half === 0 ? -1 : 1;
-      const hinge = (l.width / 2) * side;
-      let [hx, hz] = [cx + rx * hinge, cz + rz * hinge];
-      let [ex, ez] = [-rx * side * wide, -rz * side * wide];
+      // One of three slides behind the last.
+      const behind = l.kind === 'slide' && count === 3 && part === 1 ? 0.03 : 0;
+      const [cx, cz] = [l.x - l.nx * (deep + behind), l.z - l.nz * (deep + behind)];
+      // From the left end of a leaf to its right one.
+      let [a, b] = [-l.width / 2 + wide * part, -l.width / 2 + wide * (part + 1)];
+      let [ax, az, bx, bz] = [cx + rx * a, cz + rz * a, cx + rx * b, cz + rz * b];
       let foot = l.y;
       if (l.kind === 'swing') {
+        // Each from its hinge at the side of the door to its edge.
+        const side = part === 0 ? -1 : 1;
         const [c, s] = [Math.cos(eased * WIDE_OPEN), Math.sin(eased * WIDE_OPEN)];
-        [ex, ez] = [(-rx * side * c - l.nx * s) * wide, (-rz * side * c - l.nz * s) * wide];
+        const [hx, hz] = side < 0 ? [ax, az] : [bx, bz];
+        const [ex, ez] = [hx + (-rx * side * c - l.nx * s) * wide, hz + (-rz * side * c - l.nz * s) * wide];
+        [ax, az, bx, bz] = side < 0 ? [hx, hz, ex, ez] : [ex, ez, hx, hz];
       } else if (l.kind === 'slide') {
-        const by = eased * wide * 0.96;
-        [hx, hz] = [hx + rx * side * by, hz + rz * side * by];
+        const by = eased * wide * (count === 1 ? 0.96 : count === 2 ? (part === 0 ? -0.96 : 0.96) : part === 0 ? -0.96 : part === 1 ? 1.94 : 0.98);
+        [a, b] = [a + by, b + by];
+        [ax, az, bx, bz] = [cx + rx * a, cz + rz * a, cx + rx * b, cz + rz * b];
       } else foot = l.y + eased * (l.high - 0.15);
-      const [a, b] = half === 0 ? [[hx, hz], [hx + ex, hz + ez]] : [[hx + ex, hz + ez], [hx, hz]];
       const top = l.y + l.high;
-      this.positions.setXYZ(first, a?.[0] as number, foot, a?.[1] as number);
-      this.positions.setXYZ(first + 1, b?.[0] as number, foot, b?.[1] as number);
-      this.positions.setXYZ(first + 2, b?.[0] as number, top, b?.[1] as number);
-      this.positions.setXYZ(first + 3, a?.[0] as number, top, a?.[1] as number);
+      this.positions.setXYZ(first, ax, foot, az);
+      this.positions.setXYZ(first + 1, bx, foot, bz);
+      this.positions.setXYZ(first + 2, bx, top, bz);
+      this.positions.setXYZ(first + 3, ax, top, az);
     }
     this.positions.needsUpdate = true;
   }
@@ -116,7 +124,7 @@ export class DoorLeaves {
   update(person: { x: number; y: number; z: number }, dt: number, held = false): void {
     this.list.forEach((l, i) => {
       const before = this.open[i] as number;
-      const now = held && l.kind === 'slide' ? Math.max(0, before - dt / SWING) : openness(before, l, person, dt);
+      const now = held && l.tile === null ? Math.max(0, before - dt / SWING) : openness(before, l, person, dt);
       if (now === before) return;
       this.open[i] = now;
       this.lay(i);
@@ -163,11 +171,14 @@ export class InnerLeaves {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
   private readonly list: readonly InnerLeaf[];
   private readonly swings: Swing[];
+  /** How far open those are that slide. */
+  private readonly slid: number[];
   private readonly positions: THREE.BufferAttribute;
 
   constructor(list: readonly InnerLeaf[], material: THREE.Material) {
     this.list = list;
     this.swings = list.map((l) => ({ angle: l.rest, way: 0 }));
+    this.slid = list.map(() => 0);
     const corners = list.length * SIDES * 4;
     this.positions = new THREE.BufferAttribute(new Float32Array(corners * 3), 3);
     const [uvs, tiles, more, tints, building] = [new Uint8Array(corners * 2), new Uint8Array(corners), new Uint8Array(corners * 4), new Uint8Array(corners * 4).fill(255), new Uint16Array(corners)];
@@ -206,7 +217,9 @@ export class InnerLeaves {
     const angle = (this.swings[i] as Swing).angle;
     // From the hinge along the leaf, and across it.
     const [rx, rz] = [-l.nz * l.hinge, l.nx * l.hinge];
-    const [hx, hz] = [l.x + (rx * l.width) / 2, l.z + (rz * l.width) / 2];
+    const open = this.slid[i] as number;
+    const by = open * open * (3 - 2 * open);
+    const [hx, hz] = [l.x + (rx * l.width) / 2 + (l.slides?.dx ?? 0) * by, l.z + (rz * l.width) / 2 + (l.slides?.dz ?? 0) * by];
     const [c, s] = [Math.cos(angle), Math.sin(angle)];
     const [ax, az] = [-rx * c + l.nx * s, -rz * c + l.nz * s];
     const wide = l.width - 0.02;
@@ -226,6 +239,13 @@ export class InnerLeaves {
 
   update(person: { x: number; y: number; z: number }, dt: number): void {
     this.list.forEach((l, i) => {
+      if (l.slides) {
+        const was = this.slid[i] as number;
+        const is = openness(was, { ...l.slides, y: l.y, nx: l.nx, nz: l.nz }, person, dt);
+        if (is === was) return;
+        this.slid[i] = is;
+        return this.lay(i);
+      }
       const before = this.swings[i] as Swing;
       // Most stand still, and nobody is near them.
       if (before.way === 0 && before.angle === l.rest && Math.abs(person.x - l.x) + Math.abs(person.z - l.z) > 3) return;

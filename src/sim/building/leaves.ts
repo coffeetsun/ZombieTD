@@ -11,6 +11,7 @@ import { homeOfRooms, homesOf } from './home.ts';
 import { hasHomes } from './household.ts';
 import type { FloorPlan, InnerDoor } from './plan.ts';
 import { type Ground, groundOf } from './room.ts';
+import { shopsOn } from './shop.ts';
 
 /**
  * The leaf of a door between two rooms: worked out from the plan and from what stands there, and never kept. It is no
@@ -38,6 +39,34 @@ const STEPS = [0.12, 0.24, 0.36, 0.48, 0.6, 0.72, 0.84, 0.96, 1.08, 1.2, 1.32, 1
 const WIDEST = 1.3;
 /** Half as thick as a leaf is with a finger's room around it. */
 const THICK = 0.04;
+
+/** How the front of a shop stands open to a concourse or a hall. */
+export interface ShopFront {
+  /** Place in the plan's doors. */
+  door: number;
+  /** Panes of glass that slide aside as somebody comes. 0 is an open front with a shutter rolled up over it. */
+  panes: 0 | 1 | 2 | 3;
+}
+/** Rooms that shops of a mall or a station stand open to. */
+const HALLWAYS: ReadonlySet<string> = new Set(['corridor', 'hall', 'food-court', 'station-hall', 'metro-hall', 'bus-hall', 'ferry-hall', 'paid-hall']);
+/** How often a front has a shutter, and how wide a pane is at most, in metres. */
+const [SHUTTERS, PANE] = [0.55, 1.65];
+/** An open front narrower than this has glass: a shutter needs something to roll over. */
+const NARROW = 1.5;
+
+/** The fronts of the shops of a floor of a mall or a station, by the plan alone: old floors have them too. */
+export function shopFronts(plan: FloorPlan, frame: Frame, seed: number): ShopFront[] {
+  if (plan.rule !== 'mall' && frame.kind !== 'mall' && frame.kind !== 'station') return [];
+  const rng = createRng(seed).fork('fronts', frame.id, plan.floor);
+  const shops = new Set(shopsOn(plan, frame, seed).map((s) => s.front));
+  return plan.doors.flatMap((d, door): ShopFront[] => {
+    if (d.outer !== null) return [];
+    const [shop, way] = shops.has(d.a) ? [d.a, d.b] : [d.b, d.a];
+    if (!shops.has(shop) || shops.has(way) || !HALLWAYS.has(plan.rooms[way]?.use ?? '')) return [];
+    if (d.width >= NARROW && rng.fork(shop).next() < SHUTTERS) return [{ door, panes: 0 }];
+    return [{ door, panes: Math.min(3, Math.max(d.width > 1 ? 2 : 1, Math.ceil(d.width / PANE))) as 1 | 2 | 3 }];
+  });
+}
 
 const rightOf = ({ nx, nz }: Pick<InnerDoor, 'nx' | 'nz'>): readonly [number, number] => [-nz, nx];
 
@@ -89,6 +118,7 @@ export function* leafSteps(plan: FloorPlan, frame: Frame, seed: number, placed: 
     rooms.set(id, had);
     return had;
   };
+  const open = new Set(shopFronts(plan, frame, seed).map((f) => f.door));
   const out: Leaf[] = [];
   const taken: { x: number; z: number; boxes: Quad[] }[] = [];
   // Front doors and those to the street swing in, whatever else there is. What is wider rolls up.
@@ -98,8 +128,8 @@ export function* leafSteps(plan: FloorPlan, frame: Frame, seed: number, placed: 
     taken.push({ x: d.x, z: d.z, boxes: swept(d, d.nx * way, d.nz * way) });
   }
   for (const [door, d] of plan.doors.entries()) {
-    // A shop of a mall stands open.
-    if (d.outer !== null || fronts.has(d) || d.width > WIDEST) continue;
+    // A shop of a mall stands open, or has glass that slides.
+    if (d.outer !== null || fronts.has(d) || d.width > WIDEST || open.has(door)) continue;
     const [a, b] = [plan.rooms[d.a]?.use ?? '', plan.rooms[d.b]?.use ?? ''];
     const facts = doorOf(a, b);
     if (!facts) continue;

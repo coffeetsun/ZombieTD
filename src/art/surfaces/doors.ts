@@ -87,7 +87,32 @@ const PICTURES: Record<DoorId, (t: Tile) => void> = {
     t.rect(0, 6, TILE, 1, ['ink', 0]);
     for (const x of [1, 92]) for (let j = 40; j < TILE; j++) t.rect(x, j, 3, 1, [Math.floor(j / 6) % 2 === 0 ? 'yellow' : 'ink', Math.floor(j / 6) % 2 === 0 ? 1 : 0]);
   },
+  // The way into a mall or a station: sheets of glass from post to post that slide, under a beam with a lamp and an eye that sees who comes.
+  'door-slide-two': (t) => sliding(t, 2),
+  'door-slide-three': (t) => sliding(t, 3),
 };
+
+function sliding(t: Tile, leaves: 2 | 3): void {
+  t.fill(DARK);
+  t.rect(0, 8, TILE, 10, ['metal', 2]);
+  t.rect(0, 8, TILE, 1, ['metal', 3]);
+  t.rect(0, 17, TILE, 1, ['ink', 0]);
+  t.rect(24, 11, 48, 3, ['warmLight', 3], SIGN);
+  t.rect(45, 15, 6, 2, ['ink', 0]);
+  const wide = 90 / leaves;
+  for (let n = 0; n < leaves; n++) {
+    const x = 3 + n * wide;
+    glass(t, x, 18, wide, 76, 'dark');
+    // A thin frame, dots so that nobody walks into it, and what the light inside shows of the floor.
+    t.frame(x, 18, wide, 76, ['metal', 1]);
+    t.rect(x, 90, wide, 4, ['metal', 2]);
+    t.rect(x, 90, wide, 1, ['metal', 3]);
+    for (let i = x + 4; i < x + wide - 4; i += 6) t.rect(i, 54, 3, 3, ['paint', 3]);
+  }
+  t.rect(0, 18, 3, 78, ['metal', 2]);
+  t.rect(93, 18, 3, 78, ['metal', 2]);
+  t.rect(0, 94, TILE, 2, ['metal', 0]);
+}
 
 /** A board with a bell for each flat. */
 function bells(t: Tile, x: number, y: number): void {
@@ -98,5 +123,5 @@ function bells(t: Tile, x: number, y: number): void {
 
 export function drawDoor(t: Tile, id: DoorId): void {
   PICTURES[id](t);
-  if (id !== 'door-back' && id !== 'door-bay') doorLamp(t, id === 'door-double' ? 15 : 9);
+  if (id !== 'door-back' && id !== 'door-bay' && !id.startsWith('door-slide')) doorLamp(t, id === 'door-double' ? 15 : 9);
 }

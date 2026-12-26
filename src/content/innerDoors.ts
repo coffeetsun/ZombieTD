@@ -4,7 +4,7 @@ import { type Trade, TRADES } from './trades.ts';
  * Doors between the rooms of a floor. Which rooms have one, how it looks and how often it is shut. Between living
  * rooms, kitchens and halls the way stands open.
  */
-export const LEAF_LOOKS = ['wood', 'white', 'dark', 'glass', 'steel', 'swing', 'bars', 'strips', 'ward'] as const;
+export const LEAF_LOOKS = ['wood', 'white', 'dark', 'glass', 'steel', 'swing', 'bars', 'strips', 'ward', 'pane'] as const;
 export type LeafLook = (typeof LEAF_LOOKS)[number];
 
 export interface InnerDoorFacts {

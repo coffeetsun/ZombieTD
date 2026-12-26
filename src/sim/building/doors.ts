@@ -18,10 +18,11 @@ import { shapesOnGround } from './storeys.ts';
  * Where the doors of every building are. The insides are made from these, so a door that moved would open into a wall.
  * That is why the rule has versions, and a save says which one its city has. 1 is that of the first insides: it answers
  * the same for ever. 2 puts more doors after those of 1: a bay where fire engines and cars go in, and a door for each
- * piece of a building that has none. A later change is a new version.
+ * piece of a building that has none. 3 gives malls, stations and supermarkets a few wide ways in, in place of a door
+ * for every shop inside. A later change is a new version.
  */
-export type DoorsRule = 1 | 2;
-export const DOORS_RULE: DoorsRule = 2;
+export type DoorsRule = 1 | 2 | 3;
+export const DOORS_RULE: DoorsRule = 3;
 
 export interface Door {
   /** Index into the place's buildings. */
@@ -63,6 +64,18 @@ const TRY = 0.25;
 const REST = 60;
 /** Looking for the street in front of a wall takes as long as so many of them. */
 const FACED = 5;
+
+/** How many wide ways in a building of these kinds has: so many at least and at most, and one more for each so many square metres. */
+const ENTRANCES: Readonly<Partial<Record<Kind, readonly [least: number, most: number, each: number]>>> = { mall: [2, 8, 2600], station: [1, 6, 1700], supermarket: [1, 2, 1200] };
+/** A smaller one has the door of any shop. Square metres. */
+const ENTRANCES_FROM = 250;
+/** Metres: how wide a way in is, and how far from the next one. */
+const [ENTRANCE, ENTRANCES_APART] = [3, 18] as const;
+/** A supermarket has no more doors than this for others under its roof. */
+const BESIDE_MARKET = 2;
+
+/** Whether a door is one of the wide ways in, whose glass slides. A bay for lorries is as wide. */
+export const isEntrance = ({ kind, width }: Pick<Door, 'kind' | 'width'>): boolean => kind === 'main' && width > 2;
 
 type Width = Door['width'];
 interface Found {
@@ -126,12 +139,23 @@ class Doorman {
       const { x, z, nx, nz } = spotAlong(w, found.along);
       faces.push(this.around.facesStreet(x + nx * 0.05, z + nz * 0.05, nx, nz, FACES));
     }
+    const few = rule > 2 && size >= ENTRANCES_FROM ? ENTRANCES[b.kind] : undefined;
+    if (few) {
+      const open = yield* this.entrances(few, size, faces);
+      if (open) return yield* this.behind(open, seed, faces, size, rule);
+    }
     const front = this.longest((wall) => faces[wall] === true) ?? this.longest((wall) => middles[wall] !== null);
     const main = front === null ? yield* this.shutIn() : (middles[front] as Found);
     this.put('main', main, front === null && (walls[main.wall] as Wall).long < 2.4 ? 0.9 : this.fitting(main, width));
     if (size < TINY || front === null) return this.doors;
 
     for (const shop of b.shops) yield* this.shop(shop, faces);
+    return yield* this.behind(main, seed, faces, size, rule);
+  }
+
+  /** What there is besides the ways in: at the back, for lorries, and what later versions added. */
+  private *behind(main: Found, seed: number, faces: readonly boolean[], size: number, rule: DoorsRule): Steps<Door[]> {
+    const { b, walls } = this;
     const luck = createRng(seed).fork('doors', b.id);
     if (size > BACK) {
       const free: Found[] = [];
@@ -147,12 +171,62 @@ class Doorman {
     if (size > BAY_FROM && LORRIES.has(b.kind)) {
       yield* this.bay((n) => !faces[n]);
     }
-    if (rule > 1) yield* this.second(seed, faces, size);
+    if (rule > 1) yield* this.second(seed, faces, size, rule);
     return this.doors;
   }
 
+  /**
+   * A few wide ways in, each as far from the others as can be, toward the streets first. The first one is that of the
+   * longest front. Null where no wall has room for one: then it has the doors of any building.
+   */
+  private *entrances([least, most, each]: readonly [number, number, number], size: number, faces: readonly boolean[]): Steps<Found | null> {
+    const { walls, b } = this;
+    const count = Math.min(most, least + Math.floor(size / each));
+    const spots: { found: Found; x: number; z: number; long: number; street: boolean }[] = [];
+    for (const [wall, w] of walls.entries()) {
+      if (w.long < ENTRANCE + FROM_CORNER * 2) continue;
+      const parts = Math.max(1, Math.round(w.long / (ENTRANCES_APART * 1.4)));
+      for (let k = 0; k < parts; k++) {
+        const found = yield* this.best(wall, ENTRANCE, (w.long * (k + 0.5)) / parts, false);
+        if (!found || spots.some((s) => s.found.wall === wall && Math.abs(s.found.along - found.along) < 1)) continue;
+        spots.push({ found, ...spotAlong(w, found.along), long: w.long, street: faces[wall] === true });
+      }
+    }
+    if (spots.length === 0) return null;
+    const streets = spots.filter((s) => s.street);
+    const from = streets.length > 0 ? streets : spots;
+    const longest = Math.max(...from.map((s) => s.long));
+    // Of the longest front the middle one.
+    const front = from.filter((s) => s.long > longest - 0.01);
+    const first = front[front.length >> 1] as (typeof spots)[number];
+    const chosen = [first];
+    this.put('main', first.found, ENTRANCE);
+    while (chosen.length < count) {
+      const off = (s: (typeof spots)[number]): number => Math.min(...chosen.map((c) => Math.hypot(c.x - s.x, c.z - s.z))) * (s.street ? 1 : 0.45);
+      const next = spots.filter((s) => !chosen.includes(s)).sort((p, q) => off(q) - off(p))[0];
+      if (!next || Math.min(...chosen.map((c) => Math.hypot(c.x - next.x, c.z - next.z))) < ENTRANCES_APART) break;
+      chosen.push(next);
+      // The bays of its wall go by the first door there.
+      const { long } = walls[next.found.wall] as Wall;
+      const found = yield* this.best(next.found.wall, ENTRANCE, Math.min(long, next.found.along), false);
+      if (found) this.put('main', found, ENTRANCE);
+    }
+    if (b.kind === 'supermarket') {
+      let beside = 0;
+      for (const shop of b.shops) {
+        if (beside >= BESIDE_MARKET) break;
+        const p = this.place.points[shop];
+        if (p?.cls !== 'shop' || p.kind === 'supermarket') continue;
+        const before = this.doors.length;
+        yield* this.shop(shop, faces);
+        beside += this.doors.length - before;
+      }
+    }
+    return first.found;
+  }
+
   /** What the second version adds. Nothing here may touch a door that is there already. */
-  private *second(seed: number, faces: readonly boolean[], size: number): Steps<void> {
+  private *second(seed: number, faces: readonly boolean[], size: number, rule: DoorsRule): Steps<void> {
     const { b, walls } = this;
     if (size > ENGINE_FROM && (b.kind === 'parking' || (b.kind === 'police_fire' && stationOf(this.place, this.building, seed) === 'fire'))) {
       // They come out into the street.
@@ -171,7 +245,10 @@ class Doorman {
         spots.push(found && behind(spotAlong(w, found.along)) ? found : null);
       }
       const wall = this.longest((n) => faces[n] === true && spots[n] !== null) ?? this.longest((n) => spots[n] !== null);
-      if (wall !== null) this.put('main', spots[wall] as Found, 0.9);
+      if (wall === null) continue;
+      const spot = spots[wall] as Found;
+      const wide = rule > 2 && ENTRANCES[b.kind] && g.size >= ENTRANCES_FROM;
+      this.put('main', spot, wide ? (([3, 1.8] as const).find((width) => this.fits(spot.wall, spot.along, width, FROM_CORNER, true)) ?? 0.9) : 0.9);
     }
   }
 

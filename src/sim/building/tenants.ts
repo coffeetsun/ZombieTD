@@ -29,6 +29,8 @@ const ON_FLOOR = [[150, 4], [80, 3], [45, 2], [0, 1]] as const;
 const EACH_IN_MALL = 190;
 /** Square metres of the floor over a station's hall from which on it is a mall. */
 export const MALL_FROM = 900;
+/** Square metres of a station's hall for each shop along it, and how many there are at most. */
+const [EACH_IN_HALL, IN_HALL] = [240, 22];
 /** Buildings that let all their floors. In others only the ground floor's units are let. */
 const LETS: ReadonlySet<Building['kind']> = new Set<Building['kind']>(['shop', 'food', 'supermarket']);
 export const lets = (kind: Building['kind']): boolean => LETS.has(kind);
@@ -60,9 +62,14 @@ export function tenantsOf(place: PlaceFile, building: number, seed: number, door
     return out;
   }
   const upstairs = storeys.filter((s) => s.floor > 0);
-  if (b.kind === 'station' && upstairs.length > 0) {
-    // Whoever has no door of their own is upstairs: as many on a floor as its rule has room for.
+  if (b.kind === 'station') {
+    // Whoever has no door of their own is along the hall, or upstairs: as many on a floor as its rule has room for.
     const list = order.filter((t) => t.trade !== 'office');
+    const hall = storeys.find((s) => s.floor === 0);
+    if (hall && out.doors.size === 0) {
+      const own = list.splice(0, Math.min(IN_HALL, Math.floor(hall.area / EACH_IN_HALL)));
+      if (own.length > 0) out.floors.set(0, own);
+    }
     for (const s of upstairs) {
       const own = list.splice(0, s.floor === 1 && s.area > MALL_FROM ? Math.floor(s.area / EACH_IN_MALL) : 1 + Math.floor(s.area / 200));
       if (own.length > 0) out.floors.set(s.floor, own);

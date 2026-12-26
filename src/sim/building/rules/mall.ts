@@ -7,7 +7,7 @@ import type { Steps } from '../../../core/steps.ts';
 import { at, type Core, corners, INNER } from '../cores.ts';
 import { Corridors } from '../corridors.ts';
 import { coreLines, coresOn, coreUse, cutFloor, type Use } from '../cut.ts';
-import type { Door } from '../doors.ts';
+import { type Door, isEntrance } from '../doors.ts';
 import type { Frame } from '../frame.ts';
 import type { FloorPlan } from '../plan.ts';
 import { type Pane, Plot, type Rect } from '../plot.ts';
@@ -26,7 +26,7 @@ import { type Fitted, fitOut, linesIn, shuffled, unitLeads, UNITS, useIn } from 
 
 /** Malls: concourses, and shops along both sides of them that stand open to whoever walks by. */
 
-export const MALL = 1;
+export const MALL = 2;
 const RULE = ['mall', MALL] as const;
 const STOP = { done: 0, total: 1 };
 /** Square metres. A floor smaller than this is let like any house of shops. */
@@ -216,8 +216,10 @@ function* floorOf(frame: Frame, storey: Storey, whole: Rng): Steps<FloorPlan> {
   const plan = yield* cutFloor(frame, storey, { lines: [...lines, ...parts.flatMap((p) => p.lines), ...fitted.flatMap(linesIn)], useAt, order: [], leads, widths }, ...RULE);
   // Where a stair or a slanting wall left a shop no front it is no shop.
   const fronts = new Set(plan.doors.flatMap((d) => (d.outer !== null ? [d.a] : isOpenTo(plan.rooms[d.a]?.use ?? '') ? [d.b] : isOpenTo(plan.rooms[d.b]?.use ?? '') ? [d.a] : [])));
+  // Whoever comes in by a wide door does not stand in a store.
+  const entered = new Set(plan.doors.flatMap((d) => (d.outer !== null && isEntrance(frame.doors[d.outer] as Door) ? [d.a] : [])));
   // Nor is a store larger than a store: whoever works there has it.
-  return { ...plan, rooms: plan.rooms.map((r) => ((isTrade(r.use) && !fronts.has(r.id)) || (r.use === 'stock' && r.area > STORE) ? { ...r, use: r.area > STORE ? 'staffroom' : 'stock' } : r)) };
+  return { ...plan, rooms: plan.rooms.map((r) => (entered.has(r.id) && !isTrade(r.use) && !isOpenTo(r.use) ? { ...r, use: 'corridor' } : (isTrade(r.use) && !fronts.has(r.id)) || (r.use === 'stock' && r.area > STORE) ? { ...r, use: r.area > STORE ? 'staffroom' : 'stock' } : r)) };
 }
 
 interface Laid {

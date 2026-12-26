@@ -106,8 +106,9 @@ class FloorView {
     this.rooms = add(partGeometry(mesh.rooms), plain);
     this.shell = mesh.shell.mesh.indexes.length > 0 ? add(partGeometry(mesh.shell), facade) : null;
     this.stairs = data.stairs ? add(partGeometry(data.stairs), steps) : null;
-    const leaves = (slide: boolean, material: THREE.Material): DoorLeaves | null => {
-      const list = mesh.leaves.filter((l) => (l.kind === 'slide' || l.own === true) === slide);
+    // Those of lifts and flats wear tiles of the inside, those to the street the city's.
+    const leaves = (within: boolean, material: THREE.Material): DoorLeaves | null => {
+      const list = mesh.leaves.filter((l) => (l.tile === null || l.own === true) === within);
       if (list.length === 0) return null;
       const made = new DoorLeaves(list, material);
       this.group.add(made.mesh);

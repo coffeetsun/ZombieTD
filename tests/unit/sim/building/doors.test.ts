@@ -77,7 +77,7 @@ test('a kiosk of 4 square metres has one door', () => {
 
 test('large stores and factories have a bay for lorries, away from the street', () => {
   const { doors } = make(town({ radius: 90, buildings: [solid('a', [square(-20, 10, 40, 30)], 6, { kind: 'supermarket' })], streets: [street([-80, 0, 80, 0])] }));
-  expect(doors.map((d) => d.kind).toSorted()).toEqual(['back', 'bay', 'main']);
+  expect(doors.map((d) => d.kind).toSorted()).toEqual(['back', 'bay', 'main', 'main']);
   expect(doors.find((d) => d.kind === 'bay')).toMatchObject({ width: 3 });
   expect(doors.find((d) => d.kind === 'bay')?.nz).not.toBe(-1);
 });

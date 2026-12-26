@@ -1,3 +1,4 @@
+import { isTrade } from '../../../content/units.ts';
 import { wingRoom } from '../../../content/wings.ts';
 import { type Seg, type Shape, sizeOf } from '../../../core/planar.ts';
 import type { Rng } from '../../../core/rng.ts';
@@ -585,12 +586,15 @@ const cellFree = (u: Use): Use => ((u.home ?? 0) >= CELLS ? { use: u.use, name: 
 
 const WAYS = [2.4, 1.8, 1.2, 0.9] as const;
 const PLAIN = [0.9] as const;
+const SHOPFRONT = [3.9, 3, 2.4, 1.8, 1.2, 0.9] as const;
 const GATES = [24, 18, 12, 9.6, 7.2, 4.8, 3.6, 2.4, 1.2, 0.9] as const;
 export function widths(a: Use, b: Use): readonly number[] {
   if ([a, b].some((u) => u.use === 'core' || u.use === 'lift')) return PLAIN;
   // The way through the gates, in whole lanes of 1.2 m.
   if ([a, b].some((u) => u.name?.startsWith('beyond ')) && [a, b].some((u) => u.name?.startsWith('hall '))) return [a, b].some((u) => u.use === 'paid-hall') ? GATES : a.use === b.use ? PLAIN : WAYS;
   if ([a, b].every((u) => u.name?.startsWith('gallery '))) return WAYS;
+  // A shop along the hall of a station stands open to it.
+  if ([a, b].some((u) => isTrade(u.use)) && [a, b].some((u) => u.name?.startsWith('hall ') || u.name?.startsWith('beyond '))) return SHOPFRONT;
   const [p, q] = [wingRoom(a.use), wingRoom(b.use)];
   if (p?.open || q?.open) return WAYS;
   const wide = Math.max(p?.door ?? 0, q?.door ?? 0);

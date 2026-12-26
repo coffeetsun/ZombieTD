@@ -15,6 +15,9 @@ export function placeOf(name: Landmark, seed = 1): PlaceFile {
   return made.value;
 }
 
+/** The same as it was made for games from before step 9. */
+export const oldPlaceOf = (name: Landmark, seed = 1): PlaceFile => placeOf(name, seed);
+
 export const square = (x: number, z: number, w: number, d = w): number[] => [x, z, x + w, z, x + w, z + d, x, z + d];
 
 /** A building with nothing special about it. Heights are split into even floors of about 3 m. */

@@ -14,7 +14,7 @@ import v2Fixture from './fixtures/v2.json' with { type: 'json' };
 import v3Fixture from './fixtures/v3.json' with { type: 'json' };
 
 /** What every save from before there were insides gets: outside, and no floor visited. */
-const now = <T extends { player: object }>(old: T) => ({ version: 6, doorsRule: 1, player: { ...old.player, building: null, stair: null }, floors: {}, stairs: {} });
+const now = <T extends { player: object }>(old: T) => ({ version: 7, backup: { at: 0, remind: true }, doorsRule: 1, player: { ...old.player, building: null, stair: null }, floors: {}, stairs: {} });
 
 /** And their buildings have no sort. */
 const unsorted = <T extends { place: { buildings: object[] } }>({ place }: T) => ({ ...place, buildings: place.buildings.map((b) => ({ ...b, sort: null })) });
@@ -66,9 +66,9 @@ test('version 4 keeps its doors, its floors and its stairs, and its points have 
   const old = v4();
   const r = parseSave(old);
   if (!r.ok) throw new Error(r.error);
-  expect(r.value).toEqual({ ...v4(), version: 6, doorsRule: 1, place: { ...old.place, buildings: old.place.buildings.map((b) => ({ ...b, sort: null })), points: old.place.points.map((p) => ({ ...p, trade: null })) } });
+  expect(r.value).toEqual({ ...v4(), version: 7, backup: { at: 0, remind: true }, doorsRule: 1, place: { ...old.place, buildings: old.place.buildings.map((b) => ({ ...b, sort: null })), points: old.place.points.map((p) => ({ ...p, trade: null })) } });
   expect(old).toEqual(v4());
-  expect(newSave('a', 'x', 5).doorsRule).toBe(2);
+  expect(newSave('a', 'x', 5).doorsRule).toBe(3);
 });
 
 /** Digbeth, as saved before works, stations and public buildings were furnished: bare floors of them and a basement were visited. */
@@ -78,14 +78,14 @@ test('version 5 keeps everything, and its buildings have no sort', () => {
   const old = v5();
   const r = parseSave(old);
   if (!r.ok) throw new Error(r.error);
-  expect(r.value).toEqual({ ...v5(), version: 6, place: { ...old.place, buildings: old.place.buildings.map((b) => ({ ...b, sort: null })) } });
+  expect(r.value).toEqual({ ...v5(), version: 7, backup: { at: 0, remind: true }, place: { ...old.place, buildings: old.place.buildings.map((b) => ({ ...b, sort: null })) } });
   expect(old).toEqual(v5());
   expect(Object.keys(old.floors).length).toBeGreaterThan(8);
 });
 
 test('a save keeps its place', () => {
   const s = { ...newSave('a', 'x', 5), place: twoBuildings() };
-  expect(s.version).toBe(6);
+  expect(s.version).toBe(7);
   expect(parseSave(JSON.parse(JSON.stringify(s)))).toEqual(ok(s));
 });
 

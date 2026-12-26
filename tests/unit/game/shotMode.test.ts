@@ -2,7 +2,12 @@ import { expect, test } from 'vitest';
 import { parseShot } from '../../../src/game/shotMode.ts';
 import { rad } from '../../../src/render/orbit.ts';
 
-const DEFAULTS = { yaw: 0.6, pitch: rad(50), distance: 14.5, quality: 'high', ui: true, place: null, x: 0, z: 0, at: false, building: null, floor: 0, hour: 12, weather: 'clear' };
+const DEFAULTS = { yaw: 0.6, pitch: rad(50), distance: 14.5, quality: 'high', ui: true, place: null, x: 0, z: 0, at: false, building: null, floor: 0, doors: 3, hour: 12, weather: 'clear' };
+
+test('the city of an older save', () => {
+  expect(parseShot('?shot=1&doors=2')?.doors).toBe(2);
+  expect(parseShot('?shot=1&doors=9')?.doors).toBe(3);
+});
 
 test('not a shot', () => {
   expect(parseShot('?x=1')).toBeNull();
