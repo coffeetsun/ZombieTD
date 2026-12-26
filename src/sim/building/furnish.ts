@@ -12,8 +12,7 @@ import { reachSteps, walkAround, walkSteps, writeThings } from './floorWalk.ts';
 import type { Frame } from './frame.ts';
 import { cornersOfPart, HALL_FROM, type HallPart, inPart, isLarge, partsOf } from './halls.ts';
 import { laidIn } from './laid.ts';
-import { homesOf } from './home.ts';
-import { planSteps } from './rules/index.ts';
+import { numberOf } from './home.ts';
 import { type Household, livingOn, rolesOf } from './household.ts';
 import type { FloorPlan, Room } from './plan.ts';
 import { roomsOf } from './rooms.ts';
@@ -169,17 +168,10 @@ const boxAround = (flat: readonly number[]): Work['box'] => {
   return [x0, z0, x1, z1];
 };
 
-/** So many floors of a block are asked for the numbers of their flats: more would take too long, and the cages further off have none. */
-const ASKED = 4;
-function* flatsOf(frame: Frame, seed: number): Steps<string[]> {
-  const out: string[] = [];
-  for (const { floor } of frame.storeys.filter((s) => s.floor >= 0).slice(0, ASKED)) {
-    const plan = yield* planSteps(frame, floor, seed);
-    if (plan) out.push(...homesOf(plan, frame).flatMap((h) => h.number ?? []));
-    yield STOP;
-  }
-  return out;
-}
+/** Square metres of a floor for each flat of it, at most. */
+const EACH_FLAT = 140;
+/** Numbers of flats that a block surely has: to know all of them its floors would have to be planned, which takes seconds. */
+const flatsOf = (frame: Frame): string[] => frame.storeys.filter((s) => s.floor > 0).flatMap(({ floor, area }) => Array.from({ length: Math.floor(area / EACH_FLAT) }, (_, n) => numberOf(floor, n)));
 
 /** What there is to furnish on a floor: nothing of it is there yet. */
 export function* fillingOf(plan: FloorPlan, frame: Frame, seed: number): Steps<Filling> {
@@ -245,7 +237,7 @@ export function* fillingOf(plan: FloorPlan, frame: Frame, seed: number): Steps<F
   }
   yield STOP;
   const tall = frame.storeys.find((s) => s.floor === plan.floor)?.height ?? 3;
-  const flats = list.some((w) => w.role === 'cages-hall') ? yield* flatsOf(frame, seed) : [];
+  const flats = list.some((w) => w.role === 'cages-hall') ? flatsOf(frame) : [];
   for (const own of Map.groupBy(list, (w) => w.room).values()) {
     const [{ room, role, people }] = own as [Work];
     const laid = yield* laidIn(plan, frame, room, role, people, bare, luck.fork('laid', room.id), tall, flats);

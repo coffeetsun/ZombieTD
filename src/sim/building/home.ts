@@ -16,6 +16,8 @@ export interface Home {
 }
 
 const two = (n: number): string => String(n).padStart(2, '0');
+/** The number of a flat: its floor, counted from one, and its place on it. */
+export const numberOf = (floor: number, nth: number): string => two(floor + 1) + two(nth + 1);
 
 /** Homes are the rooms that hang together by doors without going over a corridor. A house is one home. */
 export function homesOf(plan: FloorPlan, frame: Pick<Frame, 'rule'>): Home[] {
@@ -32,7 +34,7 @@ export function homesOf(plan: FloorPlan, frame: Pick<Frame, 'rule'>): Home[] {
   });
   // Numbers go along the building, side by side across a corridor.
   found.sort((a, b) => a.u - b.u || a.v - b.v);
-  return found.map(({ rooms, door, entry }, id) => ({ id, number: two(plan.floor + 1) + two(id + 1), rooms, door, entry }));
+  return found.map(({ rooms, door, entry }, id) => ({ id, number: numberOf(plan.floor, id), rooms, door, entry }));
 }
 
 /** For each room a number that all rooms of its home share. -1 for what belongs to no home. */
