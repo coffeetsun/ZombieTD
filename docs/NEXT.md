@@ -24,16 +24,51 @@
 
 - **Part 1, step 8c: everything else.** Branch `claude/part1-step8c-rest`. Warehouses have racks to the roof with a forklift's way between them, factories lines of machines for one of seven trades, garages cars on lifts. A station is a hall, a line of gates and what lies behind them, with shops and offices above a large one. Car parks have lanes, numbered bays, columns and a ramp on every deck, and cars in fewer bays the higher one goes. Churches, mosques, synagogues, temples and shrines are each furnished as their own; libraries have stacks and a corner for children, museums a round of rooms, theatres rows before a stage, town halls counters and a council chamber, courts courtrooms and cells. Sheds, garages, kiosks and huts are what they are there for. Every basement has something in it: cages with the numbers of flats, cellars, stores, closed stacks, plant rooms with a generator, or cars. About 200 new things to stand in them, and two new goods, `fuel` and `materials`. A new landmark for looking, `digbeth`. No door, storey or kept floor of an old save has moved, and bare floors that were visited are furnished as what they are. The save is version 6: a building may say its `sort`. Sixteen pictures: `docs/look/rest.html`.
 
+- **Part 1, step 9: finishing.** Branch `claude/part1-step9-finish`. **Part 1 is built.** First the owner's notes of 26 Dec: the person has profiles and views half way between, with eyes, faces, hair and clothes drawn finer; two keys at once steer diagonally; a mall, a station and a large shop have a few entrances with sliding doors 3 m wide in place of a door for every shop; and blocks of flats in Singapore and Malaysia stand on void decks, with tables, letter boxes and lifts, while elsewhere they have a lobby, shops, or parking between columns, by region. Then: a place with hardly any map gets streets, woods and houses guessed from what there is, and starts with a warning. Rooms differ more: buildings have an age, homes the habits of their region, and rooms the traces of who uses them. Rain falls beyond the windows, the sun lies on floors, lift doors show where the car is, halls of one storey have tall glass, large roofs have plant, trees have seven shapes, some parked cars have their lights on, shops shut at night. A save goes out as one file and comes back, and the game reminds after every two hours of play. Medium is inside half the budget. New games have doors rule 3 and the second way of making a place; no door, storey or kept floor of an old save has moved, and its place is untouched. The save is version 7. Twenty-four pictures, and four before and now: `docs/look/part1.html`; the people: `docs/look/person.html`.
+
 ## Next
 
-- **The owner looks at steps 5 to 8c on the iPad** (lists below).
-- **Part 1, step 9: finishing.** Plan: `docs/superpowers/plans/2026-12-25-part1-step9-finish.md`. The owner's notes of 26 Dec first (the person's profile and detail, diagonal steering, fewer and wider sliding doors on malls, void decks under blocks of flats), then thin-data places, variety, Medium, export and import, and the weak spots seen most. It starts after step 8c is merged.
-- **Part 1, step 10: a truer map.** Plan: `docs/superpowers/plans/2026-12-26-part1-step10-truer-map.md`, from the owner's notes of 26 Dec on their own neighbourhood: piers and footbridges that are no buildings, railways with all their tracks, parks, cars parked where cars park, drop-offs, ramps to car parks below ground, balconies. New games only. The owner said yes on 26 Dec: it starts after step 9 is merged.
+- **The owner plays part 1 as a whole on the iPad** (one list below, the most important first).
+- **Part 1, step 10: a truer map.** Plan: `docs/superpowers/plans/2026-12-26-part1-step10-truer-map.md`, from the owner's notes of 26 Dec on their own neighbourhood: piers and footbridges that are no buildings, railways with all their tracks, parks, cars parked where cars park, drop-offs, ramps to car parks below ground, balconies. New games only. The owner said yes on 26 Dec: it starts after step 9 is merged. What step 9 left ready for it: a place file's `formatVersion` names the way it was made (2 now; make 3), doors rule 3 is new and in no save yet, and 5 of the city's 256 tiles are free.
 - **Part 2, survival.** The owner answered the questions (`docs/superpowers/specs/2026-12-26-part2-questions.md`); the design is `docs/superpowers/specs/2026-12-26-part2-survival-design.md` and is approved (26 Dec 2026). Its section 15 is the order of steps; each needs a plan.
 
 ## Numbers from step 9
 
 **How to read them.** `node scripts/sameness.ts` holds every two flats of a block on one floor and the next, every two shops of one trade in a place, and hotel rooms, classrooms, offices and wards against each other: for each thing three questions, is there such a one, does it stand there as seen from the door, has it that colour. 1 is the same room, 0 shares nothing. No two should be over 0.6. `node scripts/budget.ts` stands where a place is fullest and in the largest floor of each kind of building.
+
+### After
+
+| Role | Pairs | Over 0.6 | Worst | Half under | The worst two (building/floor/room) |
+|---|---|---|---|---|---|
+| classroom | 569 | 0 | 0.59 (was 0.71) | 0.26 | harvard-yard 2/1/7 and 2/1/13 |
+| hotel room-twin | 42 | 0 | 0.56 (0.72) | 0.42 | marina-bay-sands 86/2/19 and 86/3/20 |
+| partner | 313 | 0 | 0.55 (0.69) | 0.24 | toa-payoh 1/3/21 and 1/3/30 |
+| hotel room-double | 93 | 0 | 0.54 (0.70) | 0.42 | marina-bay-sands 86/2/24 and 86/3/22 |
+| in a flat: bath | 10,311 | 0 | 0.54 (0.72) | 0.22 | toa-payoh 0/2/107 and 0/2/141 |
+| class-small | 67 | 0 | 0.53 (0.59) | 0.26 | bowdoin-square 152/1/16 and 152/2/9 |
+| in a flat: kitchen | 387 | 0 | 0.53 (0.60) | 0.27 | toa-payoh 0/2/4 and 0/2/139 |
+| shops, by trade | 7,268 | 0 | 0.50 (0.54) | 0.21 | shop office: toa-payoh 29/1/2 and 65/1/12 |
+| cell | 251 | 0 | 0.48 (0.69) | 0.25 | bowdoin-square 50/2/5 and 50/2/10 |
+| in a flat: bedroom | 2,360 | 0 | 0.48 (0.48) | 0.15 | sapporo-station 12/2/14 and 12/2/19 |
+| in a flat: studio | 4,080 | 0 | 0.46 (0.47) | 0.23 | toa-payoh 32/1/0 and 32/2/0 |
+| manager | 121 | 0 | 0.44 (0.54) | 0.18 | marina-bay-sands 34/2/2 and 34/2/25 |
+| flat | 9,936 | 0 | 0.44 (0.47) | 0.10 | toa-payoh 32/1/0 and 32/2/0 |
+| ward | 120 | 0 | 0.43 (0.52) | 0.20 | bowdoin-square 163/2/18 and 163/2/26 |
+| consult | 84 | 0 | 0.43 (0.65) | 0.33 | bowdoin-square 103/1/15 and 103/2/14 |
+
+Living rooms, bedsits and children's rooms are under 0.4. No two rooms of a kind share more than 0.6 anywhere, and the sweep holds every pair on floors beside each other to that.
+
+| Quality | Most triangles | Most calls | Most textures |
+|---|---|---|---|
+| High (400,000 and 150) | 331,996 (Marina Bay Sands, mall 174, from 60 m) | 123 (the same mall) | 64 MB (was 104) |
+| Medium (200,000 and 75) | 155,652 (Harvard, school 12, from 60 m) | 70 (Harvard, office 43, from 60 m) | 31 MB (was 70) |
+| Low | 107,522 (the same school) | 58 (the same office) | 31 MB |
+
+Nothing is over the budget in any of the ten places (before, three views were), with more trees, roofs, traces and wear to draw. The shade under the furniture is one mesh in place of one for each patch, and the scene behind the title gives back its shadow map (33 MB).
+
+**The plan of a large mall** with the new entrances took 8 s until the look ahead from each door was made only as deep as it has to be; it takes under 2 s now, and 573 ground floors came out the same.
+
+**A file of a save.** Shibuya with its place and some floors is 516 KB as text and 130 KB as a file.
 
 ### Before
 
@@ -241,20 +276,27 @@ Measured in the cloud's Chromium at 1194 by 834, at noon in clear weather, with 
 
 Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB of shadows; about 32 MB of the 64 allowed. A place of 6,000 buildings opens in about 6 s here, up from 2.5 s; placing things and checking that none shuts anybody in is a good part of it.
 
-## For the owner, whenever they like
+## For the owner to try on the iPad, the most important first
 
-- **The fixes after 8a, on the iPad:** swipe up from the bottom with a finger on the game, come back, and tap: does the person walk, and does one finger still only turn the camera? Play a few minutes, throw the app away from the app switcher, and open it again: are you where you were? Open the game twice side by side: does the second one offer to go on there? Does 下载文件 give a file? None of this could be tried in Safari from the cloud.
-- **Step 8c:** open `docs/look/rest.html`, then **start a new game** (old ones have no cellars under houses) and on the iPad walk through a station's gates, round a warehouse, up two decks of a car park at night, into a church or a temple, a library, a garden shed, and down into a cellar and under a block. Can you tell at once what each is? Is any place of worship shown in a way you would not want? Is it smooth in a warehouse at 画质 高?
-- **Step 8b:** open `docs/look/work.html`, then on the iPad go up an office block by its lift and get out on five floors: do you know each time that it is another firm? Walk through a school from its door to the canteen, into a hotel and up to a room by its number, and round a mall to the food court. Is a concourse too empty, too full, or right? Is it smooth in a mall at 画质 高? Is it clear at night which places are shut?
-- **Step 8a:** open `docs/look/shops.html`, then on the iPad walk along a street of shops and into five of them, up a narrow block of bars and places to eat, through a supermarket, and in a place with a hospital from its entrance to a ward. Can you tell at once what each place is? Do any two feel like the same room? Do the doors between rooms swing as you expect, or are they in the way? Is it smooth in a supermarket at 画质 高? **A new game is needed for the engines behind their bay**: old saves keep their doors.
-- **Step 7:** open `docs/look/homes.html`, then on the iPad walk into a house, and up a block into five or six flats on one floor. Do they feel like different people's homes? Is there too much in them, or too little? Is anything in the way when you walk? Does a house open quickly enough after the first tap?
-- **Step 6, on the iPad:** is going in by a second tap what you expect? Is it always clear where you are, on the stairs too? Does it stay smooth when you come near many doors, or climb a tower? Are the lift's buttons easy to hit? Is the camera inside close enough, or too close?
-- **Step 5, on the iPad:** does a tap ever turn the camera, or a drag ever walk? Is walking to a far spot smooth? Do the doors read as doors? Is 随机 fun, and is anything missing from the person's lists?
-- On the iPad, in Safari: 新游戏, search for your own neighbourhood, and see whether the kinds and heights look right. Then try it from the home screen and in flight mode. None of that can be checked from the cloud.
-- **Step 4, on the iPad: is it smooth at 画质 高, and does it stay cool?** Frame rate cannot be judged from the cloud. Every spot of ground is painted several times over, which is the first thing to look at if it is not.
-- Step 3, on the iPad: whether walking with the thumb feels right, whether it is smooth at 画质 高, and whether 高 was chosen by itself the first time (Safari may not say how strong the device is).
+None of this can be tried in Safari from the cloud. **Start a new game for it** (old saves keep their doors, streets and ground floors), and look at `docs/look/part1.html` first.
+
+1. **Take a save out and put it back.** Title, 存档, 导出, then 存到文件…: does the iPad's share sheet open, and does 存储到"文件" keep a file that ends in `.moshi`? Delete that save (or open the game on the PC), 导入存档, choose the file: are you the same person in the same room? Do it from the home screen too, not only in Safari. After two hours of play the game asks by itself: does 导出存档 there work as well?
+2. **Your own neighbourhood in a new game.** Do the blocks stand on void decks where they really do, and are the lobbies elsewhere believable? Can you walk under a block from every side and into its lift?
+3. **Smooth and cool at 画质 高**, in a large mall, in a street with many trees, and from far above. If not: is 中 smooth, and what do you miss in it?
+4. **The person.** Do the side and the half-side views read well while you turn the camera and walk? Is anything still wrong with the profile? 外貌 has eyes and faces now.
+5. **A keyboard on the iPad or the PC:** W and D together, or two arrows, go diagonally; let go of one and it goes on in the other's way. With the thumb: is every direction reached easily?
+6. **Malls and stations:** do the sliding doors open as you come near, are they where you expect them, and is every shop still found from the inside?
+7. **Ten flats in one block, and five shops of one street:** do any two feel like the same room? Is there too much mess anywhere, or in the wrong home?
+8. **A place with hardly any map** (a village, a road in the country): does it still read as a place, and is the warning before it clear?
+9. **Small things that are new:** rain beyond the window and none inside, the sun on the floor in the morning, the lift's sign and its ride, shutters after midnight, cars with their lights on, roofs from above.
+10. **Coming back:** swipe up with a finger on the game, return and tap: does the person walk? Throw the app away and open it again: are you where you were? Open it twice side by side: does the second offer to go on there?
+11. **What only you can say about the steps before:** is walking by tap what you expect, on the stairs, into a building by a second tap, and through swinging doors? Is there too much furniture or too little in homes, shops, wards, offices, concourses? Is any place of worship shown in a way you would not want?
 
 ## To know
+
+- **What looks weakest in part 1 now, in order.** A tall hall is whatever the map calls it with strips of glass: the domes of glass at Marina Bay are halls of stone. Car parks on the ground are strips of road with cars on them (step 10). Tall slim things in parks that have a real height, such as steel trees, are blocks of flats (step 10). The largest station halls are benches and boards for a hundred metres. Fields around a crossroads in open country are flat and empty. Columns of void decks that are cut down for the camera leave stumps.
+- The pipes under the slab of a void deck are not drawn, because the camera never sees a ceiling.
+- Shutters come down for a whole house at once, half of them half way; the door stays open, because every building can be entered.
 
 - **What looks weakest in works, stations, public buildings and basements, in order.** Very large roofs with nothing under them on the map (a canopy of 4,000 m²) are a few benches on a wide floor. A theatre with an awkward outline has a small stage at one end of a wide hall, and its floor is flat. A swimming hall has one basin of 9 m however large it is. Where the map puts a building inside a car park (Marina Bay Sands 70) its walls lie across the bays. The largest station halls are benches and boards for a hundred metres. A long narrow station is parted across, so its gates are few. Prayer rugs face the wall across from the door: which way Mecca is nobody asks.
 - What is beyond the gates of a station ends at its wall: platforms and trains are outside and not made. The way down to a metro is drawn and closed.
@@ -275,30 +317,27 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 
 ## Known and left for later
 
-- **From step 6, what looks weakest, in order.** Rooms on deep floors are long and narrow: the bare rule only cuts blocks into strips. The sun does not come in through windows.
+- **From step 6, what looks weakest, in order.** Rooms on deep floors are long and narrow: the bare rule only cuts blocks into strips.
 - The map says nothing about basements. Half of the flat blocks, offices and malls of 600 m² and more have one level by rule; since step 8c a new place also gives one to some houses, shops, hotels, schools, hospitals and others that have a stair (`CELLARS` in `src/sim/place/make.ts`).
 - A building that says it has one floor but is over 9 m tall, and is no hall, gets the floors that its windows show.
 - In saves from before step 8a one wing of a mall at Marina Bay Sands (2,629 m²) has no door of its own, and cannot be entered. The same for three of four small houses in one outline. New games have doors there.
 - Where a building is too small or narrow for a stair 1.2 m wide, the stair is narrower and steeper, down to 0.7 m, and some have no lift though they have five floors.
 - The reach check asks that the largest part of each room can be walked to. Corners cut off by a stair or a sharp angle are about 0.1% of the floor (0.5% in Shibuya).
 - Where the map puts one building inside another, the inner one stands in the rooms of the outer one.
-- Lifts have no shaft doors that show where the car is, and the ride is only a pause.
 - On a cut-down building near the person the rooms are seen, on one further off still the bare floor.
-- Rain is not drawn at all while the person is inside, not even beyond the windows.
 
 - **From step 5.** A building nobody could reach has a way opened to its door. Where the map puts one building inside another, or at the rim of the place, that way leads through walls or water: 18 at Marina Bay Sands, 15 at Shibuya, 1 at Sapporo.
-- A mall or station has a door for each shop the map lists in it, as far as they fit, so long fronts are rows of doors 3 m apart.
+- In saves from before step 9 a mall or station has a door for each shop the map lists in it, so long fronts are rows of doors 3 m apart.
 - A door on a building whose every part begins above the ground (none in the landmarks) has a place but is not drawn. The same for outlines under 1 square metre.
 - Under a bridge lower than 1.9 m nobody passes, except where a street runs there: then the person's head goes through the deck.
 - Car parks have a way in for cars since step 8a, in new games.
-- The person's eye colour and the shape of their face are kept but not shown; the person screen does not offer them.
 - A new game that starts in a closed courtyard is moved to the nearest open ground.
 - Railway land is walkable; only the tracks block. A street drawn over water can be walked on even if the map did not call it a bridge.
 - No bridge ramp is steeper than 1 in 8, so a bridge shorter than 80 m stays below 5 m.
 - If making the person failed after the city was built, the city would stay behind the title (`openWorld` in `src/game/play.ts`). Never seen.
-- Storeys are drawn as if every floor above the first were equally high, which is so in all data today. A hall of one room higher than 6 m shows rows of windows as if it had floors.
+- Storeys are drawn as if every floor above the first were equally high, which is so in all data today.
 
-- **What looks weakest in step 4, in order.** Large flat roofs and squares are plain when seen from above. The green or brown board between a shop's front and the floor above is empty where the map has no name for the building. Trees have three shapes. Cars are always parked and none is ever lit.
+- **What looks weakest in step 4, in order.** Large squares are plain when seen from above. The green or brown board between a shop's front and the floor above is empty where the map has no name for the building. Cars are always parked.
 - The map's rails at ground level are drawn even where they really run in a cutting or under a street, as at Shibuya.
 - Open land in a dense town is drawn as bare concrete, and among houses as lawn; the line between them is a guess from the buildings around.
 - Cars are parked wherever a street has room, also where parking is forbidden.
@@ -312,8 +351,7 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 - Turning back during a download stops waiting for it, but the download goes on, and the place is still made from it before it is dropped.
 - If the device's clock moves back, search says 太频繁 until it catches up or the page is opened again.
 
-- 复制 puts a save on the clipboard, but 导入存档 takes only a file. A paste box would close the loop.
-- After importing an old backup, 继续 points at the backup, and the two rows can share a name.
+- After importing an old file beside its save, 继续 points at the imported one, and the two rows share a name.
 - If the last write fails when leaving the game, the player still returns to the title, with a notice. That costs only played time today; it must be stricter once position and changes are saved.
 - Check on the iPad: a pinch on the title may zoom the page.
 - The app asks Safari to keep its storage after the first save. Whether Safari agrees cannot be seen from the cloud.
