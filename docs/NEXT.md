@@ -27,6 +27,8 @@
 - **The owner looks at steps 5 to 8b on the iPad** (lists below).
 - **Part 1, step 8c: industry, stations, public buildings, car parks, small buildings and basements.** Plan: `docs/superpowers/plans/2026-12-25-part1-step8c-everything-else.md`. It starts after step 8b is merged. Those with many rooms can be programmes for `rules/wings.ts`; large halls are furnished in parts already (`halls.ts`).
 - **Part 1, step 9: finishing.** Plan: `docs/superpowers/plans/2026-12-25-part1-step9-finish.md`. The owner's notes of 26 Dec first (the person's profile and detail, diagonal steering, fewer and wider sliding doors on malls, void decks under blocks of flats), then thin-data places, variety, Medium, export and import, and the weak spots seen most. It starts after step 8c is merged. After it, part 2 needs a design with the owner.
+- **Part 1, step 10: a truer map.** Plan: `docs/superpowers/plans/2026-12-26-part1-step10-truer-map.md`, from the owner's notes of 26 Dec on their own neighbourhood: piers and footbridges that are no buildings, railways with all their tracks, parks, cars parked where cars park, drop-offs, ramps to car parks below ground, balconies. New games only. It needs the owner's yes.
+- **Part 2, survival.** The questions for its design are in `docs/superpowers/specs/2026-12-26-part2-questions.md`; the owner has not answered yet.
 
 ## Numbers from step 8b
 
