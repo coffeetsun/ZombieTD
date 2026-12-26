@@ -105,11 +105,39 @@ export function* drawInStreets(mesh: MeshBuilder, place: PlaceFile, tracks: read
   }
 }
 
+/** Metres that a section may lie beside the straight line past it, and how long a piece of a viaduct is at most. */
+const [EVEN, LONGEST] = [0.03, 90];
+/** Sections of a track without those that a straight piece goes past just as well: a long viaduct is a few pieces, not hundreds. */
+function fewer(all: readonly Section[]): Section[] {
+  const out = all.slice(0, 1);
+  const kind = (a: Section, b: Section): number => (isFlat(a, b) ? 0 : Math.min(a.y, b.y) < PIER_FROM ? 1 : 2);
+  /** Whether all that lies between two of them lies on the straight piece from one to the other. */
+  const isEven = (first: number, last: number): boolean => {
+    const [a, b] = [all[first] as Section, all[last] as Section];
+    const long = Math.hypot(b.x - a.x, b.z - a.z);
+    if (long > LONGEST || a.leftOpen !== b.leftOpen || a.rightOpen !== b.rightOpen) return false;
+    for (let k = first + 1; k < last; k++) {
+      const s = all[k] as Section;
+      const t = Math.hypot(s.x - a.x, s.z - a.z) / (long || 1);
+      if (s.leftOpen !== a.leftOpen || s.rightOpen !== a.rightOpen || kind(all[k - 1] as Section, s) !== kind(a, b) || kind(s, all[k + 1] as Section) !== kind(a, b)) return false;
+      for (const what of ['x', 'y', 'z', 'left', 'right', 'dx', 'dz'] as const) if (Math.abs(a[what] + (b[what] - a[what]) * t - s[what]) > EVEN) return false;
+    }
+    return true;
+  };
+  let from = 0;
+  for (let i = 1; i < all.length; i++) {
+    if (i + 1 < all.length && isEven(from, i + 1)) continue;
+    out.push(all[i] as Section);
+    from = i;
+  }
+  return out;
+}
+
 /** Tracks over the ground: their beds, sides and undersides. */
 export function* drawBanks(mesh: MeshBuilder, tracks: readonly Track[], sections: readonly Section[][]): Steps<void> {
   for (const [n, { street, raised }] of tracks.entries()) {
     if (n % 3 === 2) yield { done: 0, total: 1 };
-    const own = sections[n] as Section[];
+    const own = fewer(sections[n] as Section[]);
     const bare = street.use === 'bare';
     let along = 0;
     for (let i = 1; i < own.length; i++) {

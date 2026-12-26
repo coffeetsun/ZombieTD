@@ -89,7 +89,20 @@ How often each fault was there before and now, in places made from the same reco
 
 The track under Harvard Square and some at Digbeth run in tunnels, and are no longer drawn on the ground. In Shibuya's two parks trees made way: one of them is a mall with a garden on its roof.
 
-BUDGET10
+**What the picture costs** (`node scripts/budget.ts`): the most triangles and the most calls of any view, against 400,000 and 150 at High and 200,000 and 75 at Medium. The largest is an office of 12,900 m² in Jurong East, from 60 m. Two things pay for what is new: shadows are drawn only of things that the sun's light reaches, and a long viaduct is a few pieces.
+
+| | Street at High | Street at Medium | Largest insides at High | at Medium |
+|---|---|---|---|---|
+| bowdoin-square | 206,548, 117 | 91,028, 67 | 297,108, 123 | 127,510, 69 |
+| digbeth | 115,155, 85 | 53,410, 51 | 255,165, 128 | 132,639, 72 |
+| harvard-yard | 161,824, 116 | 79,003, 69 | 259,072, 114 | 155,438, 70 |
+| jurong-east | 195,718, 86 | 98,202, 51 | 368,618, 116 | 199,194, 70 |
+| levittown | 148,079, 85 | 62,588, 51 | 245,770, 113 | 130,448, 62 |
+| marina-bay-sands | 178,666, 103 | 101,952, 61 | 291,258, 129 | 163,459, 70 |
+| sapporo-station | 165,645, 95 | 73,180, 55 | 232,139, 132 | 107,428, 71 |
+| shibuya-crossing | 198,181, 75 | 79,622, 44 | 283,280, 136 | 138,047, 69 |
+| toa-payoh | 191,182, 94 | 56,246, 50 | 282,938, 120 | 131,153, 67 |
+| lalibela | 115,110, 71 | not measured | 137,197, 71 | not measured |
 
 ## Numbers from step 9
 

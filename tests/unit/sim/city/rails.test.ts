@@ -152,3 +152,9 @@ describe('one by one', () => {
     expect(railsOf(placeOf('shibuya-crossing', 1, 2))).toEqual([]);
   });
 });
+
+test('a railway for all of a place weighs little: a long straight viaduct is a few pieces', () => {
+  const { bridges } = buildGround(placeOf('jurong-east'));
+  // Six kilometres of track on 14 lines, their piers, 23 roofs and the footbridges.
+  expect(bridges.indexes.length / 3).toBeLessThan(14_000);
+});
