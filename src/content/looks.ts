@@ -101,4 +101,12 @@ export const FACES: Record<Gender, Record<'faceShape' | 'eyes' | 'brows' | 'nose
   male: { faceShape: 10, eyes: 10, brows: 10, nose: 10, mouth: 10 },
   female: { faceShape: 30, eyes: 30, brows: 30, nose: 30, mouth: 30 },
 };
+/** What of a face's shape shows on the pixel person: half its width at the cheeks and at the jaw, how long it is, and how pointed its chin, in pixels. The longer lists of the portrait go through these by turns. */
+export const FACE_SHAPES = [
+  { name: 'oval', cheek: 0, jaw: 0, long: 0 },
+  { name: 'round', cheek: 0.5, jaw: 0.7, long: -0.7 },
+  { name: 'square', cheek: 0, jaw: 1.3, long: 0 },
+  { name: 'long', cheek: -0.6, jaw: -0.2, long: 1 },
+  { name: 'heart', cheek: 0.3, jaw: -1.5, long: 0.4 },
+] as const;
 export const EYE_COLOURS = ['#3a2a22', '#5b4030', '#6f7a55', '#55708c', '#3f6b52', '#8b8f96'] as const;

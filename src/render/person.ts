@@ -18,12 +18,16 @@ const BREATH = 0.9;
 
 type Way = { x: number; z: number };
 
-/** Which row of the sheet shows somebody who faces this way, for a camera at this yaw. */
+/** The tangent of an eighth of a quarter turn on: nearer to straight ahead or to the side than this is that, and the rest is half way between them. */
+const HALF_WAY = Math.tan(Math.PI / 8);
+
+/** Which row of the sheet shows somebody who faces this way, for a camera at this yaw. There are eight ways, and those to the left are turned over. */
 export function rowFor(heading: Way, yaw: number): { row: Sheet['rows'][number]; flip: boolean } {
   const away = -heading.x * Math.sin(yaw) - heading.z * Math.cos(yaw);
   const right = heading.x * Math.cos(yaw) - heading.z * Math.sin(yaw);
-  if (Math.abs(right) >= Math.abs(away)) return { row: 'side', flip: right < 0 };
-  return { row: away > 0 ? 'up' : 'down', flip: false };
+  if (Math.abs(right) <= Math.abs(away) * HALF_WAY) return { row: away > 0 ? 'up' : 'down', flip: false };
+  if (Math.abs(away) <= Math.abs(right) * HALF_WAY) return { row: 'side', flip: right < 0 };
+  return { row: away > 0 ? 'far' : 'near', flip: right < 0 };
 }
 
 /** Which column of the sheet to show after this many seconds of walking or standing. */
@@ -67,7 +71,7 @@ export function createPerson(scene: THREE.Scene, look: Look): PersonView {
     const across = sheet.width / sheet.cell.w;
     const [left, right] = [col / across, (col + 1) / across];
     // The sheet's first row of pixels is at the bottom of the texture's space.
-    const [top, bottom] = [row / 3, (row + 1) / 3];
+    const [top, bottom] = [row / sheet.rows.length, (row + 1) / sheet.rows.length];
     const [a, b] = flip ? [right, left] : [left, right];
     uv.setXY(0, a, top);
     uv.setXY(1, b, top);

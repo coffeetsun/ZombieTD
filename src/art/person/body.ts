@@ -1,0 +1,381 @@
+import { bagFromFront, Brush, LONG, packFromBehind, sideOf, straps, topFromBehind, topFromFront } from './clothes.ts';
+import { head } from './head.ts';
+import { between, type Pixels, type Ramp, type Row, type Spot } from './pixels.ts';
+import { BAG, GOLD, LEGS, MIDDLE, PACK, type Person, type Pose, SHIRT, SHOE, SKIN, SOLE, TOP, WHITE } from './slots.ts';
+
+/** Toward the camera, or away from it. */
+export function fromFront(c: Pixels, p: Person, pose: Pose, away: boolean): void {
+  const { build } = p;
+  const y = (v: number): number => v + pose.bob;
+  const up = -pose.breath;
+  const swing = pose.moving ? Math.sin(pose.stride) : 0;
+  const thick = build.limb;
+  if (p.pack && !away) c.slab([[y(25), MIDDLE - build.shoulder - 1.6, MIDDLE + build.shoulder + 1.6], [y(41), MIDDLE - build.shoulder - 1.6, MIDDLE + build.shoulder + 1.6]], PACK);
+
+  const apart = build.hip * 0.52;
+  for (const side of [-1, 1]) {
+    // The leg that comes forward is lifted, and so looks a little shorter.
+    const lift = Math.max(0, swing * side * (away ? -1 : 1)) * (pose.running ? 11 : 5);
+    const hip: Spot = [MIDDLE + side * apart, y(46)];
+    const knee: Spot = [MIDDLE + side * (apart + 0.4), 56 + pose.bob / 2 - lift * 0.35];
+    const foot: Spot = [knee[0], 65 - lift];
+    legs(c, p, hip, knee, foot, thick);
+    const [fx, fy] = foot;
+    c.slab(
+      p.boots
+        ? [[fy - 1, fx - 4 * thick, fx + 4 * thick], [fy + 3, fx - 4.6, fx + 4.6], [fy + 6, fx - 4.5, fx + 4.5]]
+        : [[fy + 1, fx - 3.6, fx + 3.6], [fy + 3, fx - 4.2, fx + 4.2], [fy + 6, fx - 4.2, fx + 4.2]],
+      SHOE,
+    );
+    const [sx, sy] = [Math.round(fx), Math.round(fy)];
+    laces(c, p, sx, sy, away);
+    c.dot(SOLE, ...between([sx - 4, sy + 5], [sx + 3, sy + 5]));
+  }
+
+  for (const side of [-1, 1]) {
+    const w = swing * side * (away ? -1 : 1);
+    const shoulder: Spot = [MIDDLE + side * (build.shoulder + 0.4), y(28) + up];
+    const elbow: Spot = [MIDDLE + side * (build.shoulder + 2.6), y(36.5) + w * 0.8];
+    // A runner's hands come up in front of the chest and go back beside the hip.
+    const hand: Spot = pose.running ? [MIDDLE + side * (build.shoulder + 1 - Math.max(0, -w) * 5), y(39) + w * 5.5] : [MIDDLE + side * (build.shoulder + 2.2 - Math.max(0, -w) * 1.5), y(44) + w * 2.2];
+    arm(c, p, shoulder, elbow, hand, thick, false);
+  }
+
+  if (p.bottom === 'skirt') {
+    const sway = swing * 1.2;
+    c.slab([[y(43), MIDDLE - build.waist, MIDDLE + build.waist], [y(48), MIDDLE - build.hip - 1, MIDDLE + build.hip + 1], [y(58), MIDDLE - build.hip - 3.4 + sway, MIDDLE + build.hip + 3.4 + sway]], LEGS);
+    for (const x of [-6, -1, 4]) c.shift(LEGS, -1, ...between([MIDDLE + x, y(51)], [Math.round(MIDDLE + x * 1.3 + sway), y(57)]));
+  }
+
+  const s = build.shoulder;
+  const long = LONG[p.top];
+  const body: Row[] = [
+    [y(23) + up, MIDDLE - 5, MIDDLE + 5],
+    [y(25) + up, MIDDLE - s * 0.9, MIDDLE + s * 0.9],
+    [y(28) + up, MIDDLE - s, MIDDLE + s],
+    [y(38), MIDDLE - build.waist, MIDDLE + build.waist],
+    [y(48), MIDDLE - build.hip - 0.6, MIDDLE + build.hip + 0.6],
+  ];
+  if (long > 48) body.push([y(long), MIDDLE - build.hip - 2, MIDDLE + build.hip + 2]);
+  else body[4] = [y(long), MIDDLE - build.hip - 0.4, MIDDLE + build.hip + 0.4];
+  c.slab(body, TOP);
+  const brush = new Brush(c);
+  if (away) topFromBehind(brush, p, y, up, long);
+  else topFromFront(brush, p, y, up, long);
+  if (p.pack) (away ? packFromBehind : straps)(brush, p, y, up);
+  if (p.bag) bagFromFront(c, p, y, up, away);
+  head(c, p, y(0) + up, away ? 'away' : 'toward');
+}
+
+/** A shoe from in front: its laces and the light on its toe. From behind: the seam of its heel. */
+function laces(c: Pixels, p: Person, x: number, y: number, away: boolean): void {
+  if (away) {
+    c.shift(SHOE, -1, ...between([x - 1, y], [x - 1, y + 3]), ...between([x - 3, y + 4], [x + 2, y + 4]));
+    if (p.shoes === 'trainers') c.dot(TOP[1], [x - 1, y + 2], [x, y + 2]);
+    return;
+  }
+  c.dot(p.boots ? SOLE : SHOE[0], [x - 1, y + 1], [x, y + 1], [x - 1, y + 3], [x, y + 3]);
+  c.shift(SHOE, 1, [x - 3, y + 3], [x - 3, y + 2], [x - 2, y + 4], [x - 1, y + 4]);
+  c.shift(SHOE, -1, [x + 2, y + 2], [x + 2, y + 3]);
+  if (p.shoes === 'trainers') c.dot(TOP[2], [x - 4, y + 4], [x + 3, y + 4]);
+}
+
+/** Both halves of one leg: bare below the knee in shorts and skirts, loose in cargo trousers, close in leggings. */
+function legs(c: Pixels, p: Person, hip: Spot, knee: Spot, foot: Spot, thick: number, cloth: Ramp = LEGS, skin: Ramp = SKIN, shoe: Ramp = SHOE): void {
+  const loose = p.bottom === 'cargo' ? 0.5 : p.bottom === 'leggings' ? -0.55 : 0;
+  const ankle: Spot = [foot[0], foot[1] - 1];
+  const bootLeg = (): void => {
+    if (p.shoes === 'tallBoots') c.limb([knee[0] * 0.75 + ankle[0] * 0.25, knee[1] * 0.75 + ankle[1] * 0.25], ankle, 3.9 * thick, 3.6 * thick, shoe);
+  };
+  if (p.bottom === 'shorts' || p.bottom === 'skirt') {
+    c.limb(knee, [ankle[0], ankle[1] + 2], 3.1 * thick, 2.6 * thick, skin);
+    if (p.bottom === 'shorts') c.limb(hip, knee, 4.8 * thick, 4.7 * thick, cloth);
+    else c.limb(hip, knee, 3.8 * thick, 3.3 * thick, skin, false);
+    bootLeg();
+    return;
+  }
+  c.limb(hip, knee, 4.6 * thick + loose, 4.1 * thick + loose, cloth);
+  c.limb(knee, ankle, 4.1 * thick + loose, (p.look.gender === 'female' && loose <= 0 ? 3.3 : 3.8) * thick + loose, cloth, false);
+  const [kx, ky] = [Math.round(knee[0]), Math.round(knee[1])];
+  // The seam down its outer side, and cloth that rests on the shoe.
+  if (p.bottom !== 'leggings' && cloth === LEGS) {
+    const [ax, ay] = [Math.round(ankle[0]), Math.round(ankle[1])];
+    c.shift(cloth, -1, ...between([kx + 2, ky - 6], [kx + 2, ky - 3]), ...between([ax - 2, ay - 1], [ax + 1, ay - 2]));
+    c.shift(cloth, 1, ...between([kx - 3, ky + 3], [kx - 3, ky + 5]));
+  }
+  if (p.bottom !== 'leggings') c.shift(cloth, -1, ...between([kx - 3, ky + 1], [kx + 1, ky + 2]), ...between([kx - 1, ky + 5], [kx + 3, ky + 4]));
+  if (p.bottom === 'cargo') {
+    // A pocket on the thigh.
+    c.shift(cloth, -1, ...between([kx - 3, ky - 5], [kx + 2, ky - 5]), ...between([kx - 3, ky - 4], [kx - 3, ky - 1]));
+    c.shift(cloth, 1, ...between([kx - 2, ky - 4], [kx + 1, ky - 4]));
+  } else if (p.bottom === 'jeans') {
+    // Worn pale over the knee and the thigh, and turned up at the foot.
+    c.shift(cloth, 1, ...between([kx - 2, ky - 7], [kx - 1, ky - 1]), ...between([kx - 1, ky - 6], [kx, ky - 1]), ...between([kx - 2, ky], [kx + 1, ky]));
+    const [ax, ay] = [Math.round(ankle[0]), Math.round(ankle[1])];
+    c.dot(cloth[3] as number, ...between([ax - 3, ay - 3], [ax + 2, ay - 3]), ...between([ax - 3, ay - 2], [ax + 2, ay - 2]));
+    c.dot(cloth[0] as number, ...between([ax - 3, ay - 4], [ax + 2, ay - 4]));
+  } else if (p.bottom === 'leggings') c.shift(cloth, 1, ...between([kx - 2, ky - 8], [kx - 2, ky + 4]));
+  else c.shift(cloth, 1, [kx - 2, ky - 1], [kx - 1, ky - 1], [kx, ky - 1]);
+  bootLeg();
+}
+
+function arm(c: Pixels, p: Person, shoulder: Spot, elbow: Spot, hand: Spot, thick: number, far: boolean): void {
+  const cloth: Ramp = far ? [TOP[0], TOP[0], TOP[0], TOP[1]] : TOP;
+  const skin: Ramp = far ? [SKIN[0], SKIN[0], SKIN[1], SKIN[1]] : SKIN;
+  const long = Math.hypot(hand[0] - elbow[0], hand[1] - elbow[1]) || 1;
+  const past = (by: number): Spot => [hand[0] + ((hand[0] - elbow[0]) / long) * by, hand[1] + ((hand[1] - elbow[1]) / long) * by];
+  c.limb(past(1.5), past(2.8), 2.7 * thick, 2.4 * thick, skin);
+  if (!far) {
+    // A line between thumb and fingers, and the shade in the palm.
+    const [px, py] = past(3.6).map(Math.round) as [number, number];
+    c.dot(skin[1], [px, py], [px, py + 1], [px + 1, py - 1]);
+    c.dot(skin[3], [px - 1, py - 1]);
+  }
+  if (p.top === 'tee') {
+    c.limb(elbow, hand, 2.7 * thick, 2.4 * thick, skin);
+    const cuff: Spot = [shoulder[0] + (elbow[0] - shoulder[0]) * 0.75, shoulder[1] + (elbow[1] - shoulder[1]) * 0.75];
+    c.limb(shoulder, elbow, 3 * thick, 2.7 * thick, skin);
+    c.limb(shoulder, cuff, 3.9 * thick, 3.8 * thick, cloth);
+    return;
+  }
+  if (p.top === 'blouse') {
+    // Full at the shoulder, gathered under the elbow, and bare from there.
+    c.limb(elbow, hand, 2.6 * thick, 2.3 * thick, skin);
+    c.limb(shoulder, elbow, 4.5 * thick, 3.9 * thick, cloth);
+    if (!far) c.shift(cloth, -1, ...between([Math.round(elbow[0]) - 3, Math.round(elbow[1]) + 1], [Math.round(elbow[0]) + 2, Math.round(elbow[1]) + 1]));
+    return;
+  }
+  const shirt: Ramp = far ? [SHIRT[0], SHIRT[0], SHIRT[0], SHIRT[1]] : SHIRT;
+  if (p.top === 'overall') {
+    // The sleeves of the shirt under it, rolled up.
+    c.limb(elbow, hand, 2.7 * thick, 2.4 * thick, skin);
+    c.limb(shoulder, elbow, 3.9 * thick, 3.6 * thick, shirt);
+    if (!far) c.shift(shirt, -1, ...between([Math.round(elbow[0]) - 3, Math.round(elbow[1])], [Math.round(elbow[0]) + 2, Math.round(elbow[1])]));
+    return;
+  }
+  if (p.top === 'vest') {
+    c.limb(shoulder, elbow, 3.8 * thick, 3.4 * thick, shirt);
+    c.limb(elbow, hand, 3.4 * thick, 3 * thick, shirt, false);
+    return;
+  }
+  const loose = p.top === 'hoodie' || p.top === 'sweater' ? 0.4 : 0;
+  c.limb(shoulder, elbow, 4 * thick + loose, 3.6 * thick + loose, cloth);
+  c.limb(elbow, hand, 3.6 * thick + loose, 3.2 * thick, cloth, false);
+  if (far) return;
+  const [ex, ey, hx, hy] = [elbow[0], elbow[1], hand[0], hand[1]].map(Math.round) as [number, number, number, number];
+  c.shift(cloth, -1, ...between([ex - 2, ey], [ex + 1, ey + 1]), ...between([hx - 3, hy + 1], [hx + 2, hy + 1]));
+  c.shift(cloth, 1, [ex - 2, ey - 2], [ex - 1, ey - 2]);
+  if (p.top === 'shirt') c.dot(cloth[3], ...between([hx - 3, hy], [hx + 2, hy]));
+  // Ribs at the wrist, a button, or a strap.
+  if (p.top === 'hoodie' || p.top === 'sweater') c.dot(cloth[0], [hx - 2, hy + 1], [hx, hy + 1], [hx + 2, hy + 1]);
+  if (p.top === 'coat' || p.top === 'jacket') c.dot(cloth[0], ...between([hx - 2, hy], [hx, hy]));
+  // The seam where the sleeve is sewn on.
+  c.shift(cloth, -1, ...between([Math.round(shoulder[0]) - 3, Math.round(shoulder[1]) + 2], [Math.round(shoulder[0]) + 2, Math.round(shoulder[1]) + 3]));
+  if (p.top === 'uniform') {
+    const [sx, sy] = [Math.round(shoulder[0]), Math.round(shoulder[1])];
+    c.dot(GOLD, ...between([sx - 2, sy + 4], [sx + 1, sy + 4]));
+  }
+}
+
+/** Seen from the side, facing right. */
+export function fromSide(c: Pixels, p: Person, pose: Pose): void {
+  const { build } = p;
+  const y = (v: number): number => v + pose.bob;
+  const up = -pose.breath;
+  const thick = build.limb;
+
+  const leg = (stride: number, far: boolean): void => {
+    const swing = pose.moving ? Math.sin(stride) * (pose.running ? 0.82 : 0.52) + (pose.running ? 0.12 : 0) : far ? -0.1 : 0.06;
+    // The leg that travels forward bends.
+    const bend = pose.moving ? Math.max(0, Math.cos(stride)) * (pose.running ? 1.55 : 0.95) + (pose.running ? 0.2 : 0.08) : 0.05;
+    const hip: Spot = [MIDDLE - 0.5, y(46)];
+    const knee: Spot = [hip[0] + Math.sin(swing) * 10.5, hip[1] + Math.cos(swing) * 10.5];
+    const shin = swing - bend;
+    const shoe: Ramp = far ? [SHOE[0], SHOE[0], SHOE[0], SHOE[1]] : SHOE;
+    const flat = pose.moving && Math.cos(stride) < 0.3 ? 0 : 1;
+    const foot: Spot = [knee[0] + Math.sin(shin) * 9.5, flat ? Math.min(65, knee[1] + Math.cos(shin) * 9.5) : 65];
+    legs(c, p, hip, knee, foot, thick * 1.05, far ? [LEGS[0], LEGS[0], LEGS[0], LEGS[1]] : LEGS, far ? [SKIN[0], SKIN[0], SKIN[1], SKIN[1]] : SKIN, shoe);
+    const [fx, fy] = foot;
+    c.slab(
+      p.boots
+        ? [[fy - 1, fx - 3.6, fx + 3.8], [fy + 2, fx - 3.8, fx + 6], [fy + 6, fx - 3.8, fx + 7]]
+        : [[fy + 1, fx - 3.4, fx + 3], [fy + 3, fx - 3.8, fx + 6], [fy + 6, fx - 3.8, fx + 6.8]],
+      shoe,
+    );
+    const [sx, sy] = [Math.round(fx), Math.round(fy)];
+    if (!far) {
+      // Laces over the instep, light on the toe, and the heel.
+      c.dot(p.boots ? SOLE : SHOE[0], [sx + 2, sy + 1], [sx + 3, sy + 2], [sx + 1, sy]);
+      c.shift(SHOE, 1, [sx + 4, sy + 3], [sx + 5, sy + 4], [sx - 2, sy + 2]);
+      c.shift(SHOE, -1, ...between([sx - 1, sy + 3], [sx - 1, sy + 4]), ...between([sx - 3, sy + 4], [sx - 1, sy + 4]));
+      if (p.shoes === 'trainers') c.dot(TOP[2], ...between([sx, sy + 3], [sx + 2, sy + 4]));
+    }
+    c.dot(SOLE, ...between([sx - 3, sy + 5], [sx + 6, sy + 5]));
+  };
+  const reach = (stride: number, far: boolean): void => {
+    const swing = pose.moving ? Math.sin(stride) * (pose.running ? 0.95 : 0.6) - (pose.running ? 0.15 : 0) : 0.08;
+    const shoulder: Spot = [MIDDLE - 0.5, y(29) + up];
+    const elbow: Spot = [shoulder[0] + Math.sin(swing) * 8.5, shoulder[1] + Math.cos(swing) * 8.5];
+    const bent = swing + (pose.running ? 1.5 : pose.moving ? 0.45 : 0.2);
+    arm(c, p, shoulder, elbow, [elbow[0] + Math.sin(bent) * 7.5, elbow[1] + Math.cos(bent) * 7.5], thick * 1.05, far);
+  };
+
+  reach(pose.stride, true);
+  leg(pose.stride + Math.PI, true);
+  leg(pose.stride, false);
+  if (p.bottom === 'skirt') {
+    const sway = pose.moving ? Math.abs(Math.sin(pose.stride)) * (pose.running ? 4 : 2.4) : 0;
+    c.slab([[y(43), MIDDLE - build.waist * 0.72, MIDDLE + build.waist * 0.72], [y(48), MIDDLE - build.hip * 0.86, MIDDLE + build.hip * 0.82], [y(58), MIDDLE - build.hip * 1.05 - sway, MIDDLE + build.hip + sway]], LEGS);
+    c.shift(LEGS, -1, ...between([22, y(50)], [21, y(57)]), ...between([27, y(50)], [28, y(57)]));
+  }
+  if (p.pack) {
+    c.slab([[y(24) + up, 11.5, 18], [y(26) + up, 9, 19], [y(40), 8.5, 19], [y(43), 11, 18]], PACK);
+    c.slab([[y(33), 6.8, 13], [y(41), 6.8, 13]], PACK, -0.2);
+    c.shift(PACK, -1, ...between([9, y(31)], [17, y(31)]));
+  }
+  // The chest is deeper than the waist, and a woman's more so.
+  const deep = build.shoulder * 0.66;
+  const chest = p.look.gender === 'female' ? 1.4 : 0.6;
+  const long = LONG[p.top];
+  const body: Row[] = [
+    [y(23) + up, MIDDLE - 4, MIDDLE + 3],
+    [y(26) + up, MIDDLE - deep, MIDDLE + deep - 0.6],
+    [y(32), MIDDLE - deep - 0.2, MIDDLE + deep + chest],
+    [y(39), MIDDLE - build.waist * 0.72, MIDDLE + build.waist * 0.74],
+    [y(Math.min(long, 48)), MIDDLE - build.hip * 0.78, MIDDLE + build.hip * 0.74],
+  ];
+  if (long > 48) body.push([y(long), MIDDLE - build.hip * 0.9, MIDDLE + build.hip * 0.86]);
+  c.slab(body, TOP);
+  const front = Math.round(MIDDLE + build.waist * 0.74) - 1;
+  if (p.top === 'jacket' || p.top === 'coat') {
+    c.dot(WHITE, ...between([front, y(28)], [front, y(31)]), [front - 1, y(27) + up]);
+    c.dot(TOP[0], ...between([front - 1, y(28)], [front - 1, y(long - 2)]));
+  } else if (p.top === 'hoodie') {
+    c.slab([[y(21) + up, 15, 21], [y(27) + up, 15.5, 23]], TOP);
+    c.dot(TOP[0], ...between([front - 5, y(39)], [front - 1, y(39)]), ...between([front - 6, y(40)], [front - 7, y(44)]));
+  } else if (p.top === 'tee') c.dot(SHIRT[2], ...between([front - 9, y(32)], [front, y(32)]), ...between([front - 9, y(33)], [front, y(33)]));
+  else sideOf(c, p, y, up, long, front);
+  c.shift(TOP, -1, ...between([18, y(long - 2)], [30, y(long - 2)]));
+  if (p.pack) {
+    for (let v = 25; v < 37; v++) {
+      const x = Math.round(19 + Math.sin(((v - 25) / 12) * Math.PI) * 5);
+      c.dot(PACK[1], [x, y(v) + (v < 28 ? up : 0)], [x + 1, y(v) + (v < 28 ? up : 0)]);
+    }
+  }
+  head(c, p, y(0) + up, 'side');
+  if (p.bag) {
+    for (const k of [0, 1]) c.dot(k ? BAG[2] : BAG[0], ...between([20 + k, y(25) + up], [25 + k, y(43)]));
+    c.slab([[y(42), 17.5, 29], [y(52), 17, 29.5]], BAG);
+    c.dot(BAG[0], ...between([18, y(46)], [28, y(46)]));
+    c.dot(GOLD, [23, y(47)]);
+  }
+  reach(pose.stride + Math.PI, false);
+}
+
+/** How much of a stride is across the picture when they go half toward the camera or half away from it. */
+const SLANT = 0.74;
+
+/** Half toward the camera, or half away from it, and to the right. Their right side is the nearer one. */
+export function fromCorner(c: Pixels, p: Person, pose: Pose, away: boolean): void {
+  const { build } = p;
+  const y = (v: number): number => v + pose.bob;
+  const up = -pose.breath;
+  const thick = build.limb;
+  /** On which side of the picture their nearer side is, and which way along it going on leads down it. */
+  const [near, down] = away ? [1, -1] : [-1, 1];
+  const dim = (r: Ramp): Ramp => [r[0], r[0], r[1], r[2]];
+
+  const swingOf = (stride: number): number => (pose.moving ? Math.sin(stride) * (pose.running ? 0.82 : 0.52) + (pose.running ? 0.12 : 0) : 0);
+  /** What is further away stands a little higher in the picture. */
+  const depthOf = (stride: number, far: boolean): number => (far ? -0.9 : 0) + (pose.moving ? Math.sin(swingOf(stride)) * 1.6 * down : 0);
+  const planted = (stride: number): boolean => !pose.moving || Math.cos(stride) < 0.3;
+  /** The lower of the feet that stand is on the ground. */
+  const lowest = Math.max(...[false, true].map((far) => (planted(pose.stride + (far ? Math.PI : 0)) ? depthOf(pose.stride + (far ? Math.PI : 0), far) : -Infinity)));
+
+  const leg = (stride: number, far: boolean): void => {
+    const side = far ? -near : near;
+    const swing = swingOf(stride);
+    const bend = pose.moving ? Math.max(0, Math.cos(stride)) * (pose.running ? 1.5 : 0.9) + (pose.running ? 0.2 : 0.06) : 0.02;
+    const hip: Spot = [MIDDLE + side * build.hip * 0.42, y(46)];
+    const knee: Spot = [hip[0] + Math.sin(swing) * 10.5 * SLANT, hip[1] + Math.cos(swing) * 10.3];
+    const shin = swing - bend;
+    const low = Math.min(65, 65 + depthOf(stride, far) - lowest);
+    const foot: Spot = [knee[0] + Math.sin(shin) * 9.5 * SLANT, planted(stride) ? low : Math.min(low, knee[1] + Math.cos(shin) * 9.5)];
+    const shoe = far ? dim(SHOE) : SHOE;
+    legs(c, p, hip, knee, foot, thick * 1.02, far ? dim(LEGS) : LEGS, far ? dim(SKIN) : SKIN, shoe);
+    const [fx, fy] = foot;
+    const [heel, toe] = away ? [4.2, 4.6] : [3.8, 5.4];
+    c.slab(
+      p.boots
+        ? [[fy - 1, fx - 3.9 * thick, fx + 3.9 * thick], [fy + 3, fx - heel, fx + toe], [fy + 6, fx - heel, fx + toe + 0.4]]
+        : [[fy + 1, fx - 3.5, fx + 3.3], [fy + 3, fx - heel, fx + toe - 0.4], [fy + 6, fx - heel, fx + toe]],
+      shoe,
+    );
+    const [sx, sy] = [Math.round(fx), Math.round(fy)];
+    if (!far && away) c.shift(SHOE, -1, ...between([sx - 2, sy], [sx - 2, sy + 3]), ...between([sx - 4, sy + 4], [sx + 2, sy + 4]));
+    if (!far && !away) {
+      c.dot(p.boots ? SOLE : SHOE[0], [sx + 1, sy + 1], [sx + 2, sy + 1], [sx + 1, sy + 3], [sx + 2, sy + 3]);
+      c.shift(SHOE, 1, [sx + 3, sy + 4], [sx + 2, sy + 4], [sx - 2, sy + 2]);
+    }
+    if (p.shoes === 'trainers' && !far) c.dot(TOP[2], ...between([sx - 2, sy + 3], [sx - 1, sy + 4]));
+    c.dot(SOLE, ...between([sx - 4, sy + 5], [sx + 4, sy + 5]));
+  };
+  const reach = (stride: number, far: boolean): void => {
+    const side = far ? -near : near;
+    const swing = pose.moving ? Math.sin(stride) * (pose.running ? 0.9 : 0.58) - (pose.running ? 0.12 : 0) : 0.04;
+    const shoulder: Spot = [MIDDLE + side * build.shoulder * (far ? 0.84 : 0.8), y(28.5) + up + (far ? -0.5 : 0.4)];
+    const elbow: Spot = [shoulder[0] + side * 0.9 + Math.sin(swing) * 8.5 * SLANT, shoulder[1] + Math.cos(swing) * 8.4 + Math.max(0, Math.sin(swing)) * down * 0.8];
+    const bent = swing + (pose.running ? 1.45 : pose.moving ? 0.42 : 0.12);
+    arm(c, p, shoulder, elbow, [elbow[0] + Math.sin(bent) * 7.5 * SLANT, elbow[1] + Math.cos(bent) * 7.5 + Math.max(0, Math.sin(bent)) * down * (pose.running ? 1.6 : 0.6)], thick * 1.02, far);
+  };
+
+  // What is on their back lies behind them, or before.
+  if (p.pack && !away) c.slab([[y(24) + up, 11.5, 22], [y(26) + up, MIDDLE - build.shoulder - 2.6, 23], [y(40), MIDDLE - build.shoulder - 3, 23], [y(43), MIDDLE - build.shoulder - 1, 22]], PACK);
+  reach(pose.stride, true);
+  leg(pose.stride + Math.PI, true);
+  leg(pose.stride, false);
+  const wide = 0.92;
+  if (p.bottom === 'skirt') {
+    const sway = pose.moving ? Math.sin(pose.stride) * (pose.running ? 2.6 : 1.6) : 0;
+    c.slab([[y(43), MIDDLE - build.waist * wide, MIDDLE + build.waist * wide], [y(48), MIDDLE - build.hip - 0.4, MIDDLE + build.hip + 0.2], [y(58), MIDDLE - build.hip - 2.6 - Math.abs(sway), MIDDLE + build.hip + 2.4 + Math.abs(sway)]], LEGS);
+    for (const x of [-5, 1, 5]) c.shift(LEGS, -1, ...between([MIDDLE + x, y(51)], [Math.round(MIDDLE + x * 1.3 + sway), y(57)]));
+  }
+  const s = build.shoulder * wide;
+  const long = LONG[p.top];
+  const body: Row[] = [
+    [y(23) + up, MIDDLE - 4.6, MIDDLE + 4.6],
+    [y(25) + up, MIDDLE - s * 0.88, MIDDLE + s * 0.88],
+    [y(28) + up, MIDDLE - s, MIDDLE + s],
+    [y(33), MIDDLE - s * 0.94, MIDDLE + s * 0.92 + (p.look.gender === 'female' && !away ? 0.9 : 0)],
+    [y(38), MIDDLE - build.waist * 0.94, MIDDLE + build.waist * 0.94],
+    [y(Math.min(long, 48)), MIDDLE - build.hip * 0.94 - 0.4, MIDDLE + build.hip * 0.94 + 0.4],
+  ];
+  if (long > 48) body.push([y(long), MIDDLE - build.hip - 1.6, MIDDLE + build.hip + 1.4]);
+  c.slab(body, TOP);
+  // The middle of the chest has gone to the right, that of the back to the left, and what lies beyond it is narrower.
+  const shift = 3 * down;
+  const across = (x: number): number => {
+    const u = (x - MIDDLE) / build.shoulder;
+    return MIDDLE + shift + Math.sign(u) * Math.min(Math.abs(u), 1.4) * (s - Math.sign(u) * shift);
+  };
+  const brush = new Brush(c, across);
+  if (away) topFromBehind(brush, p, y, up, long);
+  else topFromFront(brush, p, y, up, long);
+  // The seam down their side.
+  const seam = Math.round(MIDDLE + near * build.waist * 0.72);
+  if (p.top !== 'overall') c.shift(TOP, -1, ...between([seam, y(33)], [seam, y(Math.min(long, 48) - 2)]));
+  if (p.pack) {
+    if (away) c.slab([[y(24) + up, MIDDLE + 2, MIDDLE + s * 0.72], [y(26) + up, MIDDLE + 2, MIDDLE + s * 0.8], [y(41), MIDDLE + 2, MIDDLE + s * 0.84], [y(43), MIDDLE + 2, MIDDLE + s * 0.7]], dim(PACK), 0, true);
+    (away ? packFromBehind : straps)(away ? new Brush(c, (x) => MIDDLE - 2.4 + (x - MIDDLE) * 0.88) : brush, p, y, up);
+  }
+  head(c, p, y(0) + up, away ? 'far' : 'near');
+  if (p.bag) {
+    // It hangs at their right hip, which is the nearer one.
+    const x = MIDDLE + near * (build.hip * 0.62);
+    for (const k of [0, 1]) c.dot(k ? BAG[2] : BAG[0], ...between([Math.round(across(MIDDLE - near * build.shoulder * 0.55)), y(25) + up + k], [Math.round(x), y(43) + k]));
+    c.slab([[y(43), x - 5, x + 5], [y(53), x - 5.3, x + 5.3]], BAG);
+    c.dot(BAG[0], ...between([Math.round(x) - 4, y(47)], [Math.round(x) + 4, y(47)]));
+    c.dot(GOLD, [Math.round(x), y(48)]);
+  }
+  reach(pose.stride + Math.PI, false);
+}

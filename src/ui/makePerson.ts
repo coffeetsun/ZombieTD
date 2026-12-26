@@ -1,11 +1,11 @@
 import { drawCell } from '../art/person/sheet.ts';
-import { BOTTOMS, BUILDS, CARRIED, CLOTH_COLOURS, GENDERS, HAIR_COLOURS, HAIRS, MARKS, SHOES, SKINS, TOPS } from '../content/looks.ts';
+import { BOTTOMS, BUILDS, CARRIED, CLOTH_COLOURS, EYE_COLOURS, FACE_SHAPES, GENDERS, HAIR_COLOURS, HAIRS, MARKS, SHOES, SKINS, TOPS } from '../content/looks.ts';
 import { S } from '../content/strings/zh.ts';
 import type { Rng } from '../core/rng.ts';
 import { defaultLook, type Look, randomLook } from '../sim/person/look.ts';
 import { button, h } from './dom.ts';
 
-export type RowKey = 'gender' | 'build' | 'skin' | 'hair' | 'hairColour' | 'top' | 'topColour' | 'bottom' | 'bottomColour' | 'shoes' | 'carried' | 'marks';
+export type RowKey = 'gender' | 'build' | 'skin' | 'faceShape' | 'eyeColour' | 'hair' | 'hairColour' | 'top' | 'topColour' | 'bottom' | 'bottomColour' | 'shoes' | 'carried' | 'marks';
 
 /** One row of choices. */
 export interface Row {
@@ -22,7 +22,7 @@ export interface Row {
 
 /** A piece of a drawing of the person, in its pixels. */
 type Part = readonly [x: number, y: number, w: number, h: number];
-const [WHOLE, HEAD, BODY, LEGS, FEET, BAGS] = [[4, 0, 40, 72], [9, 0, 30, 30], [6, 22, 36, 32], [9, 42, 30, 30], [11, 50, 26, 22], [4, 20, 40, 36]] as const satisfies readonly Part[];
+const [WHOLE, HEAD, FACE, BODY, LEGS, FEET, BAGS] = [[4, 0, 40, 72], [9, 0, 30, 30], [12, 5, 24, 24], [6, 22, 36, 32], [9, 42, 30, 30], [11, 50, 26, 22], [4, 20, 40, 36]] as const satisfies readonly Part[];
 
 const each = (list: { length: number }): number[] => Array.from({ length: list.length }, (_, at) => at);
 const numbered = (key: RowKey) => (_: Look, choice: number): string => `${S[`row_${key}`]} ${choice + 1}`;
@@ -34,6 +34,9 @@ export const ROWS: readonly Row[] = [
   { key: 'gender', choices: () => each(GENDERS), has: (look, choice) => look.gender === GENDERS[choice], name: (_, choice) => S[`gender_${GENDERS[choice] ?? 'male'}`], shows: { part: WHOLE } },
   plain('build', (look) => BUILDS[look.gender], { part: WHOLE }),
   plain('skin', () => SKINS, { colour: (at) => SKINS[at] ?? '' }),
+  // The portrait will know more shapes than the pixel person can show: somebody with one of those has the one that they go by here.
+  { ...plain('faceShape', () => FACE_SHAPES, { part: FACE }, (_, at) => S[`face_${FACE_SHAPES[at]?.name ?? 'oval'}`]), has: (look, choice) => look.faceShape % FACE_SHAPES.length === choice },
+  plain('eyeColour', () => EYE_COLOURS, { colour: (at) => EYE_COLOURS[at] ?? '' }),
   plain('hair', (look) => HAIRS[look.gender], { part: HEAD }),
   plain('hairColour', () => HAIR_COLOURS, { colour: (at) => HAIR_COLOURS[at] ?? '' }),
   plain('top', () => TOPS, { part: BODY }, (_, at) => S[`top_${TOPS[at] ?? 'jacket'}`]),
@@ -89,10 +92,10 @@ export interface Maker {
 }
 
 const [W, H] = [48, 72];
-/** Toward, to the right, away, and to the left: the row of the sheet, and whether it is turned over. */
-const TURNS = [[0, false], [2, false], [1, false], [2, true]] as const;
+/** All the way around, from toward to the right, away and to the left: the row of the sheet, and whether it is turned over. */
+const TURNS = [[0, false], [3, false], [2, false], [4, false], [1, false], [4, true], [2, true], [3, true]] as const;
 /** Seconds they show each side, and drawings a second. */
-const SIDE = 1.5;
+const SIDE = 1;
 const STEPS = 8;
 
 function paint(canvas: HTMLCanvasElement, look: Look, row: number, col: number, [x, y, w, h_]: Part, flip = false): void {

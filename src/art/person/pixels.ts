@@ -22,7 +22,7 @@ export function between(a: Spot, b: Spot): Spot[] {
   return Array.from({ length: n + 1 }, (_, i): Spot => [Math.round(a[0] + ((b[0] - a[0]) * i) / n), Math.round(a[1] + ((b[1] - a[1]) * i) / n)]);
 }
 
-/** Larger than any drawing of a person. */
+/** Larger than any drawing of a person, and empty again after each use. */
 const PAINTED = new Uint8Array(64 * 96);
 
 export class Pixels {
@@ -50,7 +50,7 @@ export class Pixels {
    */
   part(shade: (x: number, y: number) => number, ramp: Ramp, rim = true, box: Box = [0, 0, this.w, this.h]): void {
     // The slots of what is painted now, and nothing (0) around it.
-    const painted = PAINTED.fill(0);
+    const painted = PAINTED;
     const first = Math.max(0, Math.floor(box[1])) * this.w;
     const end = Math.min(this.h, Math.ceil(box[3])) * this.w;
     const [x0, x1] = [Math.max(0, Math.floor(box[0])), Math.min(this.w, Math.ceil(box[2]))];
@@ -69,7 +69,11 @@ export class Pixels {
         }
       }
     }
-    for (let at = first; at < end; at++) if (painted[at] !== 0) this.slots[at] = painted[at] as number;
+    for (let at = first; at < end; at++) {
+      if (painted[at] === 0) continue;
+      this.slots[at] = painted[at] as number;
+      painted[at] = 0;
+    }
   }
 
   /** An arm or a leg: a thick line that may narrow. */
@@ -126,13 +130,16 @@ export class Pixels {
     }
   }
 
-  /** A dark line one pixel wide around everything. */
-  outline(): void {
+  /** A dark line one pixel wide around everything but what is drawn in the `soft` slot. */
+  outline(soft = 0): void {
     const before = this.slots.slice();
-    const at = (x: number, y: number): number => (x < 0 || y < 0 || x >= this.w || y >= this.h ? 0 : (before[y * this.w + x] as number));
+    const at = (x: number, y: number): boolean => {
+      const slot = x < 0 || y < 0 || x >= this.w || y >= this.h ? 0 : (before[y * this.w + x] as number);
+      return slot !== 0 && slot !== soft;
+    };
     for (let y = 0; y < this.h; y++) {
       for (let x = 0; x < this.w; x++) {
-        if (at(x, y) === 0 && (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1))) this.dot(OUTLINE, [x, y]);
+        if (before[y * this.w + x] === 0 && (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1))) this.dot(OUTLINE, [x, y]);
       }
     }
   }

@@ -19,6 +19,23 @@ test('the drawing turns with the walk and with the camera', () => {
   expect(rowFor(EAST, Math.PI / 2)).toEqual({ row: 'down', flip: false });
 });
 
+test('between two sides there is the way in between, and it does not flicker when somebody goes along the line', () => {
+  const at = (degrees: number) => ({ x: Math.sin((degrees * Math.PI) / 180), z: -Math.cos((degrees * Math.PI) / 180) });
+  // Degrees from away from the camera, turning to the right.
+  expect([0, 45, 90, 135, 180, 225, 270, 315].map((d) => rowFor(at(d), 0))).toEqual([
+    { row: 'up', flip: false }, { row: 'far', flip: false }, { row: 'side', flip: false }, { row: 'near', flip: false },
+    { row: 'down', flip: false }, { row: 'near', flip: true }, { row: 'side', flip: true }, { row: 'far', flip: true },
+  ]);
+  expect([15, 30, 60, 75].map((d) => rowFor(at(d), 0).row)).toEqual(['up', 'far', 'far', 'side']);
+  // Two keys held: exactly half way, whichever way the camera looks.
+  for (let yaw = 0; yaw < 6.2; yaw += 0.7) {
+    const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+    const [ahead, right] = [{ x: -s, z: -c }, { x: c, z: -s }];
+    expect(rowFor({ x: ahead.x + right.x, z: ahead.z + right.z }, yaw)).toEqual({ row: 'far', flip: false });
+    expect(rowFor({ x: -ahead.x - right.x, z: -ahead.z - right.z }, yaw)).toEqual({ row: 'near', flip: true });
+  }
+});
+
 test('walking goes through six drawings, eight a second, running through six others, and standing breathes', () => {
   expect(new Set(Array.from({ length: 60 }, (_, i) => cellFor(i / 40, 3.6)))).toEqual(new Set([8, 9, 10, 11, 12, 13]));
   const walked = Array.from({ length: 8 }, (_, i) => cellFor((i + 0.5) / 8, 1.4));

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { drawCell, drawSheet, type Sheet } from '../../../../src/art/person/sheet.ts';
-import { BOTTOMS, BUILDS, CARRIED, CLOTH_COLOURS, HAIR_COLOURS, HAIRS, MARKS, SHOES, SKINS, TOPS } from '../../../../src/content/looks.ts';
+import { BOTTOMS, BUILDS, CARRIED, CLOTH_COLOURS, FACE_SHAPES, HAIR_COLOURS, HAIRS, MARKS, SHOES, SKINS, TOPS } from '../../../../src/content/looks.ts';
 import { createRng } from '../../../../src/core/rng.ts';
 import { defaultLook, type Look, randomLook } from '../../../../src/sim/person/look.ts';
 
@@ -13,14 +13,14 @@ const cellOf = (s: Sheet, col: number, row: number): number[] => {
   }
   return out;
 };
-const everyCell = (s: Sheet): number[][] => [0, 1, 2].flatMap((row) => Array.from({ length: COLS }, (_, col) => cellOf(s, col, row)));
+const everyCell = (s: Sheet): number[][] => [0, 1, 2, 3, 4].flatMap((row) => Array.from({ length: COLS }, (_, col) => cellOf(s, col, row)));
 
 const someone = (seed: number, more: Partial<Look> = {}): Look => ({ ...randomLook(createRng(seed)), ...more });
 
-test('fourteen columns by three rows of 48 by 72', () => {
+test('fourteen columns by five rows of 48 by 72', () => {
   const s = drawSheet(defaultLook());
-  expect(s).toMatchObject({ width: 672, height: 216, cell: { w: 48, h: 72 }, rows: ['down', 'up', 'side'], idle: 2, walk: 6, run: 6 });
-  expect(s.pixels).toHaveLength(672 * 216 * 4);
+  expect(s).toMatchObject({ width: 672, height: 360, cell: { w: 48, h: 72 }, rows: ['down', 'up', 'side', 'near', 'far'], idle: 2, walk: 6, run: 6 });
+  expect(s.pixels).toHaveLength(672 * 360 * 4);
 });
 
 test('everybody fills their cell, stands on its last row, and has nothing half see-through', () => {
@@ -40,7 +40,7 @@ test('everybody fills their cell, stands on its last row, and has nothing half s
 
 test('they breathe, they walk, and they run another way', () => {
   const s = drawSheet(defaultLook());
-  for (let row = 0; row < 3; row++) {
+  for (let row = 0; row < 5; row++) {
     expect(cellOf(s, 0, row)).not.toEqual(cellOf(s, 1, row));
     for (const from of [2, 8]) for (let f = 0; f < 6; f++) expect(cellOf(s, from + f, row)).not.toEqual(cellOf(s, from + ((f + 1) % 6), row));
     for (let f = 0; f < 6; f++) for (let g = 0; g < 6; g++) expect(cellOf(s, 8 + f, row)).not.toEqual(cellOf(s, 2 + g, row));
@@ -148,10 +148,66 @@ test('two hundred people are two hundred different sheets', () => {
   expect(new Set(Array.from({ length: 200 }, () => Buffer.from(drawSheet(randomLook(rng)).pixels.buffer).toString('base64'))).size).toBe(200);
 }, 30_000);
 
+/** The last drawn pixel of a row of a cell, and its colour. */
+const edgeOf = (cell: readonly number[], y: number): { x: number; ink: number } => {
+  for (let x = 47; x >= 0; x--) if ((cell[y * 48 + x] ?? -1) >= 0) return { x, ink: cell[y * 48 + x] as number };
+  return { x: -1, ink: -1 };
+};
+const BLACK = 0x171016;
+
+test('from the side a face has a profile: a forehead, a small nose that is a shade and no outline, lips and a chin', () => {
+  for (const gender of ['male', 'female'] as const) for (const skin of SKINS.keys()) {
+    const cell = cellOf(drawSheet({ ...defaultLook(), gender, skin, hair: 1 }), 0, 2);
+    // Rows of the cell: the head begins two pixels down. The eyes are at 15 to 17, the nose under them.
+    const rows = Array.from({ length: 10 }, (_, i) => edgeOf(cell, 14 + i));
+    const tip = Math.max(...rows.map((r) => r.x));
+    const nose = rows.filter((r) => r.ink !== BLACK);
+    expect(nose.length, `${gender} ${skin}: rows of nose`).toBeGreaterThanOrEqual(1);
+    expect(nose.length).toBeLessThanOrEqual(2);
+    // No snout: nothing of the face stands out further than a pixel or two from the line of forehead and chin.
+    expect(tip - Math.min(...rows.map((r) => r.x))).toBeLessThanOrEqual(2);
+    rows.slice(1).forEach((r, i) => expect(Math.abs(r.x - (rows[i]?.x ?? 0)), `${gender} ${skin}, row ${15 + i}`).toBeLessThanOrEqual(1));
+  }
+});
+
+test('half way between two sides there is a drawing of its own', () => {
+  for (const look of [defaultLook(), someone(3), someone(8, { gender: 'female', hair: 8 })]) {
+    const s = drawSheet(look);
+    const differ = (a: number, b: number): number => cellOf(s, 0, a).filter((c, i) => c !== cellOf(s, 0, b)[i]).length;
+    for (const other of [0, 1, 2]) for (const row of [3, 4]) expect(differ(row, other)).toBeGreaterThan(300);
+    expect(differ(3, 4)).toBeGreaterThan(300);
+  }
+});
+
+test('from half in front one sees a face, from half behind mostly hair', () => {
+  const look = { ...defaultLook(), hair: 1 };
+  const [plain, red] = [drawSheet(look), drawSheet({ ...look, hairColour: 6 })];
+  const hair = (row: number): number => cellOf(plain, 0, row).filter((c, i) => c !== cellOf(red, 0, row)[i]).length;
+  expect(hair(4)).toBeGreaterThan(hair(3) * 1.3);
+  const eyes = (row: number): number => {
+    const other = drawSheet({ ...look, eyeColour: 3 });
+    return cellOf(plain, 0, row).filter((c, i) => c !== cellOf(other, 0, row)[i]).length;
+  };
+  expect(eyes(0)).toBeGreaterThanOrEqual(2);
+  expect(eyes(3)).toBeGreaterThanOrEqual(2);
+  expect(eyes(2)).toBeGreaterThanOrEqual(1);
+  expect(eyes(1)).toBe(0);
+  expect(eyes(4)).toBe(0);
+});
+
+test('faces have shapes', () => {
+  for (const gender of ['male', 'female'] as const) for (const row of [0, 2, 3]) {
+    const fronts = FACE_SHAPES.map((_, faceShape) => cellOf(drawSheet({ ...defaultLook(), gender, faceShape }), 0, row).join());
+    expect(new Set(fronts).size, `${gender}, row ${row}`).toBe(row === 2 ? new Set(fronts).size : FACE_SHAPES.length);
+  }
+  // A save may hold a number from the longer lists of the portrait.
+  expect(drawSheet({ ...defaultLook(), faceShape: 1 + FACE_SHAPES.length * 2 }).pixels).toEqual(drawSheet({ ...defaultLook(), faceShape: 1 }).pixels);
+});
+
 test('one cell alone is the same as in the sheet', () => {
   const look = someone(6);
   const s = drawSheet(look);
-  for (const [row, col] of [[0, 0], [1, 5], [2, 10]] as const) {
+  for (const [row, col] of [[0, 0], [1, 5], [2, 10], [3, 4], [4, 9]] as const) {
     const cell = drawCell(look, row, col);
     expect(cell).toHaveLength(48 * 72 * 4);
     for (let y = 0; y < 72; y += 5) expect(cell.slice(y * 48 * 4, (y + 1) * 48 * 4)).toEqual(s.pixels.slice(((row * 72 + y) * s.width + col * 48) * 4, ((row * 72 + y) * s.width + (col + 1) * 48) * 4));

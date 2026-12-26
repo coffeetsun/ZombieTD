@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
-import { drawCell } from '../src/art/person/sheet.ts';
-import { BOTTOMS, BUILDS, CARRIED, type Gender, HAIRS, MARKS, SHOES, TOPS } from '../src/content/looks.ts';
+import { drawCell, drawSheet } from '../src/art/person/sheet.ts';
+import { BOTTOMS, BUILDS, CARRIED, EYE_COLOURS, FACE_SHAPES, type Gender, HAIRS, MARKS, SHOES, TOPS } from '../src/content/looks.ts';
 import { createRng } from '../src/core/rng.ts';
 import { defaultLook, type Look, randomLook } from '../src/sim/person/look.ts';
 
@@ -47,7 +47,7 @@ sheet('people', [front(men.slice(0, 10)), front(men.slice(10)), front(women.slic
 
 const of = (gender: Gender): Look => ({ ...defaultLook(), gender, ...(gender === 'female' ? { hair: 2 } : {}) });
 const each = (list: { length: number }, more: (at: number) => Partial<Look>, base: Look): Look[] => Array.from({ length: list.length }, (_, at) => ({ ...base, ...more(at) }));
-const ways = (looks: readonly Look[]): [Look, number, number][][] => [0, 1, 2].map((row) => looks.map((look) => [look, row, 0]));
+const ways = (looks: readonly Look[]): [Look, number, number][][] => [0, 3, 2, 4, 1].map((row) => looks.map((look) => [look, row, 0]));
 for (const gender of ['male', 'female'] as const) sheet(`hair-${gender}`, ways(each(HAIRS[gender], (hair) => ({ hair }), of(gender))));
 sheet('clothes', [
   ...ways(each(TOPS, (top) => ({ top }), of('male'))),
@@ -57,4 +57,11 @@ sheet('clothes', [
   ]),
 ]);
 sheet('marks', ways([...each(MARKS, (at) => ({ marks: [at], hair: 3 }), of('male')), ...each(CARRIED, (at) => ({ carried: [at] }), of('female')), ...each(BUILDS.male, (build) => ({ build }), of('male')), ...each(BUILDS.female, (build) => ({ build }), of('female'))]));
-sheet('moving', [of('male'), women[0] as Look].flatMap((look) => [0, 1, 2].map((row) => Array.from({ length: 12 }, (_, n): [Look, number, number] => [look, row, n + 2]))));
+sheet('moving', [of('male'), women[0] as Look].flatMap((look) => [0, 3, 2, 4, 1].map((row) => Array.from({ length: 12 }, (_, n): [Look, number, number] => [look, row, n + 2]))));
+sheet('faces', (['male', 'female'] as const).flatMap((gender) => ways([...each(FACE_SHAPES, (faceShape) => ({ faceShape }), of(gender)), ...each(EYE_COLOURS, (eyeColour) => ({ eyeColour }), of(gender))])));
+
+// For the owner: six men and six women as chance made them, seen every way they can face.
+const twelve = [...men.slice(0, 6), ...women.slice(0, 6)];
+const order = ['down', 'near', 'side', 'far', 'up'];
+const rows: string[] = drawSheet(defaultLook()).rows;
+sheet('twelve', order.filter((way) => rows.includes(way)).map((way) => twelve.map((look) => [look, rows.indexOf(way), 0])));
