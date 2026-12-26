@@ -64,6 +64,8 @@ export interface Leaves {
   own?: true;
   /** For the door of a lift which core it is. */
   core?: number;
+  /** Its place in the plan's doors. */
+  door: number;
 }
 
 /** The leaf of a door between two rooms. It wears a picture of the furniture's. */
@@ -78,6 +80,8 @@ export interface InnerLeaf extends Pick<Leaf, 'look' | 'hinge' | 'rest' | 'into'
   high: number;
   /** Number of the wall it is in. */
   wall: number;
+  /** Its place in the plan's doors. */
+  door: number;
   /** A pane that slides: how far along x and z when it is open, and the middle and the width of the whole front. */
   slides?: { dx: number; dz: number; x: number; z: number; width: number };
 }
@@ -91,6 +95,8 @@ export interface InsideMesh {
   walls: Standing[];
   leaves: Leaves[];
   inner: InnerLeaf[];
+  /** How the leaves between the rooms hang, by the plan's doors. */
+  hung: readonly Leaf[];
   /** For each room how worn it is, from 0 to 1. */
   wear: number[];
 }
@@ -184,7 +190,9 @@ export function* insideSteps(plan: FloorPlan, frame: Frame, storey: Storey, kind
   const walls: Standing[] = [];
   const leaves: Leaves[] = [];
   const inner: InnerLeaf[] = [];
-  const between = new Map((yield* leafSteps(plan, frame, seed, things)).map((l) => [plan.doors[l.door], l]));
+  const hung = yield* leafSteps(plan, frame, seed, things);
+  const between = new Map(hung.map((l) => [plan.doors[l.door], l]));
+  const placeOf = new Map(plan.doors.map((d, i) => [d, i]));
   const shops = new Map(shopFronts(plan, frame, seed).map((f) => [plan.doors[f.door] as InnerDoor, f]));
   yield { done: 0, total: 1 };
   const looks = looksOf(plan, frame, seed, kind);
@@ -237,7 +245,7 @@ export function* insideSteps(plan: FloorPlan, frame: Frame, storey: Storey, kind
     shell.note();
   }
   yield { done: 1, total: 1 };
-  return { plan, rooms: rooms.done(), shell: shell.done(), walls, leaves, inner, wear: looks.map((l) => l.wear ?? 0) };
+  return { plan, rooms: rooms.done(), shell: shell.done(), walls, leaves, inner, hung, wear: looks.map((l) => l.wear ?? 0) };
 
   function onBalcony(w: Wall): boolean {
     return w.rooms.some((r) => plan.rooms[r]?.use === 'balcony');
@@ -367,7 +375,7 @@ export function* insideSteps(plan: FloorPlan, frame: Frame, storey: Storey, kind
       const at = (k + 0.5) * wide - door.width / 2;
       const off = (k % 2 === 0 ? 0.03 : -0.03) + (panes === 1 ? INNER / 2 : 0);
       inner.push({
-        look: 'pane', hinge: 1, rest: 0, into: [true, true], x: door.x + dx * at + lx * off, z: door.z + dz * at + lz * off, nx: lx, nz: lz, y, width: wide + 0.04, high: o.high - y, wall: walls.length,
+        look: 'pane', hinge: 1, rest: 0, into: [true, true], x: door.x + dx * at + lx * off, z: door.z + dz * at + lz * off, nx: lx, nz: lz, y, width: wide + 0.04, high: o.high - y, wall: walls.length, door: placeOf.get(door) ?? -1,
         slides: { dx: dx * by * wide, dz: dz * by * wide, x: door.x, z: door.z, width: door.width },
       });
     }
@@ -379,7 +387,7 @@ export function* insideSteps(plan: FloorPlan, frame: Frame, storey: Storey, kind
     if (own) {
       const { look, hinge, rest, into } = own;
       between.delete(door);
-      inner.push({ look, hinge, rest, into, x: door.x, z: door.z, nx: door.nx, nz: door.nz, y: base + FLOOR, width: door.width, high: high - base - FLOOR, wall: walls.length });
+      inner.push({ look, hinge, rest, into, x: door.x, z: door.z, nx: door.nx, nz: door.nz, y: base + FLOOR, width: door.width, high: high - base - FLOOR, wall: walls.length, door: own.door });
       return;
     }
     const lift = [door.a, door.b].find((r) => plan.rooms[r]?.use === 'lift');
@@ -392,19 +400,19 @@ export function* insideSteps(plan: FloorPlan, frame: Frame, storey: Storey, kind
     if (door.outer === null && lift === undefined) {
       // It opens into the flat.
       const way = SHARED.has(plan.rooms[door.a]?.use ?? '') ? -1 : 1;
-      leaves.push({ x: door.x, z: door.z, nx: door.nx * way, nz: door.nz * way, y, width: door.width, high: high - y, kind: 'swing', tile: insideIndex('door-leaf'), box: { from: 0, to: 29, top: 29 }, tint: [255, 255, 255], luck: [0, 0], wall: walls.length, outer: null, own: true });
+      leaves.push({ x: door.x, z: door.z, nx: door.nx * way, nz: door.nz * way, y, width: door.width, high: high - y, kind: 'swing', tile: insideIndex('door-leaf'), box: { from: 0, to: 29, top: 29 }, tint: [255, 255, 255], luck: [0, 0], wall: walls.length, outer: null, own: true, door: placeOf.get(door) ?? -1 });
       return;
     }
     if (door.outer === null) {
       const way = lift === door.a ? 1 : -1;
-      leaves.push({ x: door.x, z: door.z, nx: door.nx * way, nz: door.nz * way, y, width: door.width, high: high - y, kind: 'slide', tile: null, box: { from: 4, to: 92, top: 29 }, tint: [255, 255, 255], luck: [0, 0], wall: walls.length, outer: null, core: plan.rooms[lift as number]?.core ?? -1 });
+      leaves.push({ x: door.x, z: door.z, nx: door.nx * way, nz: door.nz * way, y, width: door.width, high: high - y, kind: 'slide', tile: null, box: { from: 4, to: 92, top: 29 }, tint: [255, 255, 255], luck: [0, 0], wall: walls.length, outer: null, core: plan.rooms[lift as number]?.core ?? -1, door: placeOf.get(door) ?? -1 });
       return;
     }
     const { dx, dz } = lineOf(w);
     const along = (door.x - w.ax) * dx + (door.z - w.az) * dz;
     const seen = outsideOn(pieces, w, 0, 1).find((o) => o.from <= along + 0.05 && o.to >= along - 0.05 && o.piece.brush.door !== 255);
     const tile = seen ? (seen.piece.brush.more[0] as number) : tileIndex('door-single');
-    leaves.push({ x: door.x, z: door.z, nx: door.nx, nz: door.nz, y: 0, width: door.width, high: high - base, kind: slidesOut(door, frame) ? 'slide' : door.width > 2 ? 'roll' : 'swing', tile, box: leavesOf(SURFACES[tile] as (typeof SURFACES)[number], door.width), tint: seen?.piece.brush.tint ?? [255, 255, 255], luck: [seen?.piece.brush.walls[1] ?? 0, seen?.piece.brush.door ?? 0], wall: walls.length, outer: door.outer, panes: SURFACES[tile] === 'door-slide-three' ? 3 : door.width > 1 ? 2 : 1 });
+    leaves.push({ x: door.x, z: door.z, nx: door.nx, nz: door.nz, y: 0, width: door.width, high: high - base, kind: slidesOut(door, frame) ? 'slide' : door.width > 2 ? 'roll' : 'swing', tile, box: leavesOf(SURFACES[tile] as (typeof SURFACES)[number], door.width), tint: seen?.piece.brush.tint ?? [255, 255, 255], luck: [seen?.piece.brush.walls[1] ?? 0, seen?.piece.brush.door ?? 0], wall: walls.length, outer: door.outer, panes: SURFACES[tile] === 'door-slide-three' ? 3 : door.width > 1 ? 2 : 1, door: placeOf.get(door) ?? -1 });
   }
 }
 

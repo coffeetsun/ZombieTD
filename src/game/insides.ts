@@ -13,7 +13,9 @@ import { litOf } from '../sim/building/lamps.ts';
 import { type Pools, poolsOf } from '../sim/building/pools.ts';
 import { RAMP_FLOOR } from '../sim/building/ramp.ts';
 import { type Sunspots, sunspotSteps } from '../sim/building/sunspots.ts';
+import { doorsOf, type HungDoor, QUIET, type Stories } from '../sim/building/shutting.ts';
 import { windowsOf } from '../sim/building/windows.ts';
+import type { FloorPlan } from '../sim/building/plan.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import type { WalkMap } from '../sim/city/walk.ts';
 import type { Building, PlaceFile } from '../sim/place/shape.ts';
@@ -53,6 +55,9 @@ export interface LiveFloor {
   pools: Pools | null;
   /** The floor behind its windows, for the sun. */
   sunspots: Sunspots | null;
+  frame: Frame;
+  /** The doors on it that can be shut. */
+  doors: readonly HungDoor[];
 }
 
 /** The floors that are there when this one is looked at: it, the one above and the one below. */
@@ -73,6 +78,13 @@ export interface Insides extends Ways {
   steppedOn(): number;
 }
 
+/** What happened to buildings since the morning it began, and whether doors slide by themselves: how doors are found follows from it. */
+export interface Meanwhile {
+  stories(plan: FloorPlan, frame: Frame): Stories;
+  power(): boolean;
+}
+const NOTHING: Meanwhile = { stories: () => QUIET, power: () => true };
+
 /** What the save keeps of insides. */
 export type Visited = Pick<Save, 'floors' | 'stairs'>;
 
@@ -90,7 +102,7 @@ interface Held {
 }
 
 /** Keeps the insides that are near, and only those. */
-export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonly Door[], seed: number, before: Visited = { floors: {}, stairs: {} }, now: () => number = () => performance.now()): Insides {
+export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonly Door[], seed: number, before: Visited = { floors: {}, stairs: {} }, now: () => number = () => performance.now(), meanwhile: Meanwhile = NOTHING): Insides {
   const held = new Map<number, Held | null>();
   const visited: Visited = { floors: { ...before.floors }, stairs: { ...before.stairs } };
   let steppedOn = Object.keys(visited.floors).length;
@@ -151,9 +163,11 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     const lamps = litOf(plan, h.house.frame, seed);
     const pools = yield* poolsOf(plan, lamps);
     const sunspots = floor < 0 ? null : yield* sunspotSteps(place, h.house.frame, plan, windowsOf(h.house.frame, plan));
+    yield { done: 0, total: 1 };
+    const hung = doorsOf(plan, h.house.frame, seed, mesh.hung, meanwhile.stories(plan, h.house.frame), meanwhile.power());
     // While this waited somebody went away, and the plan was let go of. It begins again.
     if (h.house.known(floor) !== plan) return;
-    h.live.set(floor, { building, floor, base: storey.base, top: storey.base + storey.height, mesh, stairs: stairsMesh(h.house.frame, storey), cores: h.house.frame.cores, things: h.house.things(floor), lamps, pools, sunspots });
+    h.live.set(floor, { building, floor, base: storey.base, top: storey.base + storey.height, mesh, stairs: stairsMesh(h.house.frame, storey), cores: h.house.frame.cores, things: h.house.things(floor), lamps, pools, sunspots, frame: h.house.frame, doors: hung });
     list = null;
   }
 

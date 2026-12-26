@@ -1,0 +1,1003 @@
+import { holdOf } from '../../content/holds.ts';
+import type { Part } from '../../content/people.ts';
+import { APPEARS_FROM, BEATS, BODY, CLIMBS, COMES, MIND, NEAR, NOISES, type NoiseKind, PACE, PACES, PRESS, RESTLESS, STRAYS } from '../../content/zombies.ts';
+import { createRng, type Rng } from '../../core/rng.ts';
+import type { Steps } from '../../core/steps.ts';
+import type { Core } from '../building/cores.ts';
+import { outsideOf } from '../building/doors.ts';
+import type { Frame } from '../building/frame.ts';
+import type { Placed } from '../building/furnish.ts';
+import { footOf, headOf, type House, type Ways } from '../building/house.ts';
+import type { FloorPlan } from '../building/plan.ts';
+import { climb } from '../building/route.ts';
+import { type DoorStates, type HungDoor, shutOn } from '../building/shutting.ts';
+import type { Spot } from '../city/levels.ts';
+import { indexAt, isFree, type WalkMap } from '../city/walk.ts';
+import { type Found, floorNameOf, floorsOf, inStreet, onFloor, stretchName } from '../outbreak/gather.ts';
+import type { Spread } from '../outbreak/spread.ts';
+import { lookFor } from '../person/crowd.ts';
+import type { Look } from '../person/look.ts';
+import { type Body, type Origin, shownAt, type State, type Who } from './body.ts';
+import { coverInside } from './cover.ts';
+import { type Field, fieldSteps, type Source } from './field.ts';
+import { type Air, carries, type Cover, isHeard, isSeen, type Noise, notices, type Shown } from './senses.ts';
+
+/**
+ * The turned near the person, each with a place and a state: taken out of the counts of the outbreak as the person
+ * comes near, and put back as they go. They hear, see, follow, crowd and beat on doors by the numbers in
+ * `src/content/zombies.ts`. Nobody is hurt: whoever reaches the person stands and presses.
+ */
+
+/** A floor that is there, with the doors on it that can be shut. */
+export interface HeldFloor {
+  building: number;
+  floor: number;
+  plan: FloorPlan;
+  frame: Frame;
+  things: readonly Placed[];
+  doors: readonly HungDoor[];
+}
+
+/** What the crowd is told of the world. */
+export interface Surroundings {
+  ways: Ways;
+  spread: Spread;
+  doors: DoorStates;
+  /** What hides people out of doors. */
+  outside: Cover;
+  floors(): readonly HeldFloor[];
+  air(): Air;
+  /** Nobody gets this look. */
+  player(): Look;
+}
+
+/** The person as they are seen and heard. */
+export interface Someone {
+  at: Spot;
+  /** Metres a second. */
+  speed: number;
+  crouched: boolean;
+}
+
+/** What happened, for whoever shows it or, later, lets it be heard. */
+export const HAPPENINGS = ['noticed', 'lost', 'woken', 'groan', 'step', 'beat', 'gave', 'reach'] as const;
+export interface Happening {
+  what: (typeof HAPPENINGS)[number];
+  at: Spot;
+  /** The one that did it. */
+  body: Body;
+  /** For a door its name. */
+  door?: string;
+}
+
+/** One that left their own street or floor, or that a save knows. Positions are kept as they were. */
+export interface Stray {
+  who: Who;
+  origin: Origin;
+  part: Part | null;
+  at: Spot;
+  hx: number;
+  hz: number;
+  state: State;
+  /** What they were after, and how many seconds ago they knew of somebody. */
+  after: Spot | null;
+  knew: number | null;
+}
+
+/** Outside, or a floor of a building, as one number. */
+type Where = number;
+const OUT: Where = -1;
+const whereIs = (building: number, floor: number): Where => building * 512 + floor + 64;
+const whereOf = ({ inside }: Pick<Spot, 'inside'>): Where => (inside ? whereIs(inside.building, inside.floor) : OUT);
+
+interface Goal {
+  id: number;
+  spot: Spot;
+  kind: 'person' | 'noise' | 'last';
+  /** How far around it anybody looks for a way. */
+  reach: number;
+  used: number;
+  ways: Map<Where, Way>;
+}
+/** The way of all to a goal on one map. */
+interface Way {
+  field: Field | null;
+  /** The next one while it is made. */
+  growing: Field | null;
+  work: Steps<Field> | null;
+  made: { x: number; z: number };
+  doors: number;
+  map: WalkMap;
+  version: number;
+}
+
+/** What is known of a floor just now. */
+interface Known {
+  held: HeldFloor;
+  house: House;
+  map: WalkMap;
+  version: number;
+  doors: number;
+  things: number;
+  shut: Uint8Array | null;
+  cover: Cover | null;
+}
+
+/** Stops of making fields that a step has time for: each is some thousand squares. */
+const WORK = 2;
+/** Seconds between two looks at who is near, and between two steps that are heard. */
+const [LOOKS_EVERY, STEP_EVERY] = [0.4, 0.45];
+/** Seconds that one is moved for at once, near and far off, and between two thoughts. */
+const [NEAR_BY, MOVES, MOVES_FAR, THINKS, THINKS_FAR] = [45, 0.1, 0.2, 0.35, 0.9];
+/** Metres that the person goes before the way to them is worked out anew, and that two noises are apart that are not the same. */
+const [STALE, SAME] = [0.9, 3];
+/** Metres from a door's threshold at which one is through it, and from the foot of a stair at which one is on it. */
+const [THRESHOLD, FOOT] = [0.35, 0.65];
+/** The ways to turn aside when something is right ahead, in radians. */
+const ASIDE = [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1] as const;
+/** So many of the newly come are given a body in one look. */
+const AT_ONCE = 14;
+/** Metres between two on a stair. */
+const ON_STAIR = 0.75;
+
+export class Crowd {
+  readonly bodies: Body[] = [];
+  /** Seconds since the crowd was made. */
+  time = 0;
+  /** What happened in the last step. Whoever wants to know looks after each. */
+  readonly happened: Happening[] = [];
+  private readonly world: Surroundings;
+  private readonly luck: Rng;
+  private readonly goals = new Map<number, Goal>();
+  private nextGoal = 1;
+  private readonly floors = new Map<Where, Known>();
+  private strays: Stray[];
+  /** Counts that a noise from far off moved, by the name of a stretch. */
+  readonly shifts: Map<string, number>;
+  private readonly found = new Map<string, { count: number; map: WalkMap; list: (Found | null)[] }>();
+  /** Those that are out of the counts, by origin. */
+  private readonly out = new Set<string>();
+  private readonly grid = new Map<number, Body[]>();
+  private looked = -Infinity;
+  private stepped = 0;
+  private began = false;
+  private person: Someone = { at: { x: 0, z: 0, level: 0 }, speed: 0, crouched: false };
+  private readonly personGoal: Goal;
+  /** How many reach for the person just now. */
+  pressing = 0;
+
+  constructor(world: Surroundings, seed: number, strays: readonly Stray[] = [], shifts: ReadonlyMap<string, number> = new Map()) {
+    this.world = world;
+    this.luck = createRng(seed).fork('crowd');
+    this.strays = [...strays];
+    this.shifts = new Map(shifts);
+    this.personGoal = { id: 0, spot: this.person.at, kind: 'person', reach: 55, used: 0, ways: new Map() };
+    this.goals.set(0, this.personGoal);
+  }
+
+  /** One frame. */
+  step(dt: number, person: Someone): void {
+    this.happened.length = 0;
+    this.person = person;
+    this.time += Math.max(0, dt);
+    this.personGoal.spot = person.at;
+    this.readFloors();
+    if (this.time - this.looked >= LOOKS_EVERY || !this.began) {
+      this.looked = this.time;
+      this.gather();
+      this.began = true;
+    }
+    this.sort();
+    this.footsteps(dt);
+    this.makeWays();
+    let pressing = 0;
+    for (const b of this.bodies) {
+      if (b.climb) this.climbs(b);
+      else {
+        if (this.time >= b.thinks) this.think(b);
+        if (this.time >= b.moves) this.go(b);
+      }
+      if (b.reaches) pressing++;
+    }
+    this.pressing = pressing;
+    this.clear();
+  }
+
+  private readonly gone = new Set<Body>();
+  /** Takes out those that were dropped. Never while somebody goes through the list. */
+  private clear(): void {
+    if (this.gone.size === 0) return;
+    let kept = 0;
+    for (const b of this.bodies) if (!this.gone.has(b)) this.bodies[kept++] = b;
+    this.bodies.length = kept;
+    this.gone.clear();
+  }
+
+  /** Looks at who is near at once, as when a game is opened. */
+  settle(person: Someone): void {
+    this.person = person;
+    this.personGoal.spot = person.at;
+    this.readFloors();
+    this.began = false;
+    this.gather();
+    this.began = true;
+    this.looked = this.time;
+  }
+
+  // The floors that are there.
+
+  private readFloors(): void {
+    const { ways, doors } = this.world;
+    const here = new Set<Where>();
+    for (const held of this.world.floors()) {
+      const where = whereIs(held.building, held.floor);
+      const house = ways.house(held.building);
+      const map = house?.mapOf({ building: held.building, floor: held.floor, stair: null });
+      if (!house || !map) continue;
+      here.add(where);
+      const had = this.floors.get(where);
+      if (had && had.map === map && had.version === map.version && had.doors === doors.version && had.held.doors === held.doors && had.things === held.things.length) {
+        had.held = held;
+        continue;
+      }
+      const same = had && had.map === map && had.doors === doors.version && had.held.doors === held.doors;
+      this.floors.set(where, { held, house, map, version: map.version, doors: doors.version, things: held.things.length, shut: same ? had.shut : shutOn(map, held.doors, doors), cover: null });
+    }
+    for (const where of this.floors.keys()) if (!here.has(where)) this.floors.delete(where);
+  }
+
+  private coverOf(where: Where): Cover | null {
+    if (where === OUT) return this.world.outside;
+    const known = this.floors.get(where);
+    if (!known) return null;
+    const { held, map } = known;
+    return (known.cover ??= coverInside(held.plan, held.frame, map, held.things, held.doors, this.world.doors));
+  }
+
+  private mapOf(where: Where): WalkMap | null {
+    return where === OUT ? this.world.ways.outside : (this.floors.get(where)?.map ?? null);
+  }
+
+  // Counts and bodies.
+
+  private count(node: number, name: string): number {
+    return Math.max(0, (this.world.spread.turned[node] as number) + (this.shifts.get(name) ?? 0));
+  }
+
+  private gather(): void {
+    const { spread, ways } = this.world;
+    const { at } = this.person;
+    const houses = spread.place.buildings.length;
+    const away = (s: { x: number; z: number }): number => Math.hypot(s.x - at.x, s.z - at.z);
+    // Those too far off, or on a floor that is not there any more, are numbers again.
+    for (const b of this.bodies) if (away(b.at) > NEAR.beyond || (b.at.inside && !this.floors.has(whereOf(b.at)) && !b.climb)) this.fold(b);
+    let room = this.began ? AT_ONCE : Infinity;
+    const wants: { name: string; far: number; count: number; map: WalkMap; list(count: number): (Found | null)[] }[] = [];
+    for (const [i, s] of spread.streets.stretches.entries()) {
+      const far = away(s);
+      if (far > NEAR.within + 24) continue;
+      const name = stretchName(s);
+      wants.push({ name, far, count: this.count(houses + i, name), map: ways.outside, list: (n) => inStreet(spread, i, n, ways.outside) });
+    }
+    for (const { held, map } of this.floors.values()) {
+      const { building, floor, plan, frame } = held;
+      const name = floorNameOf(frame.id, floor);
+      wants.push({ name, far: 0, count: floorsOf(spread, building, spread.turned[building] as number).get(floor) ?? 0, map, list: (n) => onFloor(spread, plan, frame, n, map) });
+    }
+    wants.sort((a, b) => a.far - b.far);
+    const counts = new Map(wants.map((w) => [w.name, w.count]));
+    for (const b of this.bodies) {
+      // The count went down: they went in somewhere, once nobody looks.
+      const count = counts.get(b.origin.from);
+      if (count !== undefined && b.origin.nth >= count && b.state === 'still' && !this.gone.has(b) && !this.inView(b.at)) this.drop(b);
+    }
+    this.clear();
+    this.strays = this.strays.filter((s) => {
+      const where = whereOf(s.at);
+      if (room <= 0 || this.bodies.length >= NEAR.most || away(s.at) > NEAR.within || (where !== OUT && !this.floors.has(where))) return true;
+      room--;
+      this.add(s.who, s.origin, s.part, s.at, s);
+      return false;
+    });
+    for (const want of wants) {
+      if (want.count === 0) continue;
+      let known = this.found.get(want.name);
+      if (!known || known.count < want.count || known.map !== want.map) {
+        known = { count: want.count, map: want.map, list: want.list(want.count) };
+        this.found.set(want.name, known);
+      }
+      for (let nth = 0; nth < want.count; nth++) {
+        if (room <= 0 || this.bodies.length >= NEAR.most) return;
+        const own = known.list[nth];
+        if (!own || this.out.has(`${want.name}/${nth}`) || away(own.at) > NEAR.within || (this.began && this.inView(own.at))) continue;
+        // Furniture may have come to that spot since, or another of them.
+        if (!isFree(want.map, own.at.x, own.at.z, BODY.round) || this.bodies.some((o) => whereOf(o.at) === whereOf(own.at) && Math.hypot(o.at.x - own.at.x, o.at.z - own.at.z) < BODY.apart)) continue;
+        room--;
+        this.add(own.who, { from: want.name, nth }, own.part, own.at, null);
+      }
+    }
+    if (this.found.size > 300) this.found.clear();
+  }
+
+  /** Whether the person could see something appear there. */
+  private inView(at: Spot): boolean {
+    const far = Math.hypot(at.x - this.person.at.x, at.z - this.person.at.z);
+    if (far > APPEARS_FROM) return false;
+    const [a, b] = [whereOf(at), whereOf(this.person.at)];
+    // Into rooms one looks from above, whoever is on that floor.
+    if (a !== OUT) return a === b;
+    if (b !== OUT) return far < 25;
+    return isSeen(this.world.outside, this.person.at, at, false);
+  }
+
+  private add(who: Who, origin: Origin, part: Part | null, at: Spot, kept: Stray | null): void {
+    const { time, luck } = this;
+    const own = createRng(this.world.spread.seed).fork('body', origin.from, origin.nth);
+    const angle = own.next() * Math.PI * 2;
+    const b: Body = {
+      who, origin, part, at, seen: lookFor(this.world.spread.seed, who.id, who.wardrobe, { avoid: this.world.player(), old: who.old }),
+      hx: kept?.hx ?? Math.cos(angle), hz: kept?.hz ?? Math.sin(angle), speed: 0, pace: PACES[0] + (PACES[1] - PACES[0]) * own.next(),
+      state: 'still', until: time + luck.next() * MIND.stands[1], goal: null, sure: -Infinity, reaches: false, gained: time, left: Infinity,
+      thinks: time + luck.next() * THINKS_FAR, moves: time + luck.next() * MOVES_FAR, strikes: time, strolls: false, turns: time + luck.next() * MIND.stands[1],
+      was: { x: at.x, z: at.z }, went: time, comes: time, climb: null,
+    };
+    if (kept && kept.state !== 'still') {
+      if (kept.knew !== null) b.sure = time - kept.knew;
+      if (kept.after) this.send(b, this.goalAt(kept.after, 'last', 40), 'drawn');
+      else this.search(b);
+    }
+    this.out.add(`${origin.from}/${origin.nth}`);
+    this.bodies.push(b);
+  }
+
+  /** Out of the crowd, back into the count that they came from. */
+  private drop(b: Body): void {
+    this.out.delete(`${b.origin.from}/${b.origin.nth}`);
+    this.gone.add(b);
+  }
+
+  private strayOf(b: Body): Stray {
+    const goal = b.goal === null ? undefined : this.goals.get(b.goal);
+    const at = b.climb ? this.offStairs(b) : b.at;
+    return { who: b.who, origin: b.origin, part: b.part, at, hx: b.hx, hz: b.hz, state: b.state, after: goal?.spot ?? null, knew: b.sure === -Infinity ? null : this.time - b.sure };
+  }
+
+  /** The foot of the stair for whoever is on it. */
+  private offStairs(b: Body): Spot {
+    const first = (b.climb?.way[0] ?? b.at) as Spot;
+    return { x: first.x, z: first.z, level: 0, ...(first.inside ? { inside: { ...first.inside, stair: null } } : {}) };
+  }
+
+  /** Whether they still are where the counts have them. */
+  private isHome(b: Body): boolean {
+    const { spread, ways } = this.world;
+    if (b.climb) return false;
+    if (b.at.inside) return ways.house(b.at.inside.building) !== undefined && floorNameOf(spread.place.buildings[b.at.inside.building]?.id ?? '', b.at.inside.floor) === b.origin.from;
+    const at = spread.streets.at(b.at.x, b.at.z);
+    return at !== undefined && stretchName(spread.streets.stretches[at] as { col: number; row: number }) === b.origin.from;
+  }
+
+  private fold(b: Body): void {
+    if (this.gone.has(b)) return;
+    if (this.isHome(b)) return this.drop(b);
+    this.gone.add(b);
+    this.strays.push(this.strayOf(b));
+    // The oldest goes back to where it came from.
+    if (this.strays.length > STRAYS) for (const { origin } of this.strays.splice(0, this.strays.length - STRAYS)) this.out.delete(`${origin.from}/${origin.nth}`);
+  }
+
+  /** Everybody who is not where the counts would have them, for the save. */
+  kept(): Stray[] {
+    const moved = this.bodies.filter((b) => {
+      if (b.state !== 'still') return true;
+      const own = this.found.get(b.origin.from)?.list[b.origin.nth];
+      return !own || whereOf(own.at) !== whereOf(b.at) || Math.hypot(own.at.x - b.at.x, own.at.z - b.at.z) > 0.3;
+    });
+    return [...this.strays, ...moved.map((b) => this.strayOf(b))];
+  }
+
+  // Neighbours.
+
+  private keyOf(where: Where, cx: number, cz: number): number {
+    return (where + 2) * 4_194_304 + (cx & 2047) * 2048 + (cz & 2047);
+  }
+
+  private sort(): void {
+    this.grid.clear();
+    for (const b of this.bodies) {
+      if (b.climb) continue;
+      const key = this.keyOf(whereOf(b.at), Math.floor(b.at.x), Math.floor(b.at.z));
+      const list = this.grid.get(key);
+      if (list) list.push(b);
+      else this.grid.set(key, [b]);
+    }
+  }
+
+  // Ways.
+
+  private goalAt(spot: Spot, kind: 'noise' | 'last', reach: number): Goal {
+    const where = whereOf(spot);
+    for (const g of this.goals.values()) {
+      if (g.kind === kind && whereOf(g.spot) === where && Math.hypot(g.spot.x - spot.x, g.spot.z - spot.z) < SAME && g.reach >= reach) {
+        g.used = this.time;
+        return g;
+      }
+    }
+    const goal: Goal = { id: this.nextGoal++, spot: { ...spot }, kind, reach, used: this.time, ways: new Map() };
+    this.goals.set(goal.id, goal);
+    return goal;
+  }
+
+  /** Where on one map one has to go to for a goal: the goal itself, a door, or a stair. */
+  private sourcesTo(goal: Goal, where: Where): { sources: Source[]; middle: { x: number; z: number } } | null {
+    const { spot } = goal;
+    const { ways } = this.world;
+    const to = whereOf(spot);
+    const off = (s: { x: number; z: number }): number => Math.hypot(s.x - spot.x, s.z - spot.z) * 1.2;
+    const list = (spots: { x: number; z: number; cost: number }[]): { sources: Source[]; middle: { x: number; z: number } } | null => {
+      const best = spots.reduce<(typeof spots)[number] | null>((a, b) => (a === null || b.cost < a.cost ? b : a), null);
+      return best && { sources: spots.map(({ x, z, cost }) => ({ x, z, level: 0, cost })), middle: best };
+    };
+    if (where === OUT) {
+      if (!spot.inside) return { sources: [{ x: spot.x, z: spot.z, level: spot.level, cost: 0 }], middle: spot };
+      const house = ways.house(spot.inside.building);
+      const doors = house?.frame.doors ?? ways.doors.filter((d) => d.building === spot.inside?.building && d.kind !== 'ramp');
+      return list(doors.map((d) => ({ ...outsideOf(d), cost: off(d) + Math.abs(spot.inside?.floor ?? 0) * 14 })));
+    }
+    const known = this.floors.get(where);
+    if (!known) return null;
+    const { frame, building, floor } = known.held;
+    if (to === where && !spot.inside?.stair) return { sources: [{ x: spot.x, z: spot.z, level: 0, cost: 0 }], middle: spot };
+    const same = spot.inside?.building === building;
+    if (!same && floor === 0) return list(frame.doors.map((d) => ({ ...outsideOf(d), cost: off(d) })));
+    const goes = this.nextFloor(spot, building, floor);
+    const cores = frame.cores.filter((c) => c.from <= Math.min(floor, goes) && c.to >= Math.max(floor, goes) && (!spot.inside?.stair || !same || spot.inside.stair.core === c.id));
+    return list(cores.map((c) => {
+      const [x, z] = goes > floor ? footOf(c) : headOf(c);
+      return { x, z, cost: (same ? off({ x, z }) : 0) + 10 };
+    }));
+  }
+
+  /** The floor to climb to from this one for a goal. */
+  private nextFloor(spot: Spot, building: number, floor: number): number {
+    const own = spot.inside?.building === building ? spot.inside : null;
+    // Whoever is on a stair is between its floor and the next.
+    const to = own ? (own.stair && floor > own.floor ? own.floor : own.stair ? own.floor + 1 : own.floor) : 0;
+    return to > floor ? floor + 1 : floor - 1;
+  }
+
+  private wayTo(goal: Goal, where: Where): Field | null {
+    goal.used = this.time;
+    const map = this.mapOf(where);
+    if (!map) return null;
+    let way = goal.ways.get(where);
+    const doors = where === OUT ? 0 : this.world.doors.version;
+    const stale = !way || way.map !== map || way.version !== map.version || way.doors !== doors || Math.hypot(way.made.x - goal.spot.x, way.made.z - goal.spot.z) > STALE;
+    if (stale && !way?.work) {
+      const to = this.sourcesTo(goal, where);
+      if (!to) return way?.field ?? null;
+      const own: Way = { field: way?.map === map ? (way.field ?? null) : null, growing: null, work: null, made: { x: goal.spot.x, z: goal.spot.z }, doors, map, version: map.version };
+      own.work = fieldSteps(map, where === OUT ? null : (this.floors.get(where)?.shut ?? null), to.sources, to.middle, goal.reach, (f) => (own.growing = f));
+      goal.ways.set(where, own);
+      way = own;
+    }
+    return way?.field ?? way?.growing ?? null;
+  }
+
+  private makeWays(): void {
+    let left = WORK;
+    for (const goal of this.goals.values()) {
+      if (goal.id !== 0 && this.time - goal.used > 4) {
+        this.goals.delete(goal.id);
+        continue;
+      }
+      for (const [where, way] of goal.ways) {
+        if (!way.work) {
+          if (where !== OUT && !this.floors.has(where)) goal.ways.delete(where);
+          continue;
+        }
+        if (left <= 0) continue;
+        while (left > 0) {
+          left--;
+          const next = way.work.next();
+          if (next.done) {
+            [way.field, way.growing, way.work] = [next.value, null, null];
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  // What they hear.
+
+  /** Something is heard by all who are near enough. Those further off than bodies are come a street nearer. */
+  noise(kind: NoiseKind, at: Spot, byPerson: boolean): void {
+    const reach = carries(kind, this.world.air(), at.inside != null);
+    this.hear({ kind, at, byPerson }, reach);
+    if (reach > NEAR.within) this.callFar(at, reach);
+  }
+
+  private hear({ at, byPerson, kind }: Noise, reach: number): void {
+    const where = whereOf(at);
+    let goal: Goal | null = null;
+    for (const b of this.bodies) {
+      const far = Math.hypot(b.at.x - at.x, b.at.z - at.z);
+      if (far > reach || b.climb) continue;
+      const own = whereOf(b.at);
+      const cover = own === where ? this.coverOf(own) : null;
+      const walled = !cover || !isSeen(cover, b.at, at, false);
+      const floors = own === where ? 0 : Math.abs((b.at.inside?.floor ?? 0) - (at.inside?.floor ?? 0)) + (b.at.inside && at.inside && b.at.inside.building !== at.inside.building ? 1 : 0);
+      if (!isHeard(reach, far, walled, floors)) continue;
+      // They know that this was somebody, and not only something.
+      if (byPerson && far < Math.min(MIND.close, reach)) b.sure = this.time;
+      if (b.state === 'hunting' || b.state === 'beating') continue;
+      // One of their own on the same door calls others, and does not call away who is on it already.
+      if (kind === 'beat' && b.state === 'drawn' && far < 3) continue;
+      goal ??= this.goalAt(at, 'noise', Math.max(20, Math.min(70, reach * 1.1 + 8)));
+      if (b.goal === goal.id && b.state === 'drawn') continue;
+      if (b.state === 'still' || b.state === 'wandering') this.tell('woken', b);
+      this.send(b, goal, 'drawn');
+      b.moves = this.time + this.luck.next() * MIND.wakes;
+    }
+  }
+
+  /** Counts further off than bodies go one stretch of street nearer to a loud noise. */
+  private callFar(at: Spot, reach: number): void {
+    const { spread } = this.world;
+    const { stretches } = spread.streets;
+    const houses = spread.place.buildings.length;
+    const off = (s: { x: number; z: number }): number => Math.hypot(s.x - at.x, s.z - at.z);
+    const moves: [from: string, to: string, count: number][] = [];
+    for (const [i, s] of stretches.entries()) {
+      const far = off(s);
+      if (far > reach || Math.hypot(s.x - this.person.at.x, s.z - this.person.at.z) <= NEAR.within) continue;
+      const name = stretchName(s);
+      const come = Math.floor(this.count(houses + i, name) * COMES + this.luck.next());
+      const next = s.next.map(({ to }) => stretches[to] as (typeof stretches)[number]).filter((o) => off(o) < far - 4).sort((a, b) => off(a) - off(b))[0];
+      if (come > 0 && next) moves.push([name, stretchName(next), come]);
+    }
+    for (const [from, to, count] of moves) {
+      this.shifts.set(from, (this.shifts.get(from) ?? 0) - count);
+      this.shifts.set(to, (this.shifts.get(to) ?? 0) + count);
+    }
+  }
+
+  /** The person's own steps. */
+  private footsteps(dt: number): void {
+    const { speed, crouched, at } = this.person;
+    if (speed < 0.1) return void (this.stepped = 0);
+    this.stepped += dt;
+    if (this.stepped < STEP_EVERY) return;
+    this.stepped = 0;
+    this.noise(crouched ? 'creep' : speed > 2.2 ? 'run' : 'walk', at, true);
+  }
+
+  // What they see and want.
+
+  private shown(): Shown {
+    const { at, speed, crouched } = this.person;
+    return { x: at.x, z: at.z, speed, crouched, indoors: at.inside != null && !this.underOpen(at) };
+  }
+
+  private underOpen(at: Spot): boolean {
+    return at.inside != null && at.inside.floor === 0 && !at.inside.stair && this.world.ways.under(at.x, at.z) === at.inside.building;
+  }
+
+  private sees(b: Body): boolean {
+    const { at, crouched } = this.person;
+    if (!notices({ x: b.at.x, z: b.at.z, hx: b.hx, hz: b.hz }, this.shown(), this.world.air())) return false;
+    const [own, other] = [whereOf(b.at), whereOf(at)];
+    // Somebody on a stair is seen from the floor that it leads up from.
+    if (own === other) {
+      const cover = this.coverOf(own);
+      return cover !== null && isSeen(cover, b.at, at, crouched);
+    }
+    const [bOut, pOut] = [own === OUT || this.underOpen(b.at), other === OUT || this.underOpen(at)];
+    if (bOut && pOut) return isSeen(this.world.outside, b.at, at, crouched);
+    if (bOut === pOut) return false;
+    return this.throughDoor(bOut ? b.at : at, bOut ? at : b.at, crouched);
+  }
+
+  /** From the street into a room or out of it: through a door that is open or has glass. */
+  private throughDoor(street: Spot, room: Spot, crouched: boolean): boolean {
+    if (!room.inside || room.inside.floor !== 0 || room.inside.stair) return false;
+    const known = this.floors.get(whereOf(room));
+    const cover = known && this.coverOf(whereOf(room));
+    if (!known || !cover) return false;
+    for (const d of known.held.plan.doors) {
+      if (d.outer === null) continue;
+      const [a, b] = [(street.x - d.x) * d.nx + (street.z - d.z) * d.nz, (room.x - d.x) * d.nx + (room.z - d.z) * d.nz];
+      if (a <= 0 || b >= 0) continue;
+      const t = a / (a - b);
+      const [x, z] = [street.x + (room.x - street.x) * t, street.z + (room.z - street.z) * t];
+      if (Math.abs((x - d.x) * -d.nz + (z - d.z) * d.nx) > d.width / 2) continue;
+      const hung = known.held.doors.find((o) => o.outer === d.outer);
+      if (hung && !this.world.doors.isOpen(hung) && holdOf(hung.kind).glass !== true) continue;
+      if (isSeen(this.world.outside, street, { x: x + d.nx * 0.6, z: z + d.nz * 0.6 }, crouched) && isSeen(cover, { x: x - d.nx * 0.5, z: z - d.nz * 0.5 }, room, crouched)) return true;
+    }
+    return false;
+  }
+
+  private tell(what: Happening['what'], body: Body, door?: string): void {
+    this.happened.push({ what, at: body.at, body, ...(door === undefined ? {} : { door }) });
+  }
+
+  private send(b: Body, goal: Goal, state: 'drawn' | 'hunting'): void {
+    [b.goal, b.state, b.gained, b.left, b.reaches] = [goal.id, state, this.time, Infinity, false];
+  }
+
+  /** They look about where they are. */
+  private search(b: Body): void {
+    [b.goal, b.state, b.reaches, b.until, b.turns, b.strolls] = [null, 'wandering', false, this.time + MIND.searches * (0.6 + 0.8 * this.luck.next()), this.time + 1 + 2 * this.luck.next(), false];
+  }
+
+  private think(b: Body): void {
+    const { time, luck } = this;
+    const near = Math.hypot(b.at.x - this.person.at.x, b.at.z - this.person.at.z) < NEAR_BY;
+    b.thinks = time + (near ? THINKS : THINKS_FAR) * (0.8 + 0.4 * luck.next());
+    if (near && this.sees(b)) {
+      if (b.state !== 'hunting') {
+        if (time - b.sure > MIND.beats || b.state !== 'beating') this.tell('noticed', b);
+        this.send(b, this.personGoal, 'hunting');
+      }
+      b.sure = time;
+      return;
+    }
+    if (b.state === 'hunting') {
+      if (time - b.sure <= MIND.knows) return;
+      // To where they were last seen. Whoever went that way behind a door is still known to be there.
+      this.tell('lost', b);
+      return this.send(b, this.goalAt(this.lastOf(b), 'last', 45), 'drawn');
+    }
+    if (b.state === 'beating' && time - b.sure > MIND.beats) return this.search(b);
+    if (b.state === 'wandering' && time > b.until) {
+      [b.state, b.speed] = ['still', 0];
+      b.turns = time + this.between(MIND.stands);
+    }
+    if (b.state === 'still' && time > b.turns) {
+      const { night } = this.world.air();
+      const often = b.at.inside ? RESTLESS.room : RESTLESS.day + (RESTLESS.night - RESTLESS.day) * night;
+      b.turns = time + this.between(MIND.stands);
+      if (luck.next() < 0.12) this.tell('groan', b);
+      if (luck.next() < often) [b.state, b.until, b.strolls, b.turns] = ['wandering', time + this.between(MIND.walks) * 2, false, time];
+    }
+  }
+
+  private readonly last = new WeakMap<Body, Spot>();
+  /** Where they last knew the person to be: a few steps further than they saw, because they saw which way. */
+  private lastOf(b: Body): Spot {
+    return this.last.get(b) ?? this.person.at;
+  }
+
+  private between([from, to]: readonly [number, number]): number {
+    return from + (to - from) * this.luck.next();
+  }
+
+  // How they move.
+
+  private go(b: Body): void {
+    const { time, luck } = this;
+    const where = whereOf(b.at);
+    const map = this.mapOf(where);
+    const near = Math.hypot(b.at.x - this.person.at.x, b.at.z - this.person.at.z) < NEAR_BY;
+    let dt: number = near ? MOVES : MOVES_FAR;
+    const shown = shownAt(b, time);
+    [b.was, b.went] = [shown, time];
+    if (!map) return void ([b.moves, b.comes] = [time + dt, time]);
+    if (b.state === 'hunting') this.last.set(b, this.person.at);
+    const from = { x: b.at.x, z: b.at.z };
+    if (b.state === 'still') {
+      dt = 0.5;
+      this.spread(b, where, map, dt * 0.3);
+    } else if (b.state === 'wandering') this.wander(b, where, map, dt);
+    else if (b.state === 'beating') {
+      dt = 0.25;
+      this.beat(b, where);
+    } else this.follow(b, where, map, dt);
+    // Not all at one time: whoever stands is looked at less often.
+    b.comes = time + dt;
+    b.moves = time + dt * (0.92 + 0.16 * luck.next());
+    b.speed = Math.hypot(b.at.x - from.x, b.at.z - from.z) / dt;
+  }
+
+  private turn(b: Body, x: number, z: number, most: number): void {
+    const long = Math.hypot(x, z);
+    if (long < 1e-6) return;
+    const [ux, uz] = [x / long, z / long];
+    const off = Math.atan2(b.hx * uz - b.hz * ux, b.hx * ux + b.hz * uz);
+    const by = Math.max(-most, Math.min(most, off));
+    const [c, s] = [Math.cos(by), Math.sin(by)];
+    [b.hx, b.hz] = [b.hx * c - b.hz * s, b.hx * s + b.hz * c];
+  }
+
+  /** Whether one may stand there who stands here now: not in a wall, not through a door that is shut, and in nobody. */
+  private blocked(b: Body, where: Where, map: WalkMap, x: number, z: number, level: 0 | 1): 'wall' | 'door' | 'body' | null {
+    if (!isFree(map, x, z, BODY.round, level)) return 'wall';
+    const shut = where === OUT ? null : this.floors.get(where)?.shut;
+    if (shut && level === 0 && shut[indexAt(map, x, z)] === 1 && shut[indexAt(map, b.at.x, b.at.z)] !== 1) return 'door';
+    const [cx, cz] = [Math.floor(x), Math.floor(z)];
+    for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) {
+      for (const o of this.grid.get(this.keyOf(where, i, j)) ?? []) {
+        if (o === b || o.at.level !== level) continue;
+        const far = Math.hypot(o.at.x - x, o.at.z - z);
+        if (far < BODY.apart && far < Math.hypot(o.at.x - b.at.x, o.at.z - b.at.z)) return 'body';
+      }
+    }
+    if (whereOf(this.person.at) === where && !this.person.at.inside?.stair) {
+      const far = Math.hypot(this.person.at.x - x, this.person.at.z - z);
+      if (far < BODY.apart + 0.1 && far < Math.hypot(this.person.at.x - b.at.x, this.person.at.z - b.at.z)) return 'body';
+    }
+    return null;
+  }
+
+  /** The push away from those who stand too near. */
+  private crowdedBy(b: Body, where: Where): { x: number; z: number } {
+    let [x, z] = [0, 0];
+    const [cx, cz] = [Math.floor(b.at.x), Math.floor(b.at.z)];
+    for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) {
+      for (const o of this.grid.get(this.keyOf(where, i, j)) ?? []) {
+        if (o === b) continue;
+        const [dx, dz] = [b.at.x - o.at.x, b.at.z - o.at.z];
+        const far = Math.hypot(dx, dz);
+        if (far >= BODY.likes) continue;
+        const by = (BODY.likes - far) / BODY.likes / Math.max(0.05, far);
+        [x, z] = [x + dx * by, z + dz * by];
+      }
+    }
+    return { x, z };
+  }
+
+  /** Steps that way, or a little aside when something is there. Says what was right ahead. */
+  private stepTo(b: Body, where: Where, map: WalkMap, dx: number, dz: number, far: number, level: 0 | 1 = b.at.level, asides: readonly number[] = ASIDE): 'wall' | 'door' | 'body' | null {
+    const angle = Math.atan2(dz, dx);
+    // Each has a side they rather go to.
+    const way = b.origin.nth % 2 === 0 ? 1 : -1;
+    let first: 'wall' | 'door' | 'body' | null = null;
+    for (const [n, off] of asides.entries()) {
+      const a = angle + off * way;
+      const size = far * (Math.abs(off) > 1.2 ? 0.6 : 1);
+      const [x, z] = [b.at.x + Math.cos(a) * size, b.at.z + Math.sin(a) * size];
+      const wrong = this.blocked(b, where, map, x, z, level);
+      if (n === 0) first = wrong;
+      if (wrong) {
+        // Nobody goes along the wall beside a shut door that they want to go through.
+        if (n === 0 && wrong === 'door') return 'door';
+        continue;
+      }
+      b.at = { x, z, level, ...(b.at.inside ? { inside: b.at.inside } : {}) };
+      return first;
+    }
+    return first;
+  }
+
+  private spread(b: Body, where: Where, map: WalkMap, most: number): void {
+    const push = this.crowdedBy(b, where);
+    const size = Math.hypot(push.x, push.z);
+    if (size > 0.25) this.stepTo(b, where, map, push.x, push.z, Math.min(most, size * 0.2), b.at.level, [0, 0.7, -0.7]);
+  }
+
+  private wander(b: Body, where: Where, map: WalkMap, dt: number): void {
+    const { time, luck } = this;
+    if (time > b.turns) {
+      b.strolls = !b.strolls;
+      b.turns = time + (b.strolls ? this.between(MIND.walks) : 1 + 4 * luck.next());
+      if (b.strolls) this.turn(b, Math.cos(luck.next() * Math.PI * 2), Math.sin(luck.next() * Math.PI * 2), Math.PI);
+    }
+    if (!b.strolls) return this.spread(b, where, map, dt * 0.3);
+    const met = this.stepTo(b, where, map, b.hx, b.hz, PACE.wander * b.pace * dt, b.at.level, [0, 0.5, -0.5]);
+    if (met) this.turn(b, -b.hz + (luck.next() - 0.5), b.hx + (luck.next() - 0.5), 0.6);
+    this.changesMap(b, where, null);
+  }
+
+  private follow(b: Body, where: Where, map: WalkMap, dt: number): void {
+    const { time } = this;
+    const goal = b.goal === null ? undefined : this.goals.get(b.goal);
+    if (!goal) return this.search(b);
+    goal.used = time;
+    const hunts = b.state === 'hunting';
+    const [dx, dz] = [goal.spot.x - b.at.x, goal.spot.z - b.at.z];
+    const far = Math.hypot(dx, dz);
+    const same = whereOf(goal.spot) === where && goal.spot.level === b.at.level;
+    const cover = same ? this.coverOf(where) : null;
+    b.reaches = false;
+    if (hunts && same && far <= PRESS.reach + 0.1 && cover && isSeen(cover, b.at, goal.spot, false)) {
+      // At arm's length: they reach, and that is all they do as yet.
+      if (this.luck.next() < 0.08) this.tell('reach', b);
+      b.reaches = true;
+      this.turn(b, dx, dz, 1);
+      return this.spread(b, where, map, dt * 0.3);
+    }
+    if (!hunts && same && far < MIND.there) return this.search(b);
+    const pace = (hunts ? PACE.hunt : PACE.drawn) * b.pace;
+    let to: { x: number; z: number; level: 0 | 1 } | null = null;
+    const shut = where === OUT ? null : this.floors.get(where)?.shut;
+    if (same && far < 7 && cover && isSeen(cover, b.at, goal.spot, true) && !shut) to = { x: goal.spot.x, z: goal.spot.z, level: goal.spot.level };
+    const field = to ? null : this.wayTo(goal, where);
+    if (to) [b.gained, b.left] = [time, Infinity];
+    else {
+      to = field?.ahead(b.at.x, b.at.z, b.at.level) ?? null;
+      if (!to) {
+        // It has not come so far yet, or there is no way at all.
+        if (field?.done === true && time - b.gained > 1.5) this.search(b);
+        return;
+      }
+      const cost = field?.cost(b.at.x, b.at.z, b.at.level) ?? Infinity;
+      if (cost < b.left - 0.35) [b.left, b.gained] = [cost, time];
+      else if (time - b.gained > MIND.stuck) {
+        // Behind a wall of others there is nothing to be had. Whoever sees somebody keeps trying.
+        if (!hunts) return this.search(b);
+        [b.gained, b.left] = [time, Infinity];
+      }
+    }
+    const push = this.crowdedBy(b, where);
+    let [vx, vz] = [to.x - b.at.x, to.z - b.at.z];
+    const long = Math.hypot(vx, vz) || 1;
+    [vx, vz] = [vx / long + push.x * 0.35, vz / long + push.z * 0.35];
+    this.turn(b, vx, vz, 5 * dt);
+    // They sway as they go.
+    const met = this.stepTo(b, where, map, vx, vz, pace * dt, to.level);
+    if (met === 'door') return this.atDoor(b, where);
+    this.changesMap(b, where, goal);
+  }
+
+  /** Before a door that is shut: whoever knows that somebody is behind it beats on it, the others stand about. */
+  private atDoor(b: Body, where: Where): void {
+    const door = this.doorBefore(b, where);
+    if (!door) return;
+    if (this.time - b.sure > MIND.beats) {
+      if (this.time - b.gained > 3) this.search(b);
+      return;
+    }
+    [b.state, b.reaches, b.strikes] = ['beating', false, this.time + this.between(BEATS.every) * 0.5];
+  }
+
+  private doorBefore(b: Body, where: Where): HungDoor | null {
+    const { doors } = this.world;
+    let [best, near] = [null as HungDoor | null, BEATS.reach + 0.15];
+    for (const d of this.floors.get(where)?.held.doors ?? []) {
+      if (doors.isOpen(d)) continue;
+      const [ahead, aside] = [Math.abs((b.at.x - d.x) * d.nx + (b.at.z - d.z) * d.nz), Math.abs((b.at.z - d.z) * d.nx - (b.at.x - d.x) * d.nz)];
+      const off = Math.hypot(ahead, Math.max(0, aside - d.width / 2));
+      if (off < near) [best, near] = [d, off];
+    }
+    return best;
+  }
+
+  private beat(b: Body, where: Where): void {
+    const { time, luck } = this;
+    const door = this.doorBefore(b, where);
+    if (!door) {
+      // It stands open, or gave.
+      const goal = b.goal === null ? undefined : this.goals.get(b.goal);
+      if (goal) this.send(b, goal, goal.kind === 'person' ? 'hunting' : 'drawn');
+      else this.search(b);
+      return;
+    }
+    this.turn(b, door.x - b.at.x, door.z - b.at.z, 0.6);
+    if (time < b.strikes) return;
+    b.strikes = time + this.between(BEATS.every);
+    this.tell('beat', b, door.name);
+    const at: Spot = { x: b.at.x, z: b.at.z, level: 0, ...(b.at.inside ? { inside: b.at.inside } : {}) };
+    const gave = this.world.doors.hit(door);
+    if (gave) this.tell('gave', b, door.name);
+    this.noise(gave ? 'crash' : 'beat', at, false);
+    // Those beside them who only came for the noise join in, and for less long.
+    for (const o of this.bodies) {
+      if (o === b || o.state === 'hunting' || whereOf(o.at) !== where || Math.hypot(o.at.x - b.at.x, o.at.z - b.at.z) > 1.6) continue;
+      const left = MIND.beats - (time - b.sure);
+      if (left > 10 && luck.next() < 0.3) o.sure = Math.max(o.sure, time - MIND.beats + left * MIND.joins);
+      if (o.state === 'drawn' || o.state === 'wandering') {
+        const goal = b.goal === null ? undefined : this.goals.get(b.goal);
+        if (goal && goal.kind !== 'person' && o.goal !== goal.id && time - o.sure < MIND.beats) this.send(o, goal, 'drawn');
+      }
+    }
+  }
+
+  /** Over a threshold, or onto a stair. */
+  private changesMap(b: Body, where: Where, goal: Goal | null): void {
+    const { ways } = this.world;
+    if (where === OUT) {
+      if (b.at.level === 1) return;
+      const under = ways.under(b.at.x, b.at.z);
+      const into = under ?? goal?.spot.inside?.building;
+      if (into === undefined) return;
+      const inside = whereIs(into, 0);
+      const map = this.floors.get(inside)?.map;
+      if (!map || !isFree(map, b.at.x, b.at.z, BODY.round)) return;
+      if (under === null && !ways.doorsNear(b.at.x, b.at.z, 1.25).some((d) => d.building === into)) return;
+      b.at = { x: b.at.x, z: b.at.z, level: 0, inside: { building: into, floor: 0, stair: null } };
+      b.left = Infinity;
+      return;
+    }
+    const known = this.floors.get(where);
+    if (!known || !b.at.inside) return;
+    const { frame, building, floor, plan } = known.held;
+    if (floor === 0 && goal?.spot.inside?.building !== building) {
+      const out = plan.doors.some((d) => d.outer !== null && Math.hypot(b.at.x - d.x, b.at.z - d.z) < d.width / 2 + 1 && (b.at.x - d.x) * d.nx + (b.at.z - d.z) * d.nz > THRESHOLD);
+      if (out && isFree(ways.outside, b.at.x, b.at.z, BODY.round)) {
+        b.at = { x: b.at.x, z: b.at.z, level: 0 };
+        b.left = Infinity;
+        return;
+      }
+    }
+    if (!goal || (whereOf(goal.spot) === where && !goal.spot.inside?.stair) || (floor === 0 && goal.spot.inside?.building !== building)) return;
+    const next = this.nextFloor(goal.spot, building, floor);
+    for (const core of frame.cores) {
+      if (core.from > Math.min(floor, next) || core.to < Math.max(floor, next)) continue;
+      const [x, z] = next > floor ? footOf(core) : headOf(core);
+      if (Math.hypot(b.at.x - x, b.at.z - z) > FOOT) continue;
+      // One after the other.
+      if (this.bodies.some((o) => o.climb && o.climb.core === core && Math.min(o.climb.gone, o.climb.long - o.climb.gone) < ON_STAIR)) return;
+      const way = climb(known.house, core, floor, next);
+      const long = way.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - (way[i] as Spot).x, p.z - (way[i] as Spot).z), 0);
+      b.climb = { core, way, gone: 0, long, to: next };
+      return;
+    }
+  }
+
+  /** On a stair, slowly. They come off it on the next floor, when that is there. */
+  private climbs(b: Body): void {
+    const { time } = this;
+    const c = b.climb;
+    if (!c || time < b.moves) return;
+    const shown = shownAt(b, time);
+    [b.was, b.went, b.comes, b.moves] = [shown, time, time + MOVES, time + MOVES];
+    if (time >= b.thinks) this.think(b);
+    const { at } = this.person;
+    const before = Math.hypot(at.x - b.at.x, at.z - b.at.z) < PRESS.reach && at.inside?.stair?.core === c.core.id;
+    const behind = this.bodies.some((o) => o !== b && o.climb?.core === c.core && o.climb.to === c.to && o.climb.gone > c.gone && o.climb.gone - c.gone < ON_STAIR);
+    b.reaches = before;
+    if (before || behind) return void (b.speed = 0);
+    c.gone = Math.min(c.long, c.gone + (c.long / CLIMBS) * b.pace * MOVES);
+    b.speed = (c.long / CLIMBS) * b.pace;
+    let left = c.gone;
+    for (let i = 1; i < c.way.length; i++) {
+      const [p, q] = [c.way[i - 1] as Spot, c.way[i] as Spot];
+      const far = Math.hypot(q.x - p.x, q.z - p.z);
+      if (left > far && i < c.way.length - 1) {
+        left -= far;
+        continue;
+      }
+      const t = far < 1e-6 ? 1 : Math.min(1, left / far);
+      b.at = { x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t, level: 0, inside: q.inside ?? null };
+      this.turn(b, q.x - p.x, q.z - p.z, 1);
+      break;
+    }
+    if (c.gone < c.long) return;
+    const building = b.at.inside?.building as number;
+    const where = whereIs(building, c.to);
+    const end = c.way.at(-1) as Spot;
+    b.climb = null;
+    b.at = { x: end.x, z: end.z, level: 0, inside: { building, floor: c.to, stair: null } };
+    b.left = Infinity;
+    if (!this.floors.has(where)) this.fold(b);
+  }
+
+  // What the person feels of it.
+
+  /** How much of their speed somebody keeps who goes that way: less with every one that presses, and nothing where many stand right ahead. */
+  slows(dx: number, dz: number): number {
+    const long = Math.hypot(dx, dz);
+    if (long < 1e-9 || this.pressing === 0) return 1;
+    const { at } = this.person;
+    const where = whereOf(at);
+    let ahead = 0;
+    for (const b of this.bodies) {
+      if (whereOf(b.at) !== where) continue;
+      const [ox, oz] = [b.at.x - at.x, b.at.z - at.z];
+      const far = Math.hypot(ox, oz);
+      if (far < PRESS.reach + 0.15 && (ox * dx + oz * dz) / long / Math.max(far, 1e-6) > PRESS.ahead) ahead++;
+    }
+    if (ahead > 0 && this.pressing >= PRESS.held + 2) return 0;
+    if (ahead >= PRESS.held) return 0;
+    return (PRESS.slows[Math.min(this.pressing, PRESS.slows.length - 1)] as number) * (ahead > 0 ? 0.55 : 1);
+  }
+
+  /** Whether anybody within so many metres is after the person: then time cannot be hurried, and nobody sleeps on. */
+  isHunted(within: number = NOISES.beat): boolean {
+    return this.bodies.some((b) => (b.state === 'hunting' || b.state === 'beating') && Math.hypot(b.at.x - this.person.at.x, b.at.z - this.person.at.z) < within);
+  }
+}
+
+export type { Body, Core };

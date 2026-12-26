@@ -1,5 +1,10 @@
 import type { Story } from '../../content/outbreak.ts';
 import { createRng } from '../../core/rng.ts';
+import type { Frame } from '../building/frame.ts';
+import type { FloorPlan } from '../building/plan.ts';
+import type { Stories } from '../building/shutting.ts';
+import { floorsOf } from './gather.ts';
+import { personsOn } from './persons.ts';
 import type { Spread } from './spread.ts';
 
 /** From these shares of its people on a building is a place where many died, or one that they ran from; and how few people make no story. */
@@ -30,4 +35,12 @@ export function homeStory(spread: Spread, building: number, floor: number, home:
   // Those that left since, some of them with the kettle on; those still behind their door; and whoever was out and never came home.
   const [hurry, shut] = [Math.min(0.4, ((spread.left[building] as number) / live) * 0.34), ((spread.living[building] as number) / live) * 0.9];
   return luck < hurry ? 'hurry' : luck > 1 - shut ? 'shut' : 'early';
+}
+
+/** What happened to a building and in each home of one of its floors. */
+export function storiesOf(spread: Spread, plan: FloorPlan, frame: Frame): Stories {
+  const { building, floor } = plan;
+  const count = floorsOf(spread, building, spread.turned[building] as number).get(floor) ?? 0;
+  const turned = new Set(count === 0 ? [] : personsOn(plan, frame, spread.seed, count).map((p) => p.home));
+  return { building: storyOf(spread, building), home: (home) => homeStory(spread, building, floor, home, turned.has(home)) };
 }
