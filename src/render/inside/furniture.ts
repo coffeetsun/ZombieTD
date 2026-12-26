@@ -19,7 +19,7 @@ import type { Hanging } from './cut.ts';
 const PATCH = 14;
 /** Metres from the person to the nearest edge of a patch that is still drawn. */
 const REACH: Record<Quality, number> = { high: 20, medium: 13, low: 9 };
-/** Patches that are drawn at most, the nearest: each is two calls, one for its things and one for what lies under them. */
+/** Patches that are drawn at most, the nearest: each is a call. */
 const MOST: Record<Quality, number> = { high: 34, medium: 12, low: 8 };
 /** The floor of a room lies this much over the foot of its storey. */
 export const LIES = FLOOR + 0.012;
@@ -67,9 +67,16 @@ interface Patch {
   x1: number;
   z1: number;
   mesh: THREE.Mesh | null;
-  shade: THREE.Mesh | null;
+  /** The soft dark under its things. That of all patches in reach is one mesh. */
+  shade: Shade | null;
   /** More came after its mesh was made. */
   stale: boolean;
+}
+
+interface Shade {
+  positions: Float32Array<ArrayBuffer>;
+  dark: Float32Array<ArrayBuffer>;
+  indexes: Uint32Array<ArrayBuffer>;
 }
 
 /** A patch while its mesh is made: of what was there when that began. */
@@ -147,6 +154,9 @@ export class Furniture {
   private readonly waiting: Patch[] = [];
   private work: Work | null = null;
   private readonly glows: THREE.Mesh[] = [];
+  /** The shade under all that is shown, and of which patches it is. */
+  private shade: THREE.Mesh | null = null;
+  private shaded: readonly Patch[] | null = null;
 
   constructor(things: Things, materials: Materials) {
     [this.things, this.materials] = [things, materials];
@@ -166,8 +176,8 @@ export class Furniture {
       [patch.x0, patch.z0, patch.x1, patch.z1] = [Math.min(patch.x0, p.x), Math.min(patch.z0, p.z), Math.max(patch.x1, p.x), Math.max(patch.z1, p.z)];
     }
     for (const patch of touched) {
-      this.drop(patch.shade);
-      patch.shade = this.layShade(patch, this.materials.shade);
+      patch.shade = this.shadeOf(patch);
+      this.shaded = null;
       if (this.work?.patch === patch) patch.stale = true;
       else if (!this.waiting.includes(patch)) this.waiting.push(patch);
     }
@@ -181,7 +191,7 @@ export class Furniture {
   }
 
   /** A soft dark edge on the floor around what stands on it. */
-  private layShade({ items }: Patch, material: THREE.Material): THREE.Mesh | null {
+  private shadeOf({ items }: Patch): Shade | null {
     const { base } = this.things;
     const own = items.filter(({ p, piece }) => stops(piece, p.y));
     if (own.length === 0) return null;
@@ -201,11 +211,33 @@ export class Furniture {
       for (let e = 0; e < 4; e++) indexes.set([n + e, n + ((e + 1) % 4), n + 4 + ((e + 1) % 4), n + e, n + 4 + ((e + 1) % 4), n + 4 + e], i * 30 + e * 6);
       indexes.set([n, n + 1, n + 2, n, n + 2, n + 3], i * 30 + 24);
     });
+    return { positions, dark, indexes };
+  }
+
+  /** Lays the shade of these patches in one mesh, when it is not of just these already. */
+  private layShade(patches: readonly Patch[]): void {
+    const { shaded } = this;
+    if (shaded && patches.length === shaded.length && patches.every((p, i) => p === shaded[i])) return;
+    this.shaded = patches;
+    this.drop(this.shade);
+    this.shade = null;
+    const parts = patches.flatMap((p) => p.shade ?? []);
+    if (parts.length === 0) return;
+    const corners = parts.reduce((s, p) => s + p.dark.length, 0);
+    const [positions, dark, indexes] = [new Float32Array(corners * 3), new Float32Array(corners), new Uint32Array(parts.reduce((s, p) => s + p.indexes.length, 0))];
+    let [corner, index] = [0, 0];
+    for (const part of parts) {
+      positions.set(part.positions, corner * 3);
+      dark.set(part.dark, corner);
+      for (let i = 0; i < part.indexes.length; i++) indexes[index + i] = (part.indexes[i] as number) + corner;
+      corner += part.dark.length;
+      index += part.indexes.length;
+    }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geometry.setAttribute('dark', new THREE.BufferAttribute(dark, 1));
     geometry.setIndex(new THREE.BufferAttribute(indexes, 1));
-    return this.lay(geometry, material, 1);
+    this.shade = this.lay(geometry, this.materials.shade, 1);
   }
 
   /** The light of each lamp on the floor of its room. Where a wall is near the floor is laid out once more for it, so no light goes through. */
@@ -241,6 +273,7 @@ export class Furniture {
 
   private lay(geometry: THREE.BufferGeometry, material: THREE.Material, order: number): THREE.Mesh {
     const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = order === 1 ? 'shade' : 'glow';
     mesh.matrixAutoUpdate = false;
     mesh.renderOrder = order;
     this.group.add(mesh);
@@ -255,11 +288,13 @@ export class Furniture {
     // In a mall there are more of them in reach than there may be calls.
     const inReach = [...this.cells.values()].map(off).filter((o) => o < wide).sort((a, b) => a - b);
     const reach = inReach.length > MOST[quality] ? (inReach[MOST[quality]] as number) : wide;
+    const shown: Patch[] = [];
     for (const p of this.cells.values()) {
       const seen = off(p) < reach;
       if (p.mesh) p.mesh.visible = seen;
-      if (p.shade) p.shade.visible = seen;
+      if (seen) shown.push(p);
     }
+    this.layShade(shown);
     if (this.glows.length > JOIN) this.joinGlows();
     for (const g of this.glows) g.visible = night > 0.02;
     do {
@@ -334,6 +369,7 @@ export class Furniture {
     geometry.setIndex(new THREE.BufferAttribute(indexes, 1));
     geometry.computeBoundingSphere();
     const mesh = new THREE.Mesh(geometry, this.materials.things);
+    mesh.name = 'things';
     mesh.matrixAutoUpdate = false;
     this.group.add(mesh);
     return mesh;
@@ -366,7 +402,7 @@ export class Furniture {
   }
 
   dispose(): void {
-    for (const m of [...this.glows, ...[...this.cells.values()].flatMap((p) => [p.mesh, p.shade])]) m?.geometry.dispose();
+    for (const m of [...this.glows, this.shade, ...[...this.cells.values()].map((p) => p.mesh)]) m?.geometry.dispose();
   }
 }
 

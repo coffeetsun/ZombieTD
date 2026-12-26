@@ -114,7 +114,7 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
   if (shot) {
     stage.setQuality(shot.quality);
     if (shot.place !== null) {
-      grey.visible = false;
+      grey.show(false);
       place = await recorded(shot.place);
       world = await openWorld(stage, view, { place, look: defaultLook(), start: { x: shot.x, z: shot.z, level: 0 }, doorsRule: shot.doors, quality: shot.quality, seed: 1, clock: { day: 1, minute: 720 } }, () => undefined);
       world.time.show({ hour: shot.hour, weather: shot.weather }, true);
@@ -135,7 +135,7 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
     const wake = (): void => (shot ? undefined : stage.start());
     const start = (save: Save, hold: Hold): void => {
       place = save.place;
-      grey.visible = save.place === null;
+      grey.show(save.place === null);
       setOrbit(DEFAULT_ORBIT);
       stage.setQuality(quality);
       void startPlay({
@@ -155,7 +155,7 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
         setStick: (next) => (stick = next),
         setWorld: (next) => (world = next),
         leave(note) {
-          grey.visible = true;
+          grey.show(true);
           setOrbit(DEFAULT_ORBIT);
           wake();
           toTitle(note);

@@ -109,6 +109,8 @@ export function warmUp(material: THREE.Material): THREE.Mesh {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.frustumCulled = false;
   mesh.receiveShadow = true;
+  // Once is enough: its material keeps the shader.
+  mesh.onAfterRender = () => void (mesh.visible = false);
   return mesh;
 }
 
@@ -167,12 +169,14 @@ class BuiltCity implements City {
       const geometry = geometryOf(mesh, true);
       geometry.setAttribute('building', new THREE.BufferAttribute(numbersOf(mesh, ranges), 1));
       const built = this.add(geometry, walls);
+      built.name = 'walls';
       built.castShadow = built.receiveShadow = true;
       let more: THREE.Mesh | null = null;
       if (trim.indexes.length > 0) {
         const edges = geometryOf(trim, true);
         edges.setAttribute('building', new THREE.BufferAttribute(trimOf, 1));
         more = this.add(edges, walls);
+        more.name = 'trim';
         more.castShadow = more.receiveShadow = true;
       }
       const strips = ({ positions, dark, indexes }: Chunk['shade'], material: THREE.Material, order: number): THREE.Mesh[] => {
@@ -182,6 +186,7 @@ class BuiltCity implements City {
         strip.setAttribute('dark', new THREE.BufferAttribute(dark, 1));
         strip.setIndex(new THREE.BufferAttribute(indexes, 1));
         const laid = this.add(strip, material);
+        laid.name = order < 0 ? 'foot' : 'spill';
         laid.renderOrder = order;
         return [laid];
       };
@@ -230,6 +235,7 @@ class BuiltCity implements City {
         material.stencilFunc = inWater === 'draw' ? THREE.EqualStencilFunc : THREE.NotEqualStencilFunc;
       }
       const mesh = this.add(geometryOf(data), material);
+      mesh.name = 'ground';
       mesh.renderOrder = order;
       mesh.receiveShadow = true;
     };

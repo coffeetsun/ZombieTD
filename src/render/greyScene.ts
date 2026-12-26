@@ -48,7 +48,7 @@ function box(width: number, height: number, depth: number, x: number, z: number,
 }
 
 /** A plain scene for judging scale: a marker as tall as a person, and boxes 3, 9 and 30 m tall. It can be hidden. */
-export function buildGreyScene(scene: THREE.Scene): THREE.Object3D {
+export function buildGreyScene(scene: THREE.Scene): { show(on: boolean): void } {
   const group = new THREE.Group();
   scene.background = new THREE.Color(SKY);
   group.add(gridGround());
@@ -69,5 +69,13 @@ export function buildGreyScene(scene: THREE.Scene): THREE.Object3D {
   sun.shadow.normalBias = 0.05;
   group.add(sun, sun.target);
   scene.add(group);
-  return group;
+  return {
+    show(on) {
+      group.visible = on;
+      if (on) return;
+      // Its shadows are 33 MB, which a place needs for itself. The renderer makes them again.
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    },
+  };
 }

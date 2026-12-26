@@ -136,6 +136,7 @@ class FloorView {
       return made;
     };
     this.rooms = add(partGeometry(mesh.rooms), plain);
+    this.rooms.name = 'rooms';
     this.shell = mesh.shell.mesh.indexes.length > 0 ? add(partGeometry(mesh.shell), facade) : null;
     this.stairs = data.stairs ? add(partGeometry(data.stairs), steps) : null;
     // Those of lifts and flats wear tiles of the inside, those to the street the city's.
