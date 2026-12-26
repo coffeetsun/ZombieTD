@@ -2,24 +2,39 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 
 export type Still = readonly [caption: string, address: string];
+/** The same view in an older build and in this one, under one caption. `was` is its address there, when that differs. */
+export interface Pair {
+  caption: string;
+  address: string;
+  was?: string;
+}
 /** No picture is larger than this, in bytes. */
 const MOST = 400_000;
 
-/** One self-contained page of stills from the game under its captions, in `docs/look/`, from a preview that is running. */
-export async function makePage(name: string, { title, heading, intro, stills }: { title: string; heading: string; intro: string; stills: readonly Still[] }): Promise<void> {
-  const [server = 'http://localhost:4173'] = process.argv.slice(2);
+/**
+ * One self-contained page of stills from the game under its captions, in `docs/look/`, from a preview that is running.
+ * `pairs` need a second address after the first, of a preview of the older build; without one they are left out.
+ */
+export async function makePage(name: string, { title, heading, intro, stills, pairs = [], most = MOST }: { title: string; heading: string; intro: string; stills: readonly Still[]; pairs?: readonly Pair[]; most?: number }): Promise<void> {
+  const [server = 'http://localhost:4173', older] = process.argv.slice(2);
   const browser = await chromium.launch();
-  const shoot = async ([caption, address]: Still): Promise<string> => {
-    const page = await browser.newPage({ viewport: { width: 1194, height: 834 }, deviceScaleFactor: 2 });
-    await page.goto(`${server}/?shot=1&ui=0&${address}`);
+  const take = async (from: string, address: string, [width, height]: readonly [number, number]): Promise<string> => {
+    const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2 });
+    await page.goto(`${from}/?shot=1&ui=0&${address}`);
     await page.locator('body[data-ready="1"]').waitFor({ timeout: 90_000 });
-    let picture: Buffer = Buffer.alloc(MOST + 1);
-    for (let quality = 88; picture.length > MOST && quality > 20; quality -= 7) picture = await page.screenshot({ type: 'jpeg', quality });
+    const limit = (most * width * height) / (1194 * 834);
+    let picture: Buffer = Buffer.alloc(limit + 1);
+    for (let quality = 88; picture.length > limit && quality > 20; quality -= 7) picture = await page.screenshot({ type: 'jpeg', quality });
     await page.close();
-    console.log(`${Math.round(picture.length / 1000)} KB  ${caption}`);
-    return `<figure><img alt="" src="data:image/jpeg;base64,${picture.toString('base64')}"><figcaption>${caption}</figcaption></figure>`;
+    console.log(`${Math.round(picture.length / 1000)} KB  ${address}`);
+    return `<img alt="" src="data:image/jpeg;base64,${picture.toString('base64')}">`;
   };
+  const shoot = async ([caption, address]: Still): Promise<string> => `<figure>${await take(server, address, [1194, 834])}<figcaption>${caption}</figcaption></figure>`;
   const figures: string[] = [];
+  if (older) for (const { caption, address, was = address } of pairs) {
+    const both = await Promise.all([take(older, was, [796, 556]), take(server, address, [796, 556])]);
+    figures.push(`<figure><div class="pair">${both.join('')}</div><figcaption>${caption}</figcaption></figure>`);
+  }
   for (let i = 0; i < stills.length; i += 3) figures.push(...(await Promise.all(stills.slice(i, i + 3).map(shoot))));
   await browser.close();
   mkdirSync('docs/look', { recursive: true });
@@ -36,6 +51,7 @@ export async function makePage(name: string, { title, heading, intro, stills }: 
   p { margin: 0 0 24px; color: #9b9a94; }
   figure { margin: 0 0 32px; }
   img { display: block; width: 100%; border-radius: 4px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   figcaption { margin-top: 8px; }
 </style>
 <h1>${heading}</h1>
