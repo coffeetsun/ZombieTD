@@ -20,10 +20,14 @@ export interface Tones { readonly skin: number; readonly hair: number; readonly 
 /** The number of each part; 0 is none (a man with no beard). */
 export interface Face { readonly sex: Sex; readonly parts: Readonly<Record<Kind, number>>; readonly tones: Tones }
 
-export const SKINS: readonly Colour[] = ['#f3d6c0', '#ecc6a6', '#dfb48c', '#cf9f76', '#b8835a', '#98653f', '#754a2e', '#573522'].map(colourOf);
-export const HAIRS: readonly Colour[] = ['#33303a', '#40322d', '#5e4231', '#83603f', '#8a4229', '#b8935a', '#d9c08d', '#8c8b8d', '#cfccc6', '#5b2f3c'].map(colourOf);
+export const SKINS: readonly Colour[] = ['#f3d6c0', '#ecc6a6', '#dfb48c', '#cf9f76', '#b8835a', '#9c6a45', '#80543a', '#684430'].map(colourOf);
+export const HAIRS: readonly Colour[] = ['#2f2c30', '#40322d', '#5e4231', '#83603f', '#80432c', '#b8935a', '#d9c08d', '#8c8b8d', '#cfccc6', '#5b2f3c'].map(colourOf);
 export const EYES: readonly Colour[] = ['#4b3226', '#74502f', '#8f7434', '#5d7a48', '#6b7f8a', '#3f7fb5'].map(colourOf);
 export const HATS: readonly Colour[] = ['#3b4048', '#5c5f45', '#7a3b35', '#3f546b', '#9a8f7c'].map(colourOf);
+/** The middle ones come up more often. */
+const ANY_SKINS = [0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 5, 5, 6, 7];
+/** Dyed hair is dyed; the brows with it are not. */
+const DYED = 9;
 /** Skins from this one on go with dark hair and brown eyes, unless the hair is grey or dyed. */
 const DARK_SKIN = 5;
 const DARK_HAIRS = [0, 0, 0, 0, 1, 1, 1, 2, 7, 8, 9];
@@ -41,7 +45,7 @@ export function pickFace(sex: Sex, rng: Rng, without: ReadonlySet<string> = new 
     return all.length === 0 ? 0 : rng.fork(kind).pick(all);
   };
   const beard = rng.fork('bearded').next() < 0.55 ? part('beard') : 0;
-  const skin = rng.fork('skin').int(0, SKINS.length - 1);
+  const skin = rng.fork('skin').pick(ANY_SKINS);
   return {
     sex,
     parts: { eyes: part('eyes'), brows: part('brows'), nose: part('nose'), mouth: part('mouth'), hair: part('hair'), beard, clothes: part('clothes') },
@@ -74,7 +78,7 @@ export function repaint(layer: Layer, sex: Sex, tones: Tones, rgb: Colour, skin:
   const light = luma(...rgb);
   const drawn = DRAWN_SKIN[sex];
   const tone = SKINS[tones.skin] as Colour;
-  const hairTone = HAIRS[tones.hair] as Colour;
+  const hairTone = HAIRS[layer === 'brows' && tones.hair === DYED ? 1 : tones.hair] as Colour;
   let out: [number, number, number] = [0, 0, 0];
   const add = (c: readonly [number, number, number], share: number): void => { out = [out[0] + c[0] * share, out[1] + c[1] * share, out[2] + c[2] * share]; };
   const kept = Math.max(0, 1 - skin - hair - other);

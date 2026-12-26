@@ -230,13 +230,19 @@ function cutEyes(picture: Picture, master: Master): Cut {
   }) } };
 }
 
+/** Pixels in the band of the brows, lids included, under which a picture has only faint ones. */
+const FEW = 700;
 function cutBrows(picture: Picture, master: Master): Cut {
   const { may, browBand } = AREAS[master.sex];
   const area = boxes(may.brows);
   const lashes = grow(planeOf((i, _, y) => (y > browBand[0] && at(master.brows, i) < 0.5 && luma(master.picture, i) < 118 ? 1 : 0)), 1);
   // Shadow under a brow is dark as well, but red.
-  const dark = planeOf((i) => (at(area, i) > 0.5 && luma(picture, i) < 0.74 * luma(master.withoutBrows, i)
-    && (luma(picture, i) < 85 || chroma(picture, i) < 0.4 * at(picture, 3 * i)) ? 1 : 0));
+  const darker = (than: number, red: number): Plane => planeOf((i) => (at(area, i) > 0.5 && luma(picture, i) < than * luma(master.withoutBrows, i)
+    && (luma(picture, i) < 85 || chroma(picture, i) < red * at(picture, 3 * i)) ? 1 : 0));
+  const usual = darker(0.74, 0.4);
+  // Hardly any brow is found when it is only a few thin hairs: those are neither dark nor grey.
+  const faint = usual.reduce((sum, v) => sum + v, 0) < FEW;
+  const dark = faint ? darker(0.86, 1) : usual;
   const apart = planeOf((i) => at(dark, i) * (1 - at(lashes, i)));
   const lowest = master.sex === 'f' ? 352 : 356;
   // The thick of a brow, and all that is dark around it; and thin brows, as long as they stand clear of the eyes.
@@ -263,6 +269,11 @@ function cutFeature(kind: 'nose' | 'mouth', picture: Picture, master: Master): C
   const own = grow(boxes(areas.own[kind]), 2);
   // On lines of the master outside this part (the jaw, the eyes) small differences mean nothing.
   const { colour, alpha } = paintBetween(picture, master.without[kind], inside(areas.may[kind]), planeOf((i) => (at(own, i) > 0.5 ? 0 : at(master.slope, i))), 60);
+  if (kind === 'nose') {
+    // Beside the bridge a nose may add shadow, but not wipe away that of the eyes.
+    const bridge = areas.may.nose[0]?.[1] ?? 0;
+    for (let i = 0; i < bridge * SIZE; i++) if (Math.abs((i % SIZE) - 512) > 14 && luma(colour, i) > luma(master.without.nose, i)) alpha[i] = 0;
+  }
   return { front: { colour, alpha, paint: paintMap((i) => [ramp(chroma(colour, i) / Math.max(24, at(colour, 3 * i)), 0.05, 0.16), 0, 0]) } };
 }
 
@@ -337,7 +348,7 @@ function strands(picture: Picture, alphaIn: Plane, master: Master, where: Plane,
   });
   // The shadow that hair throws on the face and neck. What lies lower is hidden by clothes.
   const shadow = what === 'stubble' ? { colour: picture, alpha: plane() } : paintBetween(picture, master.picture,
-    planeOf((i, _, y) => at(where, i) * at(skin, i) * ramp(at(close, i), 0.02, 0.2) * (1 - ramp(y, clothesFrom - 24, clothesFrom))), planeOf((i) => 3 * at(master.slope, i)), 60);
+    planeOf((i, _, y) => at(where, i) * at(skin, i) * ramp(at(close, i), 0.02, 0.2) * (1 - ramp(at(softGrey, i), 0.05, 0.3)) * (1 - ramp(y, clothesFrom - 24, clothesFrom))), planeOf((i) => 3 * at(master.slope, i)), 60);
   const colour = Float32Array.from(clean);
   const alpha = planeOf((i) => {
     const h = at(hair, i);
@@ -458,11 +469,11 @@ function spread(colour: Picture, alpha: Plane, where: Plane, steps: number): { c
   };
 }
 
-function cutClothes(picture: Picture, master: Master): Cut {
+function cutClothes(id: string, picture: Picture, master: Master): Cut {
   const { neck } = AREAS[master.sex];
   const alphaIn = solid(picture);
   const clean = withoutMagenta(picture, alphaIn);
-  const skin = skinIn(picture, master);
+  const skin = skinIn(id, picture, master);
   const changed = blur(planeOf((i) => far(picture, master.picture, i) / (1 + 0.12 * at(master.slope, i))), 1);
   const above = planeOf((i, _, y) => {
     if (y >= neck.clothesFrom + 12 || at(alphaIn, i) < 0.5) return 0;
@@ -492,12 +503,19 @@ function cutClothes(picture: Picture, master: Master): Cut {
 let last: { of: Plane; blurred: Plane } | undefined;
 const blur14 = (mask: Plane): Plane => (last?.of === mask ? last : (last = { of: mask, blurred: blur(mask, 14, 2) })).blurred;
 
+/** A spot of plain skin on both masters. */
+const CHEEK = 450 * SIZE + 430;
 /** The bare skin in a picture of clothes: it runs on from skin that is the same on the master, and stops at drawn lines. */
-export function skinIn(picture: Picture, master: Master): Plane {
+function skinIn(id: string, picture: Picture, master: Master): Plane {
+  // A beige coat is hardly another colour than skin: only a little yellower, so the grain is evened out before asking.
+  const [r, g, b] = [0, 1, 2].map((c) => blur(planeOf((i) => at(picture, 3 * i + c)), 1)) as [Plane, Plane, Plane];
+  const yellow = (at(master.blank, 3 * CHEEK + 1) - at(master.blank, 3 * CHEEK + 2)) / (at(master.blank, 3 * CHEEK) - at(master.blank, 3 * CHEEK + 2));
+  const bare = (i: number): boolean => id !== 'f/clothes-09' || inOpening(i % SIZE, Math.floor(i / SIZE));
   const like = planeOf((i) => {
-    const [r, g, b] = [at(picture, 3 * i), at(picture, 3 * i + 1), at(picture, 3 * i + 2)];
-    const c = (r - b) / Math.max(r, 24);
-    return r > 90 && c > 0.24 && c < 0.6 && (g - b) / Math.max(r - b, 1) > 0.2 && (g - b) / Math.max(r - b, 1) < 0.52 ? 1 : 0;
+    const warm = at(r, i) - at(b, i);
+    const share = (at(g, i) - at(b, i)) / Math.max(warm, 1);
+    const c = warm / Math.max(at(r, i), 24);
+    return at(r, i) > 90 && c > 0.24 && c < 0.6 && share > 0.2 && share < yellow + 0.05 && bare(i) ? 1 : 0;
   });
   const sure = grow(planeOf((i) => (at(master.skin, i) > 0.5 && at(like, i) > 0.5 && far(picture, master.picture, i) < 16 ? 1 : 0)), -3);
   const out = plane();
@@ -513,9 +531,18 @@ export function skinIn(picture: Picture, master: Master): Plane {
     }
   }
   // Lines drawn on skin are skin too.
-  const closed = grow(grow(out, 3), -2);
-  return blur(fillHoles(closed, (p) => p.pixels.length < 500), 1);
+  const closed = grow(grow(out, 3), -1);
+  // So is the light along its edge, which is nearly white.
+  const same = blur(planeOf((i) => far(picture, master.picture, i) / (1 + 0.12 * at(master.slope, i))), 1);
+  const body = grow(grow(master.skin, 5), -4);
+  const rim = planeOf((i) => (at(body, i) > 0.5 && at(same, i) < 7 && bare(i) ? 1 : 0));
+  return blur(fillHoles(planeOf((i) => Math.max(at(closed, i), at(rim, i))), (p) => p.pixels.length < 500), 1);
 }
+/** The opening of the beige coat, by hand: its colour is so near to skin that no rule can tell them apart. */
+const inOpening = (x: number, y: number): boolean => {
+  const down = clamp((y - 696) / 176);
+  return y < 872 && x > 405 + 119 * down && x < 624 - 100 * down;
+};
 const far2 = (p: Picture, i: number, j: number): number =>
   Math.max(Math.abs(at(p, 3 * i) - at(p, 3 * j)), Math.abs(at(p, 3 * i + 1) - at(p, 3 * j + 1)), Math.abs(at(p, 3 * i + 2) - at(p, 3 * j + 2)));
 
@@ -534,6 +561,6 @@ export function cutPart(kind: Kind, id: string, picture: Picture, master: Master
     case 'nose': case 'mouth': return cutFeature(kind, picture, master);
     case 'beard': return cutBeard(id, picture, master);
     case 'hair': return cutHair(id, picture, master);
-    case 'clothes': return cutClothes(picture, master);
+    case 'clothes': return cutClothes(id, picture, master);
   }
 }

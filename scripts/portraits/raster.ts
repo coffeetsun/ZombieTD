@@ -45,12 +45,11 @@ function blurAlong(from: Plane, r: number, step: number, line: number): Plane {
   for (let l = 0; l < SIZE; l++) {
     const start = l * line;
     let sum = 0;
-    let count = 0;
-    for (let k = 0; k < r; k++, count++) sum += at(from, start + k * step);
+    for (let k = 0; k < r; k++) sum += from[start + k * step] as number;
     for (let k = 0; k < SIZE; k++) {
-      if (k + r < SIZE) { sum += at(from, start + (k + r) * step); count++; }
-      if (k - r - 1 >= 0) { sum -= at(from, start + (k - r - 1) * step); count--; }
-      out[start + k * step] = sum / count;
+      if (k + r < SIZE) sum += from[start + (k + r) * step] as number;
+      if (k > r) sum -= from[start + (k - r - 1) * step] as number;
+      out[start + k * step] = sum / (Math.min(k + r, SIZE - 1) - Math.max(k - r, 0) + 1);
     }
   }
   return out;
@@ -58,25 +57,27 @@ function blurAlong(from: Plane, r: number, step: number, line: number): Plane {
 
 /** A mask made larger by r pixels all round (r below 0 makes it smaller). */
 export function grow(mask: Plane, r: number): Plane {
-  if (r === 0) return mask;
-  const grown = r > 0;
-  const steps = Math.abs(r);
-  let source = mask;
-  // By turns with four and with eight neighbours, which comes near to a round shape.
-  for (let n = 0; n < steps; n++) {
-    const out = Float32Array.from(source);
-    const corners = n % 2 === 1;
-    // The shapes run on over the picture's edge, so what lies outside it changes nothing.
-    for (let y = 0; y < SIZE; y++) for (let x = 1; x < SIZE - 1; x++) {
-      const i = y * SIZE + x;
-      if ((at(source, i) > 0.5) === grown) continue;
-      let found = false;
-      for (const d of corners ? AROUND : BESIDE) if (i + d >= 0 && i + d < PIXELS && (at(source, i + d) > 0.5) === grown) { found = true; break; }
-      if (found) out[i] = grown ? 1 : 0;
-    }
-    source = out;
+  const out = plane();
+  for (let i = 0; i < PIXELS; i++) if ((mask[i] as number) > 0.5) out[i] = 1;
+  const to = r > 0 ? 1 : 0;
+  // Only what lies next to the last step's change can change in the next. Outside the picture nothing counts.
+  let edge: number[] = [];
+  const other = 1 - to;
+  for (let i = 0; i < PIXELS; i++) {
+    if (out[i] === to && (out[i - 1] === other || out[i + 1] === other || out[i - SIZE] === other || out[i + SIZE] === other)) edge.push(i);
   }
-  return source;
+  for (let n = 0; n < Math.abs(r); n++) {
+    // By turns with four and with eight neighbours, which comes near to a round shape.
+    const around = n % 2 === 1 ? AROUND : BESIDE;
+    const next: number[] = [];
+    for (const i of edge) for (const d of around) {
+      if (out[i + d] !== other) continue;
+      out[i + d] = to;
+      next.push(i + d);
+    }
+    edge = next;
+  }
+  return out;
 }
 const BESIDE = [-1, 1, -SIZE, SIZE];
 const AROUND = [...BESIDE, -SIZE - 1, -SIZE + 1, SIZE - 1, SIZE + 1];

@@ -54,7 +54,10 @@ export async function stack(folder: string, face: Face, ground: readonly [number
   let out: Float32Array | undefined;
   for (const layer of ORDER) {
     const file = fileOf(folder, face, layer);
-    const sheet = file ? await load(file) : undefined;
+    if (!file) continue;
+    const sheet = await load(file);
+    // Only some hair has a part that hangs behind. Everything else must be there.
+    if (!sheet && layer !== 'back') throw new Error(`${file}.webp is missing: cut the parts first`);
     if (!sheet) continue;
     const { rgba, paint } = sheet;
     const count = rgba.length / 4;
