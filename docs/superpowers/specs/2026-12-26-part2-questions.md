@@ -45,3 +45,13 @@ Already settled by the whole-game design: one body moved by hand, tap to walk, t
 12. **Where part 2 begins**, since the countdown comes in part 3.
     - A (pick): on the morning of the outbreak, at the pin, with what is in your pockets. Part 3 later puts the countdown days in front of it.
     - B: three days in, when the streets have already turned.
+
+## The owner's answers, 26 Dec 2026
+
+- 1: A.
+- 2: C, in their words: "real fight for a normal human without weapon, or with simple 'weapon', if have knife, bat or actual weapon then it gets easier with skill". So: bare hands or a makeshift thing against one zombie is a real fight; a proper weapon and skill make it easier.
+- 3: A.
+- 4: B. The game goes back to the last time the person slept.
+- 5: A, with a rule for how it begins: "zombie maybe first spawn like in public, random place all over the world, then it spread as it bites, so a lot should remain at place around public? Houses should be 'safer'?" So: it starts in public places and spreads by bites; homes are safer, never certainly safe.
+- 6: A. 7: A. 8: A. 9: A. 11: A.
+- 10 and 12: not answered yet; the owner asked what the parts are. Asked again in plain words.
