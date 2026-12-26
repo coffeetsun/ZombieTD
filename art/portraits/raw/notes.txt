@@ -1,0 +1,16 @@
+ZombieTD full portrait parts — notes
+
+All 250 files were made; none were skipped.
+- f/master.png plus 178 woman's parts (eyes 30, brows 24, nose 24,
+  mouth 30, hair 40, clothes 30)
+- m/master.png plus 70 man's parts (eyes 10, brows 8, nose 8,
+  mouth 10, hair 14, beard 8, clothes 12)
+
+Model behaviour that made the work hard:
+- Woman-master generation from style.png consistently framed the head
+  larger and higher than the man master while keeping the eyes level
+  with his; the best of eight candidates was chosen for eye alignment
+  first, then head size and place.
+- m/beard-05 (goatee with moustache, cheeks bare) added short scalp
+  hair on the first try despite the bald-head instruction; that try
+  was rejected and the second try passed.
