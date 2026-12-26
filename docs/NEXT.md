@@ -109,7 +109,7 @@
 | Classrooms | 9 |  | 27 |  | 35 | 482 | 40 |  |  | 2 |
 | Hotel rooms | 123 | 8 | 6 |  | 31 |  | 16 | 27 |  |  |
 
-**What drawing people costs today** (`createPerson`, one mesh, one shade and one sheet of 1.6 MB each): 150 of them in a street of Shibuya at High take 3.8 s to make, 254 calls more and about 240 MB of textures; 40 in the hall of a mall 80 calls more. The budget is 150 calls and 64 MB, and the largest views are at 128 calls and 64 MB already. So the crowd has to be a call or two and a few megabytes.
+**What drawing people costs today** (`createPerson`, one mesh, one shade and one sheet of 1 MB each): 150 of them in a street of Shibuya at High take 3.8 s to make, 254 calls more and about 145 MB of textures; 40 in the hall of a mall 80 calls more. The budget is 150 calls and 64 MB, and the largest views are at 128 calls and 64 MB already. So the crowd has to be a call or two and a few megabytes.
 
 `npm test` before the step: 2,848 tests in 162 files, 7 min 47 s here while other work ran beside it.
 
