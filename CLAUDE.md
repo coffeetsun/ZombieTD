@@ -147,6 +147,7 @@ A change to the save's shape means: raise `SAVE_VERSION` in `src/sim/save/shape.
 - They judge by looking. Show pictures or a link, not descriptions.
 - Ask about what they want, decide how to build it yourself and say what you decided.
 - The game is for the owner alone. There is no public release.
+- **Pictures that are better drawn than coded go to Muse (the owner, 26 Dec 2026).** The owner runs Muse, an agent with an image model and no limit on pictures, with access to this repository. When a task is better done as a created image, say so and prepare a prompt for it, with a brief in the repository where that helps (`docs/portraits/full-brief.md` is one).
 
 ## Sessions and models
 

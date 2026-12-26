@@ -19,12 +19,12 @@ The pilot is on the branch `portraits/pilot`, in `art/portraits/raw/pilot/`: `st
 
 The owner does not look at the pictures while you work, and you do not wait for anybody. You are the only check, so be strict: a picture that fails the checks is made again, never kept because it is nearly right.
 
-## The image limit
+## Going on where a run stopped
 
-The image model allows only so many pictures in five hours. So:
+Muse has no limit on pictures (the owner, 26 Dec 2026), so aim to finish in one run. A run can still end early, so:
 
 - Before making a picture, look whether its file is already in `art/portraits/raw/f/` or `art/portraits/raw/m/`, or is noted as skipped in `notes.txt`. If so, skip it. This is how a later run goes on where an earlier one stopped.
-- When the limit is reached: commit what there is, push, and **schedule yourself to run this brief again as soon as the limit has cooled down** (about five hours on), with no need to ask the owner. Go on so, run after run, until every file is made or noted as skipped.
+- If a run must stop before the end, for any reason: commit what there is, push, and **schedule yourself to run this brief again**, with no need to ask the owner. Go on so until every file is made or noted as skipped.
 - Each run ends with one line for the owner: how many of the 250 files there are, and which comes next.
 
 ## First, check you can do it
