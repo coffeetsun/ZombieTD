@@ -57,7 +57,7 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
     orbit: () => orbit,
     setOrbit,
     person: () => world?.walk.at() ?? null,
-    walkTo: (x, z, level) => world?.sendTo(x, z, level),
+    walkTo: (x, z, level, run) => world?.sendTo(x, z, level, run),
     enter: (building, floor, near) => {
       const index = indexOf(building);
       return index !== null && (world?.enter(index, floor, near) ?? false);
@@ -86,6 +86,18 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
       world?.walk.find();
       for (let i = 0; i < seconds * 30; i++) world?.frame(1 / 30, { dx: 0, dz: 0 }, true);
       stage.frame(0);
+    },
+    walkOn(seconds) {
+      let [sum, worst, stood] = [0, 0, 0];
+      const frames = Math.round(seconds * 30);
+      for (let i = 0; i < frames && world; i++) {
+        const began = performance.now();
+        world.frame(1 / 30, { dx: 0, dz: 0 });
+        const took = performance.now() - began;
+        [sum, worst] = [sum + took, Math.max(worst, took)];
+        if (world.walk.busy() && world.walk.speed() < 0.1) stood += 1 / 30;
+      }
+      return { mean: sum / Math.max(1, frames), worst, stood };
     },
     measure(frames) {
       const began = performance.now();

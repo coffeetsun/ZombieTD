@@ -10,7 +10,7 @@ export interface Debug {
   /** Where the person is. Null outside a game with a place. */
   person(): Spot | null;
   /** Sends the person there, as a tap on the area map does; with 1, onto the deck of a bridge. */
-  walkTo(x: number, z: number, level?: 0 | 1): void;
+  walkTo(x: number, z: number, level?: 0 | 1, run?: boolean): void;
   /** Puts the person into a building at once: its place in the list, or its id. False when there is no such floor. */
   enter(building: number | string, floor: number, near?: { x: number; z: number }): boolean;
   /** Sends them there by the way they would take: through a door, up the stairs. */
@@ -31,6 +31,8 @@ export interface Debug {
   path(): Path | null;
   /** Plays so many seconds at once with nobody steering, and draws the last of them. */
   play(seconds: number): void;
+  /** The same as it is played: insides are made a little in each frame, and whoever waits for them stands. How long the frames took to work out, in milliseconds, with nothing painted, and for how many seconds they stood though they had somewhere to go. */
+  walkOn(seconds: number): { mean: number; worst: number; stood: number };
   /** Draws so many frames of play at once. The mean milliseconds of script in one, without the painting. */
   measure(frames: number): number;
 }

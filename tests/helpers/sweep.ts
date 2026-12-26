@@ -34,6 +34,9 @@ export const SAMPLES: Record<Landmark, Sampled> = {
   'bowdoin-square': { others: [3, 0], blocks: 16 },
   'harvard-yard': { others: [3, 0] },
   digbeth: { others: [2, 0], kinds: ['industrial', 'public', 'parking', 'misc'] },
+  lalibela: { homes: [40, 0], others: [6, 0] },
+  'kansas-crossroads': { homes: [1, 0], others: [1, 0] },
+  'toa-payoh': { homes: [8, 0], others: [6, 0], blocks: 12 },
 };
 
 /** Rules that give every end of a room a door. */

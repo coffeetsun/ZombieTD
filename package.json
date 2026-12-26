@@ -18,7 +18,7 @@
     "record": "node scripts/record-place.ts",
     "icons": "node scripts/icons.ts",
     "pictures": "npm run build && playwright test --trace off",
-    "pictures:update": "npm run build && playwright test --trace off --update-snapshots"
+    "pictures:update": "npm run build && playwright test --trace off --project pictures --update-snapshots"
   },
   "dependencies": {
     "@mapbox/vector-tile": "3.0.0",

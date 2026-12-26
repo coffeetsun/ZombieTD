@@ -71,7 +71,7 @@ export interface World {
   /** Floors that are on the screen or kept ready for it. */
   drawnFloors(): number;
   /** Sends the person to a spot, or to the main door of the building there. */
-  sendTo(x: number, z: number, level?: 0 | 1): void;
+  sendTo(x: number, z: number, level?: 0 | 1, run?: boolean): void;
   /** Sends them to what is seen at a place on the screen: from -1 to 1 across it, and from the bottom up. */
   sendToSeen(right: number, up: number, run: boolean): void;
   /** The person looks like this from now on. */
@@ -193,7 +193,7 @@ export async function openWorld(
       riding = createRide(at.inside.floor, floor);
     },
     sendInto: (building, floor, x, z) => walk.send({ x, z, level: 0, inside: { building, floor, stair: null } }, { found }),
-    sendTo: (x, z, level = 0) => walk.send({ x, z, level }, { doorAt, found }),
+    sendTo: (x, z, level = 0, run = false) => walk.send({ x, z, level }, { doorAt, found, run }),
     sendToSeen(right, up, run) {
       if (riding) return;
       const { position } = stage.camera;

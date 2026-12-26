@@ -1,0 +1,130 @@
+import { chromium, type Page } from '@playwright/test';
+import { area } from '../src/core/poly.ts';
+import { rad } from '../src/render/orbit.ts';
+import type { Quality } from '../src/render/quality.ts';
+import { frameIn } from '../tests/helpers/city.ts';
+import { type Landmark, RECORDED } from '../tests/helpers/landmarks.ts';
+import { placeOf } from '../tests/helpers/places.ts';
+
+/**
+ * What the picture costs where a place is fullest, and in the largest insides:
+ * `node scripts/budget.ts [landmarks, by commas] [medium,low,high] [address of a preview]`.
+ * Start `npm run preview` first. The budget is 400,000 triangles, 150 calls, 4 ms of script and 64 MB of textures at
+ * High, and half of the first two at Medium.
+ */
+const [names = '', levels = 'medium,low,high', server = 'http://localhost:4173'] = process.argv.slice(2);
+const wanted = names === '' ? [...RECORDED] : RECORDED.filter((l) => names.split(',').includes(l));
+const BUDGET = { high: [400_000, 150], medium: [200_000, 75], low: [200_000, 75] } as const;
+
+/** The spot in the streets with the most wall around it. */
+function densest(name: Landmark): { x: number; z: number } {
+  const place = placeOf(name);
+  const all = place.buildings.map((b) => ({ x: b.rings[0]?.[0] ?? 0, z: b.rings[0]?.[1] ?? 0, worth: Math.sqrt(Math.abs(area(b.rings[0] ?? []))) * Math.min(12, b.floors.length) + 20 }));
+  let best = { x: 0, z: 0, worth: -1 };
+  for (const s of place.streets) for (let i = 0; i < s.pts.length; i += 2) {
+    const [x, z] = [s.pts[i] as number, s.pts[i + 1] as number];
+    if (Math.hypot(x, z) > place.radius * 0.8 || s.cls === 'rail') continue;
+    const worth = all.reduce((sum, b) => (Math.hypot(b.x - x, b.z - z) < 90 ? sum + b.worth : sum), 0);
+    if (worth > best.worth) best = { x, z, worth };
+  }
+  return best;
+}
+
+/** The largest floors, one of each kind of building at most: the ground floor, and the one above it of what is not a hall. */
+function largest(name: Landmark, most: number): { building: number; floor: number; what: string }[] {
+  const all = placeOf(name).buildings.map((b, building) => ({ b, building, size: Math.abs(area(b.rings[0] ?? [])) })).sort((x, y) => y.size - x.size);
+  const seen = new Set<string>();
+  const out: { building: number; floor: number; what: string }[] = [];
+  for (const { b, building, size } of all) {
+    if (out.length >= most) break;
+    if (seen.has(b.kind)) continue;
+    const storeys = frameIn(name, building)?.storeys ?? [];
+    if (storeys.length === 0) continue;
+    seen.add(b.kind);
+    const floor = storeys.some((s) => s.floor === 1) && (b.kind === 'flats' || b.kind === 'office' || b.kind === 'hotel' || b.kind === 'hospital') ? 1 : 0;
+    out.push({ building, floor, what: `${b.kind} ${building}, floor ${floor}, ${Math.round(size)} m²` });
+  }
+  return out;
+}
+
+/** Counts what the page gives to textures, whoever asks for them. */
+const countTextures = (): void => {
+  const sizes = new Map<unknown, number>();
+  const each = (format: number): number => (format === 0x881a ? 8 : format === 0x8229 || format === 0x1903 ? 1 : format === 0x822b || format === 0x8227 ? 2 : 4);
+  const { prototype } = WebGL2RenderingContext;
+  const bound = (gl: WebGL2RenderingContext, target: number): unknown => gl.getParameter(target === gl.TEXTURE_2D ? gl.TEXTURE_BINDING_2D : target === gl.TEXTURE_2D_ARRAY ? gl.TEXTURE_BINDING_2D_ARRAY : target === gl.TEXTURE_3D ? gl.TEXTURE_BINDING_3D : gl.TEXTURE_BINDING_CUBE_MAP);
+  const { texStorage2D, texStorage3D, texImage2D, deleteTexture } = prototype;
+  prototype.texStorage2D = function (target, n, format, w, h) {
+    sizes.set(bound(this, target), w * h * each(format) * (n > 1 ? 4 / 3 : 1));
+    texStorage2D.call(this, target, n, format, w, h);
+  };
+  prototype.texStorage3D = function (target, n, format, w, h, d) {
+    sizes.set(bound(this, target), w * h * d * each(format) * (n > 1 ? 4 / 3 : 1));
+    texStorage3D.call(this, target, n, format, w, h, d);
+  };
+  prototype.texImage2D = function (this: WebGL2RenderingContext, ...args: unknown[]) {
+    if (args.length === 9 && args[1] === 0) sizes.set(bound(this, args[0] as number), (args[3] as number) * (args[4] as number) * each(args[2] as number));
+    (texImage2D as (...a: unknown[]) => void).apply(this, args);
+  } as typeof texImage2D;
+  prototype.deleteTexture = function (t) {
+    sizes.delete(t);
+    deleteTexture.call(this, t);
+  };
+  Object.assign(window, { __textures: () => [...sizes.values()].reduce((a, b) => a + b, 0) / 1e6 });
+};
+
+interface Cost {
+  triangles: number;
+  calls: number;
+  script: number;
+  textures: number;
+}
+/** What a frame costs from so many metres away, once all that is wanted there has been made. */
+const costAt = (page: Page, distance: number, pitch: number): Promise<Cost> =>
+  page.evaluate(([d, p]) => {
+    const debug = window.__debug;
+    if (!debug) throw new Error('no debug');
+    debug.setOrbit({ ...debug.orbit(), distance: d as number, pitch: p as number });
+    debug.play(0.2);
+    const { triangles, calls } = debug.stats();
+    const script = debug.measure(6);
+    return { triangles, calls, script, textures: (window as unknown as { __textures(): number }).__textures() };
+  }, [distance, pitch]);
+
+// The picture is a third as wide and high as the iPad's: what is drawn is the same, and painting it in software takes a ninth of the time.
+const browser = await chromium.launch();
+const over: string[] = [];
+console.log('| Where | View | Quality | Triangles | Calls | Script | Textures |\n|---|---|---|---|---|---|---|');
+for (const name of wanted) {
+  let spot: { x: number; z: number };
+  try {
+    spot = densest(name);
+  } catch {
+    console.log(`| ${name} | cannot be made into a place | | | | | |`);
+    continue;
+  }
+  const insides = largest(name, 6);
+  await Promise.all(levels.split(',').map(async (level) => {
+    const quality = level as Quality;
+    const [triangles, calls] = BUDGET[quality];
+    const lines: string[] = [];
+    const say = (where: string, view: string, c: Cost): void => {
+      const line = `| ${name}, ${where} | ${view} | ${quality} | ${c.triangles.toLocaleString('en')} | ${c.calls} | ${c.script.toFixed(1)} ms | ${c.textures.toFixed(0)} MB |`;
+      lines.push(line);
+      if (c.triangles > triangles || c.calls > calls) over.push(line);
+    };
+    const page = await browser.newPage({ viewport: { width: 398, height: 278 } });
+    await page.addInitScript(countTextures);
+    await page.goto(`${server}/?shot=1&debug=1&ui=0&quality=${quality}&place=${name}&x=${spot.x}&z=${spot.z}`);
+    await page.locator('body[data-ready="1"]').waitFor({ timeout: 300_000 });
+    for (const [view, distance, pitch] of [['14.5 m', 14.5, rad(50)], ['60 m', 60, rad(50)], ['level', 30, rad(14)]] as const) say('the fullest street', view, await costAt(page, distance, pitch));
+    for (const { building, floor, what } of insides) {
+      if (!(await page.evaluate(([b, f]) => window.__debug?.enter(b as number, f as number), [building, floor]))) continue;
+      for (const [view, distance] of [['14.5 m', 14.5], ['60 m', 60]] as const) say(what, view, await costAt(page, distance, rad(50)));
+    }
+    await page.close();
+    for (const line of lines) console.log(line);
+  }));
+}
+await browser.close();
+console.log(over.length === 0 ? '\nAll inside the budget.' : `\nOver the budget:\n${over.join('\n')}`);

@@ -14,6 +14,9 @@ const NAMES: Record<Landmark, string> = {
   'bowdoin-square': 'Bowdoin Square, Boston',
   'harvard-yard': 'Harvard Yard',
   digbeth: 'Digbeth, Birmingham',
+  lalibela: 'Lalibela, Ethiopia',
+  'kansas-crossroads': 'Lebanon, Kansas',
+  'toa-payoh': '大巴窑中心, 新加坡',
 };
 
 const CORS = { 'access-control-allow-origin': '*' };

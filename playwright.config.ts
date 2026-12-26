@@ -3,14 +3,18 @@ import { defineConfig } from '@playwright/test';
 const PORT = 4317;
 
 export default defineConfig({
-  testDir: 'tests/pictures',
+  // Pictures and play, and a long walk through every landmark. Only the first have kept pictures.
+  projects: [
+    { name: 'pictures', testDir: 'tests/pictures' },
+    { name: 'walk', testDir: 'tests/walk' },
+  ],
   fullyParallel: true,
   workers: '100%',
   forbidOnly: true,
   // The cloud paints in software, a few pages at once. A test that opens a game takes most of a minute there.
   timeout: 90_000,
   reporter: 'list',
-  snapshotPathTemplate: '{testDir}/kept/{arg}{ext}',
+  snapshotPathTemplate: 'tests/pictures/kept/{arg}{ext}',
   expect: {
     // The game is dark, and the default threshold calls dark blue and black the same.
     toHaveScreenshot: { maxDiffPixels: 100, threshold: 0.05 },

@@ -31,6 +31,49 @@
 - **Part 1, step 10: a truer map.** Plan: `docs/superpowers/plans/2026-12-26-part1-step10-truer-map.md`, from the owner's notes of 26 Dec on their own neighbourhood: piers and footbridges that are no buildings, railways with all their tracks, parks, cars parked where cars park, drop-offs, ramps to car parks below ground, balconies. New games only. The owner said yes on 26 Dec: it starts after step 9 is merged.
 - **Part 2, survival.** The owner answered the questions (`docs/superpowers/specs/2026-12-26-part2-questions.md`); the design is `docs/superpowers/specs/2026-12-26-part2-survival-design.md` and is approved (26 Dec 2026). Its section 15 is the order of steps; each needs a plan.
 
+## Numbers from step 9
+
+**How to read them.** `node scripts/sameness.ts` holds every two flats of a block on one floor and the next, every two shops of one trade in a place, and hotel rooms, classrooms, offices and wards against each other: for each thing three questions, is there such a one, does it stand there as seen from the door, has it that colour. 1 is the same room, 0 shares nothing. No two should be over 0.6. `node scripts/budget.ts` stands where a place is fullest and in the largest floor of each kind of building.
+
+### Before
+
+| Role | Pairs | Over 0.6 | Worst | Half under | The worst two (building/floor/room) |
+|---|---|---|---|---|---|
+| in a flat: bath | 14,363 | 89 | 0.72 | 0.36 | sapporo-station 28/1/35 and 28/1/47 |
+| hotel room-twin | 43 | 11 | 0.72 | 0.55 | marina-bay-sands 87/2/0 and 87/3/0 |
+| classroom | 584 | 15 | 0.71 | 0.39 | harvard-yard 5/1/12 and 5/2/7 |
+| hotel room-double | 92 | 13 | 0.70 | 0.55 | marina-bay-sands 87/2/18 and 87/3/19 |
+| cell | 308 | 4 | 0.69 | 0.34 | bowdoin-square 50/2/5 and 50/2/10 |
+| partner | 346 | 11 | 0.69 | 0.37 | toa-payoh 2/3/21 and 2/3/31 |
+| consult | 84 | 1 | 0.65 | 0.41 | bowdoin-square 103/1/9 and 103/2/14 |
+| in a flat: kitchen | 632 | 0 | 0.60 | 0.29 | harvard-yard 13/1/36 and 13/2/36 |
+| class-small | 75 | 0 | 0.59 | 0.36 | digbeth 137/1/0 and 137/2/0 |
+| manager | 153 | 0 | 0.54 | 0.24 | levittown 123/2/1 and 123/3/12 |
+| shops, by trade | 5,858 | 0 | 0.54 | 0.22 | shop restaurant: levittown 8/0/8 and 114/0/0 |
+| ward | 91 | 0 | 0.52 | 0.22 | bowdoin-square 163/2/16 and 163/2/28 |
+| in a flat: open | 491 | 0 | 0.51 | 0.24 | marina-bay-sands 73/1/49 and 73/2/49 |
+| in a flat: bedroom | 2,953 | 0 | 0.48 | 0.16 | sapporo-station 18/0/58 and 18/1/21 |
+| in a flat: studio | 5,921 | 0 | 0.47 | 0.25 | digbeth 51/1/23 and 51/2/23 |
+| flat | 14,299 | 0 | 0.47 | 0.14 | toa-payoh 0/0/28 and 0/0/19 |
+| in a flat: child | 147 | 0 | 0.44 | 0.19 | marina-bay-sands 73/1/1 and 73/2/1 |
+| in a flat: bedsit | 48 | 0 | 0.42 | 0.22 | toa-payoh 0/0/62 and 0/0/3 |
+| in a flat: living | 446 | 0 | 0.41 | 0.22 | toa-payoh 21/1/32 and 21/2/32 |
+| in a flat: dining | 2 | 0 | 0.26 | 0.26 | sapporo-station 28/0/52 and 28/1/33 |
+
+Whole flats and shops are under the bar already; bathrooms, hotel rooms, classrooms and small offices are not.
+
+| Quality | Most triangles | Most calls | Most textures |
+|---|---|---|---|
+| High (400,000 and 150) | 276,992 (Marina Bay Sands, mall 144, from 60 m) | 152 (Marina Bay Sands, warehouse 181, from 60 m) | 104 MB |
+| Medium (200,000 and 75) | 170,239 (the same mall) | 77 (Harvard, office 43, from 60 m) | 70 MB |
+| Low | 141,952 (the same mall) | 62 (the same office) | 70 MB |
+
+Triangles are inside the budget everywhere. **Three views are one or two calls over it** (the third is flats 18 in Sapporo at Medium, 76), **and textures are over the 64 MB** that earlier steps only reckoned: they are counted now, as the browser is asked for them. Script was 4 to 5 ms a frame on average with nine pages open at once, which says nothing; alone on the machine Shibuya takes 1.0 ms at Low.
+
+**The long walk** (`tests/walk`, part of `npm run pictures`) goes in and out of twenty buildings of each of nine landmarks by the real way, 13 to 30 minutes of play each: nothing stops anybody. A frame takes 0.2 to 0.9 ms to work out on average, and the worst one 146 ms (Marina Bay Sands).
+
+**Thin places as they were.** Lalibela (122 buildings within 300 m, one with a height): 87 houses, 16 sheds, 14 churches, two shops and no school. The crossing by the monument in the middle of the United States (7 buildings): the game refuses it.
+
 ## Numbers from step 8c
 
 In the cloud, three landmarks at a time, all seven of them. Floors up to the third and the highest of every building of these kinds, the ground floors of stations, and every floor below ground of all kinds.
