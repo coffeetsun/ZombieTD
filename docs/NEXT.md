@@ -36,6 +36,28 @@
 - **Portraits.** All 250 raw pictures are on the branch `portraits/full` (made by the owner's image agent, 26 Dec 2026). A session is building the tool that cuts, stacks and repaints them, on `claude/portraits-tool`; it ends with `docs/look/portraits.html` for the owner to judge.
 - **Part 2, survival.** The owner answered the questions (`docs/superpowers/specs/2026-12-26-part2-questions.md`); the design is `docs/superpowers/specs/2026-12-26-part2-survival-design.md` and is approved (26 Dec 2026). Its section 15 is the order of steps; each needs a plan.
 
+## Numbers from part 2, step 1
+
+**What holds things** (`node scripts/containers.ts <landmark> [one building of so many]`): pieces of furniture that something is in, by its `goods`. One building of six was furnished on its lowest floors, in the middle and at the top, and stands for the others, so these are good to a fifth or so. Beds are not counted: nothing is in them.
+
+| | Buildings | Containers | food | drink | medicine | tools | clothes | books | electronics | home | money | weapons | records | fuel | materials | Cars in the streets |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| bowdoin-square | 355 | 340,855 | 32,242 | 2,432 | 8,789 | 1,597 | 35,936 | 10,052 | 3,975 | 60,461 | 706 | 0 | 170,468 | 104 | 0 | 176 |
+| digbeth | 165 | 27,473 | 2,196 | 648 | 434 | 1,702 | 2,984 | 1,620 | 2,059 | 8,696 | 170 | 0 | 4,282 | 1,306 | 798 | 309 |
+| harvard-yard | 119 | 167,717 | 7,882 | 2,762 | 2,234 | 1,148 | 22,377 | 25,030 | 17,863 | 56,401 | 188 | 0 | 29,246 | 53 | 0 | 92 |
+| jurong-east | 191 | 315,382 | 36,388 | 3,894 | 9,217 | 4,704 | 57,679 | 23,023 | 9,717 | 66,893 | 2,650 | 0 | 81,565 | 352 | 0 | 20 |
+| levittown | 141 | 13,460 | 1,736 | 275 | 723 | 525 | 2,685 | 1,182 | 1,091 | 3,475 | 142 | 0 | 812 | 36 | 0 | 623 |
+| marina-bay-sands | 232 | 731,229 | 39,315 | 11,697 | 8,289 | 18,060 | 127,893 | 58,019 | 25,642 | 238,180 | 11,754 | 0 | 183,666 | 896 | 244 | 138 |
+| sapporo-station | 134 | 132,292 | 7,620 | 1,925 | 3,393 | 563 | 15,243 | 10,428 | 2,517 | 23,233 | 1,147 | 0 | 64,239 | 8 | 0 | 45 |
+| shibuya-crossing | 450 | 182,856 | 26,407 | 5,172 | 5,490 | 3,924 | 35,341 | 13,243 | 5,130 | 48,597 | 2,648 | 0 | 25,485 | 116 | 0 | 15 |
+| toa-payoh | 67 | 183,429 | 34,521 | 1,046 | 7,838 | 2,863 | 43,523 | 13,375 | 7,646 | 29,052 | 595 | 0 | 22,018 | 207 | 0 | 105 |
+| lalibela | 112 | 1,953 | 365 | 32 | 83 | 72 | 391 | 303 | 52 | 329 | 15 | 0 | 78 | 0 | 0 | 14 |
+| kansas-crossroads | 6 | 308 | 15 | 6 | 27 | 14 | 57 | 20 | 6 | 73 | 2 | 0 | 13 | 1 | 67 | 0 |
+
+On average a building holds: flats 925, house 44, shop 633, office 3,009, public 194, misc 10, food 97, police_fire 333, hospital 803, station 1,432, school 2,747, hotel 1,425, industrial 98, parking 300, mall 29,235, supermarket 1,973. A home has some 17 in a block of Shibuya and 49 in a house of Levittown; a supermarket of 4,900 m² 750 in its food hall; an office floor of a firm 20 to 60, a large one some 350.
+
+**Where one stands to search.** Pieces with a `stand` had their place free on every floor looked at. Those that need none (bedside tables, shelves and coats on walls, suitcases, a television in a corner) have a spot within an arm's length in all but 0.1 to 0.4% of cases; from there somebody leans over from up to 2 m (`standAt` in `src/sim/things/reach.ts`). The sweep holds every landmark to that.
+
 ## What the map holds (step 10)
 
 `node scripts/layers.ts [landmark or lat,lon,radius] [layers] [values]` prints every layer and property of the tiles around a landmark. What the game reads since step 10, by landmark:
