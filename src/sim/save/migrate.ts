@@ -1,5 +1,6 @@
 import { err, ok, type Result } from '../../core/result.ts';
-import { defaultLook } from '../person/look.ts';
+import { defaultLook, LookSchema } from '../person/look.ts';
+import { startingCarry } from '../things/carry.ts';
 import { SAVE_VERSION, SaveSchema, type Save } from './shape.ts';
 
 export type SaveProblem = 'not-a-save' | 'damaged' | 'from-newer-version';
@@ -26,6 +27,8 @@ const MIGRATIONS: readonly Migration[] = [
   { from: 6, run: (old) => ({ ...old, version: 7, backup: { at: 0, remind: true } }) },
   // Until step 10 less of the map was read. The place stays as it was made: it only says so.
   { from: 7, run: (old) => ({ ...old, version: 8, ...('place' in old ? { place: withLessOfTheMap(old.place) } : {}) }) },
+  // Nothing could be carried, opened or put down before there were things. Whoever was drawn with a bag has one.
+  { from: 8, run: (old) => ({ ...old, version: 9, carry: carryOf(old), thingsRule: 1, opened: {}, lying: {} }) },
 ];
 
 const isObject = (v: unknown): v is object => typeof v === 'object' && v !== null;
@@ -34,6 +37,10 @@ const withTrades = (place: unknown): unknown =>
 const withSorts = (place: unknown): unknown =>
   isObject(place) && 'buildings' in place && Array.isArray(place.buildings) ? { ...place, buildings: place.buildings.map((b: unknown) => (isObject(b) ? { ...b, sort: null } : b)) } : place;
 
+const carryOf = (old: object): unknown => {
+  const look = LookSchema.safeParse('person' in old ? old.person : null);
+  return startingCarry(look.success ? look.data : defaultLook());
+};
 const each = (list: unknown, more: object): unknown => (Array.isArray(list) ? list.map((o: unknown) => (isObject(o) ? { ...o, ...more } : o)) : list);
 const withLessOfTheMap = (place: unknown): unknown =>
   isObject(place) && 'buildings' in place && 'streets' in place && 'ground' in place

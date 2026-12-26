@@ -13,8 +13,13 @@ export interface Stack {
 
 export const isBag = (id: ThingId): boolean => THINGS[id].bag !== undefined;
 
-/** Litres that it all takes up. A bag with things in it is as large as they are, and never smaller than itself. */
-export const bulkOf = ({ id, n, in: held }: Stack): number => n * THINGS[id].bulk + (held && held.length > 0 ? Math.max(0, bulkOfAll(held) - (THINGS[id].bag?.shows === 'suitcase' ? THINGS[id].bulk * 0.9 : 0)) : 0);
+/** The share of an empty bag's own size that it adds to what is in it. */
+const SKIN = 0.3;
+/** Litres that it all takes up. A bag with things in it is as large as they are and a little more, and never smaller than when it is empty. */
+export function bulkOf({ id, n, in: held }: Stack): number {
+  const own = n * THINGS[id].bulk;
+  return held && held.length > 0 ? Math.max(own, bulkOfAll(held) + own * SKIN) : own;
+}
 export const bulkOfAll = (list: readonly Stack[]): number => list.reduce((s, o) => s + bulkOf(o), 0);
 
 /** Grams, with what is in it. */

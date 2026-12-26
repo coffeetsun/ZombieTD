@@ -1,4 +1,4 @@
-import { bagFromFront, Brush, LONG, packFromBehind, sideOf, straps, topFromBehind, topFromFront } from './clothes.ts';
+import { bagFromFront, bigPackFromBehind, Brush, heldBag, LONG, packFromBehind, sideOf, straps, topFromBehind, topFromFront } from './clothes.ts';
 import { head } from './head.ts';
 import { between, type Pixels, type Ramp, type Row, type Spot } from './pixels.ts';
 import { BAG, GOLD, LEGS, MIDDLE, PACK, type Person, type Pose, SHIRT, SHOE, SKIN, SOLE, TOP, WHITE } from './slots.ts';
@@ -12,6 +12,10 @@ export function fromFront(c: Pixels, p: Person, pose: Pose, away: boolean): void
   const thick = build.limb;
   if (p.pack && !away) c.slab([[y(25), MIDDLE - build.shoulder - 1.6, MIDDLE + build.shoulder + 1.6], [y(41), MIDDLE - build.shoulder - 1.6, MIDDLE + build.shoulder + 1.6]], PACK);
 
+  if (p.bigPack && !away) {
+    c.slab([[y(12), MIDDLE - build.shoulder - 2.6, MIDDLE + build.shoulder + 2.6], [y(17), MIDDLE - build.shoulder - 2.6, MIDDLE + build.shoulder + 2.6]], BAG);
+    c.slab([[y(17), MIDDLE - build.shoulder - 1.6, MIDDLE + build.shoulder + 1.6], [y(45), MIDDLE - build.shoulder - 2, MIDDLE + build.shoulder + 2]], PACK);
+  }
   const apart = build.hip * 0.52;
   for (const side of [-1, 1]) {
     // The leg that comes forward is lifted, and so looks a little shorter.
@@ -32,13 +36,17 @@ export function fromFront(c: Pixels, p: Person, pose: Pose, away: boolean): void
     c.dot(SOLE, ...between([sx - 4, sy + 5], [sx + 3, sy + 5]));
   }
 
+  /** Their right hand, which has the bag: to the left in the picture when they come. */
+  const [holds, held]: [number, Spot[]] = [away ? 1 : -1, []];
   for (const side of [-1, 1]) {
-    const w = swing * side * (away ? -1 : 1);
+    // An arm with something in its hand hangs still.
+    const w = swing * side * (away ? -1 : 1) * (p.held && side === holds ? 0.25 : 1);
     const shoulder: Spot = [MIDDLE + side * (build.shoulder + 0.4), y(28) + up];
     const elbow: Spot = [MIDDLE + side * (build.shoulder + 2.6), y(36.5) + w * 0.8];
     // A runner's hands come up in front of the chest and go back beside the hip.
-    const hand: Spot = pose.running ? [MIDDLE + side * (build.shoulder + 1 - Math.max(0, -w) * 5), y(39) + w * 5.5] : [MIDDLE + side * (build.shoulder + 2.2 - Math.max(0, -w) * 1.5), y(44) + w * 2.2];
+    const hand: Spot = pose.running && !(p.held && side === holds) ? [MIDDLE + side * (build.shoulder + 1 - Math.max(0, -w) * 5), y(39) + w * 5.5] : [MIDDLE + side * (build.shoulder + 2.2 - Math.max(0, -w) * 1.5), y(44) + w * 2.2];
     arm(c, p, shoulder, elbow, hand, thick, false);
+    if (p.held && side === holds) held.push(hand);
   }
 
   if (p.bottom === 'skirt') {
@@ -63,8 +71,11 @@ export function fromFront(c: Pixels, p: Person, pose: Pose, away: boolean): void
   if (away) topFromBehind(brush, p, y, up, long);
   else topFromFront(brush, p, y, up, long);
   if (p.pack) (away ? packFromBehind : straps)(brush, p, y, up);
+  if (p.bigPack && !away) straps(brush, p, y, up);
   if (p.bag) bagFromFront(c, p, y, up, away);
   head(c, p, y(0) + up, away ? 'away' : 'toward');
+  if (p.bigPack && away) bigPackFromBehind(brush, p, y, up);
+  for (const hand of held) heldBag(c, p, hand, 0);
 }
 
 /** A shoe from in front: its laces and the light on its toe. From behind: the seam of its heel. */
@@ -212,12 +223,15 @@ export function fromSide(c: Pixels, p: Person, pose: Pose): void {
     }
     c.dot(SOLE, ...between([sx - 3, sy + 5], [sx + 6, sy + 5]));
   };
-  const reach = (stride: number, far: boolean): void => {
-    const swing = pose.moving ? Math.sin(stride) * (pose.running ? 0.95 : 0.6) - (pose.running ? 0.15 : 0) : 0.08;
+  const reach = (stride: number, far: boolean): Spot => {
+    const still = p.held !== null && !far;
+    const swing = still ? (pose.moving ? Math.sin(stride) * 0.1 : 0) - (p.held === 'suitcase' ? 0.3 : 0) : pose.moving ? Math.sin(stride) * (pose.running ? 0.95 : 0.6) - (pose.running ? 0.15 : 0) : 0.08;
     const shoulder: Spot = [MIDDLE - 0.5, y(29) + up];
     const elbow: Spot = [shoulder[0] + Math.sin(swing) * 8.5, shoulder[1] + Math.cos(swing) * 8.5];
-    const bent = swing + (pose.running ? 1.5 : pose.moving ? 0.45 : 0.2);
-    arm(c, p, shoulder, elbow, [elbow[0] + Math.sin(bent) * 7.5, elbow[1] + Math.cos(bent) * 7.5], thick * 1.05, far);
+    const bent = swing + (still ? 0.1 : pose.running ? 1.5 : pose.moving ? 0.45 : 0.2);
+    const hand: Spot = [elbow[0] + Math.sin(bent) * 7.5, elbow[1] + Math.cos(bent) * 7.5];
+    arm(c, p, shoulder, elbow, hand, thick * 1.05, far);
+    return hand;
   };
 
   reach(pose.stride, true);
@@ -232,6 +246,12 @@ export function fromSide(c: Pixels, p: Person, pose: Pose): void {
     c.slab([[y(24) + up, 11.5, 18], [y(26) + up, 9, 19], [y(40), 8.5, 19], [y(43), 11, 18]], PACK);
     c.slab([[y(33), 6.8, 13], [y(41), 6.8, 13]], PACK, -0.2);
     c.shift(PACK, -1, ...between([9, y(31)], [17, y(31)]));
+  }
+  if (p.bigPack) {
+    c.slab([[y(17) + up, 7, 18], [y(20) + up, 5, 19], [y(43), 4.6, 19], [y(47), 7, 18]], PACK);
+    c.slab([[y(13) + up, 5, 17], [y(18) + up, 5, 17]], BAG);
+    c.slab([[y(31), 2.6, 10], [y(43), 2.6, 10]], PACK, -0.2);
+    c.dot(PACK[0], ...between([12, y(19) + up], [12, y(44)]));
   }
   // The chest is deeper than the waist, and a woman's more so.
   const deep = build.shoulder * 0.66;
@@ -256,7 +276,7 @@ export function fromSide(c: Pixels, p: Person, pose: Pose): void {
   } else if (p.top === 'tee') c.dot(SHIRT[2], ...between([front - 9, y(32)], [front, y(32)]), ...between([front - 9, y(33)], [front, y(33)]));
   else sideOf(c, p, y, up, long, front);
   c.shift(TOP, -1, ...between([18, y(long - 2)], [30, y(long - 2)]));
-  if (p.pack) {
+  if (p.pack || p.bigPack) {
     for (let v = 25; v < 37; v++) {
       const x = Math.round(19 + Math.sin(((v - 25) / 12) * Math.PI) * 5);
       c.dot(PACK[1], [x, y(v) + (v < 28 ? up : 0)], [x + 1, y(v) + (v < 28 ? up : 0)]);
@@ -269,7 +289,8 @@ export function fromSide(c: Pixels, p: Person, pose: Pose): void {
     c.dot(BAG[0], ...between([18, y(46)], [28, y(46)]));
     c.dot(GOLD, [23, y(47)]);
   }
-  reach(pose.stride + Math.PI, false);
+  const hand = reach(pose.stride + Math.PI, false);
+  if (p.held) heldBag(c, p, hand, -1);
 }
 
 /** How much of a stride is across the picture when they go half toward the camera or half away from it. */
@@ -320,17 +341,24 @@ export function fromCorner(c: Pixels, p: Person, pose: Pose, away: boolean): voi
     if (p.shoes === 'trainers' && !far) c.dot(TOP[2], ...between([sx - 2, sy + 3], [sx - 1, sy + 4]));
     c.dot(SOLE, ...between([sx - 4, sy + 5], [sx + 4, sy + 5]));
   };
-  const reach = (stride: number, far: boolean): void => {
+  const reach = (stride: number, far: boolean): Spot => {
     const side = far ? -near : near;
-    const swing = pose.moving ? Math.sin(stride) * (pose.running ? 0.9 : 0.58) - (pose.running ? 0.12 : 0) : 0.04;
+    const still = p.held !== null && !far;
+    const swing = still ? (pose.moving ? Math.sin(stride) * 0.1 : 0) - (p.held === 'suitcase' ? 0.25 : 0) : pose.moving ? Math.sin(stride) * (pose.running ? 0.9 : 0.58) - (pose.running ? 0.12 : 0) : 0.04;
     const shoulder: Spot = [MIDDLE + side * build.shoulder * (far ? 0.84 : 0.8), y(28.5) + up + (far ? -0.5 : 0.4)];
     const elbow: Spot = [shoulder[0] + side * 0.9 + Math.sin(swing) * 8.5 * SLANT, shoulder[1] + Math.cos(swing) * 8.4 + Math.max(0, Math.sin(swing)) * down * 0.8];
-    const bent = swing + (pose.running ? 1.45 : pose.moving ? 0.42 : 0.12);
-    arm(c, p, shoulder, elbow, [elbow[0] + Math.sin(bent) * 7.5 * SLANT, elbow[1] + Math.cos(bent) * 7.5 + Math.max(0, Math.sin(bent)) * down * (pose.running ? 1.6 : 0.6)], thick * 1.02, far);
+    const bent = swing + (still ? 0.08 : pose.running ? 1.45 : pose.moving ? 0.42 : 0.12);
+    const hand: Spot = [elbow[0] + Math.sin(bent) * 7.5 * SLANT, elbow[1] + Math.cos(bent) * 7.5 + Math.max(0, Math.sin(bent)) * down * (pose.running ? 1.6 : 0.6)];
+    arm(c, p, shoulder, elbow, hand, thick * 1.02, far);
+    return hand;
   };
 
   // What is on their back lies behind them, or before.
   if (p.pack && !away) c.slab([[y(24) + up, 11.5, 22], [y(26) + up, MIDDLE - build.shoulder - 2.6, 23], [y(40), MIDDLE - build.shoulder - 3, 23], [y(43), MIDDLE - build.shoulder - 1, 22]], PACK);
+  if (p.bigPack && !away) {
+    c.slab([[y(13) + up, 6, 24], [y(18) + up, 6, 24]], BAG);
+    c.slab([[y(17) + up, 8, 22], [y(20) + up, MIDDLE - build.shoulder - 5.4, 23], [y(43), MIDDLE - build.shoulder - 6, 23], [y(46), MIDDLE - build.shoulder - 3, 22]], PACK);
+  }
   reach(pose.stride, true);
   leg(pose.stride + Math.PI, true);
   leg(pose.stride, false);
@@ -368,7 +396,9 @@ export function fromCorner(c: Pixels, p: Person, pose: Pose, away: boolean): voi
     if (away) c.slab([[y(24) + up, MIDDLE + 2, MIDDLE + s * 0.72], [y(26) + up, MIDDLE + 2, MIDDLE + s * 0.8], [y(41), MIDDLE + 2, MIDDLE + s * 0.84], [y(43), MIDDLE + 2, MIDDLE + s * 0.7]], dim(PACK), 0, true);
     (away ? packFromBehind : straps)(away ? new Brush(c, (x) => MIDDLE - 2.4 + (x - MIDDLE) * 0.88) : brush, p, y, up);
   }
+  if (p.bigPack && !away) straps(brush, p, y, up);
   head(c, p, y(0) + up, away ? 'far' : 'near');
+  if (p.bigPack && away) bigPackFromBehind(new Brush(c, (x) => MIDDLE - 2.6 + (x - MIDDLE) * 0.9), p, y, up);
   if (p.bag) {
     // It hangs at their right hip, which is the nearer one.
     const x = MIDDLE + near * (build.hip * 0.62);
@@ -377,5 +407,6 @@ export function fromCorner(c: Pixels, p: Person, pose: Pose, away: boolean): voi
     c.dot(BAG[0], ...between([Math.round(x) - 4, y(47)], [Math.round(x) + 4, y(47)]));
     c.dot(GOLD, [Math.round(x), y(48)]);
   }
-  reach(pose.stride + Math.PI, false);
+  const hand = reach(pose.stride + Math.PI, false);
+  if (p.held) heldBag(c, p, hand, -1);
 }

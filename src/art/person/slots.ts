@@ -21,6 +21,9 @@ export const MASK: Ramp = [39, 40, 41, 42];
 export const [SCAR, GOLD, LENS] = [43, 44, 45];
 /** The tip of a nose seen from the side: a shade, with no dark line around it. The colour of the eyes, and lips. */
 export const [NOSE, IRIS, LIP] = [46, 47, 48];
+/** What is carried in a hand: cloth, and a hard shell. */
+export const HOLD: Ramp = [49, 50, 51, 52];
+export const CASE: Ramp = [53, 54, 55, 56];
 
 export type Rgb = [number, number, number];
 const rgb = (hex: string): Rgb => {
@@ -48,7 +51,7 @@ export function paletteOf(look: Look): Rgb[] {
   // A cap of another colour than the top it is worn with.
   const cap = CLOTH_COLOURS[(look.topColour * 5 + look.bottomColour + 3) % CLOTH_COLOURS.length] as string;
   const materials = [skin, chosen(HAIR_COLOURS, look.hairColour), chosen(CLOTH_COLOURS, look.topColour), chosen(CLOTH_COLOURS, look.bottomColour), shoes, '#4f6140', '#cfc8b8'];
-  return [[0, 0, 0], [23, 16, 22], ...materials.flatMap(ramp), [30, 22, 30], ...['#76513a', cap, '#cdd6da'].flatMap(ramp), rgb('#a8443c'), rgb('#f0c45a'), rgb('#9fc0cf'), mixed(ramp(skin)[1] as Rgb, rgb(skin), 0.25), mixed(rgb(chosen(EYE_COLOURS, look.eyeColour)), [255, 255, 255], 0.12), mixed(ramp(skin)[0] as Rgb, rgb('#b0483e'), 0.45)];
+  return [[0, 0, 0], [23, 16, 22], ...materials.flatMap(ramp), [30, 22, 30], ...['#76513a', cap, '#cdd6da'].flatMap(ramp), rgb('#a8443c'), rgb('#f0c45a'), rgb('#9fc0cf'), mixed(ramp(skin)[1] as Rgb, rgb(skin), 0.25), mixed(rgb(chosen(EYE_COLOURS, look.eyeColour)), [255, 255, 255], 0.12), mixed(ramp(skin)[0] as Rgb, rgb('#b0483e'), 0.45), ...ramp('#3d4a68'), ...ramp('#7d878c')];
 }
 
 /** One moment of standing or walking. */
@@ -75,7 +78,11 @@ export interface Person {
   /** Their face, as far as it shows on a pixel person. */
   face: (typeof FACE_SHAPES)[number];
   pack: boolean;
+  /** One for the hills: higher than their shoulders, with something rolled up on top. */
+  bigPack: boolean;
   bag: boolean;
+  /** What they have in one hand, or roll beside them. */
+  held: 'carrier' | 'holdall' | 'suitcase' | null;
   marks: ReadonlySet<(typeof MARKS)[number]>;
 }
 
@@ -92,7 +99,9 @@ export function personOf(look: Look): Person {
     boots: shoes === 'boots' || shoes === 'tallBoots',
     face: FACE_SHAPES[look.faceShape % FACE_SHAPES.length] as (typeof FACE_SHAPES)[number],
     pack: carried.includes('backpack'),
+    bigPack: carried.includes('bigPack'),
     bag: carried.includes('shoulderBag'),
+    held: (['carrier', 'holdall', 'suitcase'] as const).find((k) => carried.includes(k)) ?? null,
     marks: new Set(look.marks.flatMap((at) => (MARKS[at] !== undefined && !(MARKS[at] === 'beard' && look.gender === 'female') ? [MARKS[at]] : []))),
   };
 }

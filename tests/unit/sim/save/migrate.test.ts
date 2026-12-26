@@ -3,9 +3,10 @@ import { gunzipSync } from 'node:zlib';
 import { expect, test } from 'vitest';
 import { err, ok } from '../../../../src/core/result.ts';
 import { parseSave } from '../../../../src/sim/save/migrate.ts';
-import { defaultLook } from '../../../../src/sim/person/look.ts';
+import { defaultLook, type Look } from '../../../../src/sim/person/look.ts';
 import type { StoredFloor } from '../../../../src/sim/building/stored.ts';
 import type { PlaceFile } from '../../../../src/sim/place/shape.ts';
+import { lookWith, startingCarry, wornIn } from '../../../../src/sim/things/carry.ts';
 import { newSave } from '../../../../src/sim/save/shape.ts';
 import { placeOf } from '../../../helpers/places.ts';
 import { twoBuildings } from '../place/twoBuildings.ts';
@@ -14,8 +15,10 @@ import v1Fixture from './fixtures/v1.json' with { type: 'json' };
 import v2Fixture from './fixtures/v2.json' with { type: 'json' };
 import v3Fixture from './fixtures/v3.json' with { type: 'json' };
 
+/** What every save from before there were things gets: what its look carries, and nothing opened or put down. */
+const unpacked = { carry: startingCarry(defaultLook()), thingsRule: 1, opened: {}, lying: {} };
 /** What every save from before there were insides gets: outside, and no floor visited. */
-const now = <T extends { player: object }>(old: T) => ({ version: 8, backup: { at: 0, remind: true }, doorsRule: 1, player: { ...old.player, building: null, stair: null }, floors: {}, stairs: {} });
+const now = <T extends { player: object }>(old: T) => ({ version: 9, ...unpacked, backup: { at: 0, remind: true }, doorsRule: 1, player: { ...old.player, building: null, stair: null }, floors: {}, stairs: {} });
 
 /** What a place from before step 10 says since: nothing. */
 const lessKnown = <T extends { buildings: object[]; streets: object[]; ground: object[] }>(place: T) => ({
@@ -77,7 +80,7 @@ test('version 4 keeps its doors, its floors and its stairs, and its points have 
   const old = v4();
   const r = parseSave(old);
   if (!r.ok) throw new Error(r.error);
-  expect(r.value).toEqual({ ...v4(), version: 8, backup: { at: 0, remind: true }, doorsRule: 1, place: lessKnown({ ...old.place, buildings: old.place.buildings.map((b) => ({ ...b, sort: null })), points: old.place.points.map((p) => ({ ...p, trade: null })) }) });
+  expect(r.value).toEqual({ ...v4(), version: 9, ...unpacked, backup: { at: 0, remind: true }, doorsRule: 1, place: lessKnown({ ...old.place, buildings: old.place.buildings.map((b) => ({ ...b, sort: null })), points: old.place.points.map((p) => ({ ...p, trade: null })) }) });
   expect(old).toEqual(v4());
   expect(newSave('a', 'x', 5).doorsRule).toBe(4);
 });
@@ -89,7 +92,7 @@ test('version 5 keeps everything, and its buildings have no sort', () => {
   const old = v5();
   const r = parseSave(old);
   if (!r.ok) throw new Error(r.error);
-  expect(r.value).toEqual({ ...v5(), version: 8, backup: { at: 0, remind: true }, place: lessKnown({ ...old.place, buildings: old.place.buildings.map((b) => ({ ...b, sort: null })) }) });
+  expect(r.value).toEqual({ ...v5(), version: 9, ...unpacked, backup: { at: 0, remind: true }, place: lessKnown({ ...old.place, buildings: old.place.buildings.map((b) => ({ ...b, sort: null })) }) });
   expect(old).toEqual(v5());
   expect(Object.keys(old.floors).length).toBeGreaterThan(8);
 });
@@ -101,7 +104,7 @@ test('version 7 keeps its place, its doors and its floors, and its place says no
   const old = v7();
   const r = parseSave(old);
   if (!r.ok) throw new Error(r.error);
-  expect(r.value).toEqual({ ...v7(), version: 8, place: lessKnown(old.place) });
+  expect(r.value).toEqual({ ...v7(), version: 9, ...unpacked, place: lessKnown(old.place) });
   expect([r.value.place?.formatVersion, r.value.doorsRule]).toEqual([2, 3]);
   expect(old).toEqual(v7());
   // It is the place that the second way still makes.
@@ -109,9 +112,35 @@ test('version 7 keeps its place, its doors and its floors, and its place says no
   expect(Object.keys(old.floors).length).toBeGreaterThan(8);
 });
 
+/** Levittown, as saved before there was anything to carry: a person drawn with a rucksack and a bag, in a house with some visited floors. */
+const v8 = (): Record<string, unknown> & { person: Look } => JSON.parse(gunzipSync(readFileSync(new URL('./fixtures/v8-levittown.json.gz', import.meta.url))).toString());
+
+test('version 8 keeps everything, and the person has the bags that they were drawn with and nothing else', () => {
+  const old = v8();
+  const r = parseSave(old);
+  if (!r.ok) throw new Error(r.error);
+  const bag = (id: string) => ({ id, n: 1, in: [] });
+  expect(r.value).toEqual({ ...v8(), version: 9, carry: { worn: {}, hands: [], pockets: [], back: bag('rucksack'), shoulder: bag('messenger-bag'), hand: null }, thingsRule: 1, opened: {}, lying: {} });
+  expect(old).toEqual(v8());
+  expect(r.value.place).toEqual(placeOf('levittown'));
+  // What they wear is still told by their look.
+  expect(lookWith(r.value.person, r.value.carry)).toEqual(old.person);
+  expect(Object.values(wornIn(r.value.person, r.value.carry.worn)).map((s) => s.id).sort()).toEqual(['boots', 'cap', 'glasses', 'hoodie', 'trousers']);
+});
+
+test('things carried, containers opened and what lies about come back as they were', () => {
+  const s = newSave('a', 'x', 5);
+  s.carry = { worn: { top: 'leather-jacket' }, hands: [{ id: 'plank', n: 1 }], pockets: [{ id: 'lighter', n: 2 }], back: { id: 'rucksack', n: 1, in: [{ id: 't-shirt', n: 1, v: 203 }, { id: 'tote-bag', n: 1, in: [{ id: 'apple', n: 4 }] }] }, shoulder: null, hand: null };
+  s.opened = { 'b:0': { 'fridge@120,-340': 1, 'desk@1,2': 0, 'bookcase@5,5': { d: { book: -2 }, bags: [{ id: 'handbag', n: 1, in: [{ id: 'pen', n: 1 }] }] } }, street: { 'boot@55,1': { all: { 'tin-beans': 3 } } } };
+  s.lying = { 'b:0': [{ id: 'tin-beans', n: 3, x: 1.25, z: -3 }], street: [{ id: 'shirt', n: 1, v: 5, x: 0, z: 0 }] };
+  expect(parseSave(JSON.parse(JSON.stringify(s)))).toEqual(ok(s));
+  // A thing that nobody knows is no thing.
+  expect(parseSave({ ...s, lying: { street: [{ id: 'dragon', n: 1, x: 0, z: 0 }] } })).toEqual(err('damaged'));
+});
+
 test('a save keeps its place', () => {
   const s = { ...newSave('a', 'x', 5), place: twoBuildings() };
-  expect(s.version).toBe(8);
+  expect(s.version).toBe(9);
   expect(parseSave(JSON.parse(JSON.stringify(s)))).toEqual(ok(s));
 });
 
