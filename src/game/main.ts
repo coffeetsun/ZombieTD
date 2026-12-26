@@ -8,6 +8,7 @@ import { aimCamera, createStage, type Stage } from '../render/stage.ts';
 import { defaultLook } from '../sim/person/look.ts';
 import { inLift } from '../sim/building/pickInside.ts';
 import { type PlaceFile, PlaceSchema } from '../sim/place/shape.ts';
+import type { Clock } from '../sim/world/clock.ts';
 import type { Save } from '../sim/save/shape.ts';
 import type { Hold } from '../sim/save/store.ts';
 import { showNewGame } from '../ui/newGame.ts';
@@ -18,11 +19,15 @@ import { showTitle } from '../ui/title.ts';
 import { installDebug } from './debug.ts';
 import { createMapSource } from './fetch/source.ts';
 import { createHolds } from './holds.ts';
+import { minutesOf } from './outbreak.ts';
 import { openWorld, startPlay, type View, type World } from './play.ts';
 import { openSaves } from './saves.ts';
 import { parseShot } from './shotMode.ts';
 
 const QUALITY_SETTING = 'quality';
+/** In still pictures it begins at nine. */
+const BEGAN = 9 * 60;
+const clockAt = (minute: number): Clock => ({ day: 1 + Math.floor(minute / 1440), minute: minute % 1440 });
 
 function byId<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -86,9 +91,24 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
     doors() {
       const at = world?.walk.at().inside;
       const floors = world?.insides.floors().filter((f) => (at ? f.building === at.building && f.floor === at.floor : f.floor === 0)) ?? [];
-      return floors.flatMap((f) => f.doors.map((d) => ({ name: d.name, kind: d.kind, x: d.x, z: d.z, open: world?.doors.isOpen(d) ?? false, broken: world?.doors.isBroken(d) ?? false })));
+      return floors.flatMap((f) => f.doors.map((d) => ({ name: d.name, kind: d.kind, x: d.x, z: d.z, open: world?.outbreak().doors.isOpen(d) ?? false, broken: world?.outbreak().doors.isBroken(d) ?? false })));
     },
     turnDoor: () => world?.turnDoor(),
+    outbreak() {
+      const now = world?.outbreak();
+      if (!world || !now?.spread || !now.crowd) return null;
+      const near: Record<string, number> = {};
+      for (const b of now.crowd.bodies) near[b.state] = (near[b.state] ?? 0) + 1;
+      const { drawn, figures } = world.drawnOf();
+      return { begins: now.spread.began, now: minutesOf(world.time.clock()), turned: now.spread.turned.reduce((a, b) => a + b, 0), near, reaching: now.crowd.pressing, drawn, figures };
+    },
+    bodies: () => (world?.outbreak().crowd?.bodies ?? []).map(({ at, state }) => ({ x: at.x, z: at.z, floor: at.inside?.floor ?? null, building: at.inside?.building ?? null, state })),
+    beginAt: (minute) => world?.beginAt(minute),
+    noiseAt(kind, x, z) {
+      const at = world?.walk.at();
+      if (at) world?.outbreak().noise(kind, { ...at, x, z });
+    },
+    crouch: (on) => world?.crouch(on),
     path: () => world?.walk.path() ?? null,
     play(seconds) {
       world?.walk.find();
@@ -122,7 +142,7 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
     if (shot.place !== null) {
       grey.show(false);
       place = await recorded(shot.place);
-      world = await openWorld(stage, view, { place, look: defaultLook(), start: { x: shot.x, z: shot.z, level: 0 }, doorsRule: shot.doors, quality: shot.quality, seed: 1, clock: { day: 1, minute: 720 } }, () => undefined);
+      world = await openWorld(stage, view, { place, look: defaultLook(), start: { x: shot.x, z: shot.z, level: 0 }, doorsRule: shot.doors, quality: shot.quality, seed: 1, clock: shot.after === null ? { day: 1, minute: 720 } : clockAt(BEGAN + shot.after * 60), outbreak: shot.after === null ? null : { began: BEGAN } }, () => undefined);
       world.time.show({ hour: shot.hour, weather: shot.weather }, true);
       world.frame(0, { dx: 0, dz: 0 });
       if (shot.building !== null) world.enter(indexOf(shot.building) ?? -1, shot.floor, shot.at ? { x: shot.x, z: shot.z } : undefined);

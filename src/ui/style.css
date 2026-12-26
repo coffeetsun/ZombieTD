@@ -574,6 +574,42 @@ progress::-webkit-progress-value {
 .actions-right button:disabled {
   opacity: 0.45;
 }
+.actions-right button[aria-pressed='true'] {
+  border-color: #e2a04e;
+  color: #f4cb7f;
+}
+/* How loud they are: five bars, each higher than the last. */
+.loud {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 26px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgb(20 22 26 / 72%);
+}
+.loud span {
+  align-self: center;
+  margin-right: 6px;
+  color: var(--quiet);
+  font-size: 14px;
+  line-height: 1;
+}
+.loud i {
+  width: 6px;
+  background: var(--edge);
+}
+.loud i:nth-of-type(1) { height: 7px; }
+.loud i:nth-of-type(2) { height: 11px; }
+.loud i:nth-of-type(3) { height: 15px; }
+.loud i:nth-of-type(4) { height: 20px; }
+.loud i:nth-of-type(5) { height: 25px; }
+.loud i.lit {
+  background: var(--lit);
+}
+.loud.high i.lit {
+  background: var(--danger);
+}
 
 /* The buttons in a lift, at the side where neither thumb rests. */
 .lift {

@@ -320,55 +320,13 @@ export class Furniture {
   /** Copies models to their places. True when the patch is done. */
   private write(work: Work): boolean {
     const { items } = work;
-    const { positions, uvs, tiles, more, tints, building, indexes } = work.into;
-    const { base, lamps, wear } = this.things;
     const until = work.into.corner + AT_ONCE;
-    while (work.at < items.length && work.into.corner < until) {
-      const { p, piece, model, number, cut } = items[work.at++] as Item;
-      const [c, s] = [Math.cos(p.turn), Math.sin(p.turn)];
-      const n = model.positions.length / 3;
-      const first = work.into.corner;
-      const colour = colourOfFinish(piece, p.finish);
-      const [r, g, b] = colour as [number, number, number];
-      // What was left on shines whether or not there is a lamp.
-      const lamp = piece.on ? 0 : Math.round((lamps[p.room] ?? 1) * 255);
-      const old = Math.round((wear[p.room] ?? 0) * 255);
-      for (let i = 0; i < n; i++) {
-        const [x, y, z] = [model.positions[i * 3] as number, model.positions[i * 3 + 1] as number, model.positions[i * 3 + 2] as number];
-        const k = first + i;
-        positions[k * 3] = p.x + c * x - s * z;
-        positions[k * 3 + 1] = base + LIES + p.y + y;
-        positions[k * 3 + 2] = p.z + s * x + c * z;
-        uvs[k * 2] = model.texels[i * 2] as number;
-        uvs[k * 2 + 1] = model.texels[i * 2 + 1] as number;
-        tiles[k] = model.layers[i] as number;
-        more[k * 4] = model.cards[i] as number;
-        more[k * 4 + 1] = lamp;
-        more[k * 4 + 2] = old;
-        more[k * 4 + 3] = cut;
-        tints[k * 4] = r;
-        tints[k * 4 + 1] = g;
-        tints[k * 4 + 2] = b;
-        building[k] = number;
-      }
-      for (let i = 0; i < model.indexes.length; i++) indexes[work.into.index + i] = (model.indexes[i] as number) + first;
-      work.into.corner += n;
-      work.into.index += model.indexes.length;
-    }
+    while (work.at < items.length && work.into.corner < until) copyInto(work.into, items[work.at++] as Item, this.things);
     return work.at >= items.length;
   }
 
-  private meshOf({ positions, uvs, tiles, more, tints, building, indexes }: Arrays): THREE.Mesh {
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geometry.setAttribute('uvs', new THREE.BufferAttribute(uvs, 2));
-    geometry.setAttribute('tiles', new THREE.BufferAttribute(tiles, 1));
-    geometry.setAttribute('more', new THREE.BufferAttribute(more, 4));
-    geometry.setAttribute('tints', new THREE.BufferAttribute(tints, 4));
-    geometry.setAttribute('building', new THREE.BufferAttribute(building, 1));
-    geometry.setIndex(new THREE.BufferAttribute(indexes, 1));
-    geometry.computeBoundingSphere();
-    const mesh = new THREE.Mesh(geometry, this.materials.things);
+  private meshOf(into: Arrays): THREE.Mesh {
+    const mesh = new THREE.Mesh(geometryOf(into), this.materials.things);
     mesh.name = 'things';
     mesh.matrixAutoUpdate = false;
     this.group.add(mesh);
@@ -404,6 +362,61 @@ export class Furniture {
   dispose(): void {
     for (const m of [...this.glows, this.shade, ...[...this.cells.values()].map((p) => p.mesh)]) m?.geometry.dispose();
   }
+}
+
+/** Copies the model of one thing to where it stands. */
+function copyInto(into: Arrays, { p, piece, model, number, cut }: Item, { base, lamps, wear }: Pick<Things, 'base' | 'lamps' | 'wear'>): void {
+  const { positions, uvs, tiles, more, tints, building, indexes } = into;
+  const [c, s] = [Math.cos(p.turn), Math.sin(p.turn)];
+  const n = model.positions.length / 3;
+  const first = into.corner;
+  const colour = colourOfFinish(piece, p.finish);
+  const [r, g, b] = colour as [number, number, number];
+  // What was left on shines whether or not there is a lamp.
+  const lamp = piece.on ? 0 : Math.round((lamps[p.room] ?? 1) * 255);
+  const old = Math.round((wear[p.room] ?? 0) * 255);
+  for (let i = 0; i < n; i++) {
+    const [x, y, z] = [model.positions[i * 3] as number, model.positions[i * 3 + 1] as number, model.positions[i * 3 + 2] as number];
+    const k = first + i;
+    positions[k * 3] = p.x + c * x - s * z;
+    positions[k * 3 + 1] = base + LIES + p.y + y;
+    positions[k * 3 + 2] = p.z + s * x + c * z;
+    uvs[k * 2] = model.texels[i * 2] as number;
+    uvs[k * 2 + 1] = model.texels[i * 2 + 1] as number;
+    tiles[k] = model.layers[i] as number;
+    more[k * 4] = model.cards[i] as number;
+    more[k * 4 + 1] = lamp;
+    more[k * 4 + 2] = old;
+    more[k * 4 + 3] = cut;
+    tints[k * 4] = r;
+    tints[k * 4 + 1] = g;
+    tints[k * 4 + 2] = b;
+    building[k] = number;
+  }
+  for (let i = 0; i < model.indexes.length; i++) indexes[into.index + i] = (model.indexes[i] as number) + first;
+  into.corner += n;
+  into.index += model.indexes.length;
+}
+
+function geometryOf({ positions, uvs, tiles, more, tints, building, indexes }: Arrays): THREE.BufferGeometry {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('uvs', new THREE.BufferAttribute(uvs, 2));
+  geometry.setAttribute('tiles', new THREE.BufferAttribute(tiles, 1));
+  geometry.setAttribute('more', new THREE.BufferAttribute(more, 4));
+  geometry.setAttribute('tints', new THREE.BufferAttribute(tints, 4));
+  geometry.setAttribute('building', new THREE.BufferAttribute(building, 1));
+  geometry.setIndex(new THREE.BufferAttribute(indexes, 1));
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+/** Things that lie about, low enough never to be cut, as one mesh. */
+export function lyingGeometry(placed: readonly Placed[], things: Pick<Things, 'base' | 'lamps' | 'wear'>): THREE.BufferGeometry {
+  const items = placed.map((p): Item => ({ p, piece: pieceOf(p.piece), model: modelOf(p.piece as PieceId, p.finish), number: 0, cut: CUT.follow }));
+  const into = arraysFor(items);
+  for (const item of items) copyInto(into, item, things);
+  return geometryOf(into);
 }
 
 export interface Materials {

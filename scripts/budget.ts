@@ -2,17 +2,22 @@ import { chromium, type Page } from '@playwright/test';
 import { area } from '../src/core/poly.ts';
 import { rad } from '../src/render/orbit.ts';
 import type { Quality } from '../src/render/quality.ts';
+import { runAll } from '../src/core/steps.ts';
+import { outbreakSteps } from '../src/game/outbreak.ts';
+import { floorsOf } from '../src/sim/outbreak/gather.ts';
 import { frameIn } from '../tests/helpers/city.ts';
 import { type Landmark, RECORDED } from '../tests/helpers/landmarks.ts';
 import { placeOf } from '../tests/helpers/places.ts';
 
 /**
- * What the picture costs where a place is fullest, and in the largest insides:
- * `node scripts/budget.ts [landmarks, by commas] [medium,low,high] [address of a preview]`.
+ * What the picture costs where a place is fullest, in the largest insides, and four hours after it began where the
+ * turned stand closest, in a street and in a hall:
+ * `node scripts/budget.ts [landmarks, by commas] [medium,low,high] [address of a preview] [turned]`:
+ * with the last word only the views with the turned.
  * Start `npm run preview` first. The budget is 400,000 triangles, 150 calls, 4 ms of script and 64 MB of textures at
  * High, and half of the first two at Medium.
  */
-const [names = '', levels = 'medium,low,high', server = 'http://localhost:4173'] = process.argv.slice(2);
+const [names = '', levels = 'medium,low,high', server = 'http://localhost:4173', only = ''] = process.argv.slice(2);
 const wanted = names === '' ? [...RECORDED] : RECORDED.filter((l) => names.split(',').includes(l));
 const BUDGET = { high: [400_000, 150], medium: [200_000, 75], low: [200_000, 75] } as const;
 
@@ -45,6 +50,18 @@ function largest(name: Landmark, most: number): { building: number; floor: numbe
     out.push({ building, floor, what: `${b.kind} ${building}, floor ${floor}, ${Math.round(size)} m²` });
   }
   return out;
+}
+
+const AFTER = 4;
+/** Where most of the turned are after some hours: the stretch of street with the most around it, and the floors of the building that holds the most. */
+function crowded(name: Landmark): { street: { x: number; z: number }; halls: { building: number; floor: number }[] } {
+  const place = placeOf(name);
+  const now = runAll(outbreakSteps(place, 1, { day: 1, minute: 540 + AFTER * 60 }, 540));
+  const houses = place.buildings.length;
+  const all = now.streets.stretches.map((s, i) => ({ x: s.x, z: s.z, n: now.turned[houses + i] as number }));
+  const street = all.map((a) => ({ ...a, about: all.reduce((sum, b) => (Math.hypot(a.x - b.x, a.z - b.z) < 45 ? sum + b.n : sum), 0) })).sort((a, b) => b.about - a.about)[0] ?? { x: 0, z: 0 };
+  const halls = place.buildings.flatMap((b, building) => (b.kind === 'mall' || b.kind === 'station' ? [...floorsOf(now, building, now.turned[building] as number)].map(([floor, n]) => ({ building, floor, n: n / Math.sqrt(Math.abs(area(b.rings[0] ?? []))) })) : []));
+  return { street, halls: halls.sort((a, b) => b.n - a.n).slice(0, 1) };
 }
 
 /** Counts what the page gives to textures, whoever asks for them. */
@@ -103,7 +120,8 @@ for (const name of wanted) {
     console.log(`| ${name} | cannot be made into a place | | | | | |`);
     continue;
   }
-  const insides = largest(name, 6);
+  const insides = only === 'turned' ? [] : largest(name, 6);
+  const full = crowded(name);
   await Promise.all(levels.split(',').map(async (level) => {
     const quality = level as Quality;
     const [triangles, calls] = BUDGET[quality];
@@ -117,10 +135,35 @@ for (const name of wanted) {
     await page.addInitScript(countTextures);
     await page.goto(`${server}/?shot=1&debug=1&ui=0&quality=${quality}&place=${name}&x=${spot.x}&z=${spot.z}`);
     await page.locator('body[data-ready="1"]').waitFor({ timeout: 300_000 });
-    for (const [view, distance, pitch] of [['14.5 m', 14.5, rad(50)], ['60 m', 60, rad(50)], ['level', 30, rad(14)]] as const) say('the fullest street', view, await costAt(page, distance, pitch));
+    if (only !== 'turned') for (const [view, distance, pitch] of [['14.5 m', 14.5, rad(50)], ['60 m', 60, rad(50)], ['level', 30, rad(14)]] as const) say('the fullest street', view, await costAt(page, distance, pitch));
     for (const { building, floor, what } of insides) {
       if (!(await page.evaluate(([b, f]) => window.__debug?.enter(b as number, f as number), [building, floor]))) continue;
       for (const [view, distance] of [['14.5 m', 14.5], ['60 m', 60]] as const) say(what, view, await costAt(page, distance, rad(50)));
+    }
+    // The turned: in the street, and together on a floor.
+    const seen = async (where: string, views: readonly (readonly [string, number, number])[]): Promise<void> => {
+      for (const [view, distance, pitch] of views) {
+        const cost = await costAt(page, distance, pitch);
+        const drawn = await page.evaluate(() => window.__debug?.outbreak()?.drawn ?? 0);
+        say(`${where}, ${drawn} of the turned`, view, cost);
+      }
+    };
+    await page.goto(`${server}/?shot=1&debug=1&ui=0&quality=${quality}&place=${name}&x=${full.street.x}&z=${full.street.z}&after=${AFTER}`);
+    await page.locator('body[data-ready="1"]').waitFor({ timeout: 300_000 });
+    await seen('a street', [['14.5 m', 14.5, rad(50)], ['level', 24, rad(16)], ['60 m', 60, rad(50)]]);
+    for (const { building, floor } of full.halls) {
+      const there = await page.evaluate(([b, f]) => {
+        const debug = window.__debug;
+        if (!debug?.enter(b as number, f as number)) return false;
+        // To where they stand closest, and a noise that calls the others.
+        const own = debug.bodies().filter((o) => o.building === b && o.floor === f);
+        const spot = own.map((o) => ({ ...o, n: own.filter((p) => Math.hypot(p.x - o.x, p.z - o.z) < 16).length })).sort((p, q) => q.n - p.n)[0];
+        if (!spot || !debug.enter(b as number, f as number, spot)) return false;
+        debug.noiseAt('car', spot.x, spot.z);
+        debug.play(14);
+        return true;
+      }, [building, floor]);
+      if (there) await seen(`a hall (building ${building}, floor ${floor})`, [['14.5 m', 14.5, rad(50)], ['30 m', 30, rad(50)]]);
     }
     await page.close();
     for (const line of lines) console.log(line);

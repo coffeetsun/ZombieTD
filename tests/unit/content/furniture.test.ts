@@ -36,7 +36,7 @@ test('there are enough patterns for each kind of room', () => {
 });
 
 test('every kind of thing is used by some pattern or list', async () => {
-  const text = JSON.stringify([PATTERNS, ZONES, KITCHENS_IN, EXTRAS, NEEDS, RANKS, await import('../../../src/content/patterns.ts'), await import('../../../src/content/traces.ts'), HABIT_OF]);
+  const text = JSON.stringify([PATTERNS, ZONES, KITCHENS_IN, EXTRAS, NEEDS, RANKS, await import('../../../src/content/patterns.ts'), await import('../../../src/content/traces.ts'), await import('../../../src/content/aftermath.ts'), HABIT_OF]);
   // Curtains, mats, mirrors and the numbers of doors are put in by rule.
   // Gates, and all that belongs to the bays of a car park, are laid by rule as well.
   const byRule = ['figure-cage', 'gate-ticket', 'fence-glass', 'bay-lines', 'figure-floor', 'arrow-lane', 'column-deck', 'column-block', 'lamp-tube', 'booth-park', 'barrier-up', 'ramp-car', 'ramp-end', 'curtain', 'curtain-slim', 'mirror', 'cabinet-mirror', 'towel-rail', 'heater', 'doormat', 'rug-long', 'figure', 'bath-mat', 'first-aid', 'glass-inner'];

@@ -1,0 +1,85 @@
+import { expect, test } from 'vitest';
+import { runAll } from '../../../src/core/steps.ts';
+import { createInsides } from '../../../src/game/insides.ts';
+import { createOutbreak, meanwhileOf, minutesOf, type Outbreak, outbreakSteps } from '../../../src/game/outbreak.ts';
+import type { Spot } from '../../../src/sim/city/levels.ts';
+import { defaultLook } from '../../../src/sim/person/look.ts';
+import type { Clock } from '../../../src/sim/world/clock.ts';
+import { cityOf } from '../../helpers/city.ts';
+import { placeOf } from '../../helpers/places.ts';
+
+const place = placeOf('shibuya-crossing');
+const city = cityOf('shibuya-crossing');
+const clockAt = (minute: number): Clock => ({ day: 1 + Math.floor(minute / 1440), minute: minute % 1440 });
+const AT: Spot = { x: 200, z: 100, level: 0 };
+function start(clock: Clock, began?: number, kept?: Parameters<typeof createOutbreak>[0]['kept']): Outbreak {
+  const spread = runAll(outbreakSteps(place, 1, clock, kept?.began ?? began));
+  const insides = createInsides(place, city.map, city.doors, 1, undefined, undefined, meanwhileOf(() => spread));
+  insides.settle(AT);
+  return createOutbreak({ spread, insides, outside: city.map, props: city.props, seed: 1, kept, air: () => ({ night: 0, rain: 0 }), look: defaultLook, now: () => 0 });
+}
+const person = (at = AT) => ({ at, speed: 0, crouched: false });
+
+test('the morning is quiet until the minute it begins, and then it goes on with the clock', () => {
+  const began = 9 * 60;
+  const outbreak = start(clockAt(8 * 60), began);
+  outbreak.settle(clockAt(8 * 60), person());
+  expect([outbreak.begun(), outbreak.placed(AT, null, () => 99).length]).toEqual([false, 0]);
+  outbreak.step(1 / 60, clockAt(began - 1), person(), { x: 0, z: 1 }, false);
+  expect(outbreak.crowd?.bodies.length).toBe(0);
+  // Two hours of the game, a minute of it in each frame.
+  for (let m = 0; m <= 120; m++) for (let k = 0; k < 4; k++) outbreak.step(1 / 60, clockAt(began + m), person(), { x: 0, z: 1 }, false);
+  expect(outbreak.begun()).toBe(true);
+  expect(outbreak.spread?.minute).toBeGreaterThan(began + 100);
+  expect(outbreak.crowd?.bodies.length).toBeGreaterThan(3);
+  // The same as when a game is opened at that hour.
+  const later = runAll(outbreakSteps(place, 1, clockAt(began + 120), began));
+  expect([...(outbreak.spread?.turned ?? [])]).toEqual([...later.turned]);
+});
+
+test('what is kept brings everybody back to where they were, and doors as they were left', () => {
+  const now = clockAt(13 * 60);
+  const outbreak = start(now, 540);
+  outbreak.settle(now, person());
+  outbreak.noise('run', AT);
+  for (let n = 0; n < 300; n++) outbreak.step(1 / 60, now, person(), { x: 0, z: 1 }, false);
+  const where = (o: Outbreak) => o.crowd?.bodies.filter((b) => b.state !== 'still').map((b) => `${b.who.id} ${b.at.x.toFixed(1)} ${b.at.z.toFixed(1)}`).sort() ?? [];
+  const before = where(outbreak);
+  expect(before.length).toBeGreaterThan(8);
+  const kept = outbreak.kept();
+  const again = start(now, undefined, { ...JSON.parse(JSON.stringify(kept)), shifts: new Map(kept.shifts) });
+  again.settle(now, person());
+  expect(again.spread?.began).toBe(540);
+  const after = where(again);
+  // Whoever had just lost the way is still there, standing.
+  expect(after.filter((b) => before.includes(b)).length).toBeGreaterThan(before.length * 0.9);
+  expect(new Set(again.crowd?.bodies.map((b) => `${b.origin.from}/${b.origin.nth}`)).size).toBe(again.crowd?.bodies.length);
+});
+
+test('steps, crouching and doors are heard on the meter, which fades', () => {
+  const outbreak = start(clockAt(480), 540);
+  const at = clockAt(481);
+  const go = (speed: number, crouched = false): number => {
+    outbreak.step(1 / 60, at, { at: AT, speed, crouched }, { x: 0, z: 1 }, false);
+    return outbreak.loud();
+  };
+  expect(go(1.4)).toBeCloseTo(3.2);
+  expect(go(3.6)).toBeCloseTo(15);
+  const fading = go(0);
+  expect(fading).toBeLessThan(15);
+  expect(fading).toBeGreaterThan(14);
+  for (let n = 0; n < 90; n++) go(0.7, true);
+  expect(outbreak.loud()).toBeCloseTo(1.2);
+  outbreak.noise('door', AT);
+  expect(outbreak.loud()).toBeCloseTo(7);
+});
+
+test('nobody is there where nothing has happened, and doors work all the same', () => {
+  const insides = createInsides(place, city.map, city.doors, 1);
+  insides.settle(AT);
+  const outbreak = createOutbreak({ spread: null, insides, outside: city.map, props: city.props, seed: 1, air: () => ({ night: 0, rain: 0 }), look: defaultLook });
+  outbreak.settle(clockAt(3000), person());
+  outbreak.step(1 / 60, clockAt(3000), person(), { x: 0, z: 1 }, false);
+  expect([outbreak.begun(), outbreak.crowd, outbreak.slows(1, 0), outbreak.isHunted()]).toEqual([false, null, 1, false]);
+  expect(minutesOf(clockAt(3000))).toBe(3000);
+});

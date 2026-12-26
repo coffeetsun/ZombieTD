@@ -61,6 +61,18 @@ export interface Pose {
   bob: number;
   /** The chest rises this many pixels. */
   breath: number;
+  /** Low on bent knees, for somebody who does not want to be seen. */
+  crouched?: boolean;
+  /** For one of the turned. */
+  turned?: Turned;
+}
+
+/** How one of the turned holds themselves: they drag one leg, their shoulders hang, and their arms come up when they reach. */
+export interface Turned {
+  /** How far their nearer and their further arm is raised before them: 0 hangs, 1 is straight ahead. */
+  arms: readonly [near: number, far: number];
+  /** Where their hands were drawn, for what is on them. */
+  hands: [number, number][];
 }
 
 export interface Person {

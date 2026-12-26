@@ -46,7 +46,7 @@ const held = (f: LiveFloor): HeldFloor => {
 export function sceneIn(place: PlaceFile, at: Spot, { strays, empty, states = new DoorStates() }: Told = {}, city = propsAndMap(place, 1)): Scene {
   const spread = runAll(beginSteps(place, 1));
   if (empty) for (const list of [spread.turned, spread.bitten]) list.fill(0);
-  const insides = createInsides(place, city.map, city.doors, 1, undefined, undefined, { stories: (plan, frame) => storiesOf(spread, plan, frame), power: () => true });
+  const insides = createInsides(place, city.map, city.doors, 1, undefined, undefined, { stories: (plan, frame) => storiesOf(spread, plan, frame), power: () => true, left: () => [] });
   const air: Air = { night: 0, rain: 0 };
   const world: Surroundings = { ways: insides, spread, doors: states, outside: coverOutside(city.map, city.props), floors: () => insides.floors().map(held), air: () => air, player: defaultLook };
   const crowd = new Crowd(world, 1, strays);

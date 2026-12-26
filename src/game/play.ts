@@ -12,14 +12,16 @@ import { createPerson, indoorLight, personLight, type PersonView } from '../rend
 import type { Quality } from '../render/quality.ts';
 import { spread } from '../render/spread.ts';
 import type { Stage } from '../render/stage.ts';
+import { TurnedView } from '../render/turned.ts';
+import { Litter } from '../render/litter.ts';
 import { createPathMark } from '../render/pathMark.ts';
 import { type DoorsRule, outsideOf } from '../sim/building/doors.ts';
 import { footOf, headOf, heightIn } from '../sim/building/house.ts';
 import { freeIn } from '../sim/building/floorWalk.ts';
 import { toDoor, WITHIN } from '../sim/building/passing.ts';
 import { inLift, type Meant, pickInside } from '../sim/building/pickInside.ts';
-import { DoorStates, type KeptDoors } from '../sim/building/shutting.ts';
 import type { Spot } from '../sim/city/levels.ts';
+import type { Someone } from '../sim/zombie/crowd.ts';
 import { doorFinder, type Path } from '../sim/city/path.ts';
 import { doorFor, pick } from '../sim/city/pick.ts';
 import { propSteps } from '../sim/city/props.ts';
@@ -42,7 +44,8 @@ import { lookPanel } from '../ui/lookPanel.ts';
 import { qualityButton } from '../ui/quality.ts';
 import { attachStick, steer, type Stick } from '../ui/stick.ts';
 import { attachTaps } from '../ui/tap.ts';
-import { type Beside, createDoorways } from './doorways.ts';
+import type { Beside } from './doorways.ts';
+import { createOutbreak, type KeptOutbreak, meanwhileOf, type Outbreak, outbreakSteps } from './outbreak.ts';
 import { createInsides, type Insides, type LiveFloor, type Visited } from './insides.ts';
 import { type Calls, createCars, createRide, type Ride } from './lift.ts';
 import { createPlayClock } from './playClock.ts';
@@ -58,6 +61,8 @@ export interface View {
   setOrbit(orbit: Orbit): void;
 }
 
+/** The share of their pace that somebody keeps who crouches. */
+const CROUCHES = 0.5;
 /** Somebody this near to a door goes in when its building is tapped. */
 const AT_DOOR = 2.5;
 
@@ -67,8 +72,16 @@ export interface World {
   walk: Walk;
   time: WorldTime;
   insides: Insides;
-  /** How the doors stand that somebody has touched. */
-  doors: DoorStates;
+  /** What became of the place, and those who turned near the person. */
+  outbreak(): Outbreak;
+  /** Begins it at another minute, counted from the first midnight, as if it had always been so: for looking around by hand. */
+  beginAt(minute: number): void;
+  /** Who of them is on the screen, and how many figures are ready. */
+  drawnOf(): ReturnType<TurnedView['stats']>;
+  /** Whether the person crouches, and changing it. */
+  crouched(): boolean;
+  crouch(on: boolean): void;
+  setQuality(quality: Quality): void;
   /** The door that they can shut or open from where they stand, and doing so. */
   door(): Beside | null;
   turnDoor(): void;
@@ -101,24 +114,34 @@ export interface World {
 export async function openWorld(
   stage: Stage,
   view: View,
-  { place, look, start, quality, seed, clock, visited, doorsRule, doorsKept, onShort = () => undefined }: { place: PlaceFile; doorsRule?: DoorsRule; doorsKept?: KeptDoors; look: Look; start: Spot; visited?: Visited; quality: Quality; seed: number; clock: Clock; onShort?: () => void },
+  { place, look, start, quality, seed, clock, visited, doorsRule, outbreak: own = {}, onShort = () => undefined }: { place: PlaceFile; doorsRule?: DoorsRule; outbreak?: { began?: number; kept?: KeptOutbreak } | null; look: Look; start: Spot; visited?: Visited; quality: Quality; seed: number; clock: Clock; onShort?: () => void },
   onProgress: (share: number) => void,
 ): Promise<World> {
-  const { props, map, doors, cars: bays } = await spread(propSteps(place, seed, doorsRule), (done, total) => onProgress((0.5 * done) / Math.max(1, total)));
-  const insides = createInsides(place, map, doors, seed, visited);
+  const { props, map, doors, cars: bays } = await spread(propSteps(place, seed, doorsRule), (done, total) => onProgress((0.42 * done) / Math.max(1, total)));
+  let counts = own && (await spread(outbreakSteps(place, seed, clock, own.kept?.began ?? own.began), (done, total) => onProgress(0.42 + (0.08 * done) / Math.max(1, total))));
+  const insides = createInsides(place, map, doors, seed, visited, undefined, meanwhileOf(() => counts));
   if (start.inside) insides.settle(start);
-  const walk = createWalk(map, sound(start, insides), undefined, insides);
+  let crouched = false;
+  /** Where they want to go just now: whoever stands there holds them up. */
+  let toward = { x: 0, z: 1 };
+  const walk: Walk = createWalk(map, sound(start, insides), undefined, insides, () => {
+    const slows = outbreak.slows(toward.x, toward.z);
+    return { share: slows * (crouched ? CROUCHES : 1), runs: !crouched && slows > 0.5 };
+  });
+  const startOutbreak = (kept?: KeptOutbreak): Outbreak => createOutbreak({ spread: counts, insides, outside: map, props, seed, kept, air: () => ({ night: city.night(), rain: time.shown().sky.rain }), look: () => shape });
   const city = await buildCity(stage.scene, place, quality, (done, total) => onProgress(0.5 + (0.5 * done) / total), { seed, props, doors, cars: bays });
+  let shape = look;
   let person: PersonView = createPerson(stage.scene, look);
+  let level = quality;
+  let turned = new TurnedView(stage.scene, level, seed);
   const mark = createPathMark(stage.scene);
   const rooms = new InsideView(stage.scene, city);
+  let litter = new Litter(stage.scene, city, level);
   const doorAt = doorFinder(place, doors);
-  const states = new DoorStates(doorsKept);
-  const doorways = createDoorways({ floors: insides.floors, states, noise: () => undefined, others: () => [] });
   /** How the doors of a floor stand, by their places in its plan. */
   const standOf = ({ doors: hung }: LiveFloor) => (door: number) => {
     const d = hung.find((o) => o.door === door);
-    return d === undefined ? null : states.isBroken(d) ? 'broken' : states.isOpen(d) ? 'open' : 'shut';
+    return d === undefined ? null : outbreak.doors.isBroken(d) ? 'broken' : outbreak.doors.isOpen(d) ? 'open' : 'shut';
   };
   const height = (s: Spot): number => heightIn(insides, s);
   const standing = (): { x: number; z: number; y: number } => ({ x: walk.at().x, z: walk.at().z, y: height(walk.at()) });
@@ -128,6 +151,8 @@ export async function openWorld(
   const floorOf = (s: Spot): number | null => (s.inside ? (insides.house(s.inside.building)?.looksAt(s) ?? s.inside.floor) : null);
   view.setOrbit({ ...view.orbit(), target: standing() });
   const time = createWorldTime(clock, seed);
+  let outbreak = startOutbreak(own?.kept);
+  const someone = (): Someone => ({ at: walk.at(), speed: walk.speed(), crouched });
   /** How far the camera was before they went in, and where it is on its way to. */
   let [outdoors, goal, wasIn] = [null as number | null, null as number | null, isIndoors(walk.at())];
   const zoom = (dt: number): void => {
@@ -177,20 +202,25 @@ export async function openWorld(
     time.step(dt);
     const { minute, sky } = time.shown();
     city.setSky(sky, minute);
-    person.setLight(walk.at().inside ? indoorLight(personLight(sky), city.night()) : personLight(sky), walk.at().inside ? 0 : city.night());
+    const [outside, within] = [personLight(sky), indoorLight(personLight(sky), city.night())];
+    person.setLight(walk.at().inside ? within : outside, walk.at().inside ? 0 : city.night());
+    turned.setLight(outside, within, city.night());
+    litter.setLight(outside, city.night());
+    toward = way.dx !== 0 || way.dz !== 0 ? { x: way.dx, z: way.dz } : walk.heading();
     if (riding) go(riding, dt);
     else walk.step(dt, way);
     // Whoever steers has changed their mind.
-    if (way.dx !== 0 || way.dz !== 0) doorways.want(null);
-    doorways.step(walk.at(), walk.heading(), walk.speed(), walk.busy());
+    if (way.dx !== 0 || way.dz !== 0) outbreak.doorways.want(null);
     const rider = walk.at().inside;
     cars.step(settle ? 1e6 : Math.min(dt, LONGEST), calling(walk.at()), riding && rider ? { building: rider.building, core: riding.core, at: riding.at() } : null);
     if (sure) insides.settle(walk.at());
     else insides.update(walk.at());
+    if (settle) outbreak.settle(time.clock(), someone());
+    else outbreak.step(Math.min(dt, LONGEST), time.clock(), someone(), walk.heading(), walk.busy());
     zoom(Math.min(dt, LONGEST));
     const [spot, at, floor] = [walk.at(), standing(), floorOf(walk.at())];
     view.setOrbit(followStep(view.orbit(), at, Math.min(dt, LONGEST)));
-    person.place(at, walk.heading(), walk.speed(), dt, view.orbit());
+    person.place(at, walk.heading(), walk.speed(), dt, view.orbit(), crouched);
     const path = walk.path();
     // Only as far as it can be seen: the rest is on other floors.
     const atStreet = (p: Spot, on: number | null): boolean => !p.inside || (on === 0 && !isIndoors(p));
@@ -199,6 +229,8 @@ export async function openWorld(
     mark.update(dt, view.orbit().distance);
     rooms.update(insides.floors(), stage.camera.position, { ...at, inside: spot.inside && floor !== null ? { building: spot.inside.building, floor } : null }, settle ? Infinity : dt, { car: carAt, riding: riding?.core ?? null }, standOf);
     city.update(stage.camera, at, settle ? Infinity : dt);
+    litter.update((floor ?? 0) < 0 ? null : outbreak.lying(at, litter.within), at);
+    turned.update(outbreak.placed(spot, floor, city.topOf), at, stage.camera, view.orbit(), dt, settle || sure);
   };
   const found = ({ reached }: Path): void => {
     if (!reached) onShort();
@@ -208,11 +240,11 @@ export async function openWorld(
     const [here, live] = [walk.at(), insides.floors().find((f) => f.building === building && f.floor === floor)];
     const d = live?.doors.find((o) => o.door === door);
     if (!d) return;
-    if (toDoor(d, here.x, here.z) <= WITHIN) return void doorways.toggle(d, here);
+    if (toDoor(d, here.x, here.z) <= WITHIN) return void outbreak.doorways.toggle(d, here);
     // On their side of it, a step before it.
     const side = (here.x - d.x) * d.nx + (here.z - d.z) * d.nz < 0 ? -1 : 1;
     walk.send({ x: d.x + d.nx * side * 0.8, z: d.z + d.nz * side * 0.8, level: 0, inside: { building, floor, stair: null } }, { run, found });
-    doorways.want(d);
+    outbreak.doorways.want(d);
   };
   /** The way to what somebody inside pointed at. */
   const goTo = (meant: Meant, building: number, floor: number, run: boolean): void => {
@@ -228,11 +260,29 @@ export async function openWorld(
     walk,
     time,
     insides,
-    doors: states,
-    door: () => (riding ? null : doorways.beside(walk.at())),
+    outbreak: () => outbreak,
+    beginAt(minute) {
+      counts = runAll(outbreakSteps(place, seed, time.clock(), minute));
+      outbreak = startOutbreak();
+      insides.forget();
+      frame(0, { dx: 0, dz: 0 }, true);
+    },
+    drawnOf: () => turned.stats(),
+    crouched: () => crouched,
+    crouch: (on) => void (crouched = on),
+    setQuality(next) {
+      city.setQuality(next);
+      if (next === level) return;
+      level = next;
+      turned.dispose();
+      turned = new TurnedView(stage.scene, level, seed);
+      litter.dispose();
+      litter = new Litter(stage.scene, city, level);
+    },
+    door: () => (riding ? null : outbreak.doorways.beside(walk.at())),
     turnDoor() {
-      const beside = riding ? null : doorways.beside(walk.at());
-      if (beside) doorways.toggle(beside.door, walk.at());
+      const beside = riding ? null : outbreak.doorways.beside(walk.at());
+      if (beside) outbreak.doorways.toggle(beside.door, walk.at());
     },
     floor: () => floorOf(walk.at()),
     drawnFloors: () => rooms.stats().floors,
@@ -263,16 +313,16 @@ export async function openWorld(
       riding = { ...createRide(at.inside.floor, floor), core: core.id };
     },
     sendInto(building, floor, x, z) {
-      doorways.want(null);
+      outbreak.doorways.want(null);
       walk.send({ x, z, level: 0, inside: { building, floor, stair: null } }, { found });
     },
     sendTo(x, z, level = 0, run = false) {
-      doorways.want(null);
+      outbreak.doorways.want(null);
       walk.send({ x, z, level }, { doorAt, found, run });
     },
     sendToSeen(right, up, run) {
       if (riding) return;
-      doorways.want(null);
+      outbreak.doorways.want(null);
       const { position } = stage.camera;
       const to = new Vector3(right, up, 0.5).unproject(stage.camera);
       const here = walk.at();
@@ -295,12 +345,15 @@ export async function openWorld(
     },
     setLook(next) {
       person.dispose();
+      shape = next;
       person = createPerson(stage.scene, next);
       frame(0, { dx: 0, dz: 0 });
     },
     frame: (dt, way, sure) => frame(dt, way, false, sure),
     dispose() {
       mark.dispose();
+      turned.dispose();
+      litter.dispose();
       rooms.dispose();
       person.dispose();
       city.dispose();
@@ -453,7 +506,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   const level =
     world &&
     qualityButton(deps.quality, (quality) => {
-      world?.city.setQuality(quality);
+      world?.setQuality(quality);
       deps.setQuality(quality);
     });
   // Until there are mirrors and wardrobes. The person stands behind the screen, and the picture rests.
@@ -510,12 +563,16 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   let lastSeen = save.playedSeconds;
   const lift = world && liftPanel((floor) => world?.ride(floor));
   if (lift) ui.append(lift.element);
-  const thumb = world && actions({ door: () => world?.turnDoor() });
+  const crouch = (): void => world?.crouch(!world.crouched());
+  const thumb = world && actions({ door: () => world?.turnDoor(), crouch });
   if (thumb) ui.append(thumb.element);
-  /** On a PC: F shuts or opens the door beside them. */
+  /** Whether they know that it has begun. */
+  let told = world?.outbreak().begun() ?? true;
+  /** On a PC: F shuts or opens the door beside them, C crouches and gets up again. */
   const onKey = (e: KeyboardEvent): void => {
     if (over || !world || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'KeyF') world.turnDoor();
+    else if (e.code === 'KeyC') crouch();
   };
   window.addEventListener('keydown', onKey);
 
@@ -529,7 +586,12 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
       frame(dt, steer(stick.read(), view.orbit().yaw));
       lift?.show(world?.lift() ?? null, world?.rides() ?? null);
       const door = world?.door() ?? null;
-      thumb?.show({ door: door && { open: door.open, free: door.free } });
+      const outbreak = world?.outbreak();
+      thumb?.show({ door: door && { open: door.open, free: door.free }, crouched: world?.crouched() ?? false, loud: outbreak?.loud() ?? 0 });
+      if (outbreak && !told && outbreak.begun()) {
+        told = true;
+        notify(S.itBegins);
+      }
       const seconds = clock.seconds(performance.now());
       tick(seconds, steppedOn());
       if (remindNow(backup, lastSeen, seconds)) note?.show(hoursSince(backup, seconds));

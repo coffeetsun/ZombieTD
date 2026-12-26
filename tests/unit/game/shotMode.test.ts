@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { parseShot } from '../../../src/game/shotMode.ts';
 import { rad } from '../../../src/render/orbit.ts';
 
-const DEFAULTS = { yaw: 0.6, pitch: rad(50), distance: 14.5, quality: 'high', ui: true, place: null, x: 0, z: 0, at: false, building: null, floor: 0, doors: 4, hour: 12, weather: 'clear' };
+const DEFAULTS = { yaw: 0.6, pitch: rad(50), distance: 14.5, quality: 'high', ui: true, place: null, x: 0, z: 0, at: false, building: null, floor: 0, doors: 4, hour: 12, weather: 'clear', after: null };
 
 test('the city of an older save', () => {
   expect(parseShot('?shot=1&doors=2')?.doors).toBe(2);
@@ -42,4 +42,10 @@ test('the hour and the weather, with junk left out', () => {
   expect(parseShot('?shot=1&hour=99&weather=snow')).toMatchObject({ hour: 24, weather: 'clear' });
   expect(parseShot('?shot=1&hour=-3&weather=')).toMatchObject({ hour: 0, weather: 'clear' });
   expect(parseShot('?shot=1&hour=noon')).toMatchObject({ hour: 12 });
+});
+
+test('hours since it began ask for the outbreak, and nothing else does', () => {
+  expect(parseShot('?shot=1&place=levittown&after=6')?.after).toBe(6);
+  expect(parseShot('?shot=1&place=levittown&after=-3')?.after).toBe(0);
+  expect(parseShot('?shot=1&place=levittown')?.after).toBeNull();
 });

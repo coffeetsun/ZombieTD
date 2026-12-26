@@ -9,7 +9,7 @@ import type { Pools } from '../../sim/building/pools.ts';
 import { PANE_SIZE, type Sunspots } from '../../sim/building/sunspots.ts';
 import { beamMaterial, buildingMaterial, footMaterial, furnitureMaterial, type Inner, lampMaterial, roomMaterial } from '../city/material.ts';
 import type { Quality } from '../quality.ts';
-import { Furniture, type Laid, layOut, LIES, nothingLaid } from './furniture.ts';
+import { Furniture, type Laid, layOut, LIES, lyingGeometry, nothingLaid } from './furniture.ts';
 import type { Standing } from '../../sim/building/insideMesh.ts';
 import { hangingToCut, wallsToCut, WallLevels, WHOLE } from './cut.ts';
 import { DoorLeaves, InnerLeaves, NOBODY_ASKS, type Stand } from './doors.ts';
@@ -25,6 +25,8 @@ export interface FloorToDraw {
   stairs: Part | null;
   cores: readonly Core[];
   things: readonly Placed[];
+  /** What lies about on it since the outbreak. */
+  left?: readonly Placed[];
   /** For each room the share of lit windows in the city from which on its lamps are lit. */
   lamps: readonly number[];
   /** Where the lamps of its large halls shine. */
@@ -100,6 +102,7 @@ class FloorView {
   private readonly materials: THREE.Material[];
   readonly data: FloorToDraw;
   private readonly furniture: Furniture;
+  private readonly left: THREE.Mesh | null;
   /** What stands higher than a cut wall or hangs, and which wall each of it has behind it. */
   private readonly laid: Laid;
   /** Walls, and after them what is high. */
@@ -168,6 +171,7 @@ class FloorView {
     }
     this.furniture = new Furniture(this.laid.things, materials);
     this.group.add(this.furniture.group);
+    this.left = data.left && data.left.length > 0 ? add(lyingGeometry(data.left, this.laid.things), things) : null;
     this.takeIn();
   }
 
@@ -217,6 +221,7 @@ class FloorView {
       this.inner.update(at, dt, stand);
     }
     this.furniture.group.visible = !below;
+    if (this.left) this.left.visible = !below;
     if (this.beams) this.beams.visible = !below && quality !== 'low' && this.light.uBeam.value.r > 0.01;
     if (!below) this.furniture.update(at, camera.distanceTo(new THREE.Vector3(at.x, at.y, at.z)), quality, night, dt === Infinity);
   }
@@ -255,7 +260,7 @@ class FloorView {
 
   dispose(): void {
     this.stairTexture.dispose();
-    for (const m of [this.rooms, this.shell, this.stairs, this.beams]) m?.geometry.dispose();
+    for (const m of [this.rooms, this.shell, this.stairs, this.beams, this.left]) m?.geometry.dispose();
     this.street?.dispose();
     this.lifts?.dispose();
     this.signs?.dispose();

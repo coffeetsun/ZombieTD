@@ -24,7 +24,7 @@ export interface Counts {
   /** Of each: how many went away from here, and how many died here. */
   left: Int32Array;
   died: Int32Array;
-  /** Homes that hold or held somebody who turned there. */
+  /** Of a building the homes that hold or held somebody who turned there, and of a stretch of street how many were bitten on it. */
   hit: Int32Array;
 }
 
@@ -240,6 +240,7 @@ class Mover {
       for (let k = 0; k < fallen; k++) {
         const node = this.houses + this.onward(street);
         s.bitten[node] = (s.bitten[node] as number) + 1;
+        s.hit[node] = (s.hit[node] as number) + 1;
       }
       s.gone += count - local - dead - fallen;
     } else s.gone += count - local - dead;
@@ -267,6 +268,7 @@ class Mover {
     if (street >= 0 && luck.next() < ON_THE_WAY.falls) {
       const node = this.houses + this.onward(street);
       s.bitten[node] = (s.bitten[node] as number) + 1;
+      s.hit[node] = (s.hit[node] as number) + 1;
     } else if (home === undefined) s.gone++;
     else {
       s.bitten[home] = (s.bitten[home] as number) + 1;
@@ -299,6 +301,7 @@ class Mover {
     const dead = some(luck, caught, DIES);
     s.living[i] = living - caught;
     s.bitten[i] = (s.bitten[i] as number) + caught - dead;
+    if (i >= this.houses) s.hit[i] = (s.hit[i] as number) + caught - dead;
     s.died[i] = (s.died[i] as number) + dead;
     s.dead += dead;
   }

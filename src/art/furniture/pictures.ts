@@ -1,5 +1,6 @@
 import { THING_TILES, type ThingTile } from '../../content/surfaces.ts';
 import { TILE, type Tile } from '../surfaces/tile.ts';
+import { AFTERMATH_PICTURES } from './pictures/aftermath.ts';
 import { BLOCK_PICTURES } from './pictures/block.ts';
 import { DOOR_PICTURES } from './pictures/doors.ts';
 import { GOODS_PICTURES } from './pictures/goods.ts';
@@ -19,7 +20,7 @@ import { TERMINAL_PICTURES } from './pictures/terminal.ts';
 import { WORKS_PICTURES } from './pictures/works.ts';
 
 /** The faces of all furniture. They are drawn in `src/art/furniture/pictures/`, one file for each subject, and packed into tiles by size here. */
-const PICTURES = { ...HOME_PICTURES, ...BLOCK_PICTURES, ...DOOR_PICTURES, ...GOODS_PICTURES, ...SHOP_PICTURES, ...WARD_PICTURES, ...STATION_PICTURES, ...OFFICE_PICTURES, ...SCHOOL_PICTURES, ...HOTEL_PICTURES, ...MALL_PICTURES, ...WORKS_PICTURES, ...TERMINAL_PICTURES, ...PUBLIC_PICTURES, ...SMALL_PICTURES, ...TRACE_PICTURES } satisfies Record<string, Picture>;
+const PICTURES = { ...HOME_PICTURES, ...BLOCK_PICTURES, ...DOOR_PICTURES, ...GOODS_PICTURES, ...SHOP_PICTURES, ...WARD_PICTURES, ...STATION_PICTURES, ...OFFICE_PICTURES, ...SCHOOL_PICTURES, ...HOTEL_PICTURES, ...MALL_PICTURES, ...WORKS_PICTURES, ...TERMINAL_PICTURES, ...PUBLIC_PICTURES, ...SMALL_PICTURES, ...TRACE_PICTURES, ...AFTERMATH_PICTURES } satisfies Record<string, Picture>;
 
 export type PictureId = keyof typeof PICTURES;
 export type Region = readonly [x: number, y: number, w: number, h: number];

@@ -58,6 +58,8 @@ export interface LiveFloor {
   frame: Frame;
   /** The doors on it that can be shut. */
   doors: readonly HungDoor[];
+  /** What lies about on it since it began. */
+  left: readonly Placed[];
 }
 
 /** The floors that are there when this one is looked at: it, the one above and the one below. */
@@ -68,6 +70,8 @@ export interface Insides extends Ways {
   update(at: Spot): void;
   /** Makes everything that is needed here at once: for stills, and when a save is opened. */
   settle(at: Spot): void;
+  /** Lets go of every floor that is there, so that doors are found again as things stand now. */
+  forget(): void;
   /** Every floor that can be drawn just now. */
   floors(): readonly LiveFloor[];
   /** Every floor that somebody has stepped onto, for the save. */
@@ -82,8 +86,10 @@ export interface Insides extends Ways {
 export interface Meanwhile {
   stories(plan: FloorPlan, frame: Frame): Stories;
   power(): boolean;
+  /** What lies on a floor because of it. */
+  left(plan: FloorPlan, frame: Frame, map: WalkMap, stories: Stories): readonly Placed[];
 }
-const NOTHING: Meanwhile = { stories: () => QUIET, power: () => true };
+const NOTHING: Meanwhile = { stories: () => QUIET, power: () => true, left: () => [] };
 
 /** What the save keeps of insides. */
 export type Visited = Pick<Save, 'floors' | 'stairs'>;
@@ -164,10 +170,13 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     const pools = yield* poolsOf(plan, lamps);
     const sunspots = floor < 0 ? null : yield* sunspotSteps(place, h.house.frame, plan, windowsOf(h.house.frame, plan));
     yield { done: 0, total: 1 };
-    const hung = doorsOf(plan, h.house.frame, seed, mesh.hung, meanwhile.stories(plan, h.house.frame), meanwhile.power());
+    const stories = meanwhile.stories(plan, h.house.frame);
+    const hung = doorsOf(plan, h.house.frame, seed, mesh.hung, stories, meanwhile.power());
+    const map = h.house.mapOf({ building, floor, stair: null });
+    const left = map ? meanwhile.left(plan, h.house.frame, map, stories) : [];
     // While this waited somebody went away, and the plan was let go of. It begins again.
     if (h.house.known(floor) !== plan) return;
-    h.live.set(floor, { building, floor, base: storey.base, top: storey.base + storey.height, mesh, stairs: stairsMesh(h.house.frame, storey), cores: h.house.frame.cores, things: h.house.things(floor), lamps, pools, sunspots, frame: h.house.frame, doors: hung });
+    h.live.set(floor, { building, floor, base: storey.base, top: storey.base + storey.height, mesh, stairs: stairsMesh(h.house.frame, storey), cores: h.house.frame.cores, things: h.house.things(floor), lamps, pools, sunspots, frame: h.house.frame, doors: hung, left });
     list = null;
   }
 
@@ -300,6 +309,11 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     settle: (at) => {
       // Once for the house, and again for the floors that it turns out to have.
       for (let i = 0; i < 3; i++) update(at, () => false);
+    },
+    forget() {
+      for (const h of held.values()) h?.live.clear();
+      begun.clear();
+      list = null;
     },
     visited: () => visited,
     steppedOn: () => steppedOn,

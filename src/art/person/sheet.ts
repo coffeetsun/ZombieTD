@@ -37,10 +37,34 @@ function cellOf(person: Person, row: number, col: number): Uint8Array {
   return cell.slots;
 }
 
+/** The columns of somebody who crouches: standing still, and four of walking. The rows are those of the sheet. */
+export const CROUCHED = { still: 1, walk: 4 } as const;
+/** How far their body is lowered, in pixels: their head is then at the height of a table with something on it. */
+const LOWERED = 15;
+
+/** One drawing of somebody low on bent knees. */
+function crouchedCell(person: Person, row: number, col: number): Uint8Array {
+  const cell = new Pixels(W, H);
+  const moving = col >= CROUCHED.still;
+  const stride = moving ? ((col - CROUCHED.still) / CROUCHED.walk) * Math.PI * 2 : 0;
+  const pose: Pose = { stride, moving, running: false, crouched: true, bob: LOWERED + (moving && col % 2 === 0 ? -1 : 0), breath: 0 };
+  if (row === 2) fromSide(cell, person, pose);
+  else if (row > 2) fromCorner(cell, person, pose, row === 4);
+  else fromFront(cell, person, pose, row === 1);
+  if (row > 1) lean(cell, row === 2 ? 0.16 : 0.1, 60);
+  cell.outline(NOSE);
+  return cell.slots;
+}
+
+/** Every drawing of one person who crouches. */
+export function drawCrouched(look: Look): Pick<Sheet, 'width' | 'height' | 'pixels' | 'cell' | 'rows'> {
+  return lay(look, CROUCHED.still + CROUCHED.walk, crouchedCell);
+}
+
 /** A runner leans into the way they go. */
-function lean(c: Pixels, share: number): void {
-  for (let y = 0; y < 50; y++) {
-    const by = Math.round((50 - y) * share);
+function lean(c: Pixels, share: number, from = 50): void {
+  for (let y = 0; y < from; y++) {
+    const by = Math.round((from - y) * share);
     for (let x = W - 1; x >= 0; x--) c.slots[y * W + x] = x - by >= 0 ? (c.slots[y * W + x - by] as number) : 0;
   }
 }
@@ -54,9 +78,13 @@ export function drawCell(look: Look, row: number, col: number): Uint8ClampedArra
 }
 
 export function drawSheet(look: Look): Sheet {
+  return { ...lay(look, IDLE + WALK + RUN, cellOf), idle: IDLE, walk: WALK, run: RUN };
+}
+
+/** So many columns of drawings of one person beside each other, a row for each way they face. */
+function lay(look: Look, cols: number, draw: (person: Person, row: number, col: number) => Uint8Array): Pick<Sheet, 'width' | 'height' | 'pixels' | 'cell' | 'rows'> {
   const person = personOf(look);
   const palette = paletteOf(look);
-  const cols = IDLE + WALK + RUN;
   const width = W * cols;
   const height = H * ROWS.length;
   const pixels = new Uint8ClampedArray(width * height * 4);
@@ -65,9 +93,9 @@ export function drawSheet(look: Look): Sheet {
   const inks = new Uint32Array(new Uint8ClampedArray(palette.flatMap((c, i) => [...c, i === 0 ? 0 : 255])).buffer);
   for (let row = 0; row < ROWS.length; row++) {
     for (let col = 0; col < cols; col++) {
-      const slots = cellOf(person, row, col);
+      const slots = draw(person, row, col);
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) whole[(row * H + y) * width + col * W + x] = inks[slots[y * W + x] as number] as number;
     }
   }
-  return { width, height, pixels, cell: { w: W, h: H }, rows: ROWS, idle: IDLE, walk: WALK, run: RUN };
+  return { width, height, pixels, cell: { w: W, h: H }, rows: ROWS };
 }

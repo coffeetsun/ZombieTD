@@ -213,6 +213,11 @@ export class Crowd {
     this.gone.clear();
   }
 
+  /** Where one of them is just now, for whoever draws them. */
+  where(b: Body): { x: number; z: number } {
+    return shownAt(b, this.time);
+  }
+
   /** Looks at who is near at once, as when a game is opened. */
   settle(person: Someone): void {
     this.person = person;
@@ -292,6 +297,7 @@ export class Crowd {
       if (count !== undefined && b.origin.nth >= count && b.state === 'still' && !this.gone.has(b) && !this.inView(b.at)) this.drop(b);
     }
     this.clear();
+    this.makeRoom(wants.filter((w) => w.far === 0).reduce((sum, w) => sum + w.count, 0));
     this.strays = this.strays.filter((s) => {
       const where = whereOf(s.at);
       if (room <= 0 || this.bodies.length >= NEAR.most || away(s.at) > NEAR.within || (where !== OUT && !this.floors.has(where))) return true;
@@ -317,6 +323,20 @@ export class Crowd {
       }
     }
     if (this.found.size > 300) this.found.clear();
+  }
+
+  /** Whoever is on the floors around the person comes before those in the streets below, of whom the furthest go. */
+  private makeRoom(own: number): void {
+    const { at } = this.person;
+    if (!at.inside) return;
+    const others = this.bodies.filter((b) => !b.at.inside && !b.climb);
+    const spare = NEAR.most - this.bodies.length;
+    const there = this.bodies.length - others.length;
+    const wanted = Math.min(own - there, NEAR.most) - spare;
+    if (wanted <= 0) return;
+    const off = (b: Body): number => Math.hypot(b.at.x - at.x, b.at.z - at.z);
+    for (const b of others.sort((p, q) => off(q) - off(p)).slice(0, wanted)) this.fold(b);
+    this.clear();
   }
 
   /** Whether the person could see something appear there. */

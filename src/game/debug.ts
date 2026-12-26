@@ -1,4 +1,6 @@
+import type { NoiseKind } from '../content/zombies.ts';
 import type { Orbit } from '../render/orbit.ts';
+import type { State } from '../sim/zombie/body.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import type { Path } from '../sim/city/path.ts';
 import type { Stage } from '../render/stage.ts';
@@ -33,6 +35,15 @@ export interface Debug {
   doors(): { name: string; kind: string; x: number; z: number; open: boolean; broken: boolean }[];
   /** Shuts or opens the door they stand beside, as its button does. */
   turnDoor(): void;
+  /** The outbreak: the minutes from the first midnight at which it begins and that it is now, how many have turned in the whole place, who of them is near by what they are about, and who is drawn. Null where there is none. */
+  outbreak(): { begins: number; now: number; turned: number; near: Partial<Record<State, number>>; reaching: number; drawn: number; figures: number } | null;
+  /** Everybody of the turned who is near: where, on which floor (null outside), and what they are about. */
+  bodies(): { x: number; z: number; floor: number | null; building: number | null; state: State }[];
+  /** Begins it at another minute, as if it had always been so. */
+  beginAt(minute: number): void;
+  /** Makes a noise at a spot, as if the person had made it there. */
+  noiseAt(kind: NoiseKind, x: number, z: number): void;
+  crouch(on: boolean): void;
   /** What is left of their way, or null. */
   path(): Path | null;
   /** Plays so many seconds at once with nobody steering, and draws the last of them. */

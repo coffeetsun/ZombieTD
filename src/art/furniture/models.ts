@@ -11,6 +11,7 @@ import { SHELF_MODELS } from './models/shelves.ts';
 import { FOOD_MODELS, SHOP_MODELS, WORK_MODELS } from './models/shop.ts';
 import { SMALL_MODELS } from './models/small.ts';
 import { STATION_MODELS } from './models/station.ts';
+import { AFTERMATH_MODELS } from './models/aftermath.ts';
 import { TRACE_MODELS } from './models/traces.ts';
 import { WARD_MODELS } from './models/ward.ts';
 import { TERMINAL_MODELS } from './models/terminal.ts';
@@ -20,10 +21,10 @@ import { type Model, Shape } from './shape.ts';
 export type { Model } from './shape.ts';
 
 /** How every piece is built: in `src/art/furniture/models/`, one file for each subject. */
-const MODELS: Record<PieceId, Build> = { ...HOME_MODELS, ...BLOCK_MODELS, ...SHELF_MODELS, ...SHOP_MODELS, ...FOOD_MODELS, ...WORK_MODELS, ...WARD_MODELS, ...STATION_MODELS, ...OFFICE_MODELS, ...SCHOOL_MODELS, ...HOTEL_MODELS, ...MALL_MODELS, ...WORKS_MODELS, ...TERMINAL_MODELS, ...PUBLIC_MODELS, ...SMALL_MODELS, ...TRACE_MODELS };
+const MODELS: Record<PieceId, Build> = { ...HOME_MODELS, ...BLOCK_MODELS, ...SHELF_MODELS, ...SHOP_MODELS, ...FOOD_MODELS, ...WORK_MODELS, ...WARD_MODELS, ...STATION_MODELS, ...OFFICE_MODELS, ...SCHOOL_MODELS, ...HOTEL_MODELS, ...MALL_MODELS, ...WORKS_MODELS, ...TERMINAL_MODELS, ...PUBLIC_MODELS, ...SMALL_MODELS, ...TRACE_MODELS, ...AFTERMATH_MODELS };
 
 /** Pieces that look different, and not only have another colour, by their finish. */
-const VARIED: ReadonlySet<string> = new Set(['picture', 'picture-tall', 'figure', 'sign-aisle', 'chiller', 'chiller-open', 'rail-straight', 'rail-round', 'rail-wall', 'figure-floor', 'figure-cage', 'post-bay', 'plinth-vase', 'case-show', 'painting-large', 'painting-tall', ...Object.keys(SHELF_MODELS)]);
+const VARIED: ReadonlySet<string> = new Set(['picture', 'picture-tall', 'figure', 'sign-aisle', 'chiller', 'chiller-open', 'rail-straight', 'rail-round', 'rail-wall', 'figure-floor', 'figure-cage', 'post-bay', 'plinth-vase', 'case-show', 'stain-pool', 'stain-drops', 'stain-smear', 'stain-steps', 'painting-large', 'painting-tall', ...Object.keys(SHELF_MODELS)]);
 const made = new Map<string, Model>();
 
 /** The model of a piece in a finish. Made once. */

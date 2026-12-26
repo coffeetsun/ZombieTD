@@ -3,36 +3,71 @@ import { head } from './head.ts';
 import { between, type Pixels, type Ramp, type Row, type Spot } from './pixels.ts';
 import { BAG, GOLD, LEGS, MIDDLE, PACK, type Person, type Pose, SHIRT, SHOE, SKIN, SOLE, TOP, WHITE } from './slots.ts';
 
+/** How far the turned step, as a share of a walk, and how far they drag the other leg behind. */
+const [SHUFFLE, DRAGGED] = [0.62, 0.3];
+/** Whole pixels that their head hangs lower between the shoulders, and the shoulders themselves. */
+export const [HANGS, SLUMPS] = [3, 1];
+
+/** An arm of one of the turned from its shoulder: raised so far, `out` is the way before them across the picture. `toward` is how much of it comes toward the camera. */
+function reaching(shoulder: Spot, raised: number, out: number, toward: number, aside: number): [elbow: Spot, hand: Spot] {
+  const a = raised * 1.5;
+  const elbow: Spot = [shoulder[0] + out * Math.sin(a) * 8.4 + aside, shoulder[1] + Math.cos(a) * 8.4 + Math.sin(a) * toward * 2.4];
+  // The hand hangs a little from the wrist.
+  const b = Math.max(0.06, a * 1.02 - 0.05);
+  return [elbow, [elbow[0] + out * Math.sin(b) * 8.2 - aside * 0.5, elbow[1] + Math.cos(b) * 8 + Math.sin(b) * toward * 2.6]];
+}
+
 /** Toward the camera, or away from it. */
 export function fromFront(c: Pixels, p: Person, pose: Pose, away: boolean): void {
   const { build } = p;
   const y = (v: number): number => v + pose.bob;
   const up = -pose.breath;
+  const { turned } = pose;
   const swing = pose.moving ? Math.sin(pose.stride) : 0;
   const thick = build.limb;
   if (p.pack && !away) c.slab([[y(25), MIDDLE - build.shoulder - 1.6, MIDDLE + build.shoulder + 1.6], [y(41), MIDDLE - build.shoulder - 1.6, MIDDLE + build.shoulder + 1.6]], PACK);
 
   const apart = build.hip * 0.52;
-  for (const side of [-1, 1]) {
-    // The leg that comes forward is lifted, and so looks a little shorter.
-    const lift = Math.max(0, swing * side * (away ? -1 : 1)) * (pose.running ? 11 : 5);
-    const hip: Spot = [MIDDLE + side * apart, y(46)];
-    const knee: Spot = [MIDDLE + side * (apart + 0.4), 56 + pose.bob / 2 - lift * 0.35];
-    const foot: Spot = [knee[0], 65 - lift];
-    legs(c, p, hip, knee, foot, thick);
-    const [fx, fy] = foot;
-    c.slab(
-      p.boots
-        ? [[fy - 1, fx - 4 * thick, fx + 4 * thick], [fy + 3, fx - 4.6, fx + 4.6], [fy + 6, fx - 4.5, fx + 4.5]]
-        : [[fy + 1, fx - 3.6, fx + 3.6], [fy + 3, fx - 4.2, fx + 4.2], [fy + 6, fx - 4.2, fx + 4.2]],
-      SHOE,
-    );
-    const [sx, sy] = [Math.round(fx), Math.round(fy)];
-    laces(c, p, sx, sy, away);
-    c.dot(SOLE, ...between([sx - 4, sy + 5], [sx + 3, sy + 5]));
-  }
+  const both = (): void => {
+    for (const side of [-1, 1]) {
+      // The leg that comes forward is lifted, and so looks a little shorter.
+      const lift = Math.max(0, swing * side * (away ? -1 : 1)) * (pose.running ? 11 : turned ? (side < 0 ? 3.4 : 1.2) : pose.crouched ? 3 : 5);
+      const hip: Spot = [MIDDLE + side * apart, y(46)];
+      const knee: Spot = pose.crouched ? [MIDDLE + side * (apart + 3.4), 56 - lift * 0.5] : [MIDDLE + side * (apart + 0.4), 56 + pose.bob / 2 - lift * 0.35];
+      const foot: Spot = [pose.crouched ? MIDDLE + side * (apart + 1.4) : knee[0], 65 - lift];
+      legs(c, p, hip, knee, foot, thick);
+      const [fx, fy] = foot;
+      c.slab(
+        p.boots
+          ? [[fy - 1, fx - 4 * thick, fx + 4 * thick], [fy + 3, fx - 4.6, fx + 4.6], [fy + 6, fx - 4.5, fx + 4.5]]
+          : [[fy + 1, fx - 3.6, fx + 3.6], [fy + 3, fx - 4.2, fx + 4.2], [fy + 6, fx - 4.2, fx + 4.2]],
+        SHOE,
+      );
+      const [sx, sy] = [Math.round(fx), Math.round(fy)];
+      laces(c, p, sx, sy, away);
+      c.dot(SOLE, ...between([sx - 4, sy + 5], [sx + 3, sy + 5]));
+    }
+  };
+  both();
 
-  for (const side of [-1, 1]) {
+  /** Arms that come toward the camera are drawn over the chest. */
+  const turnedArms = (): void => {
+    for (const side of [-1, 1]) {
+      const raised = turned?.arms[side < 0 ? 0 : 1] ?? 0;
+      const shoulder: Spot = [MIDDLE + side * (build.shoulder + 0.2), y(28) + up + SLUMPS + (side > 0 ? 0.8 : 0)];
+      const [elbow, hand] = reaching(shoulder, raised, -side * 0.07, away ? -0.45 : 1, side * (1.6 - raised * 0.7));
+      arm(c, p, shoulder, elbow, hand, thick * (away ? 1 : 1 + raised * 0.18), false);
+      if (!away && raised > 0.6) {
+        // An open hand that comes toward whoever looks: the palm, and the shade between its fingers.
+        const [hx, hy] = [Math.round(hand[0]), Math.round(hand[1] + 2)];
+        c.oval(hx, hy, 3.6 * thick, 3.9 * thick, SKIN);
+        c.dot(SKIN[0], [hx - 1, hy + 2], [hx - 1, hy + 3], [hx + 1, hy + 2], [hx + 1, hy + 3]);
+      }
+      turned?.hands.push([hand[0], hand[1]]);
+    }
+  };
+  if (turned && away) turnedArms();
+  for (const side of turned ? [] : [-1, 1]) {
     const w = swing * side * (away ? -1 : 1);
     const shoulder: Spot = [MIDDLE + side * (build.shoulder + 0.4), y(28) + up];
     const elbow: Spot = [MIDDLE + side * (build.shoulder + 2.6), y(36.5) + w * 0.8];
@@ -63,8 +98,11 @@ export function fromFront(c: Pixels, p: Person, pose: Pose, away: boolean): void
   if (away) topFromBehind(brush, p, y, up, long);
   else topFromFront(brush, p, y, up, long);
   if (p.pack) (away ? packFromBehind : straps)(brush, p, y, up);
+  // Their knees are before them.
+  if (pose.crouched && !away) both();
   if (p.bag) bagFromFront(c, p, y, up, away);
-  head(c, p, y(0) + up, away ? 'away' : 'toward');
+  head(c, p, y(0) + up + (turned ? HANGS : 0), away ? 'away' : 'toward');
+  if (turned && !away) turnedArms();
 }
 
 /** A shoe from in front: its laces and the light on its toe. From behind: the seam of its heel. */
@@ -177,6 +215,19 @@ function arm(c: Pixels, p: Person, shoulder: Spot, elbow: Spot, hand: Spot, thic
   }
 }
 
+/** How far a leg of the turned is swung forward: the nearer one steps, and the further one is dragged after it. */
+function shuffle(pose: Pose, stride: number, far: boolean): number {
+  if (!pose.moving) return far ? -0.16 : 0.12;
+  return far ? Math.min(0, Math.sin(stride) * 0.36) - DRAGGED * 0.35 : Math.sin(stride) * 0.52 * SHUFFLE + 0.06;
+}
+
+/** Where a leg is of somebody who crouches: the knees before them, one foot behind the other. `wide` is how much of the way ahead goes across the picture. */
+function squat(pose: Pose, stride: number, far: boolean, wide: number): { hip: Spot; knee: Spot; foot: Spot } {
+  const step = pose.moving ? Math.sin(stride) * 4 : far ? -3 : 2.4;
+  const lift = pose.moving ? Math.max(0, Math.cos(stride)) * 2 : 0;
+  return { hip: [MIDDLE - 3 * wide, 46 + pose.bob], knee: [MIDDLE + (5.5 + step * 0.7) * wide, 55.5 - lift * 0.6], foot: [MIDDLE + (-1 + step) * wide, 65 - lift] };
+}
+
 /** Seen from the side, facing right. */
 export function fromSide(c: Pixels, p: Person, pose: Pose): void {
   const { build } = p;
@@ -184,16 +235,18 @@ export function fromSide(c: Pixels, p: Person, pose: Pose): void {
   const up = -pose.breath;
   const thick = build.limb;
 
+  const { turned } = pose;
   const leg = (stride: number, far: boolean): void => {
-    const swing = pose.moving ? Math.sin(stride) * (pose.running ? 0.82 : 0.52) + (pose.running ? 0.12 : 0) : far ? -0.1 : 0.06;
+    const swing = turned ? shuffle(pose, stride, far) : pose.moving ? Math.sin(stride) * (pose.running ? 0.82 : 0.52) + (pose.running ? 0.12 : 0) : far ? -0.1 : 0.06;
     // The leg that travels forward bends.
-    const bend = pose.moving ? Math.max(0, Math.cos(stride)) * (pose.running ? 1.55 : 0.95) + (pose.running ? 0.2 : 0.08) : 0.05;
-    const hip: Spot = [MIDDLE - 0.5, y(46)];
-    const knee: Spot = [hip[0] + Math.sin(swing) * 10.5, hip[1] + Math.cos(swing) * 10.5];
+    const bend = turned ? (pose.moving && !far ? Math.max(0, Math.cos(stride)) * 0.6 : 0) + 0.16 : pose.moving ? Math.max(0, Math.cos(stride)) * (pose.running ? 1.55 : 0.95) + (pose.running ? 0.2 : 0.08) : 0.05;
+    const low = pose.crouched ? squat(pose, stride, far, 1) : null;
+    const hip: Spot = low ? low.hip : [MIDDLE - 0.5, y(46)];
+    const knee: Spot = low ? low.knee : [hip[0] + Math.sin(swing) * 10.5, hip[1] + Math.cos(swing) * 10.5];
     const shin = swing - bend;
     const shoe: Ramp = far ? [SHOE[0], SHOE[0], SHOE[0], SHOE[1]] : SHOE;
     const flat = pose.moving && Math.cos(stride) < 0.3 ? 0 : 1;
-    const foot: Spot = [knee[0] + Math.sin(shin) * 9.5, flat ? Math.min(65, knee[1] + Math.cos(shin) * 9.5) : 65];
+    const foot: Spot = low ? low.foot : [knee[0] + Math.sin(shin) * 9.5, flat ? Math.min(65, knee[1] + Math.cos(shin) * 9.5) : 65];
     legs(c, p, hip, knee, foot, thick * 1.05, far ? [LEGS[0], LEGS[0], LEGS[0], LEGS[1]] : LEGS, far ? [SKIN[0], SKIN[0], SKIN[1], SKIN[1]] : SKIN, shoe);
     const [fx, fy] = foot;
     c.slab(
@@ -213,10 +266,17 @@ export function fromSide(c: Pixels, p: Person, pose: Pose): void {
     c.dot(SOLE, ...between([sx - 3, sy + 5], [sx + 6, sy + 5]));
   };
   const reach = (stride: number, far: boolean): void => {
-    const swing = pose.moving ? Math.sin(stride) * (pose.running ? 0.95 : 0.6) - (pose.running ? 0.15 : 0) : 0.08;
+    if (turned) {
+      const from: Spot = [MIDDLE + 0.5, y(29) + up + SLUMPS];
+      const [to, hand] = reaching(from, turned.arms[far ? 1 : 0], 1, 0, 0);
+      arm(c, p, from, to, hand, thick * 1.05, far);
+      if (!far) turned.hands.push([hand[0], hand[1]]);
+      return;
+    }
+    const swing = pose.crouched ? 0.35 + (pose.moving ? Math.sin(stride) * 0.2 : 0) : pose.moving ? Math.sin(stride) * (pose.running ? 0.95 : 0.6) - (pose.running ? 0.15 : 0) : 0.08;
     const shoulder: Spot = [MIDDLE - 0.5, y(29) + up];
     const elbow: Spot = [shoulder[0] + Math.sin(swing) * 8.5, shoulder[1] + Math.cos(swing) * 8.5];
-    const bent = swing + (pose.running ? 1.5 : pose.moving ? 0.45 : 0.2);
+    const bent = swing + (pose.running ? 1.5 : pose.crouched ? 1 : pose.moving ? 0.45 : 0.2);
     arm(c, p, shoulder, elbow, [elbow[0] + Math.sin(bent) * 7.5, elbow[1] + Math.cos(bent) * 7.5], thick * 1.05, far);
   };
 
@@ -262,7 +322,8 @@ export function fromSide(c: Pixels, p: Person, pose: Pose): void {
       c.dot(PACK[1], [x, y(v) + (v < 28 ? up : 0)], [x + 1, y(v) + (v < 28 ? up : 0)]);
     }
   }
-  head(c, p, y(0) + up, 'side');
+  if (pose.crouched) leg(pose.stride, false);
+  head(c, p, y(0) + up + (turned ? HANGS : 0), 'side');
   if (p.bag) {
     for (const k of [0, 1]) c.dot(k ? BAG[2] : BAG[0], ...between([20 + k, y(25) + up], [25 + k, y(43)]));
     c.slab([[y(42), 17.5, 29], [y(52), 17, 29.5]], BAG);
@@ -285,22 +346,24 @@ export function fromCorner(c: Pixels, p: Person, pose: Pose, away: boolean): voi
   const [near, down] = away ? [1, -1] : [-1, 1];
   const dim = (r: Ramp): Ramp => [r[0], r[0], r[1], r[2]];
 
-  const swingOf = (stride: number): number => (pose.moving ? Math.sin(stride) * (pose.running ? 0.82 : 0.52) + (pose.running ? 0.12 : 0) : 0);
+  const { turned } = pose;
+  const swingOf = (stride: number): number => (turned ? shuffle(pose, stride, Math.abs(stride - pose.stride) > 1) : pose.moving ? Math.sin(stride) * (pose.running ? 0.82 : 0.52) + (pose.running ? 0.12 : 0) : 0);
   /** What is further away stands a little higher in the picture. */
   const depthOf = (stride: number, far: boolean): number => (far ? -0.9 : 0) + (pose.moving ? Math.sin(swingOf(stride)) * 1.6 * down : 0);
-  const planted = (stride: number): boolean => !pose.moving || Math.cos(stride) < 0.3;
+  const planted = (stride: number): boolean => !pose.moving || Math.cos(stride) < 0.3 || (turned !== undefined && Math.abs(stride - pose.stride) > 1);
   /** The lower of the feet that stand is on the ground. */
   const lowest = Math.max(...[false, true].map((far) => (planted(pose.stride + (far ? Math.PI : 0)) ? depthOf(pose.stride + (far ? Math.PI : 0), far) : -Infinity)));
 
   const leg = (stride: number, far: boolean): void => {
     const side = far ? -near : near;
     const swing = swingOf(stride);
-    const bend = pose.moving ? Math.max(0, Math.cos(stride)) * (pose.running ? 1.5 : 0.9) + (pose.running ? 0.2 : 0.06) : 0.02;
-    const hip: Spot = [MIDDLE + side * build.hip * 0.42, y(46)];
-    const knee: Spot = [hip[0] + Math.sin(swing) * 10.5 * SLANT, hip[1] + Math.cos(swing) * 10.3];
+    const bend = turned ? (pose.moving && !far ? Math.max(0, Math.cos(stride)) * 0.6 : 0) + 0.12 : pose.moving ? Math.max(0, Math.cos(stride)) * (pose.running ? 1.5 : 0.9) + (pose.running ? 0.2 : 0.06) : 0.02;
+    const squats = pose.crouched ? squat(pose, stride, far, SLANT) : null;
+    const hip: Spot = [MIDDLE + side * build.hip * 0.42 - (squats ? 1.5 : 0), y(46)];
+    const knee: Spot = squats ? [squats.knee[0] + side * 2.4, squats.knee[1] + (far ? -0.6 : 0.6)] : [hip[0] + Math.sin(swing) * 10.5 * SLANT, hip[1] + Math.cos(swing) * 10.3];
     const shin = swing - bend;
     const low = Math.min(65, 65 + depthOf(stride, far) - lowest);
-    const foot: Spot = [knee[0] + Math.sin(shin) * 9.5 * SLANT, planted(stride) ? low : Math.min(low, knee[1] + Math.cos(shin) * 9.5)];
+    const foot: Spot = squats ? [squats.foot[0] + side * 2.2, Math.min(65, squats.foot[1] + (far ? -1 : 0))] : [knee[0] + Math.sin(shin) * 9.5 * SLANT, planted(stride) ? low : Math.min(low, knee[1] + Math.cos(shin) * 9.5)];
     const shoe = far ? dim(SHOE) : SHOE;
     legs(c, p, hip, knee, foot, thick * 1.02, far ? dim(LEGS) : LEGS, far ? dim(SKIN) : SKIN, shoe);
     const [fx, fy] = foot;
@@ -322,10 +385,17 @@ export function fromCorner(c: Pixels, p: Person, pose: Pose, away: boolean): voi
   };
   const reach = (stride: number, far: boolean): void => {
     const side = far ? -near : near;
-    const swing = pose.moving ? Math.sin(stride) * (pose.running ? 0.9 : 0.58) - (pose.running ? 0.12 : 0) : 0.04;
+    if (turned) {
+      const from: Spot = [MIDDLE + side * build.shoulder * 0.8, y(28.5) + up + SLUMPS + (far ? -0.5 : 0.6)];
+      const [to, hand] = reaching(from, turned.arms[far ? 1 : 0], SLANT, down * 0.55, side * 0.6);
+      arm(c, p, from, to, hand, thick * 1.02, far);
+      if (!far) turned.hands.push([hand[0], hand[1]]);
+      return;
+    }
+    const swing = pose.crouched ? 0.3 + (pose.moving ? Math.sin(stride) * 0.2 : 0) : pose.moving ? Math.sin(stride) * (pose.running ? 0.9 : 0.58) - (pose.running ? 0.12 : 0) : 0.04;
     const shoulder: Spot = [MIDDLE + side * build.shoulder * (far ? 0.84 : 0.8), y(28.5) + up + (far ? -0.5 : 0.4)];
     const elbow: Spot = [shoulder[0] + side * 0.9 + Math.sin(swing) * 8.5 * SLANT, shoulder[1] + Math.cos(swing) * 8.4 + Math.max(0, Math.sin(swing)) * down * 0.8];
-    const bent = swing + (pose.running ? 1.45 : pose.moving ? 0.42 : 0.12);
+    const bent = swing + (pose.running ? 1.45 : pose.crouched ? 0.9 : pose.moving ? 0.42 : 0.12);
     arm(c, p, shoulder, elbow, [elbow[0] + Math.sin(bent) * 7.5 * SLANT, elbow[1] + Math.cos(bent) * 7.5 + Math.max(0, Math.sin(bent)) * down * (pose.running ? 1.6 : 0.6)], thick * 1.02, far);
   };
 
@@ -368,7 +438,11 @@ export function fromCorner(c: Pixels, p: Person, pose: Pose, away: boolean): voi
     if (away) c.slab([[y(24) + up, MIDDLE + 2, MIDDLE + s * 0.72], [y(26) + up, MIDDLE + 2, MIDDLE + s * 0.8], [y(41), MIDDLE + 2, MIDDLE + s * 0.84], [y(43), MIDDLE + 2, MIDDLE + s * 0.7]], dim(PACK), 0, true);
     (away ? packFromBehind : straps)(away ? new Brush(c, (x) => MIDDLE - 2.4 + (x - MIDDLE) * 0.88) : brush, p, y, up);
   }
-  head(c, p, y(0) + up, away ? 'far' : 'near');
+  if (pose.crouched && !away) {
+    leg(pose.stride + Math.PI, true);
+    leg(pose.stride, false);
+  }
+  head(c, p, y(0) + up + (turned ? HANGS : 0), away ? 'far' : 'near');
   if (p.bag) {
     // It hangs at their right hip, which is the nearer one.
     const x = MIDDLE + near * (build.hip * 0.62);

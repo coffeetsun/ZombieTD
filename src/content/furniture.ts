@@ -1,3 +1,4 @@
+import { AFTERMATH_PIECES } from './pieces/aftermath.ts';
 import { BLOCK_PIECES } from './pieces/block.ts';
 import { HOME_PIECES } from './pieces/home.ts';
 import { FOOD_PIECES } from './pieces/food.ts';
@@ -35,6 +36,7 @@ export const FURNITURE = {
   ...PUBLIC_PIECES,
   ...SMALL_PIECES,
   ...TRACE_PIECES,
+  ...AFTERMATH_PIECES,
 } as const satisfies Record<string, Piece>;
 
 export type PieceId = keyof typeof FURNITURE;

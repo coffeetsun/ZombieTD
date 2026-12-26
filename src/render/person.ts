@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { drawSheet, type Sheet } from '../art/person/sheet.ts';
+import { CROUCHED, drawCrouched, drawSheet, type Sheet } from '../art/person/sheet.ts';
 import type { Colour } from '../core/colour.ts';
 import type { Look } from '../sim/person/look.ts';
 import type { Sky } from '../sim/world/sun.ts';
@@ -12,6 +12,7 @@ export const TALL = 1.75;
 /** Drawings a second when walking, and when running. */
 const WALK_RATE = 8;
 const RUN_RATE = 13;
+const CREEP_RATE = 4.5;
 const RUNNING = 2.5;
 /** Seconds for one breath in or out. */
 const BREATH = 0.9;
@@ -36,9 +37,12 @@ export function cellFor(seconds: number, speed: number): number {
   return speed > RUNNING ? 8 + (Math.floor(seconds * RUN_RATE) % 6) : 2 + (Math.floor(seconds * WALK_RATE) % 6);
 }
 
+/** The same for somebody who crouches, on the sheet that has only that. */
+const crouchedCell = (seconds: number, speed: number): number => (speed < 0.05 ? 0 : CROUCHED.still + (Math.floor(seconds * CREEP_RATE) % CROUCHED.walk));
+
 export interface PersonView {
   /** Puts them there, `y` metres above the ground. `dt` is in seconds. */
-  place(at: Way & { y?: number }, heading: Way, speed: number, dt: number, camera: { yaw: number; pitch: number }): void;
+  place(at: Way & { y?: number }, heading: Way, speed: number, dt: number, camera: { yaw: number; pitch: number }, crouched?: boolean): void;
   /** The light they stand in, white in full day, and how far it is night, from 0 to 1. */
   setLight(light: Colour, night: number): void;
   setVisible(visible: boolean): void;
@@ -51,13 +55,21 @@ const IN = 0.02;
 export const cellBox = ({ width, height, cell: { w, h } }: Pick<Sheet, 'width' | 'height' | 'cell'>, row: number, col: number): { left: number; right: number; top: number; bottom: number } =>
   ({ left: (col * w + IN) / width, right: ((col + 1) * w - IN) / width, top: (row * h + IN) / height, bottom: ((row + 1) * h - IN) / height });
 
-export function createPerson(scene: THREE.Scene, look: Look): PersonView {
-  const sheet = drawSheet(look);
-  const texture = new THREE.DataTexture(sheet.pixels, sheet.width, sheet.height, THREE.RGBAFormat);
+type Drawn = Pick<Sheet, 'width' | 'height' | 'pixels' | 'cell' | 'rows'>;
+function textureOf({ pixels, width, height }: Drawn): THREE.DataTexture {
+  const texture = new THREE.DataTexture(pixels as Uint8ClampedArray<ArrayBuffer>, width, height, THREE.RGBAFormat);
   texture.magFilter = THREE.NearestFilter;
   texture.minFilter = THREE.NearestFilter;
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.needsUpdate = true;
+  return texture;
+}
+
+export function createPerson(scene: THREE.Scene, look: Look): PersonView {
+  const sheet = drawSheet(look);
+  const texture = textureOf(sheet);
+  /** Made when they crouch for the first time. */
+  let low: { sheet: Drawn; texture: THREE.DataTexture } | null = null;
 
   const rim = { value: 0 };
   const wide = (TALL * sheet.cell.w) / sheet.cell.h;
@@ -72,9 +84,9 @@ export function createPerson(scene: THREE.Scene, look: Look): PersonView {
   group.add(shadow, quad);
   scene.add(group);
 
-  const show = (row: number, col: number, flip: boolean): void => {
+  const show = (from: Drawn, row: number, col: number, flip: boolean): void => {
     const uv = geometry.getAttribute('uv') as THREE.BufferAttribute;
-    const { left, right, top, bottom } = cellBox(sheet, row, col);
+    const { left, right, top, bottom } = cellBox(from, row, col);
     const [a, b] = flip ? [right, left] : [left, right];
     uv.setXY(0, a, top);
     uv.setXY(1, b, top);
@@ -87,7 +99,7 @@ export function createPerson(scene: THREE.Scene, look: Look): PersonView {
   let moving = false;
   let shown = '';
   return {
-    place({ x, z, y = 0 }, heading, speed, dt, camera) {
+    place({ x, z, y = 0 }, heading, speed, dt, camera, crouched = false) {
       const walks = speed >= 0.05;
       seconds = walks === moving ? seconds + dt : 0;
       moving = walks;
@@ -96,9 +108,17 @@ export function createPerson(scene: THREE.Scene, look: Look): PersonView {
       shadow.position.y = y > 0.02 ? 0.08 : 0.03;
       quad.rotation.set(-camera.pitch, camera.yaw, 0);
       const { row, flip } = rowFor(heading, camera.yaw);
-      const col = cellFor(seconds, speed);
-      const next = `${row} ${col} ${flip}`;
-      if (next !== shown) show(sheet.rows.indexOf(row), col, flip);
+      const col = crouched ? crouchedCell(seconds, speed) : cellFor(seconds, speed);
+      const next = `${row} ${col} ${flip} ${crouched}`;
+      if (next !== shown) {
+        if (crouched && !low) {
+          const drawn = drawCrouched(look);
+          low = { sheet: drawn, texture: textureOf(drawn) };
+        }
+        const now = crouched && low ? low : { sheet, texture };
+        quad.material.map = now.texture;
+        show(now.sheet, sheet.rows.indexOf(row), col, flip);
+      }
       shown = next;
     },
     setLight([r, g, b], night) {
@@ -115,6 +135,7 @@ export function createPerson(scene: THREE.Scene, look: Look): PersonView {
         mesh.material.dispose();
       }
       texture.dispose();
+      low?.texture.dispose();
     },
   };
 }

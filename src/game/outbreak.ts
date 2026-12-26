@@ -1,0 +1,211 @@
+import type { NoiseKind } from '../content/zombies.ts';
+import { MIND, NOISES } from '../content/zombies.ts';
+import type { Steps } from '../core/steps.ts';
+import type { Placed } from '../render/turned.ts';
+import { heightIn } from '../sim/building/house.ts';
+import { DoorStates, type KeptDoors, QUIET } from '../sim/building/shutting.ts';
+import type { Spot } from '../sim/city/levels.ts';
+import type { Prop } from '../sim/city/props.ts';
+import type { WalkMap } from '../sim/city/walk.ts';
+import { leftInStreet, leftOn } from '../sim/outbreak/aftermath.ts';
+import { beginSteps, beginsAt, type Spread, spreadTo } from '../sim/outbreak/spread.ts';
+import { storiesOf } from '../sim/outbreak/story.ts';
+import type { Look } from '../sim/person/look.ts';
+import type { PlaceFile } from '../sim/place/shape.ts';
+import type { Clock } from '../sim/world/clock.ts';
+import type { Body } from '../sim/zombie/body.ts';
+import { coverOutside } from '../sim/zombie/cover.ts';
+import { Crowd, type Happening, type HeldFloor, type Someone, type Stray } from '../sim/zombie/crowd.ts';
+import { type Air, carries } from '../sim/zombie/senses.ts';
+import { createDoorways, type Doorways } from './doorways.ts';
+import type { Insides, LiveFloor, Meanwhile } from './insides.ts';
+import type { Placed as Lying } from '../sim/building/furnish.ts';
+
+/** What the save keeps of the outbreak: all else follows again from the seed. */
+export interface KeptOutbreak {
+  /** The minute of the first day at which it begins, when that is not the seed's. */
+  began: number;
+  /** Those who are not where the counts have them, and counts that a noise moved. */
+  strays: readonly Stray[];
+  shifts: ReadonlyMap<string, number>;
+  doors: KeptDoors;
+}
+
+/** Minutes since the first day began. */
+export const minutesOf = ({ day, minute }: Clock): number => (day - 1) * 1440 + minute;
+
+/** The outbreak as it stands at an hour, worked out in steps: a new game and one that is opened again do the same. */
+export function* outbreakSteps(place: PlaceFile, seed: number, clock: Clock, began = beginsAt(seed)): Steps<Spread> {
+  const spread = yield* beginSteps(place, seed, began);
+  yield* spreadTo(spread, minutesOf(clock));
+  return spread;
+}
+
+/** What doors and rooms are told, before anybody is near them. */
+export const meanwhileOf = (spread: () => Spread | null, power: () => boolean = () => true): Meanwhile => ({
+  stories(plan, frame) {
+    const now = spread();
+    return now ? storiesOf(now, plan, frame) : QUIET;
+  },
+  power,
+  left(plan, frame, map, stories) {
+    const now = spread();
+    return now ? leftOn(plan, frame, map, stories, now.seed) : [];
+  },
+});
+
+export interface Outbreak {
+  /** Null where nothing ever happens: in still pictures that ask for no outbreak. */
+  readonly spread: Spread | null;
+  readonly crowd: Crowd | null;
+  readonly doors: DoorStates;
+  readonly doorways: Doorways;
+  /** Whether it has begun. */
+  begun(): boolean;
+  /** One frame: the person is there, and goes that way. */
+  step(dt: number, clock: Clock, person: Someone, heading: { x: number; z: number }, busy: boolean): void;
+  /** Everybody who should be near is there at once, as when a game is opened. */
+  settle(clock: Clock, person: Someone): void;
+  /** Everybody who can be drawn, when that floor is looked at. */
+  placed(person: Spot, floor: number | null, topOf: (building: number) => number): readonly Placed[];
+  /** What lies in the streets around somebody, within so many metres. The same list until something changes there. */
+  lying(at: { x: number; z: number }, within: number): readonly Lying[];
+  /** Metres that the person can be heard just now. */
+  loud(): number;
+  /** Something that the person did is heard. */
+  noise(kind: NoiseKind, at: Spot): void;
+  /** What happened in the last step. */
+  happened(): readonly Happening[];
+  /** How much of their speed the person keeps who goes that way through those who press around them. */
+  slows(dx: number, dz: number): number;
+  /** Whether somebody is after them: time cannot be hurried then, and nobody sleeps on. */
+  isHunted(): boolean;
+  kept(): KeptOutbreak;
+}
+
+export interface OutbreakOf {
+  spread: Spread | null;
+  insides: Insides;
+  outside: WalkMap;
+  props: readonly Prop[];
+  seed: number;
+  kept?: KeptOutbreak | undefined;
+  air(): Air;
+  look(): Look;
+  now?: () => number;
+}
+
+/** Milliseconds of a frame for moving the counts on. A step of the rule is a few minutes of the game, so there is time. */
+const COUNTS = 1;
+/** Metres a second that a noise fades from the meter, and seconds that somebody is marked who heard something. */
+const [FADES, HEARD] = [14, 2.6];
+/** Minutes after it began from which on nothing more comes to lie in the streets. */
+const LIES_UNTIL = 14 * 60;
+/** A building that is cut lower than this shows its ground floor. */
+const LOW = 3;
+
+export function createOutbreak({ spread, insides, outside, props, seed, kept, air, look, now = () => performance.now() }: OutbreakOf): Outbreak {
+  const doors = new DoorStates(kept?.doors);
+  const floors = new WeakMap<LiveFloor, HeldFloor>();
+  let [seen, held]: [readonly LiveFloor[] | null, HeldFloor[]] = [null, []];
+  /** The same objects as long as a floor is the same: the crowd knows them by that. */
+  const floorsHeld = (): readonly HeldFloor[] => {
+    const live = insides.floors();
+    if (live === seen) return held;
+    seen = live;
+    held = live.map((f) => {
+      const had = floors.get(f) ?? { building: f.building, floor: f.floor, plan: f.mesh.plan, frame: f.frame, things: f.things, doors: f.doors };
+      floors.set(f, had);
+      return had;
+    });
+    return held;
+  };
+  const crowd = spread && new Crowd({ ways: insides, spread, doors, outside: coverOutside(outside, props), floors: floorsHeld, air, player: look }, seed, kept?.strays, kept?.shifts);
+  let begun = false;
+  let work: Steps<void> | null = null;
+  let loud = 0;
+  const noise = (kind: NoiseKind, at: Spot): void => {
+    loud = Math.max(loud, carries(kind, air(), at.inside != null));
+    if (begun) crowd?.noise(kind, at, true);
+  };
+  const doorways = createDoorways({ floors: insides.floors, states: doors, noise, others: () => (begun && crowd ? crowd.bodies : []) });
+  /** What each of them is marked with, and since when. */
+  const marks = new WeakMap<Body, { mark: Placed['mark']; since: number }>();
+  const markOf = (b: Body, time: number): { mark: Placed['mark']; marked: number } => {
+    const after = b.state === 'hunting' || (b.state === 'beating' && time - b.sure < MIND.beats);
+    const now = after ? 'noticed' : b.state === 'drawn' ? 'heard' : null;
+    let m = marks.get(b);
+    if (!m || m.mark !== now) marks.set(b, (m = { mark: now, since: time }));
+    const marked = time - m.since;
+    return { mark: m.mark === 'heard' && marked > HEARD ? null : m.mark, marked };
+  };
+  const isBegun = (clock: Clock): boolean => spread !== null && minutesOf(clock) >= spread.began;
+  const countOn = (clock: Clock): void => {
+    if (!spread) return;
+    const until = now() + COUNTS;
+    do {
+      work ??= spreadTo(spread, minutesOf(clock));
+      if (work.next().done) return void (work = null);
+    } while (now() < until);
+  };
+  /** What lies on each stretch, as of the step of the counts at which it was asked for. */
+  const lies = new Map<number, { minute: number; list: readonly Lying[] }>();
+  let around: { name: string; list: readonly Lying[] } = { name: '', list: [] };
+  const lying = (at: { x: number; z: number }, within: number): readonly Lying[] => {
+    if (!spread || !begun) return around.list.length === 0 ? around.list : (around = { name: '', list: [] }).list;
+    const near = spread.streets.stretches.flatMap((s, i) => (Math.hypot(s.x - at.x, s.z - at.z) < within ? [i] : []));
+    // What lies somewhere changes with the first hours, and then no more.
+    const minute = Math.min(spread.minute, spread.began + LIES_UNTIL);
+    const name = `${minute} ${near.join()}`;
+    if (name === around.name) return around.list;
+    const list = near.flatMap((i) => {
+      let own = lies.get(i);
+      if (!own || own.minute !== minute) lies.set(i, (own = { minute, list: leftInStreet(spread, i, outside) }));
+      return own.list;
+    });
+    around = { name, list };
+    return list;
+  };
+  return {
+    spread, doors, doorways, crowd, noise, lying,
+    begun: () => begun,
+    step(dt, clock, person, heading, busy) {
+      doorways.step(person.at, heading, person.speed, busy);
+      loud = Math.max(person.speed < 0.1 ? 0 : carries(person.crouched ? 'creep' : person.speed > 2.2 ? 'run' : 'walk', air(), person.at.inside != null), loud - FADES * dt);
+      begun = isBegun(clock);
+      if (!begun) return;
+      countOn(clock);
+      crowd?.step(dt, person);
+    },
+    settle(clock, person) {
+      begun = isBegun(clock);
+      if (begun) crowd?.settle(person);
+    },
+    placed(person, floor, topOf) {
+      const out: Placed[] = [];
+      if (!begun || !crowd) return out;
+      const own = person.inside?.building;
+      for (const b of crowd.bodies) {
+        const { inside } = b.at;
+        let hidden = false;
+        if (inside) {
+          if (inside.building === own && floor !== null) {
+            // Whoever comes up a stair is seen through its hole.
+            if (inside.floor !== floor && !(inside.stair && inside.floor === floor - 1)) continue;
+          } else if (inside.floor !== 0 || (floor ?? 0) < 0) continue;
+          else hidden = topOf(inside.building) >= LOW;
+        } else if ((floor ?? 0) < 0) continue;
+        const { x, z } = crowd.where(b);
+        out.push({ body: b, x, z, y: heightIn(insides, { ...b.at, x, z }), indoors: inside != null && !(inside.floor === 0 && !inside.stair && insides.under(x, z) === inside.building), hidden, ...markOf(b, crowd.time) });
+      }
+      return out;
+    },
+    loud: () => loud,
+    happened: () => (begun && crowd ? crowd.happened : []),
+    slows: (dx, dz) => (begun && crowd ? crowd.slows(dx, dz) : 1),
+    isHunted: () => begun && (crowd?.isHunted() ?? false),
+    kept: () => ({ began: spread?.began ?? 0, strays: begun && crowd ? crowd.kept() : (kept?.strays ?? []), shifts: crowd?.shifts ?? new Map(), doors: doors.kept() }),
+  };
+}
+/** The loudest that somebody on foot can be, for the meter. */
+export const LOUDEST = NOISES.run;
