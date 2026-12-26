@@ -5,7 +5,7 @@ import type { FloorPlan } from '../plan.ts';
 import type { Storey } from '../storeys.ts';
 import { hallFloor, type Side } from './sides.ts';
 
-export const DECKS = 1;
+export const DECKS = 2;
 /** Square metres from which on there is somebody who sweeps. */
 const SWEPT = 500;
 

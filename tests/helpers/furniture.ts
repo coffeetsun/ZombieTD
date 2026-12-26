@@ -11,6 +11,7 @@ import { NEEDS } from '../../src/content/patterns.ts';
 import { shopsOn } from '../../src/sim/building/shop.ts';
 import { wingOn } from '../../src/sim/building/wing.ts';
 import { windowsOf } from '../../src/sim/building/windows.ts';
+import { meet, type Quad, quadOf } from '../../src/sim/building/fit.ts';
 
 type P = [number, number];
 /** The corners of a thing seen from above, `less` smaller on every side. */
@@ -189,6 +190,13 @@ export interface Furnishing {
 }
 export const noFurniture = (): Furnishing => ({ floors: 0, homes: 0, things: 0, wrong: [], lack: [], rooms: 0, times: [], where: '' });
 
+/** Columns of a parking deck that stand in a bay, or so near a car that they look as if they went through it. */
+export function columnFlaws(placed: readonly Placed[]): string[] {
+  const quads = (is: (piece: string) => boolean): Quad[] => placed.filter((p) => is(p.piece)).map((p) => quadOf(p, pieceOf(p.piece)));
+  const [bays, cars] = [quads((p) => p === 'bay-lines'), quads((p) => p.startsWith('car-'))];
+  return quads((p) => p === 'column-deck').flatMap((c) => (bays.some((b) => meet(b, c, 0.04)) || cars.some((o) => meet({ ...o, hw: o.hw + 0.2 }, c, 0)) ? [`a column in a bay at ${c.x.toFixed(1)}, ${c.z.toFixed(1)}`] : []));
+}
+
 /** Furnishes one more floor of building `i`, and looks for what is wrong with that. */
 export function addFurnished(out: Furnishing, plan: FloorPlan, frame: Frame, i: number, furnish: () => { placed: readonly Placed[]; map: WalkMap }): void {
   const began = performance.now();
@@ -202,7 +210,7 @@ export function addFurnished(out: Furnishing, plan: FloorPlan, frame: Frame, i: 
   const shops = lackingShops(plan, frame, placed);
   out.rooms += plan.rooms.filter((r) => MUST[r.use]).length + shops.rooms;
   out.lack.push(...shops.lack.map((f) => `${i}: ${f}`));
-  out.wrong.push(...furnitureFlaws(plan, frame, placed, map).map((f) => `${i}: ${f}`));
+  out.wrong.push(...[...furnitureFlaws(plan, frame, placed, map), ...columnFlaws(placed)].map((f) => `${i}: ${f}`));
   out.lack.push(...lacking(plan, placed).map((f) => `${i}: ${f}`));
 }
 

@@ -20,8 +20,10 @@ export const LANE = 6;
 const MODULE = BAY.deep * 2 + LANE;
 /** Lanes are joined after so many metres. */
 const BLOCK = 45;
-/** Columns stand between bays, one after so many of them, and so far behind the lane. */
-const [COLUMN_EACH, COLUMN_IN] = [3, 0.95];
+/** Columns stand between bays, one after so many of them, in a gap so wide that it takes nothing from the bays beside it, and so far behind the lane. */
+const [COLUMN_EACH, COLUMN_GAP, COLUMN_IN] = [3, 0.6, 0.95];
+/** Decks of the first version of their rule have bay beside bay: whoever stood on one finds it as it was. */
+const GAPS_SINCE = 2;
 /** Centimetres on the walk map: the floor right at a wall, and where a car drives. */
 const [AT_WALL, DRIVES] = [7, 85];
 /** Bays that the ramp to the next deck takes, and how many a deck has at least before it gets one. */
@@ -64,6 +66,7 @@ export function* deckOf(plan: FloorPlan, room: Room, map: WalkMap, cores: readon
     }
     return true;
   };
+  const gap = plan.version >= GAPS_SINCE ? COLUMN_GAP : 0;
   const wayIn = plan.doors.find((d) => d.outer !== null && d.width > BAY.wide && (d.a === room.id || d.b === room.id));
   const [u0, v0, u1, v1] = g.box;
   let best: Lay = { bays: [], lanes: [], worth: 0 };
@@ -91,15 +94,18 @@ export function* deckOf(plan: FloorPlan, room: Room, map: WalkMap, cores: readon
       const ends = joined ? LANE + 0.35 : 0.32;
       const [from, to] = [t0 + ends, t1 - ends];
       const isCross = (t: number): boolean => joined && to - from > BLOCK * 1.4 && Math.abs((((t - middle) % BLOCK) + BLOCK) % BLOCK - BLOCK / 2) > BLOCK / 2 - LANE / 2;
-      const count = Math.floor((to - from) / BAY.wide);
-      const start = from + (to - from - count * BAY.wide) / 2;
+      // Three bays, a column, three bays: `offOf` is where the nth begins.
+      const offOf = (k: number): number => k * BAY.wide + Math.floor(k / COLUMN_EACH) * gap;
+      let count = Math.floor((to - from) / BAY.wide);
+      while (count > 0 && offOf(count - 1) + BAY.wide > to - from) count--;
+      const start = from + (to - from - (count > 0 ? offOf(count - 1) + BAY.wide : 0)) / 2;
       let row = 0;
       for (const lane of inside) {
         let any = 0;
         for (const side of [-1, 1]) {
           row++;
           for (let k = 0; k < count; k++) {
-            const t = start + (k + 0.5) * BAY.wide;
+            const t = start + offOf(k) + BAY.wide / 2;
             if (isCross(t - BAY.wide / 2 + 0.1) || isCross(t + BAY.wide / 2 - 0.1)) continue;
             const [x, z] = spot(t, lane + side * (LANE / 2 + BAY.deep / 2));
             const [c, s] = [-dx * side, -dz * side];
@@ -175,7 +181,7 @@ export function* deckOf(plan: FloorPlan, room: Room, map: WalkMap, cores: readon
     }
   }
   yield STOP;
-  // Columns between bays, on every third line: never in one, and none in a lane.
+  // Columns between bays, in the gap after every third: never in one, and none in a lane.
   const has = new Set(bays.filter((b) => !taken.has(b)).map((b) => `${b.row} ${b.nth}`));
   for (const b of bays) {
     if (taken.has(b) || b.nth % COLUMN_EACH !== 0 || !has.has(`${b.row} ${b.nth - 1}`)) continue;

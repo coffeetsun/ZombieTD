@@ -63,28 +63,44 @@ export interface Hall {
   box: [x: number, z: number][];
 }
 
-/** What is in the way behind a door, in squares counted from it, summed up so that a box is asked about in one go. */
+/**
+ * What is in the way behind a door, in squares counted from it, summed up so that a box is asked about in one go. It
+ * looks only as far in as somebody wants to know: in the largest halls a stair may be 180 m away.
+ */
 class Ahead {
   private static readonly CELL = 0.2;
   private static readonly SIDE = 13;
   private readonly cols = Math.ceil((Ahead.SIDE * 2) / Ahead.CELL);
   private readonly rows: number;
   private readonly sums: Int32Array;
+  private readonly door: Door;
+  private readonly ground: Ground;
+  private readonly solids: { c: Core; b: Box }[];
+  private readonly kept: [number, number][][];
+  /** Rows that are summed up. */
+  private made = 0;
 
-  private constructor(rows: number) {
-    this.rows = rows;
-    this.sums = new Int32Array((this.cols + 1) * (rows + 1));
+  /** `deep` is as far in as anybody will ask. Nor does one go past the inside of the door of somebody of the `others`. */
+  constructor(d: Door, g: Ground, cores: readonly Core[], others: readonly Door[], deep: number, before: number) {
+    [this.door, this.ground] = [d, g];
+    this.rows = Math.ceil((deep + 1.5) / Ahead.CELL);
+    this.sums = new Int32Array((this.cols + 1) * (this.rows + 1));
+    // What is off to the sides or behind the door is never in the way.
+    const near = (box: readonly (readonly [number, number])[]): boolean => {
+      const own = box.map(([x, z]) => [(z - d.z) * d.nx - (x - d.x) * d.nz, (d.x - x) * d.nx + (d.z - z) * d.nz] as const);
+      const [sides, deeps] = [own.map((o) => o[0]), own.map((o) => o[1])];
+      return Math.max(...sides) > -Ahead.SIDE - 1 && Math.min(...sides) < Ahead.SIDE + 1 && Math.max(...deeps) > -1 && Math.min(...deeps) < deep + 3;
+    };
+    this.solids = cores.flatMap((c) => [[c.land, -c.lane, longOf(c), c.lane] satisfies Box, liftBox(c)].flatMap((b) => (b && near(corners(c, b)) ? [{ c, b }] : [])));
+    this.kept = others.map((o) => boxAt(o, -0.95, 0.95, 0, before)).filter(near);
   }
 
-  /** Many squares are asked about, so a large one takes a few steps. */
-  static *of(d: Door, g: Ground, cores: readonly Core[], others: readonly Door[], deep: number, before: number): Steps<Ahead> {
+  /** Sees to it that boxes up to `deep` can be asked about. */
+  *upTo(deep: number): Steps<void> {
     const { CELL, SIDE } = Ahead;
-    const out = new Ahead(Math.ceil((deep + 1.5) / CELL));
-    const { rows, cols, sums } = out;
-    const solids = cores.flatMap((c) => [[c.land, -c.lane, longOf(c), c.lane] satisfies Box, liftBox(c)].flatMap((b) => (b ? [{ c, b }] : [])));
-    // Nor past the inside of somebody else's door.
-    const kept = others.map((o) => boxAt(o, -0.95, 0.95, 0, before));
-    for (let r = 0; r < rows; r++) {
+    const { cols, sums, solids, kept, door: d, ground: g } = this;
+    const rows = Math.min(this.rows, Math.ceil(deep / CELL) + 1);
+    for (let r = this.made; r < rows; r++) {
       if (r % 8 === 7) yield { done: r, total: rows };
       let line = 0;
       for (let k = 0; k < cols; k++) {
@@ -94,7 +110,7 @@ class Ahead {
         sums[(r + 1) * (cols + 1) + k + 1] = (sums[r * (cols + 1) + k + 1] as number) + line;
       }
     }
-    return out;
+    this.made = Math.max(this.made, rows);
   }
 
   /** Whether nothing is in a box, but for a hair along its edges. */
@@ -113,13 +129,18 @@ class Ahead {
 function aside(d: Door, ahead: Ahead, half: number, deep: number, side: number): { boxes: [number, number][][]; cost: number } | null {
   let best: { q: number; s: number; cost: number } | null = null;
   const across = (a: number, b: number): [number, number] => [Math.min(a, b) - half, Math.max(a, b) + half];
+  // The last stretch is the same however far in one turns aside, and most ways fail there.
+  const ways: { s: number; cost: number }[] = [];
+  for (let s = -8; s <= 8; s += 0.4) if (ahead.free(...across(s, side), deep - half, deep + half) && ahead.free(s - half, s + half, deep - half, deep + half)) ways.push({ s, cost: deep + (Math.abs(s) + Math.abs(side - s)) * 1.1 + 3 });
+  if (ways.length === 0) return null;
+  const least = Math.min(...ways.map((w) => w.cost));
   for (let q = half + 0.2; q < deep - half; q += 0.5) {
     if (!ahead.free(-half, half, 0, q + half)) break;
-    for (let s = -8; s <= 8; s += 0.4) {
-      const cost = deep + (Math.abs(s) + Math.abs(side - s)) * 1.1 + 3;
+    for (const { s, cost } of ways) {
       if (best !== null && cost >= best.cost) continue;
-      if (ahead.free(...across(0, s), q - half, q + half) && ahead.free(...across(s, s), q - half, deep + half) && ahead.free(...across(s, side), deep - half, deep + half)) best = { q, s, cost };
+      if (ahead.free(...across(0, s), q - half, q + half) && ahead.free(s - half, s + half, q - half, deep + half)) best = { q, s, cost };
     }
+    if (best !== null && best.cost <= least) break;
   }
   if (!best) return null;
   const { q, s, cost } = best;
@@ -136,7 +157,8 @@ export function* sidePassages(d: Door, g: Ground, cores: readonly Core[], half: 
   const found: { boxes: [number, number][][]; cost: number }[] = [];
   const goals = cores.map((c) => at(c, c.open ? -WELL / 2 : -APRON / 2, 0)).map(([x, z]) => ({ deep: (d.x - x) * d.nx + (d.z - z) * d.nz, side: (z - d.z) * d.nx - (x - d.x) * d.nz }));
   const far = Math.max(1, ...goals.map((o) => o.deep));
-  const ahead = yield* Ahead.of(d, g, cores, others, far, 1.3);
+  const ahead = new Ahead(d, g, cores, others, far, 1.3);
+  yield* ahead.upTo(far + half + 0.5);
   const between = (a: number, b: number): [number, number] => [Math.min(a, b) - half, Math.max(a, b) + half];
   for (const way of [-1, 1]) {
     // The last place beside the door where one still passes.
@@ -178,32 +200,40 @@ export function* entrances(frame: Frame, g: Ground, cores: readonly Core[], ways
     const main = d.kind === 'main';
     const far = Math.max(1, ...goals.map(([x, z]) => (d.x - x) * d.nx + (d.z - z) * d.nz));
     // With room for a shop behind every other door, or at least for somebody to stand there.
-    const aheads: Ahead[] = [];
-    if (wide !== null) for (const before of [3.4, 1.3]) aheads.push(yield* Ahead.of(d, g, cores, frame.doors.filter((o) => o !== d), far, before));
-    let best: { boxes: [number, number][][]; cost: number; goal: readonly [number, number] } | null = null;
+    const aheads = wide === null ? [] : [3.4, 1.3].map((before) => new Ahead(d, g, cores, frame.doors.filter((o) => o !== d), far, before));
+    let best: { boxes: [number, number][][]; cost: number; goal: readonly [number, number]; nth: number } | null = null;
     const half = main ? (wide ?? (g.size < ONE ? 0.85 : 1.7)) : Math.max(PASSAGE / 2, d.width / 2 + 0.35);
-    for (const [gx, gz] of goals.length > 0 ? goals : [[d.x - d.nx * 3, d.z - d.nz * 3] as [number, number]]) {
-      const [deep, side] = [(d.x - gx) * d.nx + (d.z - gz) * d.nz, (gz - d.z) * d.nx - (gx - d.x) * d.nz];
+    // The nearest first: once there is a way, those further off than it is long need no look.
+    const near = (goals.length > 0 ? goals : [[d.x - d.nx * 3, d.z - d.nz * 3] as [number, number]])
+      .map(([gx, gz], nth) => ({ gx, gz, nth, deep: (d.x - gx) * d.nx + (d.z - gz) * d.nz, side: (gz - d.z) * d.nx - (gx - d.x) * d.nz }))
+      .map((o) => ({ ...o, least: o.deep + Math.abs(o.side) * 1.1 }))
+      .sort((a, b) => a.least - b.least || a.nth - b.nth);
+    // Of two as short the one that is named first.
+    const wins = (cost: number, nth: number): boolean => best === null || cost < best.cost - 1e-6 || (cost < best.cost + 1e-6 && nth < best.nth);
+    for (const { gx, gz, nth, deep, side, least } of near) {
       if (deep < 0.3) continue;
+      if (best !== null && least > best.cost + 1e-6) break;
       const first = boxAt(d, -half, half, -0.5, Math.max(main ? (g.size < ONE ? 1.5 : 2.6) : 1.2, deep + 0.75));
       const turn = Math.abs(side) > half - 0.5;
       const second = boxAt(d, Math.min(0, side) - (side < 0 ? 0.1 : 0), Math.max(0, side) + (side > 0 ? 0.1 : 0), deep - 0.75, deep + 0.75);
       const cost = deep + Math.abs(side) * 1.1 + (turn ? 1.5 : 0);
       // Not through a stair that stands with its back to the door.
       const [ahead] = aheads;
+      if (ahead) yield* ahead.upTo(deep + 0.75);
       if (ahead && wide !== null && !(ahead.free(-half, half, 0, deep + 0.75) && (!turn || ahead.free(Math.min(0, side), Math.max(0, side), deep - 0.75, deep + 0.75)))) {
         // Not where even the straightest way would be longer than one that is found.
         if (best !== null && deep + Math.abs(side) * 1.1 + 3 >= best.cost + 1e-6) continue;
         let round: ReturnType<typeof aside> = null;
         for (const o of aheads) {
+          yield* o.upTo(deep + wide);
           round = aside(d, o, wide, deep, side);
           yield { done: 0, total: 1 };
           if (round) break;
         }
-        if (round && (best === null || round.cost < best.cost - 1e-6)) best = { ...round, goal: [gx, gz] };
+        if (round && wins(round.cost, nth)) best = { ...round, goal: [gx, gz], nth };
         continue;
       }
-      if (best === null || cost < best.cost - 1e-6) best = { boxes: turn ? [first, second] : [first], cost, goal: [gx, gz] };
+      if (wins(cost, nth)) best = { boxes: turn ? [first, second] : [first], cost, goal: [gx, gz], nth };
     }
     // The floor before a stair is part of the way to it, as wide as the stair and its lift.
     const stair = before.find((b) => best !== null && Math.hypot(b.goal[0] - best.goal[0], b.goal[1] - best.goal[1]) < 1e-9)?.c;

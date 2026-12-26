@@ -12,7 +12,7 @@ import { school } from './school.ts';
 import { hallFloor, type HallFloor, type Side } from './sides.ts';
 import { station } from './station.ts';
 
-export const BELOW = 1;
+export const BELOW = 2;
 const RULE = ['below', BELOW] as const;
 /** Square metres from which on cars stand under a house of firms, a hotel or shops, and under a block of flats. */
 const [CARS_FROM, CARS_UNDER_FLATS] = [900, 2500];
