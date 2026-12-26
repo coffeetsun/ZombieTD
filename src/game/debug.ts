@@ -44,6 +44,14 @@ export interface Debug {
   give(id: string, n: number): void;
   /** Where the pieces of a kind on the floor they are on stand, and how high they are: for tapping them. */
   pieces(name: string): { x: number; y: number; z: number; room: number }[];
+  /** What can be searched on the floor they are on, and where each stands. */
+  holders(): { piece: string; x: number; z: number }[];
+  /** Goes to the piece that stands there and looks into it. False when nobody can get to it. */
+  look(x: number, z: number): boolean;
+  /** Takes everything of these kinds out of what stands open, as much as there is room for. How many went, and how many stayed. */
+  take(goods: readonly string[]): { taken: number; left: number };
+  /** Puts everything they carry down before them, but not what they wear. How many things that is. */
+  unload(): number;
   /** Plays so many seconds at once with nobody steering, and draws the last of them. */
   play(seconds: number): void;
   /** The same as it is played: insides are made a little in each frame, and whoever waits for them stands. How long the frames took to work out, in milliseconds, with nothing painted, and for how many seconds they stood though they had somewhere to go. */

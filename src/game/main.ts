@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { pieceOf } from '../content/furniture.ts';
 import { S } from '../content/strings/zh.ts';
-import { isThing } from '../content/things.ts';
+import { isThing, THINGS } from '../content/things.ts';
 import { buildGreyScene } from '../render/greyScene.ts';
 import { attachOrbit, clampOrbit, DEFAULT_ORBIT, type Orbit } from '../render/orbit.ts';
 import { rowFor } from '../render/person.ts';
@@ -24,6 +24,7 @@ import { createHolds } from './holds.ts';
 import { openWorld, startPlay, type View, type World } from './play.ts';
 import { openSaves } from './saves.ts';
 import { parseShot, type Shot } from './shotMode.ts';
+import { HOLDS, listIn } from '../sim/things/carry.ts';
 import { someOf, type Stack } from '../sim/things/stack.ts';
 import { thingsPanel } from '../ui/thingsPanel.ts';
 
@@ -124,6 +125,36 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
     give(id, n) {
       if (!world || !isThing(id)) return;
       world.things.moves.receive(someOf(id, n));
+    },
+    holders: () => world?.things.holders().map(({ piece, x, z }) => ({ piece, x, z })) ?? [],
+    look(x, z) {
+      const found = world?.things.holderAt(x, z);
+      if (found) world?.things.go(found, false);
+      return !!found;
+    },
+    take(goods) {
+      const things = world?.things;
+      let [taken, left] = [0, 0];
+      // From the end, because what is taken whole leaves the list.
+      for (let i = (things?.open() ? things.moves.inSource(0).length : 0) - 1; things && i >= 0; i--) {
+        const s = things.moves.inSource(0)[i] as Stack;
+        if (!goods.includes(THINGS[s.id].goods)) continue;
+        const n = things.moves.take(0, i, s.n);
+        [taken, left] = [taken + n, left + s.n - n];
+      }
+      return { taken, left };
+    },
+    unload() {
+      const moves = world?.things.moves;
+      if (!moves) return 0;
+      world?.things.stop();
+      let n = 0;
+      for (const hold of HOLDS) while (listIn(moves.carry, hold).length > 0) {
+        const went = moves.give(hold, 0, Infinity, 0);
+        if (went === 0) break;
+        n += went;
+      }
+      return n;
     },
     pieces(name) {
       const at = world?.walk.at().inside;

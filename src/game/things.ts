@@ -12,7 +12,7 @@ import { isFree, type WalkMap } from '../sim/city/walk.ts';
 import type { Look } from '../sim/person/look.ts';
 import type { PlaceFile } from '../sim/place/shape.ts';
 import { type Carry, felt, paceOf } from '../sim/things/carry.ts';
-import { carContainers, type Container, containerOf, STREET } from '../sim/things/contents.ts';
+import { carContainers, type Container, containerOf, searchable, STREET } from '../sim/things/contents.ts';
 import { createMoves, type Ground, IN_REACH, type Moves } from '../sim/things/moves.ts';
 import { boxOfCar, intoBox, type Line, pileAt, pointedAt, type Shown } from '../sim/things/point.ts';
 import { BODY, standAt } from '../sim/things/reach.ts';
@@ -59,6 +59,10 @@ export interface Things {
   nearest(): Found | Pile | null;
   /** Stands before the nearest piece of a kind, or a car, with it searched and open: for stills. False when there is none. */
   settle(piece: string): boolean;
+  /** Every piece of the floor they are on that can be searched. */
+  holders(): Placed[];
+  /** The piece that stands at a spot of that floor, as something to go to. */
+  holderAt(x: number, z: number): Found | null;
   /** Lets go of whatever they were about to do. */
   stop(): void;
   /** One frame, after the person has walked. */
@@ -182,9 +186,22 @@ export function createThings({ place, seed, outside, props, insides, walk, floor
     on.opened(null);
   };
 
+  const holders = (): Placed[] => {
+    const at = walk().at();
+    const floor = floorOf(at);
+    return at.inside && floor !== null ? (insides.house(at.inside.building)?.things(floor) ?? []).filter((p) => searchable(p.piece)) : [];
+  };
+
   return {
     moves,
     stuff,
+    holders,
+    holderAt(x, z) {
+      const at = walk().at();
+      const floor = floorOf(at);
+      const p = holders().find((o) => Math.hypot(o.x - x, o.z - z) < 0.01);
+      return p && at.inside && floor !== null ? pieceFound(p, at.inside.building, floor) : null;
+    },
     pointed(line, shown, floor, along) {
       const at = walk().at();
       const house = at.inside && insides.house(at.inside.building);
