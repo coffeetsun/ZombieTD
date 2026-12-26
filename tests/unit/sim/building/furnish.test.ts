@@ -14,7 +14,7 @@ import { contains } from '../../../../src/core/poly.ts';
 import { chartOf } from '../../../../src/sim/city/chart.ts';
 import { indexAt } from '../../../../src/sim/city/walk.ts';
 import { freeIn } from '../../../../src/sim/building/floorWalk.ts';
-import { doorsOn } from '../../../helpers/city.ts';
+import { doorsOn, frameIn } from '../../../helpers/city.ts';
 
 const turned = (ring: number[], degrees: number): number[] => {
   const [c, s] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
@@ -153,4 +153,18 @@ test('under a low ceiling nothing goes through it', () => {
       expect(placed.filter((p) => p.y + pieceOf(p.piece).size[2] > height - 0.04).map((p) => p.piece)).toEqual([]);
     }
   }
+});
+
+test('nobody is put into an end of a room that cannot be walked to', () => {
+  // A house in Birmingham whose landing has a corner behind a neck between its stair and its wall.
+  const frame = frameIn('digbeth', '96803209-6892-44fe-a4b5-664c191f9c86');
+  const plan = frame && planFloor(frame, 0, 1);
+  if (!frame || !plan) throw new Error('no plan');
+  const { map } = runAll(furnishing(plan, frame, 1));
+  const chart = chartOf(map);
+  const { x, z } = freeIn(plan, map);
+  expect(chart.regionAt(indexAt(map, x, z), 0)).toBe(chart.largest);
+  // Nor is somebody who comes back to where a thing stands by now.
+  const back = freeIn(plan, map, { x: -15.79, z: -120.08 });
+  expect(chart.regionAt(indexAt(map, back.x, back.z), 0)).toBe(chart.largest);
 });
