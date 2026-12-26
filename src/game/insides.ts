@@ -172,6 +172,10 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
   const begun = new Map<string, { building: number; steps: Steps<unknown> }>();
   let list: LiveFloor[] | null = null;
 
+  /** Whether somebody stands under a block that is open: they see out of it on every side, and under those beside it. */
+  const isUnder = ({ inside }: Spot): boolean => inside != null && inside.floor === 0 && !inside.stair && open.some((o) => o.building === inside.building);
+  /** The nearest open blocks around a spot. */
+  const openAround = (at: Spot): number[] => [...new Set(near(at.x, at.z, OPEN_GROUND).flatMap(({ door }) => (door.kind === 'open' ? [door.building] : [])))].slice(0, MOST_OPEN);
   /** What is needed at a spot, the most urgent first: a whole building, one floor of it, or the rooms of one that are so near. */
   const wanted = (at: Spot): Need[] => {
     if (at.inside) {
@@ -180,28 +184,31 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
       if (!house) return [{ building, floor: at.inside.floor }];
       const [own, ...others] = floorsAround(house.frame, house.looksAt(at)).map((floor): Need => ({ building, floor }));
       if (!own) return [];
-      return [own, { ...own, within: ABOUT }, ...others, ...others.map((o) => ({ ...o, within: ABOUT })), ...[own, ...others].map((o) => ({ ...o, within: WHOLE }))];
+      const beside = isUnder(at) ? openAround(at).filter((b) => b !== building).map((b): Need => ({ building: b, floor: 0 })) : [];
+      return [own, { ...own, within: ABOUT }, ...beside, ...beside.map((o) => ({ ...o, within: BEHIND_DOORS })), ...others, ...others.map((o) => ({ ...o, within: ABOUT })), ...[own, ...others].map((o) => ({ ...o, within: WHOLE }))];
     }
     const all = near(at.x, at.z, open.length > 0 ? OPEN_FRAME : FRAME);
     const close = all.filter((c) => c.off < FRAME || c.door.kind === 'open');
-    const seen = (kind: boolean, within: number, most: number): number[] => [...new Set(close.filter((c) => (c.door.kind === 'open') === kind && c.off < within).map((c) => c.door.building))].slice(0, most);
-    const grounds = [...new Set([...seen(false, GROUND, MOST_GROUNDS), ...seen(true, OPEN_GROUND, MOST_OPEN)])];
+    const behind = [...new Set(close.filter((c) => c.door.kind !== 'open' && c.off < GROUND).map((c) => c.door.building))].slice(0, MOST_GROUNDS);
+    const grounds = [...new Set([...behind, ...openAround(at)])];
     return [...grounds.map((building): Need => ({ building, floor: 0 })), ...grounds.map((building): Need => ({ building, floor: 0, within: BEHIND_DOORS })), ...[...new Set(close.map((c) => c.door.building))].map((building): Need => ({ building, floor: null }))];
   };
 
   const drop = (at: Spot, needs: readonly Need[]): void => {
     const [close, about] = [new Set<number>(), new Set<number>()];
-    if (!at.inside) {
+    const under = isUnder(at);
+    if (!at.inside || under) {
       for (const { door, off } of near(at.x, at.z, open.length > 0 ? OPEN_GONE : GONE)) {
         const isOpen = door.kind === 'open';
+        if (under && !isOpen) continue;
         if (off < (isOpen ? OPEN_GONE : GONE)) about.add(door.building);
         if (off < (isOpen ? OPEN_GROUND : GROUND) + 3) close.add(door.building);
       }
     }
-    for (const [name, { building }] of begun) if (at.inside ? at.inside.building !== building : !about.has(building)) begun.delete(name);
+    for (const [name, { building }] of begun) if (at.inside?.building !== building && !about.has(building)) begun.delete(name);
     for (const [building, h] of held) {
       if (at.inside?.building === building) {
-        const keep = needs.map((n) => n.floor as number);
+        const keep = needs.filter((n) => n.building === building).map((n) => n.floor as number);
         for (const f of h?.live.keys() ?? []) if (!keep.includes(f)) [list] = [null, h?.live.delete(f)];
         // The ground floor's map stays: its doors lead out.
         h?.house.keep([...keep, 0, at.inside.floor, at.inside.floor + 1]);

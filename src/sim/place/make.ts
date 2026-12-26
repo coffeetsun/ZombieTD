@@ -273,7 +273,9 @@ function unstacked(drafts: Draft[]): Draft[] {
     const outer = drafts[k] as Draft;
     const inner = list.map((i) => drafts[i] as Draft);
     const says = (d: Draft): boolean => d.name !== null || buildingHint(d.subtype, d.cls) !== null;
-    if ((!says(outer) || outer.cls === 'roof') && inner.some(says) && inner.reduce((sum, d) => sum + d.area, 0) > outer.area * FILLS) {
+    // A roof that nobody named only shelters what stands under it, however small that is.
+    const shelter = outer.cls === 'roof' && outer.name === null;
+    if ((!says(outer) || outer.cls === 'roof') && inner.some(says) && (shelter || inner.reduce((sum, d) => sum + d.area, 0) > outer.area * FILLS)) {
       gone.add(k);
       continue;
     }

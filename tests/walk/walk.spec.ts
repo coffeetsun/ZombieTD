@@ -2,8 +2,8 @@ import { expect, test } from '@playwright/test';
 import { LANDMARKS, type Landmark } from '../helpers/landmarks.ts';
 import { tripsIn } from './trips.ts';
 
-/** Seconds of play that one way may take. */
-const PER_WAY = 180;
+/** Seconds of play that one way may take, and metres a second as the crow flies on top of that: a hospital may be at the other end of the place. */
+const [PER_WAY, AT_LEAST] = [180, 1.5];
 /** Somebody who stands this long at a stretch, in seconds, is stopped by something. The largest floors need nearly so long to be made. */
 const STUCK = 25;
 
@@ -22,9 +22,11 @@ for (const name of [...LANDMARKS, 'lalibela', 'toa-payoh'] as readonly Landmark[
       for (const stop of [null, ...stops, null]) {
         const where = `${kind} ${building}, ${stop ? `floor ${stop.floor}` : 'before the door'}`;
         const way = await page.evaluate(
-          ([b, s, out, most, step, stuck]) => {
+          ([b, s, out, least, speed, step, stuck]) => {
             const debug = window.__debug;
             if (!debug) throw new Error('no debug');
+            const begin = debug.person();
+            const most = least + (begin?.inside ? 0 : Math.hypot((begin?.x ?? 0) - out.x, (begin?.z ?? 0) - out.z) / speed);
             if (s) debug.walkInto(b, s.floor, s.x, s.z);
             else debug.walkTo(out.x, out.z, 0, true);
             let [time, sum, slowest, stood, still] = [0, 0, 0, 0, 0];
@@ -39,7 +41,7 @@ for (const name of [...LANDMARKS, 'lalibela', 'toa-payoh'] as readonly Landmark[
             }
             return { time, mean: sum / Math.max(step, time), worst: slowest, stood, there: there(), at: debug.person(), busy: debug.path() !== null };
           },
-          [building, stop, door, PER_WAY, 1, STUCK] as const,
+          [building, stop, door, PER_WAY, AT_LEAST, 1, STUCK] as const,
         );
         played += way.time;
         frames += way.mean * way.time;

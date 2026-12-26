@@ -12,7 +12,7 @@ export interface BackupNote {
 }
 
 /** The reminder to take the save out as a file, which can do it at once. */
-export function backupNote(on: { /** The game as it is now. Null when it could not be read. */ file(): Promise<File | null>; /** The player has it. */ given(): void; never(): void }): BackupNote {
+export function backupNote(on: { /** The game as it is now. */ file(): Promise<File>; /** The player has it. */ given(): void; never(): void }): BackupNote {
   const element = h('div', 'backup');
   element.setAttribute('role', 'status');
   element.hidden = true;
@@ -32,7 +32,7 @@ export function backupNote(on: { /** The game as it is now. Null when it could n
     element,
     show(hours) {
       const take = once(async () => {
-        const file = await on.file();
+        const file = await on.file().catch(() => null);
         if (file) ready(file);
         else notify(S.exportFailed);
       });

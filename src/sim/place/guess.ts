@@ -70,8 +70,8 @@ export function guessFrom(drafts: readonly Draft[], rng: Rng): Guess {
 
 /** Square metres of a pavilion in a park that is more than a shelter, and of what is as large as a glasshouse. */
 const [HALL_FROM, HALL_TO] = [110, 1400];
-/** In a park a tower of the map stays one: metres. */
-const TOWER = 9;
+/** In a park a tower of the map stays one: metres, and storeys. What is as large as a glasshouse may be as high as one. */
+const [TOWER, STOREYS, GLASSHOUSE] = [9, 2, 45];
 const SMALL_IN_PARK: readonly Sort[] = ['shelter', 'shelter', 'toilets', 'kiosk', 'shed'];
 
 /** Buildings in a park that nobody says anything about are what stands in parks: shelters, toilets and halls of one floor. */
@@ -79,7 +79,7 @@ export function settleParks(drafts: readonly Draft[], ground: readonly Ground[],
   const parks = ground.filter((g) => g.cls === 'green');
   for (const d of drafts) {
     const large = d.area > HALL_TO;
-    if (d.kindFrom !== 'guessed' || (!large && ((d.realHeight ?? 0) > TOWER || (d.realFloors ?? 0) > 2)) || !parks.some((g) => contains(g.rings, d.x, d.z))) continue;
+    if (d.kindFrom !== 'guessed' || (d.realHeight ?? 0) > (large ? GLASSHOUSE : TOWER) || (d.realFloors ?? 0) > STOREYS || !parks.some((g) => contains(g.rings, d.x, d.z))) continue;
     d.kind = d.area < HALL_FROM ? 'misc' : 'public';
     d.sort = d.area < HALL_FROM ? rng.fork('park', d.id).pick(SMALL_IN_PARK) : 'hall';
     d.low = !large;

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { pieceOf } from '../../../../src/content/furniture.ts';
 import { runAll } from '../../../../src/core/steps.ts';
 import { createInsides } from '../../../../src/game/insides.ts';
+import { createWalk } from '../../../../src/game/walker.ts';
 import type { DoorsRule } from '../../../../src/sim/building/doors.ts';
 import { frameOf } from '../../../../src/sim/building/frame.ts';
 import { groundUse } from '../../../../src/sim/building/ground.ts';
@@ -163,9 +164,76 @@ describe('other ground floors', () => {
   });
 });
 
+describe('a way across a block with cars under it', () => {
+  const place = slab('mumbai');
+  const seed = Array.from({ length: 40 }, (_, i) => i + 1).find((s) => groundUse(place, 0, s) === 'parking') as number;
+  const { doors, map } = propsAndMap(place, seed, 3);
+  /** From one side to the other, straight through, every two metres along the block. */
+  const across = Array.from({ length: 28 }, (_, i) => -27 + i * 2).flatMap((x) => [[x, 4, x, 27], [x, 27, x + 3, 4]] as const)
+    // Something may stand on the pavement just there.
+    .filter(([x0, z0, x1, z1]) => isFree(map, x0, z0, 0.3) && isFree(map, x1, z1, 0.3));
+
+  test('is found by another gap where a car stands behind the nearest, and leads through no car', () => {
+    expect(across.length).toBeGreaterThan(40);
+    const insides = createInsides(place, map, doors, seed);
+    let blocked = 0;
+    for (const [x0, z0, x1, z1] of across) {
+      const [from, to] = [[x0, z0], [x1, z1]].map(([x, z]): Spot => ({ x: x as number, z: z as number, level: 0 })) as [Spot, Spot];
+      insides.settle(from);
+      const route = runAll(findRoute(insides, from, to));
+      expect(route.reached, `${x0}, ${z0} to ${x1}, ${z1}`).toBe(true);
+      expect(Math.hypot((route.points.at(-1)?.x ?? 0) - x1, (route.points.at(-1)?.z ?? 0) - z1)).toBeLessThan(0.01);
+      // Not all the way around the block, and no walk up and down before it.
+      expect(route.length).toBeLessThan(23.3 * 1.9 + 4);
+      if (route.length > 25) blocked++;
+      const inner = insides.house(0)?.mapOf({ building: 0, floor: 0, stair: null });
+      route.points.forEach((p, i) => {
+        const q = route.points[i - 1];
+        if (!q?.inside || !p.inside || !inner) return;
+        for (let t = 0; t <= 1; t += 0.05) expect(isFree(inner, q.x + (p.x - q.x) * t, q.z + (p.z - q.z) * t, 0.29), `${x0}: ${p.x}, ${p.z}`).toBe(true);
+      });
+    }
+    expect(blocked).toBeGreaterThan(5);
+  });
+
+  test('is walked to its end', () => {
+    for (const [x0, z0, x1, z1] of across.filter((_, i) => i % 9 === 0)) {
+      const insides = createInsides(place, map, doors, seed);
+      const walk = createWalk(map, { x: x0, z: z0, level: 0 }, () => 0, insides);
+      insides.settle(walk.at());
+      walk.send({ x: x1, z: z1, level: 0 });
+      walk.find();
+      for (let i = 0; i < 900 && walk.busy(); i++) {
+        walk.step(0.1, { dx: 0, dz: 0 });
+        insides.settle(walk.at());
+      }
+      expect(Math.hypot(walk.at().x - x1, walk.at().z - z1), `${x0}, ${z0}`).toBeLessThan(0.3);
+    }
+  });
+});
+
 describe('the estate of Toa Payoh', () => {
   const place = placeOf('toa-payoh');
   const { doors } = cityOf('toa-payoh');
+
+  test('whoever steps under one block still sees under those beside it, and no more once they go up', () => {
+    const insides = createInsides(place, cityOf('toa-payoh').map, doors, 1);
+    const blocks = [...new Set(doors.filter((d) => d.kind === 'open').map((d) => d.building))];
+    // Two that stand opposite each other, and a gap of the first that looks at the second.
+    const gaps = blocks.flatMap((b) => doors.filter((d) => d.building === b && d.kind === 'open'));
+    const near = gaps.flatMap((d) => gaps.filter((o) => o.building !== d.building && Math.hypot(o.x - d.x, o.z - d.z) < 12).map((o) => ({ d, o })))[0];
+    if (!near) throw new Error('no two blocks are near each other');
+    const { d, o } = near;
+    const grounds = (): number[] => insides.floors().filter((f) => f.floor === 0).map((f) => f.building);
+    insides.settle({ x: d.x + d.nx, z: d.z + d.nz, level: 0 });
+    expect(grounds()).toEqual(expect.arrayContaining([d.building, o.building]));
+    const under: Spot = { x: d.x - d.nx, z: d.z - d.nz, level: 0, inside: { building: d.building, floor: 0, stair: null } };
+    insides.settle(under);
+    expect(grounds()).toEqual(expect.arrayContaining([d.building, o.building]));
+    expect(insides.floors().filter((f) => f.building !== d.building).every((f) => f.floor === 0)).toBe(true);
+    insides.settle({ ...under, inside: { building: d.building, floor: 2, stair: null } });
+    expect(insides.floors().every((f) => f.building === d.building)).toBe(true);
+  });
   const decks = [...new Set(doors.filter((d) => d.kind === 'open').map((d) => d.building))];
 
   test('its blocks stand on void decks', () => {

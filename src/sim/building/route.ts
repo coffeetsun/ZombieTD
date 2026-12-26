@@ -48,11 +48,23 @@ const regionAt = (map: WalkMap, x: number, z: number, level: 0 | 1): number => {
 /** Metres between two looks for a block over a way, and how far apart the two spots of its edge may stay. */
 const [LOOK, EDGE] = [0.25, 0.01];
 
+/** How many pairs of gaps are tried where something shuts the straight way under a block, and metres between two looks for the block between a gap and whoever goes to it. */
+const [TRIES, STRIDE] = [6, 0.8];
+
+/** Where a way may go in under a block, or come out. Without a gap it is where the way went anyway. */
+interface Opening {
+  x: number;
+  z: number;
+  region: number;
+  gap: boolean;
+}
+
 /**
  * The same way over the ground, in the blocks that it goes under: those stand open, and the map of the ground knows
- * their columns but not their stairs and tables. Each stretch below one is looked for again on the floor it has there.
+ * their columns but not their stairs, tables and cars. Each stretch below one is looked for again on the floor it has
+ * there, and where a car stands behind a gap, by others. With `last` it is not.
  */
-export function* underBlocks(ways: Ways, path: Path): Steps<Path> {
+export function* underBlocks(ways: Ways, path: Path, last = false): Steps<Path> {
   const points: Spot[] = [];
   const put = (s: Spot): void => {
     const last = points.at(-1);
@@ -73,11 +85,61 @@ export function* underBlocks(ways: Ways, path: Path): Steps<Path> {
     for (const { x, z } of stretch.points) put({ x, z, level: 0, inside });
     return stretch.reached;
   };
+  /**
+   * The same by other gaps: in by one, out by another, the shortest that hangs together. `to` is where the way leaves
+   * the block, or where it ends when `ends`. The first `kept` points are of the way up to the block.
+   */
+  const besides = function* (building: number, to: Spot, kept: number, ends: boolean): Steps<boolean> {
+    const house = ways.house(building);
+    const map = house?.mapOf({ building, floor: 0, stair: null });
+    if (last || !house || !map) return false;
+    const from = since as Spot;
+    points.length = kept;
+    // The way came to the edge of the block from here. One that begins under it can only go out by another gap.
+    const before = kept > 1 ? points[kept - 2] : undefined;
+    const spot = (x: number, z: number, gap: boolean): Opening => ({ x, z, region: regionAt(map, x, z, 0), gap });
+    const gaps = house.frame.doors.filter((d) => d.kind === 'open').map((d) => spot(d.x + d.nx * OUT, d.z + d.nz * OUT, true));
+    const [here, there] = [spot(from.x, from.z, false), spot(to.x, to.z, false)];
+    // Only by those on the side that one comes from, or goes on from: the block itself lies before the others.
+    const beside = (s: { x: number; z: number }) => (g: Opening): boolean => {
+      const n = Math.ceil(Math.hypot(g.x - s.x, g.z - s.z) / STRIDE);
+      for (let k = 1; k < n; k++) if (ways.under(s.x + ((g.x - s.x) * k) / n, s.z + ((g.z - s.z) * k) / n) === building) return false;
+      return true;
+    };
+    const pairs: { a: Opening; b: Opening; cost: number }[] = [];
+    const outs = ends ? [there] : [there, ...gaps.filter(beside(to))];
+    for (const a of before ? [here, ...gaps.filter(beside(before))] : [here]) {
+      for (const b of outs) {
+        if (a.region < 0 || a.region !== b.region || a === b || !(a.gap || b.gap)) continue;
+        pairs.push({ a, b, cost: Math.hypot(a.x - from.x, a.z - from.z) + Math.hypot(a.x - b.x, a.z - b.z) * WINDING + Math.hypot(b.x - to.x, b.z - to.z) });
+      }
+    }
+    pairs.sort((p, q) => p.cost - q.cost);
+    const inside = { building, floor: 0, stair: null };
+    for (const { a, b } of pairs.slice(0, TRIES)) {
+      const [p, q]: [Spot, Spot] = [{ x: a.x, z: a.z, level: 0 }, { x: b.x, z: b.z, level: 0 }];
+      const lead = a.gap ? yield* underBlocks(ways, yield* findPath(ways.outside, before as Spot, p), true) : null;
+      if (lead && !lead.reached) continue;
+      const middle = yield* findPath(map, p, q);
+      if (!middle.reached) continue;
+      const trail = b.gap ? yield* underBlocks(ways, yield* findPath(ways.outside, q, to), true) : null;
+      if (trail && !trail.reached) continue;
+      if (lead) points.length = kept - 1;
+      for (const s of lead?.points ?? []) put(s);
+      for (const { x, z } of middle.points) put({ x, z, level: 0, inside });
+      for (const s of trail?.points ?? []) put(s);
+      return true;
+    }
+    return false;
+  };
+  /** How many points there were when it went under the block. */
+  let kept = 0;
   for (const [i, b] of path.points.entries()) {
     const a = path.points[i - 1];
     if (!a) {
       [block, since] = [over(b), b];
       if (block === null) put(b);
+      kept = points.length;
       continue;
     }
     const long = Math.hypot(b.x - a.x, b.z - a.z);
@@ -97,16 +159,17 @@ export function* underBlocks(ways: Ways, path: Path): Steps<Path> {
       }
       const edge = spot(block === null ? low : high);
       if (block !== null) {
-        if (!(yield* through(block, edge))) return { ...path, points, reached: false, length: lengthOf(points) };
+        if (!(yield* through(block, edge)) && !(yield* besides(block, edge, kept, false))) return { ...path, points, reached: false, length: lengthOf(points) };
       }
       put(edge);
-      [block, since] = [now, edge];
+      [block, since, kept] = [now, edge, points.length];
     }
     if (block === null) put(b);
   }
   if (block !== null) {
     changed = true;
-    if (!(yield* through(block, path.points.at(-1) as Spot))) return { ...path, points, reached: false, length: lengthOf(points) };
+    const end = path.points.at(-1) as Spot;
+    if (!(yield* through(block, end)) && !(yield* besides(block, end, kept, true))) return { ...path, points, reached: false, length: lengthOf(points) };
   }
   return changed ? { ...path, points: points.length > 1 ? points : path.points, length: lengthOf(points) } : path;
 }

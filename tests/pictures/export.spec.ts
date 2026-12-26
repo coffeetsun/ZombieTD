@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { gunzipSync } from 'node:zlib';
 import { expect, type Page, test } from '@playwright/test';
 import { S } from '../../src/content/strings/zh.ts';
 import { fakeMap, newGame, tap } from './map.ts';
@@ -170,4 +171,25 @@ test('after two hours of play the game says once that the save is in no file, an
   await tap(page, S.backupNever);
   await expect(note).toBeHidden();
   await expect.poll(async () => (await kept(page))[0]?.save.backup.remind).toBe(false);
+});
+
+test('the file of the reminder is of the game as it is, also when the device keeps nothing any more', async ({ page }) => {
+  await upstairs(page);
+  await played(page, 7198, 0);
+  await tap(page, S.continue);
+  await playing(page);
+  // No room is left on the device: whatever is stored stays as it was.
+  await page.evaluate(() => {
+    IDBObjectStore.prototype.put = () => {
+      throw new DOMException('full', 'QuotaExceededError');
+    };
+  });
+  await expect(page.locator('.backup')).toBeVisible({ timeout: 20_000 });
+  await tap(page, S.exportSave);
+  const downloading = page.waitForEvent('download');
+  await tap(page, S.download);
+  const file = await readFile(await (await downloading).path());
+  const { save } = { save: JSON.parse(gunzipSync(file.subarray(20)).toString()) as Stored['save'] };
+  expect(save.playedSeconds).toBeGreaterThan(7200);
+  expect((await kept(page))[0]?.save.playedSeconds).toBeLessThan(7200);
 });

@@ -175,6 +175,27 @@ describe('guesses that used to go wrong', () => {
     expect(ids).not.toContain('roof');
   });
 
+  test('and however small it is under a roof that shelters it, as a church of Lalibela is', () => {
+    const { buildings } = from('lalibela');
+    const names = buildings.map((b) => b.name);
+    // Every one of the churches that the map names.
+    for (const name of ['ቤተ አባ ሊባኖስ', 'ቤተ ማርያም', 'ቤተ አማኑኤል', 'ቤተ መድኃኔ ዓለም', 'ቤተ ጊዮርጊስ', 'ቤተ መርቆሬዎስ', 'ቤተ ገብርኤል እና ቤተ ሩፋኤል']) expect(names, name).toContain(name);
+    // A large building that nobody knows anything about does not go for the sake of a kiosk in it.
+    const raw = features({ buildings: [...rows(30), house('works', 300, 0, 60, 60), house('kiosk', 306, 4, 6, 6, { name: 'Kiosk' })] });
+    expect(made(raw, 1, CENTRE, 600).buildings.map((b) => b.id)).toContain('works');
+  });
+
+  test('a tower in a park stays a tower, however large its foot is', () => {
+    const [x, z] = [600, 0];
+    const park = { cls: 'garden', rings: [box(x - 20, z - 20, 300)] };
+    const raw = features({ areas: [park], buildings: [...rows(30), house('tower', x, z, 40, 40, { height: 100 }), house('storeys', x + 60, z, 80, 20, { floors: 25 }), house('dome', x + 60, z + 60, 60, 60, { height: 38 })] });
+    const { buildings } = made(raw, 1, CENTRE, 1000);
+    const of = (id: string) => buildings.find((b) => b.id === id);
+    expect(of('tower')).not.toMatchObject({ kind: 'public' });
+    expect(of('storeys')).not.toMatchObject({ kind: 'public' });
+    expect(of('dome')).toMatchObject({ kind: 'public', sort: 'hall' });
+  });
+
   test.each(['marina-bay-sands', 'sapporo-station', 'lalibela', 'toa-payoh'] as const)('%s has no building in another', (name) => {
     const { buildings } = from(name);
     const solid = buildings.map((b) => ({ id: b.id, rings: b.rings, size: Math.abs(area(b.rings[0] ?? [])), ...centroid(b.rings[0] ?? []) }));
