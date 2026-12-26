@@ -5,7 +5,7 @@ const [DIGBETH, SHIBUYA, SINGAPORE, BOSTON, HARVARD] = ['place=digbeth', 'place=
 /** Works, stations, car parks, public buildings, small ones and basements. Angles are in degrees and distances in metres. */
 for (const [name, address] of [
   ['warehouse', `${DIGBETH}&building=9c9f9b97-6e75-493e-96c9-47ac76d3bf52&floor=0&distance=20&pitch=42&yaw=60`],
-  ['factory', `${DIGBETH}&building=5fa55574-d38d-4589-8b87-898eaaba4309&floor=0&x=-42&z=-61&distance=17&pitch=48&yaw=30`],
+  ['factory', `${DIGBETH}&building=38b00ed5-07d5-495a-bafe-62dc690819e1&floor=0&distance=20&pitch=44&yaw=30`],
   ['workshop', `${DIGBETH}&building=6996625f-dc94-49ff-ade4-521073087cd9&floor=0&x=39.5&z=-288.5&distance=16&pitch=40&yaw=30`],
   ['station-gates', `${SHIBUYA}&building=81d6aff0-29e6-4a32-94a2-f3052982a365&floor=0&x=161&z=243&distance=20&pitch=40&yaw=110`],
   ['metro', `${SINGAPORE}&building=41b09cbb-ff29-4001-bdba-88f904fa9e07&floor=0&distance=18&pitch=48&yaw=30`],
@@ -16,9 +16,10 @@ for (const [name, address] of [
   ['museum', `${HARVARD}&building=83a25236-1db9-49ce-8417-b1b86e0ac551&floor=0&x=224&z=60&distance=18&pitch=48&yaw=30`],
   ['theatre', `${SINGAPORE}&building=9de00120-c2df-46aa-b79c-aec13871627e&floor=0&x=-411&z=-638&distance=22&pitch=42&yaw=300`],
   ['court', `${BOSTON}&building=eee2e889-09a3-4b08-be14-04f8a7920367&floor=0&x=212&z=-172&distance=18&pitch=48&yaw=250`],
-  ['shed', `${DIGBETH}&building=3c337463-0472-4a02-8458-56b85325ced3&floor=0&distance=8&pitch=50&yaw=30`],
+  ['shed', `${DIGBETH}&building=81cb94cc-7707-4db0-981a-16215b80446d&floor=0&distance=8&pitch=50&yaw=30`],
   ['kiosk', `${SHIBUYA}&building=28bbed9e-a790-44ee-869b-ab25ca504469&floor=0&distance=9&pitch=50&yaw=30`],
-  ['cellar', `${DIGBETH}&building=e8ea62af-fe6e-4f0b-9939-10f7fa91836f&floor=-1&distance=13&pitch=50&yaw=30`],
+  ['cellar', 'place=levittown&building=3fa101d7-f8f7-47be-8437-d928514e5f23&floor=-1&distance=13&pitch=50&yaw=30'],
+  ['ramp', 'place=jurong-east&building=a24f1411-35fd-443c-82d1-97e9fcb0c159&floor=-1&x=251.9&z=148.9&yaw=80&pitch=38&distance=24'],
   ['cages', `${SHIBUYA}&building=754b19eb-7125-4452-91b2-42f0bfb9ee68&floor=-1&distance=11&pitch=40&yaw=30`],
 ] as const) {
   test(`rest: ${name}`, async ({ page }) => {

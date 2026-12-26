@@ -26,10 +26,12 @@
 
 - **Part 1, step 9: finishing.** Branch `claude/part1-step9-finish`. **Part 1 is built.** First the owner's notes of 26 Dec: the person has profiles and views half way between, with eyes, faces, hair and clothes drawn finer; two keys at once steer diagonally; a mall, a station and a large shop have a few entrances with sliding doors 3 m wide in place of a door for every shop; and blocks of flats in Singapore and Malaysia stand on void decks, with tables, letter boxes and lifts, while elsewhere they have a lobby, shops, or parking between columns, by region. Then: a place with hardly any map gets streets, woods and houses guessed from what there is, and starts with a warning. Rooms differ more: buildings have an age, homes the habits of their region, and rooms the traces of who uses them. Rain falls beyond the windows, the sun lies on floors, lift doors show where the car is, halls of one storey have tall glass, large roofs have plant, trees have seven shapes, some parked cars have their lights on, shops shut at night. A save goes out as one file and comes back, and the game reminds after every two hours of play. Medium is inside half the budget. New games have doors rule 3 and the second way of making a place; no door, storey or kept floor of an old save has moved, and its place is untouched. The save is version 7. Twenty-four pictures, and four before and now: `docs/look/part1.html`; the people: `docs/look/person.html`.
 
+- **Part 1, step 10: a truer map.** Branch `claude/part1-step10-map`, from the owner's notes of 26 Dec on their own neighbourhood. New games only. More of the map's own layers are read (service roads, one-way, car parks, platforms, playgrounds, pitches, roofs). Outlines that are no building are what they are: a viaduct's piers, decks for people on foot, roofs on posts, tanks, steel trees; 87 of them in nine places, 45 of which had been homes. Every track is drawn, on viaducts with columns that one walks under, with platforms at stations. Parks have paths, beds, ponds, shelters, playgrounds, courts and lamps. Cars stand in marked bays, at kerbs where a region allows it, and on drives; none stands anywhere else. Malls, hotels, hospitals, stations, large offices and schools have a drop-off where the street has room, and 22 car parks below ground have a ramp that one walks down: gate, barrier, booth and lane. Flats have balconies by the home, large doors a roof, malls a terrace over it, houses porches and carports. Roads know their lanes and which way cars go, for the day when somebody drives. New games have the third way of making a place and doors rule 4; the save is version 8, and nothing in an old save has moved. Seventeen views, nine of them before and now: `docs/look/map.html`.
+
 ## Next
 
+- **The owner starts a new game in their own neighbourhood** and says what is still wrong there: nobody here has seen it. Only new games have what step 10 changed.
 - **The owner plays part 1 as a whole on the iPad** (one list below, the most important first).
-- **Part 1, step 10: a truer map.** Plan: `docs/superpowers/plans/2026-12-26-part1-step10-truer-map.md`, from the owner's notes of 26 Dec on their own neighbourhood: piers and footbridges that are no buildings, railways with all their tracks, parks, cars parked where cars park, drop-offs, ramps to car parks below ground, balconies. New games only. The owner said yes on 26 Dec: it starts after step 9 is merged. What step 9 left ready for it: a place file's `formatVersion` names the way it was made (2 now; make 3), doors rule 3 is new and in no save yet, and 5 of the city's 256 tiles are free.
 - **Part 2, survival.** The owner answered the questions (`docs/superpowers/specs/2026-12-26-part2-questions.md`); the design is `docs/superpowers/specs/2026-12-26-part2-survival-design.md` and is approved (26 Dec 2026). Its section 15 is the order of steps; each needs a plan.
 
 ## What the map holds (step 10)
@@ -68,6 +70,26 @@
 **Which part of a long road a tile holds** is worked out now from the joints where other roads touch it: the map says how far along the road each is (`src/game/fetch/locate.ts`). Where there is no joint, the lines of bridges in another layer tell (`settle.ts`). In the recorded landmarks no road or track is left of which nobody knows the height.
 
 **No second source.** The tiles have what matters. What they lack: the number of lanes, taxi stands, and the gates of parks. The game works those out by rule.
+
+## Numbers from step 10
+
+How often each fault was there before and now, in places made from the same recordings. `node scripts/map-gallery.ts` shows one of each.
+
+| | bowdoin-square | digbeth | harvard-yard | jurong-east | levittown | marina-bay-sands | sapporo-station | shibuya-crossing | toa-payoh | together |
+|---|---|---|---|---|---|---|---|---|---|---|
+| “Buildings” that were none (homes among them) | 3 (0) | 4 (3) | 1 (0) | 26 (12) | 3 (0) | 32 (22) | 3 (0) | 8 (1) | 7 (7) | 87 (45) |
+| Stretches of track | 2, 2 | 44, 50 | 1, 0 | 10, 14 | none | none | 59, 59 | 35, 53 | none | 151, 178 |
+| Metres of track | 1,076, 1,076 | 4,365, 4,279 | 165, 0 | 3,979, 5,986 | | | 7,093, 7,093 | 4,091, 4,397 | | 20,769, 22,831 |
+| Things in parks | 73, 283 | 24, 174 | 133, 436 | 111, 246 | 219, 395 | 988, 2,860 | no park | 108, 56 | 59, 205 | 1,715, 4,655 |
+| Cars outside any bay, of all | 141 of 183, 0 of 176 | 376 of 440, 0 of 309 | 78 of 107, 0 of 92 | 369 of 372, 0 of 20 | 313 of 327, 0 of 623 | 416 of 422, 0 of 138 | 254 of 319, 0 of 45 | 170 of 191, 0 of 15 | 155 of 161, 0 of 105 | 2,272 of 2,522, 0 of 1,523 |
+| Drop-offs (none before) | 5 | 3 | 7 | 10 | 1 | 15 | 19 | 6 | 4 | 70 |
+| Ramps to car parks below (none before) | 7 | 0 | 1 | 1 | 0 | 8 | 3 | 2 | 0 | 22 |
+| Balconies | 704, 1,909 | 4, 73 | 104, 502 | 697, 1,985 | 0, 10 | 375, 919 | 210, 789 | 397, 1,082 | 1,102, 1,704 | 3,593, 8,973 |
+| Buildings with a roof over a door (none before) | 73 | 15 | 57 | 29 | 62 | 63 | 57 | 82 | 15 | 453 |
+
+The track under Harvard Square and some at Digbeth run in tunnels, and are no longer drawn on the ground. In Shibuya's two parks trees made way: one of them is a mall with a garden on its roof.
+
+BUDGET10
 
 ## Numbers from step 9
 
@@ -319,7 +341,9 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 
 ## For the owner to try on the iPad, the most important first
 
-None of this can be tried in Safari from the cloud. **Start a new game for it** (old saves keep their doors, streets and ground floors), and look at `docs/look/part1.html` first.
+None of this can be tried in Safari from the cloud. **Start a new game for it** (old saves keep their doors, streets and ground floors), and look at `docs/look/map.html` and `docs/look/part1.html` first.
+
+0. **Your own neighbourhood again, in a new game (step 10).** Are the pillars of the railway and the footbridges right now, and are both tracks there? Is any real building missing? Does the park read as a park? Are there car parks where they really are, and a drop-off and a ramp at the mall you know? Do the balconies suit the blocks? Walk down a ramp: does it feel like one?
 
 1. **Take a save out and put it back.** Title, 存档, 导出, then 存到文件…: does the iPad's share sheet open, and does 存储到"文件" keep a file that ends in `.moshi`? Delete that save (or open the game on the PC), 导入存档, choose the file: are you the same person in the same room? Do it from the home screen too, not only in Safari. After two hours of play the game asks by itself: does 导出存档 there work as well?
 2. **Your own neighbourhood in a new game.** Do the blocks stand on void decks where they really do, and are the lobbies elsewhere believable? Can you walk under a block from every side and into its lift?
@@ -335,7 +359,13 @@ None of this can be tried in Safari from the cloud. **Start a new game for it** 
 
 ## To know
 
-- **What looks weakest in part 1 now, in order.** A tall hall is whatever the map calls it with strips of glass: the domes of glass at Marina Bay are halls of stone. Car parks on the ground are strips of road with cars on them (step 10). Tall slim things in parks that have a real height, such as steel trees, are blocks of flats (step 10). The largest station halls are benches and boards for a hundred metres. Fields around a crossroads in open country are flat and empty. Columns of void decks that are cut down for the camera leave stumps.
+- **What looks weakest in step 10, in order.** What the map calls a square is paved, also Harvard Yard, which is a lawn with old trees. A garden on the roof of a mall (Miyashita Park in Shibuya) is a bare roof. Streets in Japan and Singapore look emptier, because nobody may park there: Shibuya has 15 cars on its streets where it had 191. Platforms on viaducts cannot be climbed, and trains are nowhere. Graveyards have no trees and grounds for baseball no lines. Balconies of hotels and houses, and the terraces over the doors of malls, are looks only: no door leads onto them. Along a long front all awnings have one colour. Where a deck for people on foot is one large area, thin lines of railing show the ways that the map draws over it.
+- A building without room for a ramp has no car park below since step 10: 11 of 33 that would have had one.
+- Cars stand as they stood at eight in the morning, when a new game begins, and do not come and go with the hour. `fullness` in `src/content/parking.ts` knows every hour, for whoever wants them to.
+- The map does not say how many lanes a road has: that is worked out from its width.
+- What a machine drew from pictures taken from the air and nobody has named is a hut when it is under 420 m² in a town that people have mapped. A small real house that nobody drew would be one too.
+
+- **What looks weakest in part 1 now, in order.** A tall hall is whatever the map calls it with strips of glass: the domes of glass at Marina Bay are halls of stone. The largest station halls are benches and boards for a hundred metres. Fields around a crossroads in open country are flat and empty. Columns of void decks that are cut down for the camera leave stumps.
 - The pipes under the slab of a void deck are not drawn, because the camera never sees a ceiling.
 - Shutters come down for a whole house at once, half of them half way; the door stays open, because every building can be entered.
 
@@ -384,10 +414,10 @@ None of this can be tried in Safari from the cloud. **Start a new game for it** 
 - **What looks weakest in step 4, in order.** Large squares are plain when seen from above. The green or brown board between a shop's front and the floor above is empty where the map has no name for the building. Cars are always parked.
 - The map's rails at ground level are drawn even where they really run in a cutting or under a street, as at Shibuya.
 - Open land in a dense town is drawn as bare concrete, and among houses as lawn; the line between them is a guess from the buildings around.
-- Cars are parked wherever a street has room, also where parking is forbidden.
+- In places from before step 10, cars are parked wherever a street has room.
 - Signs use the device's own font, so they differ a little between devices. So do the kept pictures with a name in them (`city-long-wall`, `city-night`).
 
-- Buildings with no data are mostly guessed to be 住宅楼 near towers, so pavilions in a park can come out as tall flats.
+- In places from before step 10, buildings with no data are mostly guessed to be 住宅楼 near towers, so pavilions in a park can come out as tall flats.
 - A save written before the fixes after 8a is read whole for the list of saves until it is played again: its place is put into a store of its own then.
 - An older build of the app cannot open storage that a newer one has opened (database version 3). It says so, and loses nothing.
 - If a save is deleted in one tab while it is played in another, the next write there brings it back.

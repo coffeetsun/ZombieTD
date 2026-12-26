@@ -5,12 +5,12 @@ const [SHIBUYA, SAPPORO, LEVITTOWN, BOSTON] = ['place=shibuya-crossing', 'place=
 /** Shops, places to eat, a hospital, police and firemen. Angles are in degrees and distances in metres. */
 for (const [name, address] of [
   ['convenience', `${SHIBUYA}&building=82b6dfc2-e44e-42ba-83c2-cc1302c9986e&floor=1&x=-238.3&z=-61.2&distance=12&pitch=52&yaw=30`],
-  ['pharmacy', `${SHIBUYA}&building=6e6ecba1-6019-4310-beea-21226ded85a0&floor=0&x=-215&z=180.2&distance=14&pitch=52&yaw=30`],
+  ['pharmacy', `${SHIBUYA}&building=63725fca-ea1c-4f9f-a8fb-af37359b98b1&floor=0&x=-115.9&z=179&distance=14&pitch=52&yaw=30`],
   ['hardware', `${SHIBUYA}&building=5113e76b-2a2c-4009-9403-7a93b0868506&floor=1&x=-220.3&z=-156.1&distance=12&pitch=52&yaw=30`],
   ['clothes', `${SHIBUYA}&building=66799df8-b9c1-458f-b7e2-4c109ba15769&floor=0&x=-210.3&z=-80.5&distance=12&pitch=52&yaw=210`],
-  ['noodles', `${SHIBUYA}&building=7da3db31-ec78-4b41-a353-9b37ac7717a5&floor=1&x=-41.3&z=-249.9&distance=13&pitch=52&yaw=30`],
+  ['noodles', `${SHIBUYA}&building=c8fb7200-64e0-4dd7-81a5-5aedcebb46af&floor=1&x=89.1&z=-44.7&distance=13&pitch=52&yaw=30`],
   ['restaurant', `${SHIBUYA}&building=5951d75f-fae4-444f-96f9-4005cbb2bfee&floor=1&x=-191.2&z=92.8&distance=17&pitch=58&yaw=30`],
-  ['bar-night', `${SHIBUYA}&building=d6e4101a-634c-40c6-8ee6-583776c1454a&floor=2&x=-241.7&z=-15.6&distance=10&pitch=46&yaw=30&hour=22`],
+  ['bar-night', `${SHIBUYA}&building=7da3db31-ec78-4b41-a353-9b37ac7717a5&floor=0&x=-39.4&z=-250.5&distance=10&pitch=46&yaw=30&hour=22`],
   ['supermarket', `${LEVITTOWN}&building=1595b2b3-6d2d-4a0b-84f7-2ee178cc0a74&floor=0&distance=26&pitch=52&yaw=30`],
   ['street-above', `${SHIBUYA}&building=dae4c9b0-ea85-4341-a937-96e7fca33a33&floor=0&distance=42&pitch=78&yaw=20`],
   ['hospital-reception', `${BOSTON}&building=cfad3ad8-b4c3-478f-baf7-d9ec54e8036b&floor=0&x=-75.8&z=-85.1&distance=20&pitch=50&yaw=30`],

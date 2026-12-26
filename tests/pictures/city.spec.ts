@@ -19,9 +19,15 @@ for (const [name, address] of [
   ['hall-of-glass', 'place=bowdoin-square&x=-14&z=20&yaw=30&pitch=16&distance=46&hour=20'],
   ['roofs', 'place=toa-payoh&x=0&z=0&yaw=40&pitch=30&distance=90'],
   ['small-hours', `${STREET}&hour=2.5`],
-  ['palms', 'place=marina-bay-sands&x=-49&z=459&yaw=30&pitch=14&distance=26'],
-  ['lights-left-on', 'place=shibuya-crossing&x=-21&z=126&yaw=20&pitch=25&distance=16&hour=21'],
+  ['palms', 'place=marina-bay-sands&x=-689&z=207&yaw=30&pitch=14&distance=26'],
+  ['lights-left-on', 'place=levittown&x=-50&z=70&yaw=60&pitch=25&distance=16&hour=21'],
   ['whole-place', 'place=marina-bay-sands&distance=1200&pitch=40'],
+  // What step 10 put right: a railway on its columns, a park, cars in their bays, a drop-off and a ramp before a hotel, balconies.
+  ['viaduct', 'place=jurong-east&x=-222&z=-306&yaw=100&pitch=26&distance=80'],
+  ['park', 'place=toa-payoh&x=160&z=30&yaw=60&pitch=36&distance=75'],
+  ['car-park', 'place=levittown&x=5&z=127&yaw=203&pitch=38&distance=85'],
+  ['drop-off', 'place=marina-bay-sands&x=2&z=-90&yaw=-120&pitch=36&distance=52'],
+  ['balconies', 'place=jurong-east&x=-335&z=-104&yaw=25&pitch=14&distance=28'],
 ] as const) {
   test(`the city: ${name}`, async ({ page }) => {
     await page.goto(`/?shot=1&ui=0&${address}`);
