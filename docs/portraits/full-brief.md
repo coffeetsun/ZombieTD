@@ -25,7 +25,7 @@ The image model allows only so many pictures in five hours. So:
 
 - Before making a picture, look whether its file is already in `art/portraits/raw/f/` or `art/portraits/raw/m/`, or is noted as skipped in `notes.txt`. If so, skip it. This is how a later run goes on where an earlier one stopped.
 - When the limit is reached: commit what there is, push, and **schedule yourself to run this brief again as soon as the limit has cooled down** (about five hours on), with no need to ask the owner. Go on so, run after run, until every file is made or noted as skipped.
-- Each run ends with one line for the owner: how many of the 242 files there are, and which comes next.
+- Each run ends with one line for the owner: how many of the 250 files there are, and which comes next.
 
 ## First, check you can do it
 
@@ -47,7 +47,7 @@ Edit `art/portraits/raw/f/master.png`. Save into `art/portraits/raw/f/` as `eyes
 
 For each: give the image model the master and the prompt, then compare the result with the master. Reject and try again, up to four tries, if anything but the asked part changed, the head moved or changed size, the background is not flat magenta, the size differs, the irises are not blue, hair is not light grey, or the face no longer reads as an adult. A part that still fails after four tries is skipped and written into `notes.txt` with the reason.
 
-### 3. The man's parts (62)
+### 3. The man's parts (70)
 
 Edit `art/portraits/raw/m/master.png`. Save into `art/portraits/raw/m/` the same way, with `beard-01.png` and so on for beards. The pilot's 20 parts are not copied: the lists below begin again, and include them.
 
@@ -264,7 +264,7 @@ The person is an adult.
 29. `a neat school-teacher's blouse with a small collar and a thin cardigan`
 30. `a plain dark hooded cloak-like poncho, hood down`
 
-## Lists for the man (62 pictures)
+## Lists for the man (70 pictures)
 
 **Eyes (10)**
 
