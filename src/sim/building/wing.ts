@@ -1,4 +1,4 @@
-import { isTrade } from '../../content/units.ts';
+import { backOf, isTrade } from '../../content/units.ts';
 import { HALL_USES, wingRoom } from '../../content/wings.ts';
 import type { RoomLook } from '../../content/insides.ts';
 import type { Role } from '../../content/patterns.ts';
@@ -110,7 +110,7 @@ export function wingOn(plan: FloorPlan, frame: Frame, seed: number): WingOn | nu
     else if (first) rooms.set(r.id, FIRST[house]);
     else if (r.use === 'room' && r.core === null && house !== 'office') rooms.set(r.id, KEPT[house](r.area, glass.has(r.id), plan.floor, r.id));
     else if (r.use === 'corridor' || r.use === 'hall') rooms.set(r.id, plan.floor < 0 && r.use === 'hall' && r.area > 18 && !clinic && house !== 'station' ? 'stock' : WAYS[house]);
-    else if (!practice && (wingRoom(r.use) || HALLS.has(r.use))) rooms.set(r.id, AS[house][r.use] ?? (r.use as Role));
+    else if (!(practice && backOf(r.use)) && (wingRoom(r.use) || HALLS.has(r.use))) rooms.set(r.id, AS[house][r.use] ?? (r.use as Role));
     else if (r.use === 'galley' && r.core === null && !shops.has(r.id)) rooms.set(r.id, 'galley');
     else if (r.use === 'store') rooms.set(r.id, 'stock');
   }

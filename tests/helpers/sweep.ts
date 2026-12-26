@@ -1,3 +1,4 @@
+import { HALL_USES, wingRoom } from '../../src/content/wings.ts';
 import type { FloorPlan } from '../../src/sim/building/plan.ts';
 import { runAll } from '../../src/core/steps.ts';
 import { furnishing } from '../../src/sim/building/furnish.ts';
@@ -11,6 +12,9 @@ import { addFurnished, type Furnishing, noFurniture, sayFurnished } from './furn
 import type { Landmark } from './landmarks.ts';
 import { placeOf } from './places.ts';
 import { shopsOf } from './shops.ts';
+
+/** A room that its rule gave a purpose is never bare. */
+const isPurpose = (use: string): boolean => wingRoom(use) !== undefined || (HALL_USES as readonly string[]).includes(use);
 
 /**
  * Every floor of a landmark is looked at by up to four checks: that it can be walked, that its homes or its shops are
@@ -136,7 +140,7 @@ export function sweep(name: Landmark, group: Group, part = 0, parts = 1): Swept 
       if (OPENED.has(plan.rule)) out.halves.push(...halves.map((id) => `${at}: ${plan.rooms[id]?.use} ${id}`));
       if (fill) addFurnished(out.furnished, plan, frame, i, () => {
         const full = runAll(furnishing(plan, frame, 1));
-        for (const r of plan.rooms) if (r.area > 14 && full.patterns.has(r.id) && !full.placed.some((p) => p.room === r.id)) out.empty.push(`${at}: ${r.use} of ${r.area.toFixed(0)} m²`);
+        for (const r of plan.rooms) if (r.area > 14 && (full.patterns.has(r.id) || isPurpose(r.use)) && !full.placed.some((p) => p.room === r.id)) out.empty.push(`${at}: ${r.use} of ${r.area.toFixed(0)} m²`);
         return full;
       });
       if (lived) addBlock(out.blocks, plan, frame, i);

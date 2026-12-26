@@ -12,6 +12,7 @@ import type { FloorPlan } from '../../../../src/sim/building/plan.ts';
 import { planWith, RULES } from '../../../../src/sim/building/rules/index.ts';
 import { groundOf } from '../../../../src/sim/building/room.ts';
 import { shopsOn } from '../../../../src/sim/building/shop.ts';
+import { frameIn } from '../../../helpers/city.ts';
 import { furnitureFlaws, lackingShops } from '../../../helpers/furniture.ts';
 import { longest } from '../../../helpers/longest.ts';
 import { square } from '../../../helpers/places.ts';
@@ -42,6 +43,16 @@ describe.each(Object.entries(HOUSES))('%s', (_, [ring, floors, seeds]) => {
     expect(lack.length, lack.join('\n')).toBeLessThanOrEqual(Math.max(2, rooms * 0.04));
   }, 90_000);
 });
+
+test('a food court is furnished on a floor with a practice as well', () => {
+  const f = frameIn('shibuya-crossing', 66) as Frame;
+  const both = f.storeys.map(({ floor }) => planOn(f, floor, 1)).filter((p) => all(p, 'food-court').length > 0 && all(p, 'hospital').length > 0);
+  expect(both.length).toBeGreaterThan(0);
+  for (const plan of both) {
+    const { placed } = runAll(furnishing(plan, f, 1));
+    for (const r of [...all(plan, 'food-court'), ...all(plan, 'stall')]) expect(placed.filter((p) => p.room === r.id).length, `${r.use} ${r.id}`).toBeGreaterThan(3);
+  }
+}, 60_000);
 
 /** Half of that, less what the squares of the map take. */
 const HALF = FREE / 2 - 0.2;
