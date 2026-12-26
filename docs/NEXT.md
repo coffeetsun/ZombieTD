@@ -76,6 +76,43 @@
 
 **No second source.** The tiles have what matters. What they lack: the number of lanes, taxi stands, and the gates of parks. The game works those out by rule.
 
+## Part 2 step 3, before anything was changed
+
+**What the plans already say about the people of each landmark.** Made with seed 1 from the plans of the ground floor, the first floor and the middle floor of every building (homes are reckoned for all floors from these; shops, firms and rooms are those of the floors looked at). Only `household.ts` says who somebody is: of 3,740 flats 49% are of one person, 22% of a couple, 18% of old people, 10% of a family, 2% shared; of 312 houses 46% are of a family. `shop.ts`, `firm.ts` and `wing.ts` say trades, types of firm and what rooms are for, and nothing of how many work there.
+
+| | marina-bay-sands | shibuya-crossing | sapporo-station | levittown | bowdoin-square | harvard-yard | digbeth | jurong-east | toa-payoh | lalibela |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Homes | 1,141 | 2,014 | 1,000 | 119 | 3,885 | 602 | 63 | 6,000 | 4,595 | 75 |
+| flats: how many, m² of all floors | 4, 98k | 97, 184k | 29, 101k |  | 267, 377k | 25, 53k | 1, 7k | 33, 491k | 16, 388k |  |
+| house: how many, m² of all floors | 4, 590 |  | 1, 26 | 119, 25k | 17, 3k | 2, 800 | 3, 708 | 3, 428 |  | 75, 4k |
+| shop: how many, m² of all floors | 12, 17k | 190, 380k | 41, 238k | 12, 20k | 8, 89k | 25, 45k | 53, 64k | 18, 457k | 9, 59k | 5, 437 |
+| food: how many, m² of all floors | 6, 8k | 93, 46k | 7, 2k | 1, 400 | 6, 5k | 4, 5k | 13, 19k |  | 1, 497 | 1, 98 |
+| supermarket: how many, m² of all floors |  |  |  | 1, 5k |  |  |  |  |  |  |
+| mall: how many, m² of all floors | 8, 1318k | 9, 598k | 4, 230k | 1, 9k |  |  |  | 3, 278k | 3, 54k |  |
+| office: how many, m² of all floors | 6, 74k | 34, 43k | 33, 277k | 2, 5k | 24, 536k | 1, 5k | 9, 20k | 3, 134k | 5, 92k |  |
+| hotel: how many, m² of all floors | 6, 467k | 2, 2k | 1, 11k |  | 1, 18k |  | 2, 4k | 1, 20k |  |  |
+| school: how many, m² of all floors | 1, 3k |  | 2, 15k |  | 2, 12k | 42, 230k | 5, 25k | 1, 13k |  | 1, 342 |
+| hospital: how many, m² of all floors |  | 3, 835 |  |  | 6, 81k |  |  | 5, 149k |  |  |
+| police_fire: how many, m² of all floors | 1, 384 |  |  |  | 2, 4k | 1, 3k |  |  |  |  |
+| station: how many, m² of all floors | 1, 482 | 4, 37k | 1, 40k |  | 1, 27 | 1, 77 |  | 2, 33k | 1, 114 |  |
+| industrial: how many, m² of all floors | 1, 28k |  |  |  |  | 1, 1k | 66, 79k | 1, 485 |  |  |
+| public: how many, m² of all floors | 46, 54k | 2, 138 | 1, 99 |  | 9, 11k | 7, 14k | 4, 1k | 6, 22k | 6, 4k | 14, 3k |
+| parking: how many, m² of all floors | 1, 21k | 1, 4k |  |  |  |  | 1, 58k | 2, 23k | 3, 56k |  |
+| misc: how many, m² of all floors | 135, 20k | 15, 1k | 14, 1k | 5, 270 | 12, 795 | 10, 481 | 8, 483 | 113, 6k | 23, 1k | 16, 300 |
+| Shops that sell | 14 | 360 | 66 | 14 | 12 | 25 | 49 | 17 | 77 | 4 |
+| Places to eat | 39 | 852 | 103 | 7 | 42 | 44 | 31 | 21 | 76 | 1 |
+| Salons, banks, gyms and the like | 3 | 92 | 34 | 3 | 13 | 8 | 16 | 10 | 21 |  |
+| Practices and pharmacies | 1 | 43 | 8 |  | 7 | 1 |  | 4 | 10 | 1 |
+| Small offices among shops | 50 | 424 | 161 | 5 | 123 | 137 | 155 | 78 | 100 | 1 |
+| Firms, and m² of each | 34, 206 | 55, 138 | 174, 264 | 4, 352 | 171, 258 | 6, 298 | 27, 248 | 8, 254 | 33, 269 |  |
+| Wards |  |  |  |  | 70 |  |  | 38 |  |  |
+| Classrooms | 9 |  | 27 |  | 35 | 482 | 40 |  |  | 2 |
+| Hotel rooms | 123 | 8 | 6 |  | 31 |  | 16 | 27 |  |  |
+
+**What drawing people costs today** (`createPerson`, one mesh, one shade and one sheet of 1.6 MB each): 150 of them in a street of Shibuya at High take 3.8 s to make, 254 calls more and about 240 MB of textures; 40 in the hall of a mall 80 calls more. The budget is 150 calls and 64 MB, and the largest views are at 128 calls and 64 MB already. So the crowd has to be a call or two and a few megabytes.
+
+`npm test` before the step: 2,848 tests in 162 files, 7 min 47 s here while other work ran beside it.
+
 ## Numbers from step 10
 
 How often each fault was there before and now, in places made from the same recordings. `node scripts/map-gallery.ts` shows one of each.
