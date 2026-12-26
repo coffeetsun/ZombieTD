@@ -141,6 +141,26 @@ test('by touch: the right thumb crouches and stands up again while the left one 
   await expect(page.getByRole('button', { name: S.crouch, exact: true })).toBeVisible();
 });
 
+test('whoever looks through a cupboard is heard as long as it lasts', async ({ page }) => {
+  await page.goto(`/?shot=1&debug=1&ui=0&${SHIBUYA}&${FLAT}`);
+  await page.locator('body[data-ready="1"]').waitFor();
+  const heard = await page.evaluate(() => {
+    const debug = window.__debug;
+    const [first] = debug?.holders() ?? [];
+    if (!debug || !first) throw new Error('nothing to look into');
+    debug.look(first.x, first.z);
+    const seen: { search: boolean; loud: number }[] = [];
+    for (let n = 0; n < 400 && !debug.things()?.open; n++) {
+      debug.play(0.1);
+      seen.push({ search: debug.things()?.search != null, loud: debug.outbreak()?.loud ?? 0 });
+    }
+    return seen.filter((o) => o.search).map((o) => o.loud);
+  });
+  expect(heard.length).toBeGreaterThan(5);
+  // Five metres off, where a step is three. It fades between two sounds.
+  expect(Math.max(...heard)).toBeGreaterThan(4);
+});
+
 test('a new game is quiet at eight, and is told when and where it begins', async ({ page }) => {
   await play(page);
   const now = () => page.evaluate(() => window.__debug?.outbreak() ?? null);

@@ -57,6 +57,7 @@ sheet('clothes', [
   ]),
 ]);
 sheet('marks', ways([...each(MARKS, (at) => ({ marks: [at], hair: 3 }), of('male')), ...each(CARRIED, (at) => ({ carried: [at] }), of('female')), ...each(BUILDS.male, (build) => ({ build }), of('male')), ...each(BUILDS.female, (build) => ({ build }), of('female'))]));
+sheet('bags', [...ways([...each(CARRIED, (at) => ({ carried: [at] }), of('male')), { ...of('female'), carried: [2, 1, 4] }]), ...each(CARRIED, (at) => ({ carried: [at] }), of('male')).flatMap((look) => [0, 2, 4].map((row) => Array.from({ length: 12 }, (_, n): [Look, number, number] => [look, row, n + 2])))]);
 sheet('moving', [of('male'), women[0] as Look].flatMap((look) => [0, 3, 2, 4, 1].map((row) => Array.from({ length: 12 }, (_, n): [Look, number, number] => [look, row, n + 2]))));
 sheet('faces', (['male', 'female'] as const).flatMap((gender) => ways([...each(FACE_SHAPES, (faceShape) => ({ faceShape }), of(gender)), ...each(EYE_COLOURS, (eyeColour) => ({ eyeColour }), of(gender))])));
 

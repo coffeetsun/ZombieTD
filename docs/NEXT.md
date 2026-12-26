@@ -28,18 +28,72 @@
 
 - **Part 1, step 10: a truer map.** Branch `claude/part1-step10-map`, from the owner's notes of 26 Dec on their own neighbourhood. New games only. More of the map's own layers are read (service roads, one-way, car parks, platforms, playgrounds, pitches, roofs). Outlines that are no building are what they are: a viaduct's piers, decks for people on foot, roofs on posts, tanks, steel trees; 87 of them in nine places, 45 of which had been homes. Every track is drawn, on viaducts with columns that one walks under, with platforms at stations. Parks have paths, beds, ponds, shelters, playgrounds, courts and lamps. Cars stand in marked bays, at kerbs where a region allows it, and on drives; none stands anywhere else. Malls, hotels, hospitals, stations, large offices and schools have a drop-off where the street has room, and 23 car parks below ground have a ramp that one walks down: gate, barrier, booth and lane. Flats have balconies by the home, large doors a roof, malls a terrace over it, houses porches and carports. Roads know their lanes and which way cars go, for the day when somebody drives. New games have the third way of making a place and doors rule 4; the save is version 8. No door, storey or kept floor of an old save has moved, and its place is untouched; some offices and schools in old saves are furnished a little differently (33 of 536 floors looked at). Eighteen views, ten of them before and now: `docs/look/map.html`.
 
-- **Part 2, step 3: the outbreak and the zombies.** Branch `claude/part2-step3-outbreak`. A new game begins at eight on a working morning with everybody in the place accounted for: at home, at work, at school, in shops and streets, by the plans of its buildings. Between half past eight and half past ten some turn where the crowds are, and it goes from there building by building and street by street; after three days one in twenty (a small town) to one in four (malls) has turned, one home in five to nine holds somebody, and most others are gone. Near the player they are people of the place with their own look, clothes and wounds. They stand, wander, hear, see, follow, press and beat on doors; a door that is shut holds for a while by what it is made of. Crouching is quiet and hides behind low things. What happened in each home shows in its doors, chairs, stains and dropped things. Nobody can be hurt yet. Saves are version 9, and an older save begins its first morning again. `docs/look/outbreak.html` shows it.
+- **Part 2, step 1: things, bags and looting.** Branch `claude/part2-step1-things`. The place is full of things: 349 of them, each with a name, a line, a weight, a bulk and a picture that the owner's image agent drew, lie in every cupboard, shelf, fridge, drawer, machine and car boot, by what the room is for, who lives there and what the shop sells. A tap on a piece of furniture or a parked car walks there; a ring shows the search; then what is in it stands beside what the person carries. A tap takes or puts back, a hold asks how many, one button takes all that fits. Things have weight and bulk and lie in pockets, in hands, or in bags on the back, over the shoulder and in the hand, and the person is seen with each bag. Much weight makes them slow, more keeps them from running. 背包 shows what they have; there they put clothes on and lay things down, which stay where they were put. The save (version 9) keeps only what is different from what the rule gives. **Nothing can be used yet**: no eating, fighting, locks or crafting. The look of it: `docs/look/things.html`.
+
+- **Part 2, step 3: the outbreak and the zombies.** Branch `claude/part2-step3-outbreak`. A new game begins at eight on a working morning with everybody in the place accounted for: at home, at work, at school, in shops and streets, by the plans of its buildings. Between half past eight and half past ten some turn where the crowds are, and it goes from there building by building and street by street; after three days one in twenty (a small town) to one in four (malls) has turned, one home in five to nine holds somebody, and most others are gone. Near the player they are people of the place with their own look, clothes and wounds. They stand, wander, hear, see, follow, press and beat on doors; a door that is shut holds for a while by what it is made of. Crouching is quiet and hides behind low things. What happened in each home shows in its doors, chairs, stains and dropped things. Nobody can be hurt yet. Saves are version 10, and an older save begins its first morning again. `docs/look/outbreak.html` shows it.
 
 ## Next
 
 - **The owner starts a new game in their own neighbourhood** and says what is still wrong there: nobody here has seen it. Only new games have what step 10 changed.
 - **The owner plays part 1 as a whole on the iPad** (one list below, the most important first).
-- **Part 2, step 1: things, bags and looting.** The plan is `docs/superpowers/plans/2026-12-26-part2-step1-things.md`. Its session needs the owner's yes. The pictures of its 349 things are drawn by the owner's image agent by `docs/art/things-brief.md`, onto the branch `art/things`; a second batch of portrait parts (things worn on the face, marks, make-up, the dead: 110 pictures) by `docs/portraits/more-brief.md`, onto `portraits/full`.
-- **Part 2, step 2: the body, needs, time and sleep.** The plan is `docs/superpowers/plans/2026-12-26-part2-step2-body.md`. It starts after step 1 is merged, and its session needs the owner's yes.
-- **Joining part 2, step 3 to steps 1 and 2.** It was finished while `main` had neither. What must be joined is under "What step 3 leaves to be joined".
+- **The owner tries steps 1 and 3 of part 2** (their lists are below, first).
+- **Portrait parts.** A second batch (things worn on the face, marks, make-up, the dead: 110 pictures) is drawn by `docs/portraits/more-brief.md` onto `portraits/full`.
+- **Part 2, step 2: the body, needs, time and sleep.** The plan is `docs/superpowers/plans/2026-12-26-part2-step2-body.md`. It is being built (the owner queued it on 26 Dec 2026). What it finds ready is under "What step 2 finds" and "What step 3 leaves to step 2" below.
 - **Part 2, step 4: fighting and wounds.** It needs a plan and the owner's yes. What it finds ready is under "What step 4 finds".
 - **Portraits.** All 250 raw pictures are on the branch `portraits/full` (made by the owner's image agent, 26 Dec 2026). A session is building the tool that cuts, stacks and repaints them, on `claude/portraits-tool`; it ends with `docs/look/portraits.html` for the owner to judge.
 - **Part 2, survival.** The owner answered the questions (`docs/superpowers/specs/2026-12-26-part2-questions.md`); the design is `docs/superpowers/specs/2026-12-26-part2-survival-design.md` and is approved (26 Dec 2026). Its section 15 is the order of steps; each needs a plan.
+
+## Numbers from part 2, step 1
+
+**What holds things** (`node scripts/containers.ts <landmark> [one building of so many]`): pieces of furniture that something is in, by its `goods`. One building of six was furnished on its lowest floors, in the middle and at the top, and stands for the others, so these are good to a fifth or so. Beds are not counted: nothing is in them.
+
+| | Buildings | Containers | food | drink | medicine | tools | clothes | books | electronics | home | money | weapons | records | fuel | materials | Cars in the streets |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| bowdoin-square | 355 | 340,855 | 32,242 | 2,432 | 8,789 | 1,597 | 35,936 | 10,052 | 3,975 | 60,461 | 706 | 0 | 170,468 | 104 | 0 | 176 |
+| digbeth | 165 | 27,473 | 2,196 | 648 | 434 | 1,702 | 2,984 | 1,620 | 2,059 | 8,696 | 170 | 0 | 4,282 | 1,306 | 798 | 309 |
+| harvard-yard | 119 | 167,717 | 7,882 | 2,762 | 2,234 | 1,148 | 22,377 | 25,030 | 17,863 | 56,401 | 188 | 0 | 29,246 | 53 | 0 | 92 |
+| jurong-east | 191 | 315,382 | 36,388 | 3,894 | 9,217 | 4,704 | 57,679 | 23,023 | 9,717 | 66,893 | 2,650 | 0 | 81,565 | 352 | 0 | 20 |
+| levittown | 141 | 13,460 | 1,736 | 275 | 723 | 525 | 2,685 | 1,182 | 1,091 | 3,475 | 142 | 0 | 812 | 36 | 0 | 623 |
+| marina-bay-sands | 232 | 731,229 | 39,315 | 11,697 | 8,289 | 18,060 | 127,893 | 58,019 | 25,642 | 238,180 | 11,754 | 0 | 183,666 | 896 | 244 | 138 |
+| sapporo-station | 134 | 132,292 | 7,620 | 1,925 | 3,393 | 563 | 15,243 | 10,428 | 2,517 | 23,233 | 1,147 | 0 | 64,239 | 8 | 0 | 45 |
+| shibuya-crossing | 450 | 182,856 | 26,407 | 5,172 | 5,490 | 3,924 | 35,341 | 13,243 | 5,130 | 48,597 | 2,648 | 0 | 25,485 | 116 | 0 | 15 |
+| toa-payoh | 67 | 183,429 | 34,521 | 1,046 | 7,838 | 2,863 | 43,523 | 13,375 | 7,646 | 29,052 | 595 | 0 | 22,018 | 207 | 0 | 105 |
+| lalibela | 112 | 1,953 | 365 | 32 | 83 | 72 | 391 | 303 | 52 | 329 | 15 | 0 | 78 | 0 | 0 | 14 |
+| kansas-crossroads | 6 | 308 | 15 | 6 | 27 | 14 | 57 | 20 | 6 | 73 | 2 | 0 | 13 | 1 | 67 | 0 |
+
+On average a building holds: flats 925, house 44, shop 633, office 3,009, public 194, misc 10, food 97, police_fire 333, hospital 803, station 1,432, school 2,747, hotel 1,425, industrial 98, parking 300, mall 29,235, supermarket 1,973. A home has some 17 in a block of Shibuya and 49 in a house of Levittown; a supermarket of 4,900 m² 750 in its food hall; an office floor of a firm 20 to 60, a large one some 350.
+
+**Where one stands to search.** Pieces with a `stand` had their place free on every floor looked at. Those that need none (bedside tables, shelves and coats on walls, suitcases, a television in a corner) have a spot within an arm's length in all but 0.1 to 0.4% of cases; from there somebody leans over from up to 2 m (`standAt` in `src/sim/things/reach.ts`). The sweep holds every landmark to that.
+
+**What lies in them** (`node scripts/loot-sheet.ts <landmark> <kind>`, twelve of each or as many as there are, on average):
+
+| | Containers | of them empty | Things | Weight | Food for one person |
+|---|---|---|---|---|---|
+| A flat in Shibuya | 17 | 2 | 84 | 29 kg | 4.9 days (0.3 to 14.9) |
+| A house in Levittown | 49 | 5 | 271 | 81 kg | 5.8 days (2.4 to 11.3) |
+| The food halls of Levittown's supermarkets | 516 | 9 | 7,629 | 3.1 t | 1,707 days (933 to 2,481) |
+| Its chemists | 600 | 8 | 8,806 | 1.2 t | 72 days |
+| An office floor in Sapporo | 109 | 12 | 619 | 97 kg | 7.7 days |
+| A works or warehouse in Digbeth | 147 | 12 | 5,010 | 3.6 t | 392 days (0 to 2,480: some store food) |
+
+One supermarket feeds one person for years while nothing spoils and nobody else takes any. That is what the shelves of a real one hold; step 2 lets fresh food spoil, and the steps with other people let shops be emptied.
+
+**What a save grows by**: 5,000 opened containers and 2,000 piles put down are 280 KB more in storage and 52 KB more in an exported file (`tests/unit/sim/things/saveSize.test.ts`).
+
+**The pictures**: all 349 are drawn, on six sheets of 1,536 by 1,536 and one of small ones for the world, 2.3 MB in all. The app keeps them for playing without internet. The 349 raw ones stay on the branch `art/things` (117 MB unpacked); never merge it into `main`.
+
+**What it costs to draw**: 500 piles lying in the largest hall of Levittown and of Marina Bay Sands add one or two calls and at most 6,000 triangles; at Medium the fuller of the two is then at 165,528 triangles and 71 calls, of 200,000 and 75. Textures grow by 3 MB when the first thing lies about.
+
+**The long walk** (`tests/walk/haul.spec.ts`) searches a house in Levittown from room to room: 31 pieces on two floors, all of them reached, and its food carried out to the street.
+
+### What step 2 finds
+
+- `FEEDS` in `src/content/things/food.ts` says how many kilocalories a food has. Tags say what is water, what opens a tin, what burns; `keeps` says how many days a thing keeps.
+- `felt` and `paceOf` in `src/sim/things/carry.ts` say what a weight does to walking and running: stamina can hang on the same numbers.
+- `HINDERED` in `src/game/things.ts` is one number by which every search takes longer: for the dark, tiredness and wounds.
+- `Moves` (`src/sim/things/moves.ts`) is the one way in which things change hands, and has no way yet of using one up: that is where eating, drinking and dressing a wound come in. The panel has its place for a button of that kind, beside 放下.
+- Beds, chairs and sofas hold nothing and a tap on them does nothing: free for sleeping and sitting.
+- `lockOf` in `src/content/loot/fills.ts` says which pieces can have a lock, for step 5.
 
 ## What the map holds (step 10)
 
@@ -104,16 +158,14 @@ Working out three days takes 0.8 s at Marina Bay and under 0.5 s elsewhere, in s
 
 **The save** (before the review; homes that one was in add some 50 bytes each): 292 of them remembered one by one, with doors, are 19 KB (4.6 KB packed); 364 are 26 KB (5.6 KB). 320 is the most.
 
-## What step 3 leaves to be joined
+## What step 3 leaves to step 2
 
-Steps 1 and 2 were built beside it and were not in `main` when it ended. `Outbreak` in `src/game/outbreak.ts` is what they ask.
+Step 3 merged step 1 and joined it; step 2 was not in `main` when it ended. `Outbreak` in `src/game/outbreak.ts` is what it asks.
 
-- **The save.** Step 3 took version 9 (`outbreak`, `doors`, fixture `v8-lalibela.json.gz`), and step 1's branch has a version 9 of its own (`v8-levittown.json.gz`). Whoever merges second gives theirs the next free number in `SAVE_VERSION`, `migrate.ts` and the names of the fixtures and tests. The two change different fields, so nothing else hangs on the order.
-- **Searching is heard**: `outbreak.noise('search', at)` while the ring of a search runs, `'force'` for a thing that is broken open.
-- **What is carried** and those who press around somebody both slow: in `play.ts` the walker gets `slows` from the outbreak, and step 1's burden is the other factor. Multiply them.
-- **What lies about** (`src/sim/outbreak/aftermath.ts`) is scenery, in a list of its own beside a floor's things. Bags and cases there could be searched once step 1's containers have a name for them.
-- **Time**: no speeding up while `isHunted()`; a sleeper is woken by `wakes()`; `light(at)` each frame for a lamp or a torch that is lit in the dark; the power that fails goes into `meanwhileOf(spread, { homes, power })` in `play.ts`; panes that slide are then found shut when a floor is made anew.
-- **Files both changed**: `play.ts`, `pickInside.ts`, `build.ts`, `src/art/person/slots.ts` and `body.ts`. The slots of the living go up to 56 there and those of the turned begin at 64 here, so they do not meet. `walker.ts` is the same on both.
+- **Joined with step 1**: whoever searches is heard (`'search'`, 5 m), what is carried and those who press around somebody both slow (`play.ts` multiplies them), E, B, I and Escape stand beside F and C, a tap finds a leaf, a thing or the floor, whichever is first along the line. The save is version 10: step 1's is 9 (`v8-levittown.json.gz` goes into it), this one after it (`v9-lalibela.json.gz`).
+- **For step 2, time**: no speeding up while `isHunted()`; a sleeper is woken by `wakes()`; the power that fails goes into `meanwhileOf(spread, { homes, power })` in `play.ts`, and panes that slide are then found shut when a floor is made anew.
+- **For whoever makes torches and lamps**: `light(at)` each frame for one that is lit in the dark.
+- **For step 5**: `noise('force', at)` for a door or a thing that is broken open. What lies about (`src/sim/outbreak/aftermath.ts`) is scenery in a list of its own beside a floor's things: bags and cases there could be searched once containers have a name for them. Furniture that is pushed before a door can add to what it holds (`HOLDS`, `DoorStates.hit`).
 
 ## What step 4 finds
 
@@ -444,17 +496,35 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 
 ## For the owner to try on the iPad, the most important first
 
-None of this can be tried in Safari from the cloud. **Start a new game for it** (old saves keep their doors, streets and ground floors), and look at `docs/look/map.html` and `docs/look/part1.html` first.
+### The outbreak (part 2, step 3)
 
-**Part 2, step 3, before all others.** In a new game; look at `docs/look/outbreak.html` first.
+In a new game; look at `docs/look/outbreak.html` first.
 
-- **Sneak past a crowd by touch.** Go out, find some of them, and tap 蹲下 at the lower right. Go round them with the thumb, near walls and cars. Does the thumb still steer finely while the other hand turns the view? Does the row of bars that says how loud you are tell you enough? Then run once and see who comes.
+- **Sneak past a crowd by touch.** Go out, find some of them, and tap 蹲下 at the lower right while your left thumb steers. Go round them, near walls and cars. Do both thumbs work at once, and does the left one still steer finely? Does the row of bars that says how loud you are tell you enough? Then run once and see who comes.
 - **Close a door behind you with them after you.** Tap the leaf of the door, or 关门. Is the button there when you need it, is the leaf easy to hit with a finger, and is it clear that the door holds, or gives?
 - **Is it smooth at 画质 高 with a hundred of them in view?** Stand in the main street of a busy place some hours in and turn the view round; then the hall of a mall. Does the iPad get warm? If it stutters: is 中 smooth?
 - **The first morning.** You have from half an hour to two and a half before it begins. Did you notice when it did, and from where? Is there too little to notice, or too much?
 - **Do they look right?** Slow, ordinary, each somebody. Any two alike side by side? Is anything too much, or too little?
 - **A home whose family has turned.** Listen at the door as it were: is it clear from outside, once you look in, that somebody is there? Is it a shock you want?
+- **Search a cupboard with one of them in the next room.** Searching is heard five metres off: is that fair?
 - **Leave the game with some of them after you, and come back.** Are they where they were?
+
+### Things (part 2, step 1)
+
+Nothing of this has been tried in Safari or on a real iPad. Any game will do, old saves too; look at `docs/look/things.html` first.
+
+1. **Search by touch.** Go into a home and tap the fridge: does the person walk there and does the ring fill? Tap cupboards on the wall, drawers, a shelf behind a chair: is it always the piece you meant? Which are hard to hit?
+2. **The panel.** Tap a thing: it goes over. Tap it on the right: it goes back. **Hold** a pile of several for half a second: does the slider for how many come, and does the iPad show no menu or magnifier of its own? Does a long list scroll under the finger without taking anything?
+3. **The bag screen (背包).** Put a rucksack on, take it off with everything in it, put on another coat, lay things down, close it, and pick one up from the floor with a tap. Hold a finger on what lies there: does its name come?
+4. **Weight.** Fill a rucksack in a supermarket: does going slowly and not being able to run come at the right weight?
+5. **A parked car.** Tap one in the street: boot and glovebox are two tabs. Does a tap meant for the ground beside a car walk there?
+6. **Coming back.** Take something, lay something down, throw the app away and open it again: is all of it as you left it?
+7. **A keyboard:** E searches the nearest thing, B or I opens the bag, Escape closes.
+8. **What only you can say:** is there too much or too little in homes and shops? Is searching too slow or too quick? Are the lines about things good Chinese?
+
+### Part 1
+
+None of this can be tried in Safari from the cloud. **Start a new game for it** (old saves keep their doors, streets and ground floors), and look at `docs/look/map.html` and `docs/look/part1.html` first.
 
 0. **Your own neighbourhood again, in a new game (step 10).** Are the pillars of the railway and the footbridges right now, and are both tracks there? Is any real building missing? Does the park read as a park? Are there car parks where they really are, and a drop-off and a ramp at the mall you know? Do the balconies suit the blocks? Walk down a ramp: does it feel like one?
 
@@ -475,6 +545,8 @@ None of this can be tried in Safari from the cloud. **Start a new game for it** 
 - **What looks weakest in part 2, step 3, in order.** The living are counted and not drawn, as planned, so the first morning is a quiet street and then one with the turned in it: nobody is seen to run. Without sound (step 6) one learns of a crowd behind a wall only by looking. Those that beat on a door stand and reach at it while its leaf shakes with each blow; no hand is seen to hit it, and a door does not show how much it has taken. A crowd is made of some thirty figures at High and eighteen at Low, so two in it may share hair and the cut of their clothes in other colours. They climb stairs one behind the other, so a stair holds a crowd up for longer than it would in life. Glass that gives does so without splinters.
 - The outbreak is the same for one seed and hour however it was got there, and takes no notice of what the player does; what the player changed is held beside it.
 - **An older save begins the first morning again** (day 1, eight o'clock) with everything else as it was. Doors that were passed are as the story of the building says.
+- **What looks weakest in part 2, step 1, in order.** What is behind furniture or a wall that is not cut down cannot be tapped: turn the camera or walk into the room. The picture of a garment has the one colour it was drawn in, and the dot in its corner says the real one. Five pictures are a little off their brief (the round tin of fish, the short metal pipe, the T-shirt that is only a folded cloth, the key on the tin of meat, the pocket knife that is wide open); a new `<id>.png` on `art/things` and the packer put any of them right. Cupboards look the same open, shut and empty. Shirt, trousers and shoes can be changed but not taken off. Old saves get a full place too, also in rooms their player has been in.
+- Whatever moves a piece of furniture changes which container it is, because one is known by its piece and its spot: in saves that had it open it would be full again. `tests/unit/sim/things/rule1.test.ts` notices.
 
 - **What looks weakest in step 10, in order.** What the map calls a square is paved, also Harvard Yard, which is a lawn with old trees. A garden on the roof of a mall (Miyashita Park in Shibuya) is a bare roof. Streets in Japan and Singapore look emptier, because nobody may park there: Shibuya has 15 cars on its streets where it had 191. Platforms on viaducts cannot be climbed, and trains are nowhere. Graveyards have no trees and grounds for baseball no lines. Balconies of hotels and houses, and the terraces over the doors of malls, are looks only: no door leads onto them. Along a long front all awnings have one colour. Where a deck for people on foot is one large area, thin lines of railing show the ways that the map draws over it.
 - A building without room for a ramp has no car park below since step 10: 12 of 35 that would have had one.

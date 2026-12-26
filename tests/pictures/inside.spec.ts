@@ -43,6 +43,8 @@ test('inside: half way up a stair', async ({ page }) => {
   // Past the middle the storey above is the one that is seen.
   expect(at[0]?.inside).toMatchObject({ floor: 0, stair: { core: 0 } });
   expect(at[1]).toBe(1);
+  // All that was played is painted first, in software: only then does the time for the comparison begin.
+  await page.screenshot({ timeout: 60_000 });
   await expect(page).toHaveScreenshot('inside-stair.png');
 });
 

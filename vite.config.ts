@@ -20,7 +20,7 @@ export default defineConfig({
       includeManifestIcons: false,
       injectRegister: 'script-defer',
       // No `runtimeCaching`: only the game's own files are kept. Map and search answers must never be.
-      workbox: { globPatterns: ['**/*.{js,css,html,png,svg,ico,json,woff2}'], maximumFileSizeToCacheInBytes: 20_000_000 },
+      workbox: { globPatterns: ['**/*.{js,css,html,png,svg,ico,json,woff2,webp}'], maximumFileSizeToCacheInBytes: 20_000_000 },
       manifest: {
         name: S.title,
         short_name: S.title,

@@ -75,3 +75,23 @@ test('a touch that the system takes away is not a tap', () => {
   taps.up(finger(1, 800, 300, 50));
   expect(got).toEqual([]);
 });
+
+test('a finger that stays is a hold where it lies, and no tap when it lifts', () => {
+  const { taps, got } = make();
+  taps.down(finger(1, 800, 300, 0));
+  taps.move(finger(1, 804, 300, 100));
+  expect(taps.held(1)).toEqual({ x: 800, y: 300 });
+  expect(taps.held(1)).toBeNull();
+  taps.up(finger(1, 804, 300, 200));
+  expect(got).toEqual([]);
+  // One that went, one of two, and one in the corner of the stick are none.
+  taps.down(finger(2, 800, 300, 300));
+  taps.move(finger(2, 900, 300, 350));
+  expect(taps.held(2)).toBeNull();
+  taps.up(finger(2, 900, 300, 400));
+  taps.down(finger(3, 800, 300, 500));
+  taps.down(finger(4, 900, 300, 510));
+  expect(taps.held(3)).toBeNull();
+  taps.down(finger(5, 100, 700, 600));
+  expect(taps.held(5)).toBeNull();
+});

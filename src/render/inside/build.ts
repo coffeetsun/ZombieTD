@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Shown } from '../../sim/things/point.ts';
 import { type Core, longOf, offBox, stairBox } from '../../sim/building/cores.ts';
 import { FOOT, type InsideMesh, type Part } from '../../sim/building/insideMesh.ts';
 import type { LeafLine } from '../../sim/building/pickInside.ts';
@@ -191,6 +192,23 @@ class FloorView {
     return [...(this.inner?.lines(stand, levelOf) ?? []), ...(this.lifts?.lines(stand, levelOf) ?? [])];
   }
 
+  /** How high its things, walls and stairs are drawn just now, for whoever points at them. */
+  heights(): Shown {
+    const { levels } = this.levels;
+    const { cutBy } = this.furniture;
+    return {
+      thing(at) {
+        const by = cutBy[at];
+        // What has come to the floor since the last frame is not drawn yet.
+        if (!by) return null;
+        const level = by.number === 0 ? Infinity : (levels[by.number] as number);
+        return by.goes && level < WHOLE ? null : level;
+      },
+      wall: (at) => levels[at + 1] as number,
+      stair: (core) => this.stairLevels[core + 1] as number,
+    };
+  }
+
   /** Which room of it a spot is in. */
   private roomAt(x: number, z: number): number | null {
     return this.data.mesh.plan.rooms.find((r) => contains([r.ring, ...r.holes], x, z))?.id ?? null;
@@ -344,6 +362,12 @@ export class InsideView {
   /** Where the leaves of a floor stand just now, for whoever points at them. */
   leavesOn(floor: FloorToDraw, stand: Stand): LeafLine[] {
     return this.views.get(floor)?.leaves(stand) ?? [];
+  }
+
+  /** How high things and walls of a floor are drawn, or null for a floor that is not. */
+  shownOn(building: number, floor: number): Shown | null {
+    for (const view of this.views.values()) if (view.data.building === building && view.data.floor === floor) return view.heights();
+    return null;
   }
 
   stats(): { floors: number } {

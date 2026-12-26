@@ -122,3 +122,16 @@ test('over a bridge their feet rise and come down again', () => {
   expect(high).toBeCloseTo(5, 1);
   expect(before).toBe(0);
 });
+
+test('whoever carries too much walks slower, and does not run however far it is', () => {
+  const heavy = { share: 0.7, runs: false };
+  const walk = createWalk(box, { x: -40, z: 0, level: 0 }, undefined, undefined, () => heavy);
+  walk.send({ x: 40, z: 3, level: 0 }, { run: true });
+  const { length } = runAll(findPath(box, { x: -40, z: 0, level: 0 }, { x: 40, z: 3, level: 0 }));
+  const took = arrive(walk, () => expect(walk.speed()).toBeLessThanOrEqual(WALK * 0.7 + 1e-6));
+  expect(Math.abs(took - length / (WALK * 0.7))).toBeLessThan(length * 0.05 + 0.2);
+  // Steered, it is the same.
+  walk.put({ x: -40, z: 0, level: 0 });
+  walk.step(DT, { dx: 0, dz: RUN });
+  expect(walk.speed()).toBeCloseTo(WALK * 0.7, 5);
+});

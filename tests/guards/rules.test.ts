@@ -14,7 +14,8 @@ test('core and sim are pure', () => {
 });
 
 test('no Chinese outside the string tables', () => {
-  const files = filesUnder('src').filter((f) => !f.path.startsWith('src/content/strings/'));
+  // A picture is no text: read as if it were, its bytes look like any script.
+  const files = filesUnder('src').filter((f) => !f.path.startsWith('src/content/strings/') && !f.path.endsWith('.webp'));
   expect(files.length).toBeGreaterThan(0);
   expect(files.filter((f) => CHINESE.test(f.text)).map((f) => f.path)).toEqual([]);
 });

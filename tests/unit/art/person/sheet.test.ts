@@ -213,3 +213,16 @@ test('one cell alone is the same as in the sheet', () => {
     for (let y = 0; y < 72; y += 5) expect(cell.slice(y * 48 * 4, (y + 1) * 48 * 4)).toEqual(s.pixels.slice(((row * 72 + y) * s.width + col * 48) * 4, ((row * 72 + y) * s.width + (col + 1) * 48) * 4));
   }
 });
+
+test('every kind of bag shows from every side, standing, walking and running', () => {
+  const without = everyCell(drawSheet({ ...defaultLook(), carried: [] }));
+  const seen = CARRIED.map((_, at) => everyCell(drawSheet({ ...defaultLook(), carried: [at] })));
+  seen.forEach((cells, at) =>
+    cells.forEach((cell, i) => {
+      const other = cell.filter((c, k) => c !== without[i]?.[k]).length;
+      expect(other, `${CARRIED[at]} in cell ${i}`).toBeGreaterThan(20);
+    }),
+  );
+  // No two are taken for each other.
+  for (let a = 0; a < seen.length; a++) for (let b = 0; b < a; b++) expect(seen[a]).not.toEqual(seen[b]);
+});

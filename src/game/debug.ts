@@ -4,6 +4,9 @@ import type { State } from '../sim/zombie/body.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import type { Path } from '../sim/city/path.ts';
 import type { Stage } from '../render/stage.ts';
+import type { Look } from '../sim/person/look.ts';
+import type { Carry } from '../sim/things/carry.ts';
+import type { Pile } from '../sim/things/stuff.ts';
 
 export interface Debug {
   stats(): ReturnType<Stage['stats']>;
@@ -36,7 +39,7 @@ export interface Debug {
   /** Shuts or opens the door they stand beside, as its button does. */
   turnDoor(): void;
   /** The outbreak: the minutes from the first midnight at which it begins and that it is now, how many have turned in the whole place, who of them is near by what they are about, and who is drawn. Null where there is none. */
-  outbreak(): { begins: number; now: number; turned: number; near: Partial<Record<State, number>>; reaching: number; drawn: number; figures: number } | null;
+  outbreak(): { begins: number; now: number; turned: number; near: Partial<Record<State, number>>; reaching: number; /** Metres that the person is heard. */ loud: number; drawn: number; figures: number } | null;
   /** Everybody of the turned who is near: where, on which floor (null outside), and what they are about. */
   bodies(): { x: number; z: number; floor: number | null; building: number | null; state: State }[];
   /** Begins it at another minute, as if it had always been so. */
@@ -46,6 +49,24 @@ export interface Debug {
   crouch(on: boolean): void;
   /** What is left of their way, or null. */
   path(): Path | null;
+  /** What they carry, what stands open before them, and how many piles lie on the floor they are on. Null outside a game with a place. */
+  things(): { carry: Carry; look: Look; open: string | null; piles: readonly Pile[]; search: number | null } | null;
+  /** Goes to the nearest thing that can be searched, as the key E does. */
+  reach(): void;
+  /** Puts things down where they stand, out of nowhere: for looking. */
+  lay(id: string, n: number, at?: { x: number; z: number }): void;
+  /** Gives them something, out of nowhere. */
+  give(id: string, n: number): void;
+  /** Where the pieces of a kind on the floor they are on stand, and how high they are: for tapping them. */
+  pieces(name: string): { x: number; y: number; z: number; room: number }[];
+  /** What can be searched on the floor they are on, and where each stands. */
+  holders(): { piece: string; x: number; z: number }[];
+  /** Goes to the piece that stands there and looks into it. False when nobody can get to it. */
+  look(x: number, z: number): boolean;
+  /** Takes everything of these kinds out of what stands open, as much as there is room for. How many went, and how many stayed. */
+  take(goods: readonly string[]): { taken: number; left: number };
+  /** Puts everything they carry down before them, but not what they wear. How many things that is. */
+  unload(): number;
   /** Plays so many seconds at once with nobody steering, and draws the last of them. */
   play(seconds: number): void;
   /** The same as it is played: insides are made a little in each frame, and whoever waits for them stands. How long the frames took to work out, in milliseconds, with nothing painted, and for how many seconds they stood though they had somewhere to go. */

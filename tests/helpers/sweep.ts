@@ -13,6 +13,7 @@ import { addBlock, type Blocks, inWords, noBlocks, shareOut } from './blocks.ts'
 import { frameIn } from './city.ts';
 import { shutOffUnder } from './grounds.ts';
 import { houseFlaws } from './houses.ts';
+import { addContents, type Contents, noContents, sayContents } from './contents.ts';
 import { addWalked, noFloors, sayWalked, storeFlaws, type Walked } from './floors.ts';
 import { addFurnished, type Furnishing, noFurniture, sayFurnished } from './furniture.ts';
 import type { Landmark } from './landmarks.ts';
@@ -61,6 +62,8 @@ type Group = 'homes' | 'others' | 'rest';
 export interface Swept {
   walked: Walked;
   furnished: Furnishing;
+  /** What is in everything that holds something. */
+  contents: Contents;
   blocks: Blocks;
   /** How many houses there are, and what is wrong with those that are awkward. */
   houses: { count: number; awkward: string[] };
@@ -122,7 +125,7 @@ export function sweep(name: Landmark, group: Group, part = 0, parts = 1): Swept 
   // All houses are in one group, and in its first part: what is asked of them is asked of all of them together.
   const isHouse = (i: number): boolean => buildings[i]?.kind === 'house';
   const groupOf = (i: number): Group => (furnish.has(i) || block.has(i) || (isHouse(i) && SAMPLES[name].homes) ? (isHome(buildings[i] as Building) ? 'homes' : 'others') : 'rest');
-  const out: Swept = { walked: noFloors(), furnished: noFurniture(), blocks: noBlocks(), houses: { count: 0, awkward: [] }, stores: [], open: { count: 0, shut: [], lived: [] }, halves: [], empty: [], decks: [], alike: [], schools: [], malls: { shops: 0, away: [], floors: 0, apart: [] } };
+  const out: Swept = { walked: noFloors(), furnished: noFurniture(), contents: noContents(), blocks: noBlocks(), houses: { count: 0, awkward: [] }, stores: [], open: { count: 0, shut: [], lived: [] }, halves: [], empty: [], decks: [], alike: [], schools: [], malls: { shops: 0, away: [], floors: 0, apart: [] } };
   const { kinds } = SAMPLES[name];
   const own = buildings.flatMap((b, i) => (groupOf(i) === group && (!kinds || kinds.includes(b.kind)) ? [i] : []));
   const [houses, larger] = [true, false].map((is) => own.filter((i) => isHouse(i) === is)) as [number[], number[]];
@@ -163,6 +166,7 @@ export function sweep(name: Landmark, group: Group, part = 0, parts = 1): Swept 
       if (s.floor === RAMP_FLOOR && plan.rooms.some((r) => r.use === 'deck') !== plan.rooms.some((r) => r.use === 'ramp')) out.decks.push(`${at}: a deck and no ramp, or a ramp and no deck`);
       if (fill) addFurnished(out.furnished, plan, frame, i, () => {
         const full = runAll(furnishing(plan, frame, 1));
+        addContents(out.contents, plan, frame, full);
         const units = unitsOn(plan, frame, 1, full.placed);
         for (const { role, sameness, a, b } of pairsOf([...units, ...under])) if (sameness > ALIKE && (a.floor === plan.floor || b.floor === plan.floor)) out.alike.push(`${role}: ${i}/${a.floor}/${a.room} and ${b.floor}/${b.room} by ${sameness.toFixed(2)}`);
         under = units;
@@ -188,6 +192,7 @@ export function sweep(name: Landmark, group: Group, part = 0, parts = 1): Swept 
   const title = `${name}, ${group} ${part + 1} of ${parts}`;
   sayWalked(title, out.walked);
   if (out.furnished.floors > 0) sayFurnished(title, out.furnished);
+  if (out.contents.containers > 0) sayContents(title, out.contents);
   if (out.houses.count > 0) console.log(`${title}: ${out.houses.awkward.length} of ${out.houses.count} houses are awkward`);
   if (out.blocks.floors > 0) process.stdout.write(`${title}: ${inWords(out.blocks)}\n`);
   if (out.halves.length + out.schools.length + out.malls.apart.length > 0) process.stdout.write(`${title}: ends shut off ${out.halves.join(', ') || 'none'}; stairs behind rooms ${[...out.schools, ...out.malls.apart].join(', ') || 'none'}\n`);

@@ -1,12 +1,15 @@
 import { z } from 'zod';
 import { DOORS_RULE } from '../building/doors.ts';
-import { defaultLook, LookSchema } from '../person/look.ts';
+import { defaultLook, type Look, LookSchema } from '../person/look.ts';
 import { StoredCoreSchema, StoredFloorSchema } from '../building/stored.ts';
 import { DoorsSchema, freshOutbreak, OutbreakSchema } from '../outbreak/kept.ts';
 import { PlaceSchema } from '../place/shape.ts';
+import { CarrySchema, startingCarry } from '../things/carry.ts';
+import { THINGS_RULE } from '../things/contents.ts';
+import { LyingSchema, OpenedSchema } from '../things/stuff.ts';
 
 /** Raise this with every change of shape, and add a migration in migrate.ts. */
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 
 export const SaveSchema = z.object({
   version: z.literal(SAVE_VERSION),
@@ -37,6 +40,14 @@ export const SaveSchema = z.object({
   /** Plans of the floors already visited, keyed "building:floor", and the stairs of those buildings by their ids. */
   floors: z.record(z.string(), StoredFloorSchema),
   stairs: z.record(z.string(), z.array(StoredCoreSchema)),
+  /** What the person has with them. Their clothes are in `person`. */
+  carry: CarrySchema,
+  /** Which version of the tables for what is in cupboards it has: what follows is only the difference from what they give. */
+  thingsRule: z.literal(1),
+  /** Containers that were opened, by floor ("building:floor", or "street") and by the piece, each as what is different in it. */
+  opened: OpenedSchema,
+  /** Things that were put down, by floor. */
+  lying: LyingSchema,
   /** When the outbreak begins, and what of it does not follow from the seed. */
   outbreak: OutbreakSchema,
   /** Doors that somebody opened, shut or broke. */
@@ -50,8 +61,8 @@ export const SaveSchema = z.object({
 
 export type Save = z.infer<typeof SaveSchema>;
 
-/** A fresh save: outside at the pin, at eight in the morning of the first day. */
-export function newSave(id: string, name: string, seed: number): Save {
+/** A fresh save: outside at the pin, at eight in the morning of the first day, with the bag that the person was given. */
+export function newSave(id: string, name: string, seed: number, person: Look = defaultLook()): Save {
   return {
     version: SAVE_VERSION,
     id,
@@ -59,11 +70,15 @@ export function newSave(id: string, name: string, seed: number): Save {
     seed,
     place: null,
     doorsRule: DOORS_RULE,
-    person: defaultLook(),
+    person,
     player: { x: 0, z: 0, floor: 0, building: null, stair: null },
     clock: { day: 1, minute: 480 },
     floors: {},
     stairs: {},
+    carry: startingCarry(person),
+    thingsRule: THINGS_RULE,
+    opened: {},
+    lying: {},
     outbreak: freshOutbreak(seed),
     doors: {},
     changes: {},

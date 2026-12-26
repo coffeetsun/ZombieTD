@@ -59,5 +59,5 @@ await makePage('outbreak', {
   heading: 'The outbreak and the turned',
   intro: 'Stills from the game itself at High, from the recorded public landmarks. Who turns where follows from the place, the seed and the hour, so it is the same each time one comes back. Nobody can be hurt yet.',
   stills: STILLS,
-  more: `${table}\n${figures.join('\n')}`,
+  after: `${table}\n${figures.join('\n')}`,
 });

@@ -1,0 +1,46 @@
+{
+ "bowdoin-square, hospital, floor 0": {
+  "containers": 262,
+  "keys": "75824259c839",
+  "things": "61630e839b0c"
+ },
+ "digbeth, industrial, floor 0": {
+  "containers": 130,
+  "keys": "48b0edd95285",
+  "things": "5d80c34ba505"
+ },
+ "harvard-yard, school, floor 0": {
+  "containers": 244,
+  "keys": "e5a7ce1df5cc",
+  "things": "4b1f7308e299"
+ },
+ "levittown, cars": {
+  "keys": "3de5b3cae47c",
+  "things": "91795b2461de"
+ },
+ "levittown, house, floor 0": {
+  "containers": 37,
+  "keys": "44f414208923",
+  "things": "a5cb13e08b4e"
+ },
+ "levittown, supermarket, floor 0": {
+  "containers": 1969,
+  "keys": "29f2f7d2522a",
+  "things": "dc20ea9e8450"
+ },
+ "shibuya-crossing, flats, floor 1": {
+  "containers": 19,
+  "keys": "a1fe483298fd",
+  "things": "4940f5f83c71"
+ },
+ "shibuya-crossing, office, floor 1": {
+  "containers": 6,
+  "keys": "3620e9afbd64",
+  "things": "4bd409840ee8"
+ },
+ "shibuya-crossing, shop, floor 0": {
+  "containers": 31,
+  "keys": "48eeeb4b0426",
+  "things": "fa55f5e3833f"
+ }
+}

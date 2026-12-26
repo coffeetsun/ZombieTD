@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { at, type Core, longOf } from '../../../../src/sim/building/cores.ts';
 import { frameOf } from '../../../../src/sim/building/frame.ts';
 import { House } from '../../../../src/sim/building/house.ts';
-import { inLift, pickInside } from '../../../../src/sim/building/pickInside.ts';
+import { inLift, pickAlong, pickInside } from '../../../../src/sim/building/pickInside.ts';
 import { solid, square, street, town } from '../../../helpers/places.ts';
 import { doorsOn } from '../../../helpers/city.ts';
 
@@ -32,6 +32,19 @@ test('a flight of stairs is climbed, and the hole it comes up through leads down
   house.floor(5);
   expect(pickInside(house, 5, onto(hx, 15.05, hz))).toMatchObject({ kind: 'stair', up: false });
   expect(longOf(core)).toBeGreaterThan(4);
+});
+
+test('a flight that is cut away for the camera is looked through', () => {
+  const [x, z] = at(core, core.land + core.run / 2, core.lane / 2);
+  // From straight above one meets the upper flight, a good way over the floor.
+  const line = onto(x, 0.05, z);
+  const whole = pickAlong(house, 0, line);
+  const cut = pickAlong(house, 0, line, () => 1.1);
+  expect(whole?.meant.kind).toBe('stair');
+  expect((cut?.t ?? 0) - (whole?.t ?? 0)).toBeGreaterThan(0.5 / 30);
+  // What is left of the lower one is still climbed.
+  const [lx, lz] = at(core, core.land + 0.6, -core.lane / 2);
+  expect(pickAlong(house, 0, onto(lx, 0.05, lz), () => 1.1)?.meant).toMatchObject({ kind: 'stair', up: true });
 });
 
 test('a lift is hit in it and at its door, and a door to the street leads out', () => {

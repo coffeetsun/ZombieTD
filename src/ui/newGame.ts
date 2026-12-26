@@ -210,7 +210,7 @@ export function showNewGame(root: HTMLElement, deps: NewGameDeps, on: { start(sa
     send({ type: 'save' });
     try {
       const listed = await deps.store.list();
-      const save: Save = { ...newSave(randomId(), newSaveName(listed.ok ? listed.value : []), seed), place, person };
+      const save: Save = { ...newSave(randomId(), newSaveName(listed.ok ? listed.value : []), seed, person), place };
       const written = await deps.store.write(save, deps.now());
       if (written.ok) {
         close();

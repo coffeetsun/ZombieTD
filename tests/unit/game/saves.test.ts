@@ -5,6 +5,7 @@ import { err, ok } from '../../../src/core/result.ts';
 import { type ListedSave, openSaves, type SaveStore } from '../../../src/game/saves.ts';
 import { defaultLook } from '../../../src/sim/person/look.ts';
 import { freshOutbreak } from '../../../src/sim/outbreak/kept.ts';
+import { startingCarry } from '../../../src/sim/things/carry.ts';
 import { newSave, SAVE_VERSION, type Save } from '../../../src/sim/save/shape.ts';
 import { toFile } from '../../../src/sim/save/file.ts';
 import { createSqueezer } from '../../../src/game/squeeze.ts';
@@ -113,7 +114,7 @@ test('a file that is refused changes nothing', async () => {
 test('an old file as text is brought up to date on import', async () => {
   const store = await openSaves(new IDBFactory());
   const r = await store.importFile(new TextEncoder().encode(JSON.stringify({ game: 'moshi', version: 0, save: { ...v0Fixture, id: 'b' } })), 'c', 2);
-  expect(r).toEqual(ok({ ...v0Fixture, id: 'b', version: SAVE_VERSION, clock: { day: 1, minute: 480 }, outbreak: freshOutbreak(v0Fixture.seed), doors: {}, backup: { at: 0, remind: true }, doorsRule: 1, player: { ...v0Fixture.player, building: null, stair: null }, person: defaultLook(), floors: {}, stairs: {}, playedSeconds: 0 }));
+  expect(r).toEqual(ok({ ...v0Fixture, id: 'b', version: SAVE_VERSION, carry: startingCarry(defaultLook()), thingsRule: 1, opened: {}, lying: {}, clock: { day: 1, minute: 480 }, outbreak: freshOutbreak(v0Fixture.seed), doors: {}, backup: { at: 0, remind: true }, doorsRule: 1, player: { ...v0Fixture.player, building: null, stair: null }, person: defaultLook(), floors: {}, stairs: {}, playedSeconds: 0 }));
 });
 
 test('that a save was taken out is written down, and its place in the list stays', async () => {
