@@ -112,7 +112,7 @@ test('a file that is refused changes nothing', async () => {
 test('an old file as text is brought up to date on import', async () => {
   const store = await openSaves(new IDBFactory());
   const r = await store.importFile(new TextEncoder().encode(JSON.stringify({ game: 'moshi', version: 0, save: { ...v0Fixture, id: 'b' } })), 'c', 2);
-  expect(r).toEqual(ok({ ...v0Fixture, id: 'b', version: 7, backup: { at: 0, remind: true }, doorsRule: 1, player: { ...v0Fixture.player, building: null, stair: null }, person: defaultLook(), floors: {}, stairs: {}, playedSeconds: 0 }));
+  expect(r).toEqual(ok({ ...v0Fixture, id: 'b', version: 8, backup: { at: 0, remind: true }, doorsRule: 1, player: { ...v0Fixture.player, building: null, stair: null }, person: defaultLook(), floors: {}, stairs: {}, playedSeconds: 0 }));
 });
 
 test('that a save was taken out is written down, and its place in the list stays', async () => {
@@ -133,7 +133,7 @@ test('loading an old save writes the new shape back and keeps its time', async (
   await putRaw(factory, { id: 'old', savedAt: 7, save: v0Fixture });
   expect((await listOf(store))[0]).toMatchObject({ id: 'old', day: 3, playedSeconds: 0, savedAt: 7 });
   expect((await store.load('old')).ok).toBe(true);
-  expect(inside(await exported(store, 'old'))).toMatchObject({ version: 7, floors: {} });
+  expect(inside(await exported(store, 'old'))).toMatchObject({ version: 8, floors: {} });
   expect((await listOf(store))[0]?.savedAt).toBe(7);
 });
 

@@ -24,7 +24,7 @@ import { shapesOnGround } from './storeys.ts';
  * for every shop inside, and opens the ground floor of some blocks of flats between columns (`ground.ts`), where the walk
  * map is open as well. A later change is a new version.
  */
-export type DoorsRule = 1 | 2 | 3;
+export type DoorsRule = 1 | 2 | 3 | 4;
 export const DOORS_RULE: DoorsRule = 3;
 
 export interface Door {

@@ -24,6 +24,8 @@ const MIGRATIONS: readonly Migration[] = [
   { from: 5, run: (old) => ({ ...old, version: 6, ...('place' in old ? { place: withSorts(old.place) } : {}) }) },
   // Nobody was reminded yet to take a game out as a file. Its city keeps its doors, and its place is not touched.
   { from: 6, run: (old) => ({ ...old, version: 7, backup: { at: 0, remind: true } }) },
+  // Until step 10 less of the map was read. The place stays as it was made: it only says so.
+  { from: 7, run: (old) => ({ ...old, version: 8, ...('place' in old ? { place: withLessOfTheMap(old.place) } : {}) }) },
 ];
 
 const isObject = (v: unknown): v is object => typeof v === 'object' && v !== null;
@@ -31,6 +33,12 @@ const withTrades = (place: unknown): unknown =>
   isObject(place) && 'points' in place && Array.isArray(place.points) ? { ...place, points: place.points.map((p: unknown) => (isObject(p) ? { ...p, trade: null } : p)) } : place;
 const withSorts = (place: unknown): unknown =>
   isObject(place) && 'buildings' in place && Array.isArray(place.buildings) ? { ...place, buildings: place.buildings.map((b: unknown) => (isObject(b) ? { ...b, sort: null } : b)) } : place;
+
+const each = (list: unknown, more: object): unknown => (Array.isArray(list) ? list.map((o: unknown) => (isObject(o) ? { ...o, ...more } : o)) : list);
+const withLessOfTheMap = (place: unknown): unknown =>
+  isObject(place) && 'buildings' in place && 'streets' in place && 'ground' in place
+    ? { ...place, buildings: each(place.buildings, { roof: null }), streets: each(place.streets, { use: null, oneWay: 0, tier: 0 }), ground: each(place.ground, { use: null }), structures: [], spots: [], fences: [] }
+    : place;
 
 /** Reads a save of this version or older. Never changes what it is given. */
 export function parseSave(raw: unknown): Result<Save, SaveProblem> {

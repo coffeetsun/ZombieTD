@@ -20,8 +20,16 @@ function once<T>(name: string, make: () => T): T {
 /** Everything that stands about in a landmark, its doors and its walk map. */
 export const cityOf = (name: Landmark, seed = 1): ReturnType<typeof propsAndMap> => once(`city ${name} ${seed}`, () => propsAndMap(placeOf(name, seed), seed));
 
-/** The frame of one of its buildings. */
-export const frameIn = (name: Landmark, building: number, seed = 1): Frame | null => once(`frame ${name} ${seed} ${building}`, () => frameOf(placeOf(name, seed), building, seed, doorsOn(placeOf(name, seed), seed)));
+/** The place of a building in the list of a landmark, by its id: places in the list change when a way of making it does. */
+export function numberOf(name: Landmark, id: string): number {
+  const i = placeOf(name).buildings.findIndex((b) => b.id === id);
+  if (i < 0) throw new Error(`${name} has no building ${id}`);
+  return i;
+}
+
+/** The frame of one of its buildings, by its place in the list or its id. */
+export const frameIn = (name: Landmark, which: number | string, seed = 1): Frame | null => frameAt(name, typeof which === 'string' ? numberOf(name, which) : which, seed);
+const frameAt = (name: Landmark, building: number, seed: number): Frame | null => once(`frame ${name} ${seed} ${building}`, () => frameOf(placeOf(name, seed), building, seed, doorsOn(placeOf(name, seed), seed)));
 
 /** The doors of a place, worked out once: they are there before anything else is put into its streets, which takes three times as long. */
 export function doorsOn(place: PlaceFile, seed: number, rule?: DoorsRule): readonly Door[] {

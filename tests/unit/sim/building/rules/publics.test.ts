@@ -87,7 +87,7 @@ test('a small shrine is one room with the house for it, a larger one a hall', ()
     expect(full.plan.rooms.map((r) => r.use)).toEqual(['shrine-room']);
     expect(those(full, /^house-shrine$/).length).toBe(1);
   }
-  const frame = frameIn('shibuya-crossing', 431) as Frame;
+  const frame = frameIn('shibuya-crossing', '61580917-74ae-4b83-9246-cef727d5593a') as Frame;
   const full = fullOn(frame, 0);
   sound(full, frame);
   expect(pieces(full, only(full, 'temple-hall'))).toContain('altar-temple');

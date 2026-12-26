@@ -22,8 +22,8 @@ export interface Path {
 export type DoorAt = (x: number, z: number) => Door | null;
 
 const PERSON = 0.3;
-/** Lines keep this much more room, in metres, so that they are free between the spots that were looked at too. */
-const SPARE = 0.01;
+/** Lines keep this much more room, in metres, so that they are free between the spots that were looked at too: these are 0.1 m apart, and beside a thin thing the room grows by 0.4 m a metre. */
+const SPARE = 0.02;
 /** Pieces and squares looked at between two stops. */
 const EACH_STEP = 2000;
 /** The cheapest metre there is costs 1. */

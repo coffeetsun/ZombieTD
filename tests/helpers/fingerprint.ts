@@ -45,3 +45,17 @@ export function cityPrints(place: PlaceFile, seed: number, rule: DoorsRule): Rec
     howMany: doors.length + props.length,
   };
 }
+
+/** A place as its schema was before step 10. What was added since must say nothing in it. */
+export function asThen(place: PlaceFile): object {
+  const { formatVersion, centre, radius, source, buildings, streets, ground, points, structures, spots, fences } = place;
+  const said = [...structures, ...spots, ...fences, ...buildings.filter((b) => b.roof !== null), ...streets.filter((s) => s.use !== null || s.oneWay !== 0 || s.tier !== 0), ...ground.filter((g) => g.use !== null)];
+  if (said.length > 0) throw new Error(`an old place says something new: ${JSON.stringify(said[0]).slice(0, 200)}`);
+  return {
+    formatVersion, centre, radius, source,
+    buildings: buildings.map(({ roof: _, ...b }) => b),
+    streets: streets.map(({ use: _, oneWay: __, tier: ___, ...s }) => s),
+    ground: ground.map(({ use: _, ...g }) => g),
+    points,
+  };
+}

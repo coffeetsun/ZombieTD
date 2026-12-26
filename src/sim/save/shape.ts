@@ -5,7 +5,7 @@ import { StoredCoreSchema, StoredFloorSchema } from '../building/stored.ts';
 import { PlaceSchema } from '../place/shape.ts';
 
 /** Raise this with every change of shape, and add a migration in migrate.ts. */
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 
 export const SaveSchema = z.object({
   version: z.literal(SAVE_VERSION),
@@ -15,7 +15,7 @@ export const SaveSchema = z.object({
   /** The place file. Null only in saves from before there were places. */
   place: PlaceSchema.nullable(),
   /** Which version of the rule for doors its city was made with: `src/sim/building/doors.ts`. */
-  doorsRule: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  doorsRule: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
   /** How the player's person looks. */
   person: LookSchema,
   player: z.object({

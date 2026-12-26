@@ -164,7 +164,7 @@ test('a small depot has something to drive too', () => {
     const full = fullOn(works('depot', square(0, 0, w, d), 1, seed), 0, seed);
     expect(full.placed.filter((p) => /^(lorry|bus|car-van)$/.test(p.piece)).length, `${w} by ${d}, seed ${seed}`).toBeGreaterThan(0);
   }
-  expect(fullOn(frameIn('digbeth', 167) as Frame, 0).placed.filter((p) => /^(lorry|bus|car-van)$/.test(p.piece)).length).toBeGreaterThan(0);
+  expect(fullOn(frameIn('digbeth', '7b51baaf-f40b-4b91-bf79-78b02301fe57') as Frame, 0).placed.filter((p) => /^(lorry|bus|car-van)$/.test(p.piece)).length).toBeGreaterThan(0);
 });
 
 test('a barn, a glasshouse and a silo', () => {

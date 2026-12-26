@@ -1,7 +1,9 @@
 import { type LatLon, toMetres } from '../../core/geo.ts';
 import type { RawFeatures } from '../../sim/place/raw.ts';
 
-type RawRoad = RawFeatures['roads'][number];
+/** A road as it was read. Of one whose height nobody could tell, `mostly` says that the most of it lies in a tunnel. */
+export type ReadRoad = RawFeatures['roads'][number] & { mostly?: 'tunnel' };
+type RawRoad = ReadRoad;
 /** The line of a bridge as the map's other layer has it, and which of the things over each other it is. */
 export interface BridgeLine {
   pts: [number, number][];
@@ -23,10 +25,12 @@ interface Piece {
 
 /**
  * Roads and railways of which nobody could tell the height: where the map has the line of a bridge on them they are on
- * a bridge, and elsewhere on the ground. An underground railway that no bridge carries is below the ground.
+ * a bridge, and elsewhere on the ground, or in the tunnel that most of them is. An underground railway that no bridge
+ * carries is below the ground.
  */
-export function settleLevels(roads: readonly RawRoad[], bridges: readonly BridgeLine[], centre: LatLon): RawRoad[] {
-  if (!roads.some((r) => r.level === 'unknown')) return [...roads];
+export function settleLevels(read: readonly RawRoad[], bridges: readonly BridgeLine[], centre: LatLon): RawFeatures['roads'] {
+  if (!read.some((r) => r.level === 'unknown')) return [...read];
+  const roads = read;
   const cells = new Map<string, Piece[]>();
   for (const { pts, tier } of bridges) {
     const line = pts.map(([lon, lat]) => toMetres(centre, { lon, lat }));
@@ -50,7 +54,7 @@ export function settleLevels(roads: readonly RawRoad[], bridges: readonly Bridge
       const t = Math.max(0, Math.min(long, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / long));
       return Math.hypot(ax + ((bx - ax) * t) / long - x, az + ((bz - az) * t) / long - z) < NEAR;
     });
-  return roads.flatMap((road): RawRoad[] => {
+  return roads.flatMap(({ mostly, ...road }): RawFeatures['roads'] => {
     if (road.level !== 'unknown') return [road];
     /** The line cut into short steps, each with the bridge it is on. */
     const steps: { from: [number, number]; to: [number, number]; long: number; on: number | null }[] = [];
@@ -85,6 +89,6 @@ export function settleLevels(roads: readonly RawRoad[], bridges: readonly Bridge
       } else joined.push(r);
     }
     const isTube = road.subtype === 'rail' && road.cls === 'subway';
-    return joined.flatMap(({ pts, on }): RawRoad[] => (on === null && isTube ? [] : [{ ...road, pts, level: on === null ? 'ground' : 'bridge', ...(on && on > 0 ? { tier: on } : {}) }]));
+    return joined.flatMap(({ pts, on }): RawFeatures['roads'] => (on === null && isTube ? [] : [{ ...road, pts, level: on === null ? (mostly ?? 'ground') : 'bridge', ...(on && on > 0 ? { tier: on } : {}) }]));
   });
 }

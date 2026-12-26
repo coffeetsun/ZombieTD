@@ -5,11 +5,11 @@ import { BEFORE, type Landmark, landmark, landmarkBefore } from './landmarks.ts'
 const known = new Map<string, PlaceFile>();
 
 /** A recorded landmark, made into a place: once for each worker, so nobody may change it. */
-export function placeOf(name: Landmark, seed = 1, making: 1 | 2 = 2): PlaceFile {
+export function placeOf(name: Landmark, seed = 1, making: 1 | 2 | 3 = 3): PlaceFile {
   const had = known.get(`${name} ${seed} ${making}`);
   if (had) return had;
   // The older ways are held to the recordings that they were made for.
-  const older = BEFORE.find((l) => l === name);
+  const older = making < 3 ? BEFORE.find((l) => l === name) : undefined;
   const { raw, centre, radius } = older ? landmarkBefore(older) : landmark(name);
   const made = makePlace(raw, seed, centre, radius, making);
   if (!made.ok) throw new Error(made.error);
@@ -38,14 +38,15 @@ export function solid(id: string, rings: number[][], height = 9, more: Partial<B
     sort: null,
     name: null,
     shops: [],
+    roof: null,
     ...more,
   };
 }
 
-export const street = (pts: number[], more: Partial<Street> = {}): Street => ({ pts, cls: 'street', width: 8, level: 'ground', ...more });
+export const street = (pts: number[], more: Partial<Street> = {}): Street => ({ pts, cls: 'street', width: 8, level: 'ground', use: null, oneWay: 0, tier: 0, ...more });
 
 /** A hand-made place with only these things in it. */
-export function town(has: { buildings?: Building[]; streets?: Street[]; ground?: Ground[]; radius?: number }): PlaceFile {
+export function town(has: { buildings?: Building[]; streets?: Street[]; ground?: (Omit<Ground, 'use'> & Partial<Pick<Ground, 'use'>>)[]; radius?: number }): PlaceFile {
   return {
     formatVersion: 1,
     // Where no region has ways of its own.
@@ -54,8 +55,11 @@ export function town(has: { buildings?: Building[]; streets?: Street[]; ground?:
     source: { name: 'overture', release: 'test' },
     buildings: has.buildings ?? [],
     streets: has.streets ?? [],
-    ground: has.ground ?? [],
+    ground: (has.ground ?? []).map((g) => ({ use: null, ...g })),
     points: [],
+    structures: [],
+    spots: [],
+    fences: [],
   };
 }
 

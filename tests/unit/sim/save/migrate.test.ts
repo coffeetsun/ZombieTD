@@ -7,6 +7,7 @@ import { defaultLook } from '../../../../src/sim/person/look.ts';
 import type { StoredFloor } from '../../../../src/sim/building/stored.ts';
 import type { PlaceFile } from '../../../../src/sim/place/shape.ts';
 import { newSave } from '../../../../src/sim/save/shape.ts';
+import { placeOf } from '../../../helpers/places.ts';
 import { twoBuildings } from '../place/twoBuildings.ts';
 import v0Fixture from './fixtures/v0.json' with { type: 'json' };
 import v1Fixture from './fixtures/v1.json' with { type: 'json' };
@@ -14,10 +15,20 @@ import v2Fixture from './fixtures/v2.json' with { type: 'json' };
 import v3Fixture from './fixtures/v3.json' with { type: 'json' };
 
 /** What every save from before there were insides gets: outside, and no floor visited. */
-const now = <T extends { player: object }>(old: T) => ({ version: 7, backup: { at: 0, remind: true }, doorsRule: 1, player: { ...old.player, building: null, stair: null }, floors: {}, stairs: {} });
+const now = <T extends { player: object }>(old: T) => ({ version: 8, backup: { at: 0, remind: true }, doorsRule: 1, player: { ...old.player, building: null, stair: null }, floors: {}, stairs: {} });
 
+/** What a place from before step 10 says since: nothing. */
+const lessKnown = <T extends { buildings: object[]; streets: object[]; ground: object[] }>(place: T) => ({
+  ...place,
+  buildings: place.buildings.map((b) => ({ ...b, roof: null })),
+  streets: place.streets.map((s) => ({ ...s, use: null, oneWay: 0, tier: 0 })),
+  ground: place.ground.map((g) => ({ ...g, use: null })),
+  structures: [],
+  spots: [],
+  fences: [],
+});
 /** And their buildings have no sort. */
-const unsorted = <T extends { place: { buildings: object[] } }>({ place }: T) => ({ ...place, buildings: place.buildings.map((b) => ({ ...b, sort: null })) });
+const unsorted = <T extends { place: { buildings: object[]; streets: object[]; ground: object[] } }>({ place }: T) => lessKnown({ ...place, buildings: place.buildings.map((b) => ({ ...b, sort: null })) });
 
 test('a new save starts outside on the first morning', () => {
   const s = newSave('a', 'x', 5);
@@ -66,7 +77,7 @@ test('version 4 keeps its doors, its floors and its stairs, and its points have 
   const old = v4();
   const r = parseSave(old);
   if (!r.ok) throw new Error(r.error);
-  expect(r.value).toEqual({ ...v4(), version: 7, backup: { at: 0, remind: true }, doorsRule: 1, place: { ...old.place, buildings: old.place.buildings.map((b) => ({ ...b, sort: null })), points: old.place.points.map((p) => ({ ...p, trade: null })) } });
+  expect(r.value).toEqual({ ...v4(), version: 8, backup: { at: 0, remind: true }, doorsRule: 1, place: lessKnown({ ...old.place, buildings: old.place.buildings.map((b) => ({ ...b, sort: null })), points: old.place.points.map((p) => ({ ...p, trade: null })) }) });
   expect(old).toEqual(v4());
   expect(newSave('a', 'x', 5).doorsRule).toBe(3);
 });
@@ -78,14 +89,29 @@ test('version 5 keeps everything, and its buildings have no sort', () => {
   const old = v5();
   const r = parseSave(old);
   if (!r.ok) throw new Error(r.error);
-  expect(r.value).toEqual({ ...v5(), version: 7, backup: { at: 0, remind: true }, place: { ...old.place, buildings: old.place.buildings.map((b) => ({ ...b, sort: null })) } });
+  expect(r.value).toEqual({ ...v5(), version: 8, backup: { at: 0, remind: true }, place: lessKnown({ ...old.place, buildings: old.place.buildings.map((b) => ({ ...b, sort: null })) }) });
   expect(old).toEqual(v5());
+  expect(Object.keys(old.floors).length).toBeGreaterThan(8);
+});
+
+/** Toa Payoh, as saved before more of the map was read: a place made the second way, with void decks, doors rule 3 and some visited floors. */
+const v7 = (): Record<string, unknown> & { place: PlaceFile; floors: Record<string, StoredFloor>; stairs: object } => JSON.parse(gunzipSync(readFileSync(new URL('./fixtures/v7-toa-payoh.json.gz', import.meta.url))).toString());
+
+test('version 7 keeps its place, its doors and its floors, and its place says nothing new', () => {
+  const old = v7();
+  const r = parseSave(old);
+  if (!r.ok) throw new Error(r.error);
+  expect(r.value).toEqual({ ...v7(), version: 8, place: lessKnown(old.place) });
+  expect([r.value.place?.formatVersion, r.value.doorsRule]).toEqual([2, 3]);
+  expect(old).toEqual(v7());
+  // It is the place that the second way still makes.
+  expect(r.value.place).toEqual(placeOf('toa-payoh', 1, 2));
   expect(Object.keys(old.floors).length).toBeGreaterThan(8);
 });
 
 test('a save keeps its place', () => {
   const s = { ...newSave('a', 'x', 5), place: twoBuildings() };
-  expect(s.version).toBe(7);
+  expect(s.version).toBe(8);
   expect(parseSave(JSON.parse(JSON.stringify(s)))).toEqual(ok(s));
 });
 

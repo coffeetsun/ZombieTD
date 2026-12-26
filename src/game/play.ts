@@ -95,11 +95,11 @@ export async function openWorld(
   { place, look, start, quality, seed, clock, visited, doorsRule, onShort = () => undefined }: { place: PlaceFile; doorsRule?: DoorsRule; look: Look; start: Spot; visited?: Visited; quality: Quality; seed: number; clock: Clock; onShort?: () => void },
   onProgress: (share: number) => void,
 ): Promise<World> {
-  const { props, map, doors } = await spread(propSteps(place, seed, doorsRule), (done, total) => onProgress((0.5 * done) / Math.max(1, total)));
+  const { props, map, doors, cars: bays } = await spread(propSteps(place, seed, doorsRule), (done, total) => onProgress((0.5 * done) / Math.max(1, total)));
   const insides = createInsides(place, map, doors, seed, visited);
   if (start.inside) insides.settle(start);
   const walk = createWalk(map, sound(start, insides), undefined, insides);
-  const city = await buildCity(stage.scene, place, quality, (done, total) => onProgress(0.5 + (0.5 * done) / total), { seed, props, doors });
+  const city = await buildCity(stage.scene, place, quality, (done, total) => onProgress(0.5 + (0.5 * done) / total), { seed, props, doors, cars: bays });
   let person: PersonView = createPerson(stage.scene, look);
   const mark = createPathMark(stage.scene);
   const rooms = new InsideView(stage.scene, city);

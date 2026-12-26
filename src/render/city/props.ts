@@ -37,6 +37,27 @@ const REACH: Record<PropKind, Reach> = {
   skylight: { far: 300, most: 120, above: true, shadow: false },
   duct: small(200, 90),
   hatch: small(150, 40),
+  flowers: small(90, 260),
+  swing: { far: 130, most: 12, above: false, shadow: true },
+  slide: { far: 130, most: 12, above: false, shadow: true },
+  climber: { far: 180, most: 12, above: false, shadow: true },
+  seesaw: small(90, 12),
+  spring: small(70, 16),
+  bars: small(110, 12),
+  stepper: small(80, 16),
+  table: small(100, 40),
+  parkLamp: { far: 170, most: 90, above: false, shadow: true },
+  goal: { far: 200, most: 12, above: false, shadow: false },
+  hoop: { far: 160, most: 12, above: false, shadow: true },
+  net: small(130, 8),
+  fountain: { far: 170, most: 8, above: false, shadow: true },
+  statue: { far: 160, most: 16, above: false, shadow: true },
+  grave: small(90, 200),
+  hedge: { far: 170, most: 260, above: false, shadow: true },
+  stoneWall: { far: 150, most: 200, above: false, shadow: true },
+  tap: small(60, 12),
+  taxi: { far: 320, most: 24, above: true, shadow: true },
+  taxiSign: small(120, 12),
 };
 /** The share of those distances and counts at each level. */
 const SHARE: Record<Quality, number> = { high: 1, medium: 0.55, low: 0.3 };
@@ -55,7 +76,9 @@ const GREENS: readonly Colour[] = [[255, 255, 255], [236, 244, 214], [220, 232, 
 const MACHINES: readonly Colour[] = [[206, 84, 76], [236, 236, 232], [92, 122, 178]];
 const FRAMES: readonly Colour[] = [[200, 80, 72], [96, 130, 170], [230, 226, 214], [90, 92, 98], [120, 156, 128]];
 
+const TAXI: Colour = [232, 196, 104];
 const paintOf = ({ kind, variant, x, z }: Prop): Colour => {
+  if (kind === 'taxi') return TAXI;
   if (kind === 'car') return colourOf(CAR_COLOURS[Math.floor(variant / 6) % CAR_COLOURS.length] as string);
   const pick = (list: readonly Colour[]): Colour => list[variant % list.length] as Colour;
   if (kind === 'tree' || kind === 'bush') return GREENS[Math.abs(Math.round(x * 7 + z * 13)) % GREENS.length] as Colour;
@@ -101,8 +124,8 @@ export class PropField {
         if (mine.length > 0) this.models.push(this.model(kind, data, mine, material));
       });
     }
-    this.lamps = props.filter((p) => p.kind === 'lamp');
-    this.lit = props.filter((p) => p.kind === 'car' && hasLights(p));
+    this.lamps = props.filter((p) => p.kind === 'lamp' || p.kind === 'parkLamp');
+    this.lit = props.filter((p) => (p.kind === 'car' || p.kind === 'taxi') && hasLights(p));
     if (this.lamps.length + this.lit.length > 0) {
       const disc = new THREE.PlaneGeometry(13, 13).rotateX(-Math.PI / 2);
       const glow = poolMaterial(light);
@@ -182,7 +205,7 @@ export class PropField {
       mesh.castShadow = REACH[kind].shadow && away < SHADOWS;
       shown.forEach((p, i) => {
         mesh.setMatrixAt(i, place(p, scaleOf(p)));
-        paint.setXYZW(i, ...paintOf(p), kind === 'car' && hasLights(p) ? 255 : 0);
+        paint.setXYZW(i, ...paintOf(p), (kind === 'car' || kind === 'taxi') && hasLights(p) ? 255 : 0);
         building.setX(i, p.building ?? -1);
       });
       for (const attribute of [mesh.instanceMatrix, paint, building]) attribute.needsUpdate = true;
@@ -192,7 +215,9 @@ export class PropField {
       const cars = near(this.lit, x, z, 120 + away, Math.min(this.lit.length, HEADLIGHTS));
       lit.forEach((p, i) => {
         const [c, s] = [Math.cos(p.turn), Math.sin(p.turn)];
-        this.pools?.setMatrixAt(i, matrix.makeTranslation(p.x + c * 1.5, 0.05, p.z + s * 1.5));
+        // The lamps of a park shine all round, and less far.
+        if (p.kind === 'parkLamp') this.pools?.setMatrixAt(i, matrix.makeScale(0.62, 1, 0.62).setPosition(p.x, 0.05, p.z));
+        else this.pools?.setMatrixAt(i, matrix.makeTranslation(p.x + c * 1.5, 0.05, p.z + s * 1.5));
       });
       // In front of a car the light is longer than wide.
       cars.forEach((p, i) => {

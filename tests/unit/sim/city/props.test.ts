@@ -1,3 +1,4 @@
+import { BOXES } from '../../../../src/content/props.ts';
 import { describe, expect, test } from 'vitest';
 import { contains } from '../../../../src/core/poly.ts';
 import { createRng } from '../../../../src/core/rng.ts';
@@ -29,7 +30,7 @@ function toStreet(s: PlaceFile['streets'][number], x: number, z: number): number
 
 describe.each(LANDMARKS)('the things in the streets of %s', (name) => {
   const p = placeOf(name);
-  const { props, map } = cityOf(name);
+  const { props, map, cars } = cityOf(name);
   const low = p.buildings.flatMap((b) => solidsOf(b).filter((s) => s.base < 2.5).map((s) => ({ rings: s.rings, box: boxOf(s.rings[0] ?? []) })));
   const water = p.ground.filter((g) => g.cls === 'water');
   const roads = p.streets.filter(isRoad);
@@ -53,6 +54,8 @@ describe.each(LANDMARKS)('the things in the streets of %s', (name) => {
         expect(nearest, `${prop.kind} at ${prop.x}, ${prop.z}`).toBeGreaterThan(-0.01);
         continue;
       }
+      // Those in car parks, on drives and before large doors are looked at in `cars.test.ts`.
+      if (!cars.bays.some((b) => (b.kind === 'kerb' || b.kind === 'load') && Math.hypot(b.x - prop.x, b.z - prop.z) < 1)) continue;
       const own = roads.filter((s) => footprintOf(prop).every(([x, z]) => toStreet(s, x, z) <= 0.001));
       expect(own.length, `car at ${prop.x}, ${prop.z}`).toBeGreaterThan(0);
       expect(Math.max(...own.map((s) => Math.max(...footprintOf(prop).map(([x, z]) => toStreet(s, x, z)))))).toBeGreaterThan(-1.2);
@@ -92,7 +95,8 @@ describe.each(LANDMARKS)('the things in the streets of %s', (name) => {
         if (Math.abs(q.x - end.x) > 3 || Math.abs(q.z - end.z) > 3) continue;
         const [c, s] = [Math.cos(q.turn), Math.sin(q.turn)];
         const [u, v] = [(end.x - q.x) * c + (end.z - q.z) * s, (end.z - q.z) * c - (end.x - q.x) * s];
-        const inside = q.kind === 'car' ? Math.abs(u) < CAR.long / 2 && Math.abs(v) < CAR.wide / 2 : q.kind !== 'railing' && Math.hypot(u, v) < q.blocks;
+        const box = q.kind === 'car' || q.kind === 'taxi' ? [CAR.long / 2, CAR.wide / 2] as const : BOXES[q.kind];
+        const inside = box ? Math.abs(u) < box[0] && Math.abs(v) < box[1] : q.kind !== 'railing' && Math.hypot(u, v) < q.blocks;
         expect(inside, `in a ${q.kind}`).toBe(false);
       }
     }

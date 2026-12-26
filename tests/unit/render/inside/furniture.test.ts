@@ -8,7 +8,7 @@ import type { FloorPlan } from '../../../../src/sim/building/plan.ts';
 import { runAll } from '../../../../src/core/steps.ts';
 import { frameIn } from '../../../helpers/city.ts';
 
-const frame = frameIn('marina-bay-sands', 70) as NonNullable<ReturnType<typeof frameIn>>;
+const frame = frameIn('marina-bay-sands', '77a197a7-becc-48db-bd3b-2553ac7ec927') as NonNullable<ReturnType<typeof frameIn>>;
 const plan = new House(frame, 1).floor(1) as FloorPlan;
 const placed = runAll(furnish(plan, frame, 1));
 const materials = { things: new THREE.MeshBasicMaterial({ name: 'things' }), shade: new THREE.MeshBasicMaterial({ name: 'shade' }), glow: new THREE.MeshBasicMaterial({ name: 'glow' }) };

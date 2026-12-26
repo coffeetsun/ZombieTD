@@ -35,7 +35,7 @@ const kept = Object.entries(save.floors).map(([name, stored]) => {
 });
 
 test('no door, no storey and no kept floor of an old save changes', () => {
-  expect(doors).toEqual(propsAndMap(placeOf('digbeth'), save.seed, save.doorsRule).doors);
+  expect(doors).toEqual(propsAndMap(placeOf('digbeth', 1, 2), save.seed, save.doorsRule).doors);
   expect(save.floors).toEqual(raw.floors);
   expect(save.stairs).toEqual(raw.stairs);
   expect(new Set(kept.map((k) => k.frame.kind))).toEqual(new Set(['industrial', 'public', 'parking', 'flats', 'misc']));

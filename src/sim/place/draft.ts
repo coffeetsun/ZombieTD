@@ -34,4 +34,11 @@ export interface Draft {
   sort?: Sort;
   /** It stands in a park and has one floor. */
   low?: boolean;
+  /** Nobody has said that it is a building: a machine found the outline on a picture from the air. */
+  byMachine?: boolean;
+  /** The map says that it is lower than anybody. In metres. */
+  thin?: number;
+  roof?: Building['roof'];
+  /** Floors below ground, from the map. */
+  below?: number | undefined;
 }

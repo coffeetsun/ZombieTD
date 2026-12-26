@@ -7,7 +7,7 @@ import { err, ok, type Result } from '../../core/result.ts';
 import type { RawFeatures } from '../../sim/place/raw.ts';
 import { type Fetcher, type FetchFailure, type FetchOptions, type Theme, THEMES } from '../../sim/place/source.ts';
 import { locate, partOfLine } from './locate.ts';
-import { type BridgeLine, settleLevels } from './settle.ts';
+import { type BridgeLine, type ReadRoad, settleLevels } from './settle.ts';
 import { clipLine, clipPolygon, isInside, isWhole, linesOf, polygonsOf, type Pt, ribbon, spaced, stretch } from './tileGeometry.ts';
 
 /** Reads one neighbourhood out of Overture Maps' public tiles, by ranged requests. */
@@ -27,7 +27,7 @@ class Offline extends Error {}
 
 type LonLat = [number, number];
 type RawBuilding = RawFeatures['buildings'][number];
-type RawRoad = RawFeatures['roads'][number];
+type RawRoad = ReadRoad;
 
 /** Newest first. */
 async function releases(fetcher: Fetcher): Promise<string[]> {
@@ -249,7 +249,7 @@ function roadsIn(tiles: readonly Tile[]): RawRoad[] {
     const width = numberOf(rulesOf(p.width_rules).find((r) => !r.between)?.value);
     const partial = [...flags, ...levels, ...uses].filter((r) => r.between);
     const isRail = p.subtype === 'rail';
-    const add = ({ tile, extent }: Piece, line: Pt[], level: Level, holds: Holds): void => {
+    const add = ({ tile, extent }: Piece, line: Pt[], level: Level, holds: Holds, mostly?: 'tunnel'): void => {
       const mine = flags.filter(holds);
       const gone = mine.some((r) => r.values?.includes('is_abandoned'));
       // A railway below ground is a tunnel whether or not the map says so; one that nobody knows the height of is asked about later.
@@ -257,7 +257,7 @@ function roadsIn(tiles: readonly Tile[]): RawRoad[] {
       const tier = numberOf(levels.find((r) => holds(r) && numberOf(r.value) !== undefined)?.value);
       const use = textOf(uses.find(holds)?.value) ?? (uses.length === 0 ? textOf(p.subclass) : undefined) ?? (mine.some((r) => r.values?.includes('is_link')) ? 'link' : undefined);
       const oneWay = isRail ? undefined : oneWayFrom(holds, access);
-      for (const part of clipLine(line, extent)) roads.push({ pts: tile.lonLat(part, extent), cls: String(p.class), subtype: textOf(p.subtype), width, level, ...(tier && { tier }), ...(use && { use }), ...(oneWay && { oneWay }), ...(gone && { bare: true }) });
+      for (const part of clipLine(line, extent)) roads.push({ pts: tile.lonLat(part, extent), cls: String(p.class), subtype: textOf(p.subtype), width, level, ...(tier && { tier }), ...(use && { use }), ...(oneWay && { oneWay }), ...(gone && { bare: true }), ...(mostly && { mostly }) });
     };
     if (partial.length === 0) {
       for (const piece of pieces) add(piece, piece.line, levelFrom(() => true, flags, levels), () => true);
@@ -302,7 +302,9 @@ function roadsIn(tiles: readonly Tile[]): RawRoad[] {
         const holds: Holds = (r) => (r.values ? share(r) : long(r)) >= MOST;
         const level = levelFrom(holds, flags, levels);
         const unsure = level === 'ground' && partial.reduce((sum, r) => sum + long(r), 0) > 1 - MOST;
-        add(piece, piece.line, unsure ? 'unknown' : level, holds);
+        const part = (word: string): number => flags.filter((r) => r.values?.includes(word)).reduce((sum, r) => sum + long(r), 0);
+        const mostly = unsure && part('is_tunnel') > Math.max(0.25, 1 - part('is_tunnel') - part('is_bridge')) ? 'tunnel' : undefined;
+        add(piece, piece.line, unsure ? 'unknown' : level, holds, mostly);
       }
     }
   }

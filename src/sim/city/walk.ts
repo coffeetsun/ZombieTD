@@ -1,11 +1,14 @@
 import { fillAll, partOf, runAll, type Steps } from '../../core/steps.ts';
 import type { PlaceFile, Street } from '../place/shape.ts';
-import { type DeckLine, deckSteps, pierHalf, piersOf } from './bridges.ts';
+import { DECK, type DeckLine, deckSteps, pierHalf, piersOf } from './bridges.ts';
 import { solidsOf } from './buildings.ts';
 import { chartOf } from './chart.ts';
 import { crossingSteps } from './ground.ts';
 import { type Decks, heightAt, JOIN, joins, type Spot, STEP } from './levels.ts';
 import { soundRings } from './mesh.ts';
+import { railPiers } from './railMesh.ts';
+import { COLUMN_ACROSS, COLUMN_ALONG, PIER_FROM, railSteps, sectionSteps, TRACK_HALF } from './rails.ts';
+import { footOf, platformsOf, postsOf, rimOf } from './structures.ts';
 
 export type { Spot } from './levels.ts';
 
@@ -72,7 +75,13 @@ export function* walkSteps(place: PlaceFile, open: ReadonlySet<number> = NONE): 
 
   const ways = place.streets.filter((s) => s.level === 'ground' && s.cls !== 'rail');
   const bridges = (yield* partOf(deckSteps(place), { done: 0, total })).filter(({ street }) => street.cls !== 'rail');
-  const rails = place.streets.filter((s) => s.level === 'ground' && s.cls === 'rail');
+  const tracks = yield* partOf(railSteps(place), { done: 0, total });
+  // Under a viaduct one can walk, but not where it comes down to the ground.
+  const lying = tracks.flatMap(({ line, raised }) => line.slice(1).flatMap((b, i) => {
+    const a = line[i] as DeckLine[number];
+    return !raised || Math.min(a[1], b[1]) < PIER_FROM ? [{ pts: [a[0], a[2], b[0], b[2]], width: TRACK_HALF * 2 }] : [];
+  }));
+  const rails: readonly Pick<Street, 'pts' | 'width'>[] = tracks.length > 0 ? lying : place.streets.filter((s) => s.level === 'ground' && s.cls === 'rail');
   const wayWidth = (s: Street): number => Math.max(NARROWEST_WAY, s.width);
   // Only what is drawn can block: broken and tiny shapes are left out in the same way.
   const areas = (cls: 'water' | 'paved'): { rings: number[][] }[] =>
@@ -151,7 +160,8 @@ export function* walkSteps(place: PlaceFile, open: ReadonlySet<number> = NONE): 
   yield { done: ways.length, total };
   yield* prices(map, place, { done: ways.length, total });
   yield { done: ways.length, total };
-  const low = bridges.length > 0 ? yield* layDecks(map, bridges, street, { done: ways.length, total }) : [];
+  const flats = place.structures.flatMap((s) => (s.cls === 'deck' ? [soundRings(s.rings)] : [])).filter((rings) => rings !== null);
+  const feet = bridges.length > 0 ? yield* layDecks(map, bridges, flats, street, { done: ways.length, total }) : [];
   const { decks } = map;
   yield { done: ways.length, total };
 
@@ -178,6 +188,16 @@ export function* walkSteps(place: PlaceFile, open: ReadonlySet<number> = NONE): 
     }
   }
   yield { done: total, total };
+  const structures = [...place.structures, ...platformsOf(place)];
+  for (const s of structures) {
+    if (s.cls === 'canopy' || s.cls === 'deck') continue;
+    yield { done: total, total };
+    const { x, z, r } = footOf(s);
+    const rings = s.cls === 'tank' || s.cls === 'plinth' ? soundRings(s.rings) : [CIRCLE.map((v, k) => (k % 2 === 0 ? x : z) + v * r)];
+    if (!rings) continue;
+    yield* fillSteps(map, rings, { done: total, total }, (i) => (map.blocked[i] = BUILDING));
+    for (const ring of rings) yield* edgeSteps(ring, { done: total, total }, (a, b, c, d) => stamp(map, a, b, c, d));
+  }
 
   for (let row = 0; row < width; row++) {
     if (row % 5 === 0) yield { done: total, total };
@@ -194,12 +214,21 @@ export function* walkSteps(place: PlaceFile, open: ReadonlySet<number> = NONE): 
     }
   }
   if (decks) {
-    yield* aprons(map, decks, low, { done: total, total });
+    yield* aprons(map, decks, feet, { done: total, total });
     // What the map puts in the middle of a road under a bridge would close the road.
     for (const { street: s, line } of bridges) {
       const [halfLong, halfWide] = pierHalf(s.width);
       for (const { x, z, dx, dz } of piersOf(line)) if (street[indexAt(map, x, z)] !== 1) block(map, { x, z, turn: Math.atan2(dz, dx), halfLong, halfWide, round: 0 });
     }
+  }
+  if (tracks.length > 0) {
+    const sections = yield* partOf(sectionSteps(tracks), { done: total, total });
+    for (const { x, z, dx, dz, columns } of railPiers(place, tracks, sections)) for (const c of columns) block(map, { x: x + dz * c, z: z - dx * c, turn: Math.atan2(dz, dx), halfLong: COLUMN_ALONG, halfWide: COLUMN_ACROSS, round: 0 });
+  }
+  for (const s of structures) {
+    yield { done: total, total };
+    // Those that stand on a deck are in nobody's way on the ground.
+    for (const { x, z, half, from } of postsOf(place, s)) if (from === 0) block(map, { x, z, turn: 0, halfLong: half, halfWide: half, round: 0 });
   }
   return map;
 }
@@ -226,12 +255,20 @@ function* prices(map: WalkMap, place: PlaceFile, now: Done): Steps<void> {
 }
 
 /** Puts the decks of bridges over the ground, and closes the room under their ramps. Gives the squares where a deck and the ground are one. */
-function* layDecks(map: WalkMap, bridges: readonly { street: Street; line: DeckLine }[], street: Uint8Array, now: Done): Steps<number[]> {
+function* layDecks(map: WalkMap, bridges: readonly { street: Street; line: DeckLine }[], flats: readonly number[][][], street: Uint8Array, now: Done): Steps<number[]> {
   const n = map.clear.length;
   const high = yield* fillAll(new Int16Array(n), -1, now);
   const clear = yield* fillAll(new Int8Array(n), -SEES, now);
   const decks: Decks = { high, clear, cost: new Uint8Array(n) };
   map.decks = decks;
+  // The wide decks that ways lead over come first: where a way goes on into one it has no side.
+  for (const rings of flats) {
+    yield* fillSteps(map, rings, now, (i) => {
+      high[i] = DECK * 100;
+      clear[i] = SEES;
+      decks.cost[i] = EASY;
+    });
+  }
   type Piece = { a: DeckLine[number]; b: DeckLine[number]; long: number; half: number };
   const pieces: Piece[] = [];
   for (const { street: s, line } of bridges) {
@@ -250,6 +287,11 @@ function* layDecks(map: WalkMap, bridges: readonly { street: Street; line: DeckL
       });
       if (long >= 1e-6) pieces.push({ a, b, long, half });
     }
+  }
+  for (const rings of flats) {
+    yield now;
+    const goesOn = (x: number, z: number): boolean => (high[indexAt(map, x, z)] ?? -1) > DECK * 100 - 60;
+    for (const [n, ring] of rings.entries()) for (const { ax, az, bx, bz } of rimOf(ring, n === 0 ? 1 : -1, goesOn)) write(map, ax, az, bx, bz, clear);
   }
   const under = (i: number): boolean => {
     const h = high[i] ?? -1;

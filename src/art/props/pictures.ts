@@ -40,6 +40,9 @@ export const CARD_AT = {
   bicycle: [0, 0, 56, 34],
   railing: [0, 38, 64, 36],
   frond: [0, 74, 96, 22],
+  flowersA: [57, 0, 39, 17],
+  flowersB: [57, 17, 39, 17],
+  mesh: [65, 38, 31, 32],
 } as const satisfies Record<string, Region>;
 
 /** What stands on large roofs. */
@@ -273,6 +276,26 @@ function cards(t: Tile): void {
     for (const side of [1, -1]) line(x, 85, Math.min(95, x + 5), 85 + side * long, ['leaf', side > 0 ? 1 : 2 + (x % 3 === 0 ? 1 : 0)], 1);
   }
   line(0, 84, 92, 84, ['leaf', 3], 2);
+  // Two kinds of flower bed, seen from the side: leaves, and blossoms on stems over them.
+  const beds: readonly (readonly [number, readonly Ink[]])[] = [[0, [['red', 1], ['warmLight', 2], ['brick', 3]]], [17, [['paint', 2], ['blue', 1], ['warmLight', 3]]]];
+  for (const [top, inks] of beds) {
+    for (let x = 58; x < 95; x++) {
+      const high = 5 + ((x * 7 + top) % 5) + ((x * 3) % 3);
+      for (let y = 16 - high; y < 17; y++) if ((x + y * 3) % 7 !== 0) dot(x, top + y, ['leaf', y > 12 ? 0 : (x + y) % 3 === 0 ? 3 : 2]);
+    }
+    for (let n = 0; n < 13; n++) {
+      const [x, y] = [58 + ((n * 23) % 35), 1 + ((n * 5) % 8)];
+      line(x + 1, y + 2, x + 1, y + 8, ['leaf', 1], 1);
+      const ink = inks[n % inks.length] as Ink;
+      for (const [i, j] of [[1, 0], [0, 1], [1, 1], [2, 1], [1, 2]] as const) dot(x + i, top + y + j, ink);
+      dot(x + 1, top + y + 1, ['warmLight', 3]);
+    }
+  }
+  // The net of a goal, or of a frame to climb.
+  for (let n = 0; n < 32; n += 5) {
+    line(65 + Math.min(30, n), 38, 65 + Math.min(30, n), 69, ['paint', 2], 1);
+    line(65, 38 + n, 95, 38 + n, ['paint', 1], 1);
+  }
 }
 
 /** The boxes that cool and air a large building, seen close: louvres, doors, a fan, a pane of a skylight, a duct. */

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { cityPrints, print } from '../../../helpers/fingerprint.ts';
+import { asThen, cityPrints, print } from '../../../helpers/fingerprint.ts';
 import { BEFORE } from '../../../helpers/landmarks.ts';
 import { placeOf } from '../../../helpers/places.ts';
 
@@ -23,7 +23,7 @@ const holds = (name: string, now: unknown): void => {
 test.each(BEFORE)('%s is made as before in both ways', (name) => {
   for (const making of [1, 2] as const) {
     if (name === 'kansas-crossroads' && making === 1) continue;
-    holds(`${name}, way ${making}`, print(placeOf(name, 1, making)));
+    holds(`${name}, way ${making}`, print(asThen(placeOf(name, 1, making))));
   }
 });
 

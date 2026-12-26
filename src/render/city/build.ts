@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Steps } from '../../core/steps.ts';
 import type { Door } from '../../sim/building/doors.ts';
 import { type BuildingRange, buildingSteps, type Chunk } from '../../sim/city/buildings.ts';
+import type { CarPlan } from '../../sim/city/cars.ts';
 import { type GroundMeshes, groundSteps } from '../../sim/city/ground.ts';
 import type { MeshData } from '../../sim/city/mesh.ts';
 import type { PlaceFile } from '../../sim/place/shape.ts';
@@ -63,16 +64,16 @@ export async function buildCity(
   place: PlaceFile,
   quality: Quality,
   onProgress: (done: number, total: number) => void,
-  { seed = 1, pace = FRAMES, props = [], doors = [] }: { seed?: number; pace?: Pace; props?: readonly Prop[]; doors?: readonly Door[] } = {},
+  { seed = 1, pace = FRAMES, props = [], doors = [], cars }: { seed?: number; pace?: Pace; props?: readonly Prop[]; doors?: readonly Door[]; cars?: CarPlan } = {},
 ): Promise<City> {
-  const { ground, chunks } = await spread(citySteps(place, seed, doors), onProgress, pace);
+  const { ground, chunks } = await spread(citySteps(place, seed, doors, cars), onProgress, pace);
   return new BuiltCity(scene, place, quality, ground, chunks, props, new Set(doors.flatMap((d) => (d.kind === 'open' ? [d.building] : []))));
 }
 
 /** The ground first, then the buildings, counted as one piece of work. */
-function* citySteps(place: PlaceFile, seed: number, doors: readonly Door[]): Steps<{ ground: GroundMeshes; chunks: Chunk[] }> {
+function* citySteps(place: PlaceFile, seed: number, doors: readonly Door[], cars?: CarPlan): Steps<{ ground: GroundMeshes; chunks: Chunk[] }> {
   const total = place.ground.length + place.streets.length + place.buildings.length;
-  const ground = yield* counted(groundSteps(place), 0, total);
+  const ground = yield* counted(groundSteps(place, cars), 0, total);
   const { chunks } = yield* counted(buildingSteps(place, CHUNK, seed, doors), total - place.buildings.length, total);
   yield { done: Math.max(1, total), total: Math.max(1, total) };
   return { ground, chunks };

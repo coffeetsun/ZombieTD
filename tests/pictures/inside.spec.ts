@@ -4,8 +4,8 @@ const open = async (page: Page, address: string): Promise<void> => {
   await page.goto(`/?shot=1&ui=0&debug=1&${address}`);
   await page.locator('body[data-ready="1"]').waitFor();
 };
-const BLOCK = 'place=shibuya-crossing&building=95';
-const HOUSE = 'place=levittown&building=44';
+const BLOCK = 'place=shibuya-crossing&building=939aea61-ddb2-4b95-a09d-af9e71b9e248';
+const HOUSE = 'place=levittown&building=13c3ebfc-9deb-4399-9195-47b38b7fa1ad';
 
 /** Recorded landmarks from within. Angles are in degrees and distances in metres. */
 for (const [name, address] of [
@@ -16,13 +16,13 @@ for (const [name, address] of [
   ['shop', `${BLOCK}&floor=0&x=-188.1&z=-174.4&distance=9&pitch=32&yaw=140`],
   ['shop-night', `${BLOCK}&floor=0&x=-188.1&z=-174.4&distance=9&pitch=32&yaw=140&hour=22`],
   ['landing', `${BLOCK}&floor=1&x=-179.7&z=-175.4&distance=9&yaw=150`],
-  ['tower-floor-6', 'place=shibuya-crossing&building=115&floor=6&x=163.4&z=100.8&distance=13&yaw=30'],
-  ['hall', 'place=shibuya-crossing&building=288&floor=0&distance=24&pitch=30&yaw=80'],
-  ['yard', 'place=marina-bay-sands&building=141&floor=1&x=-212.5&z=-63.5&distance=80&pitch=50'],
+  ['tower-floor-6', 'place=shibuya-crossing&building=86786c45-2ddc-42d8-8cec-7fb39b87eecf&floor=6&x=163.4&z=100.8&distance=13&yaw=30'],
+  ['hall', 'place=shibuya-crossing&building=81d6aff0-29e6-4a32-94a2-f3052982a365&floor=0&distance=24&pitch=30&yaw=80'],
+  ['yard', 'place=marina-bay-sands&building=961112fa-b963-481b-81aa-ba01ab73da13&floor=1&x=-212.5&z=-63.5&distance=80&pitch=50'],
   // Rain falls outside the panes and not in the room, and the sun lies on the floor behind them.
   ['house-rain', `${HOUSE}&floor=0&x=98&z=-162&distance=20&pitch=30&yaw=200&weather=rain`],
   ['house-sun', `${HOUSE}&floor=0&x=98&z=-162&distance=11&pitch=50&yaw=200&hour=9`],
-  ['basement', 'place=sapporo-station&building=3&floor=-1&distance=12'],
+  ['basement', 'place=sapporo-station&building=f626ddb6-b0e0-498b-95cf-291ebc583a05&floor=-1&distance=12'],
 ] as const) {
   test(`inside: ${name}`, async ({ page }) => {
     await open(page, address);

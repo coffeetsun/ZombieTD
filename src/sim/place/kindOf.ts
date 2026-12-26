@@ -4,6 +4,7 @@ import { type Draft, ENOUGH_NEIGHBOURS, NEIGHBOURHOOD } from './draft.ts';
 import { fromNeighbours, type Neighbour } from './heights.ts';
 import type { Guess } from './guess.ts';
 import { createNear } from './near.ts';
+import type { Placed } from './placed.ts';
 
 /** Metres to a floor when the kind is not known yet. */
 const ANY_STOREY = 3.3;
@@ -56,9 +57,10 @@ function fits(kind: Kind, area: number, floors: number | null): boolean {
 
 /**
  * Gives every draft its kind: from the map, else from the shops inside, else from its size and neighbours. With `guess`
- * what none of these say goes by how close buildings stand there.
+ * what none of these say goes by how close buildings stand there. `placed` says what the land around tells, and is asked
+ * before size and neighbours are.
  */
-export function settleKinds(drafts: readonly Draft[], guess?: Guess): void {
+export function settleKinds(drafts: readonly Draft[], guess?: Guess, placed?: (d: Draft, floors: number | null) => Placed | null): void {
   const heights = createNear<Neighbour>(NEIGHBOURHOOD);
   for (const d of drafts) {
     const height = d.realHeight ?? (d.realFloors === undefined ? undefined : d.realFloors * ANY_STOREY);
@@ -97,8 +99,17 @@ export function settleKinds(drafts: readonly Draft[], guess?: Guess): void {
         d.kind = d.cls !== 'retail' && floors !== null && floors > LOW ? 'office' : 'shop';
         d.kindFrom = 'data';
       } else {
-        open.push({ d, floors });
-        continue;
+        const by = placed?.(d, floors);
+        if (!by) {
+          open.push({ d, floors });
+          continue;
+        }
+        d.kind = by.kind;
+        d.kindFrom = 'guessed';
+        if (by.sort) d.sort = by.sort;
+        if (by.low) d.low = true;
+        // A hut says nothing of its neighbours.
+        if (by.kind === 'misc') continue;
       }
     }
     if (d.kind !== null) settled.add(d.kind, d.x, d.z);

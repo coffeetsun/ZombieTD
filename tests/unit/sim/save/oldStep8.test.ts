@@ -11,15 +11,16 @@ import { packFloor, unpackFloor } from '../../../../src/sim/building/stored.ts';
 import { propsAndMap } from '../../../../src/sim/city/props.ts';
 import { parseSave } from '../../../../src/sim/save/migrate.ts';
 import { SAVE_VERSION } from '../../../../src/sim/save/shape.ts';
+import { asThen } from '../../../helpers/fingerprint.ts';
 import { planFlaws } from '../../../helpers/floors.ts';
-import { LANDMARKS, type Landmark } from '../../../helpers/landmarks.ts';
+import { LANDMARKS } from '../../../helpers/landmarks.ts';
 import { oldPlaceOf } from '../../../helpers/places.ts';
 
 /**
  * A game in each landmark as step 8c left it (save version 6, doors rule 2), with some forty floors that were visited.
  * Its place is made again from the recording and held to what it was then, so that the fixture stays small.
  */
-const recorded: Record<Landmark, { save: Record<string, unknown> & { floors: object; stairs: object }; place: string; doors: unknown[][]; walk: string; storeys: string }> = JSON.parse(gunzipSync(readFileSync(new URL('./fixtures/v6-landmarks.json.gz', import.meta.url))).toString());
+const recorded: Record<(typeof LANDMARKS)[number], { save: Record<string, unknown> & { floors: object; stairs: object }; place: string; doors: unknown[][]; walk: string; storeys: string }> = JSON.parse(gunzipSync(readFileSync(new URL('./fixtures/v6-landmarks.json.gz', import.meta.url))).toString());
 const hash = (v: unknown): string => createHash('sha256').update(typeof v === 'string' ? v : JSON.stringify(v)).digest('hex');
 const short = (d: Door): unknown[] => [d.building, ...[d.x, d.z, d.nx, d.nz].map((v) => Math.round(v * 1000) / 1000 + 0), d.width, d.kind, d.shop];
 
@@ -35,7 +36,7 @@ describe.each(LANDMARKS)('a game from before step 9 in %s', (name) => {
   test('its place is the same, and so are its doors and where one can walk', () => {
     expect(save.version).toBe(SAVE_VERSION);
     expect(save.doorsRule).toBe(2);
-    expect(hash(place)).toBe(was.place);
+    expect(hash(asThen(place))).toBe(was.place);
     expect(own).toEqual(place);
     expect(doors.map(short)).toEqual(was.doors);
     expect(hash(Buffer.from(map.blocked).toString('base64') + Buffer.from(map.clear).toString('base64'))).toBe(was.walk);

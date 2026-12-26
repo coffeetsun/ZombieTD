@@ -47,7 +47,7 @@ const size = (ring: readonly number[]): number => {
 };
 
 test('a floor of flats is the same whichever floor was seen before it', () => {
-  const place = placeOf('marina-bay-sands');
+  const place = placeOf('marina-bay-sands', 1, 2);
   const doors = doorsOn(place, 1);
   for (const [building, floor] of [[238, 14], [138, 0], [211, 0]] as const) {
     const fresh = (): Frame => frameOf(place, building, 1, doors) as Frame;
