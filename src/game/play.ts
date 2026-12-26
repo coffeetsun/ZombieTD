@@ -93,6 +93,8 @@ export interface World {
   floor(): number | null;
   /** Floors that are on the screen or kept ready for it. */
   drawnFloors(): number;
+  /** When the drawn pictures of things that lie about are there. */
+  readonly pictures: Promise<void>;
   /** Sends the person to a spot, or to the main door of the building there. */
   sendTo(x: number, z: number, level?: 0 | 1, run?: boolean): void;
   /** Sends them to what is seen at a place on the screen: from -1 to 1 across it, and from the bottom up. */
@@ -282,6 +284,7 @@ export async function openWorld(
     },
     floor: () => floorOf(walk.at()),
     drawnFloors: () => rooms.stats().floors,
+    pictures: lying.ready,
     enter(building, floor, near) {
       if (!place.buildings[building]) return false;
       const house = runAll(insides.houseSteps(building));

@@ -1,14 +1,10 @@
+import { DRAWN_ACROSS, PICTURE } from '../art/things/atlas.ts';
 import { DRAWN } from '../art/things/drawn.ts';
 import { drawThing, SKETCH } from '../art/things/picture.ts';
+import { fileOf } from '../art/things/sheets.ts';
 import { colourOf } from '../core/colour.ts';
 import type { ThingId } from '../content/things.ts';
 import { h } from './dom.ts';
-
-/** The sheets of drawn pictures, by their number. There are none until the owner's image agent has drawn them. */
-const SHEETS: Readonly<Record<string, string>> = import.meta.glob('../art/things/drawn/sheet-*.webp', { eager: true, query: '?url', import: 'default' });
-const sheetAt = (n: number): string | undefined => SHEETS[`../art/things/drawn/sheet-${n}.webp`];
-/** Pixels across one picture on a sheet, and across and down a whole sheet. */
-export const [PICTURE, SHEET_WIDE, SHEET_HIGH] = [192, 8, 8];
 
 const plain = new Map<string, string>();
 function plainOf(id: ThingId, dyed: string | null): string {
@@ -28,11 +24,11 @@ export function thingPicture(id: ThingId, dyed: string | null = null): HTMLEleme
   const el = h('span', 'pic');
   el.setAttribute('aria-hidden', 'true');
   const [sheet, x, y] = DRAWN[id] ?? [-1, 0, 0];
-  const url = sheetAt(sheet);
+  const url = sheet < 0 ? undefined : fileOf(`sheet-${sheet}`);
   if (url) {
     el.style.backgroundImage = `url("${url}")`;
-    el.style.backgroundSize = `${SHEET_WIDE * 100}% ${SHEET_HIGH * 100}%`;
-    el.style.backgroundPosition = `${(x / PICTURE / (SHEET_WIDE - 1)) * 100}% ${(y / PICTURE / (SHEET_HIGH - 1)) * 100}%`;
+    el.style.backgroundSize = `${DRAWN_ACROSS * 100}% ${DRAWN_ACROSS * 100}%`;
+    el.style.backgroundPosition = `${(x / PICTURE / (DRAWN_ACROSS - 1)) * 100}% ${(y / PICTURE / (DRAWN_ACROSS - 1)) * 100}%`;
   } else {
     el.classList.add('plain');
     el.style.backgroundImage = `url("${plainOf(id, dyed)}")`;

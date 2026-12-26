@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { ATLAS, cellOfThing, MARK, plainAtlas } from '../art/things/atlas.ts';
+import { ATLAS, cellOfThing, MARK, paintMarks, plainAtlas } from '../art/things/atlas.ts';
+import { fileOf, pictureAt } from '../art/things/sheets.ts';
 import { THINGS } from '../content/things.ts';
 import type { Colour } from '../core/colour.ts';
 import type { Pile } from '../sim/things/stuff.ts';
@@ -28,12 +29,15 @@ export class Lying {
   private readonly cells = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 2), 2);
   private readonly texture: THREE.DataTexture;
   private readonly scene: THREE.Scene;
+  /** When the drawn pictures are on the sheet, or it is known that they do not come. */
+  readonly ready: Promise<void>;
   private made = '';
   private from = { x: Infinity, z: Infinity };
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
-    this.texture = new THREE.DataTexture(plainAtlas(), ATLAS, ATLAS, THREE.RGBAFormat);
+    const sheet = plainAtlas();
+    this.texture = new THREE.DataTexture(sheet, ATLAS, ATLAS, THREE.RGBAFormat);
     this.texture.colorSpace = THREE.SRGBColorSpace;
     this.texture.magFilter = THREE.NearestFilter;
     this.texture.minFilter = THREE.LinearFilter;
@@ -52,6 +56,20 @@ export class Lying {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1;
     scene.add(this.mesh);
+    // Until the drawn ones are here, or if they never come, the plain ones do.
+    this.ready = this.paintDrawn(sheet).catch(() => undefined);
+  }
+
+  private async paintDrawn(sheet: Uint8ClampedArray): Promise<void> {
+    const url = fileOf('marks');
+    if (!url) return;
+    const img = await pictureAt(url);
+    const pen = new OffscreenCanvas(img.width, img.height).getContext('2d', { willReadFrequently: true });
+    pen?.drawImage(img, 0, 0);
+    const marks = pen?.getImageData(0, 0, img.width, img.height);
+    if (!marks) return;
+    paintMarks(sheet, marks.data, marks.width);
+    this.texture.needsUpdate = true;
   }
 
   /** Shows what lies on these floors. `version` tells when any of it has changed. */
@@ -62,9 +80,11 @@ export class Lying {
     const near = on.flatMap(({ piles, y }) => piles.map((p) => ({ p, y, far: Math.hypot(p.x - at.x, p.z - at.z) }))).filter((o) => o.far < FAR).sort((a, b) => a.far - b.far);
     const [place, turn, spot, scale] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Vector3(), new THREE.Vector3()];
     const up = new THREE.Vector3(0, 1, 0);
+    // Where so much lies that not all of it would be drawn, each pile is one picture.
+    const full = near.reduce((sum, { p }) => sum + shown(p.n), 0) > MOST;
     let n = 0;
     for (const { p, y } of near) {
-      const many = shown(p.n);
+      const many = full ? 1 : shown(p.n);
       if (n + many > MOST) break;
       const size = sizeOf(THINGS[p.id].bulk);
       const [col, row] = cellOfThing(p.id);

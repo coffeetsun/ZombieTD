@@ -8,6 +8,7 @@ import { rowFor } from '../render/person.ts';
 import { firstQuality, QUALITIES } from '../render/quality.ts';
 import { aimCamera, createStage, type Stage } from '../render/stage.ts';
 import { defaultLook } from '../sim/person/look.ts';
+import { loadSheets } from '../art/things/sheets.ts';
 import { inLift } from '../sim/building/pickInside.ts';
 import { type PlaceFile, PlaceSchema } from '../sim/place/shape.ts';
 import type { Save } from '../sim/save/shape.ts';
@@ -167,6 +168,7 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
       world.frame(0, { dx: 0, dz: 0 });
       if (shot.building !== null) world.enter(indexOf(shot.building) ?? -1, shot.floor, shot.at ? { x: shot.x, z: shot.z } : undefined);
       showThings(world, shot, ui);
+      await Promise.all([world.pictures, loadSheets()]);
     }
   } else {
     attachOrbit(canvas, () => orbit, setOrbit, (e) => stick?.takes(e) ?? false);
