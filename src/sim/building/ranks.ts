@@ -5,9 +5,10 @@ import type { Rng } from '../../core/rng.ts';
 import type { Steps } from '../../core/steps.ts';
 import type { WalkMap } from '../city/walk.ts';
 import { at as inCore, type Core, INNER, liftBox, longOf, OUTER } from './cores.ts';
-import { meet, type Placed, type Quad, quadOf } from './fit.ts';
+import { meet, type Placed, type Quad, quadOf, SILL } from './fit.ts';
 import type { FloorPlan, Room } from './plan.ts';
 import { type Ground, groundOf } from './room.ts';
+import type { Glass } from './windows.ts';
 
 /**
  * Straight ranks of the same things through a whole hall. Every block of them has free floor all around it, so nothing
@@ -105,8 +106,25 @@ export function setAt(parts: readonly Part[], x: number, z: number, nx: number, 
   });
 }
 
-/** Lays the ranks of one room. `tall` is its height: nothing reaches higher. */
-export function* ranksIn(plan: FloorPlan, room: Room, map: WalkMap, cores: readonly Core[], spec: Ranks, rng: Rng, finish: Finish, tall: number): Steps<Placed[]> {
+/** The floor right before the panes of a room: what is high does not stand there. */
+const beforeGlass = (plan: FloorPlan, room: Room, glass: readonly Glass[]): Quad[] =>
+  glass.flatMap((g) => {
+    const wall = plan.walls[g.wall];
+    if (g.room !== room.id || !wall) return [];
+    const long = Math.hypot(wall.bx - wall.ax, wall.bz - wall.az);
+    const way = wall.rooms[0] === room.id ? 1 : -1;
+    const [c, s] = [((wall.bz - wall.az) / long) * way, (-(wall.bx - wall.ax) / long) * way];
+    const off = OUTER + PANE / 2;
+    return [{ x: (g.ax + g.bx) / 2 + c * off, z: (g.az + g.bz) / 2 + s * off, c, s, hw: Math.hypot(g.bx - g.ax, g.bz - g.az) * 0.45, hd: PANE / 2, y0: Math.max(SILL, g.low), y1: g.high }];
+  });
+/** Metres of floor before a pane that it needs for its light. */
+const PANE = 0.35;
+
+/** How many ways there are to look at a hall whose ranks have a head: its far end, the side across from the door, and its near end. */
+export const VIEWS = 3;
+
+/** Lays the ranks of one room. `tall` is its height: nothing reaches higher. `look` is which of its ends is the head. */
+export function* ranksIn(plan: FloorPlan, room: Room, map: WalkMap, cores: readonly Core[], spec: Ranks, rng: Rng, finish: Finish, tall: number, glass: readonly Glass[], look = 0): Steps<Placed[]> {
   const g = groundOf([room.ring, ...room.holes]);
   const has = (x: number, z: number): boolean => g.has(x, z);
   const zones = zonesOf(plan, room, cores, { front: spec.front, ...(spec.bay === undefined ? {} : { bay: spec.bay }) });
@@ -134,14 +152,16 @@ export function* ranksIn(plan: FloorPlan, room: Room, map: WalkMap, cores: reado
     };
   };
   const walls = spec.focus ? wallsAs(plan, room) : [];
+  const panes = spec.focus ? beforeGlass(plan, room, glass) : [];
   const longer = u1 - u0 >= v1 - v0;
   if (spec.head !== undefined) {
     // The end of the hall that is furthest from its main door.
     const own = plan.doors.filter((d) => d.a === room.id || d.b === room.id);
     const door = own.filter((d) => d.outer !== null).sort((a, b) => b.width - a.width)[0] ?? own.sort((a, b) => b.width - a.width)[0];
     const [du, dv] = door ? g.toOwn(door.x, door.z) : [u0, v0];
-    const flip = longer ? du > (u0 + u1) / 2 : dv > (v0 + v1) / 2;
-    seen.push(see(longer, !flip));
+    const across = look === 1 ? !longer : longer;
+    const flip = across ? du > (u0 + u1) / 2 : dv > (v0 + v1) / 2;
+    seen.push(see(across, look === 2 ? flip : !flip));
   } else {
     const across = spec.lie === 'short' ? longer : !longer;
     seen.push(see(across, false), see(!across, false));
@@ -158,7 +178,13 @@ export function* ranksIn(plan: FloorPlan, room: Room, map: WalkMap, cores: reado
     // What it looks at: the first that fits, where the hall begins, or where it is wide.
     for (const [set, head] of facing ? (spec.focus ?? []).flatMap((o) => heads.flatMap((h) => ASIDE.map((a) => [o, { from: h.from, middle: h.middle + a }] as const))) : []) {
       const [x, z] = view.spot(head.middle, head.from + OUTER + 0.03);
-      const put = setAt(set, x, z, view.c, view.s, room.id, finish).filter((p) => p.y + pieceOf(p.piece).size[2] < tall - 0.06);
+      const lit = (p: Placed): boolean => {
+        const { is, drape, show, size } = pieceOf(p.piece);
+        return drape === true || show === true || is === 'bed' || is === 'seat' || !panes.some((g) => p.y + size[2] > g.y0 + 0.005 && p.y < g.y1 && meet(g, quadOf(p, pieceOf(p.piece))));
+      };
+      const all = setAt(set, x, z, view.c, view.s, room.id, finish);
+      if (all.some((p, i) => !(set[i] as Part).may && !lit(p))) continue;
+      const put = all.filter((p) => p.y + pieceOf(p.piece).size[2] < tall - 0.06 && lit(p));
       const quads = put.map((p) => quadOf(p, pieceOf(p.piece)));
       if (!quads.every((q, i) => pieceOf((put[i] as Placed).piece).flat || inside(q, has, map) && !zones.some((o) => meet(o, q, 0)) && !walls.some((o) => meet(o.q, q)))) continue;
       const stand = quads.filter((_, i) => stops(pieceOf((put[i] as Placed).piece), (put[i] as Placed).y));

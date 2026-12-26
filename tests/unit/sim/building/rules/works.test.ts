@@ -7,6 +7,7 @@ import { groundOf } from '../../../../../src/sim/building/room.ts';
 import { worksOf } from '../../../../../src/sim/building/works.ts';
 import { planFlaws, shutOff } from '../../../../helpers/floors.ts';
 import { furnitureFlaws, lackingShops } from '../../../../helpers/furniture.ts';
+import { frameIn } from '../../../../helpers/city.ts';
 import { square } from '../../../../helpers/places.ts';
 import { all, beside, built, type Full, fullOn, goodsIn, thingsIn } from '../../../../helpers/work.ts';
 
@@ -156,6 +157,14 @@ test('a depot has lorries or buses in lanes, and fuel', () => {
   expect(full.placed.filter((p) => p.piece === 'lorry' || p.piece === 'bus').length).toBeGreaterThan(1);
   expect(all(full.plan, 'duty-room', 'fuel-store').length).toBe(2);
   expect(goodsIn(full.placed)).toContain('fuel');
+});
+
+test('a small depot has something to drive too', () => {
+  for (const seed of SEEDS) for (const [w, d] of [[22, 16], [26, 14], [30, 18]] as const) {
+    const full = fullOn(works('depot', square(0, 0, w, d), 1, seed), 0, seed);
+    expect(full.placed.filter((p) => /^(lorry|bus|car-van)$/.test(p.piece)).length, `${w} by ${d}, seed ${seed}`).toBeGreaterThan(0);
+  }
+  expect(fullOn(frameIn('digbeth', 167) as Frame, 0).placed.filter((p) => /^(lorry|bus|car-van)$/.test(p.piece)).length).toBeGreaterThan(0);
 });
 
 test('a barn, a glasshouse and a silo', () => {

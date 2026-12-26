@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import type { Kind } from '../../../../../src/content/kinds.ts';
 import type { Sort } from '../../../../../src/content/sorts.ts';
 import type { Frame } from '../../../../../src/sim/building/frame.ts';
+import { litOf } from '../../../../../src/sim/building/lamps.ts';
 import { homesOf } from '../../../../../src/sim/building/home.ts';
 import type { Building } from '../../../../../src/sim/place/shape.ts';
 import { planFlaws, shutOff } from '../../../../helpers/floors.ts';
@@ -77,4 +78,10 @@ test('every stair of a deck below ground comes out in a lobby, and goes up', () 
   for (const core of all(plan, 'core')) expect(beside(plan, core.id).some((r) => ['deck-lobby', 'deck'].includes(r.use))).toBe(true);
   expect(plan.stairs.length).toBeGreaterThan(0);
   for (const s of plan.stairs) expect(s.up).toBe(true);
+});
+
+test('the cellar of a house is dark while nobody is in it, and the garage under a block is not', () => {
+  const lit = (frame: Frame): boolean[] => litOf(planOn(frame, -1), frame, 1).map((l) => l < 0.01);
+  expect(lit(deep('house', SMALL, 2)).some(Boolean)).toBe(false);
+  expect(lit(deep('office', LARGE, 8)).some(Boolean)).toBe(true);
 });

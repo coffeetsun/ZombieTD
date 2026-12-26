@@ -2,7 +2,7 @@ import { MAKES, type Makes, STORES, type Stores } from '../../content/works.ts';
 import { createRng } from '../../core/rng.ts';
 import type { Frame } from './frame.ts';
 
-/** What is stored in a warehouse and made in a factory: from who rents a part of it, else from the seed. */
+/** What is stored in a warehouse and made in a factory: from the seed. */
 export interface Works {
   stores: Stores;
   makes: Makes;

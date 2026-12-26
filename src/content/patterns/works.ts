@@ -45,6 +45,10 @@ const LINES: Readonly<Record<Makes, readonly Ranks[]>> = {
   electronics: [...line([[{ piece: 'bench-solder', u: 0, v: -0.03, turn: 0 }, may({ piece: 'stool-lab', u: 0, v: 0.62, turn: 2 })]], { between: 0.1, aisle: 1.3, gaps: 0.03 }), ...line([at('placer-parts'), at('placer-parts'), belt()], { between: 0.3 })],
   timber: line([at('saw-table'), at('planer'), at('saw-table'), at('saw-band')], { between: 1.1 }),
 };
+/** Metres of height that lorries and buses need. Under a lower ceiling a depot has vans. */
+const HIGH = [3.3, 99] as const;
+const VANS: Ranks = { units: [single('car-van')], aisle: 3.4, block: 60, cross: 3.4, edge: 1.1, front: 2.4, bay: 5, gaps: 0.18, between: 1.1, size: [60, 1e6], lie: 'long', tall: [0, HIGH[0]] };
+
 export const WORKS_RANKS: Lists<readonly Ranks[]> = {
   ...Object.fromEntries(STORES.map((s) => [`racks-${s}`, store(s)])),
   ...Object.fromEntries(MAKES.map((m) => [`line-${m}`, LINES[m]])),
@@ -52,8 +56,8 @@ export const WORKS_RANKS: Lists<readonly Ranks[]> = {
     { units: [single('car-lifted'), single('car-saloon'), single('car-lifted'), single('car-saloon'), single('car-van'), single('car-hatch'), single('car-boxy')], aisle: 3, block: 40, cross: 0.9, edge: 0.9, front: 1.8, bay: 3.2, gaps: 0.06, between: 0.6, size: [70, 1e6], most: 6, lie: 'long', inTurn: true },
     { units: [single('car-lifted'), [...single('pit-inspection'), ...single('car-saloon')], single('car-tall'), single('lift-car')], aisle: 3.2, block: 40, cross: 0.9, edge: 0.9, front: 1.8, bay: 3.2, gaps: 0.06, between: 0.6, size: [70, 1e6], most: 6, lie: 'long', inTurn: true },
   ],
-  'depot-lorry': [{ units: [single('lorry')], aisle: 5, block: 60, cross: 4, edge: 1.4, front: 3, bay: 6, gaps: 0.18, between: 1.4, size: [120, 1e6], lie: 'long' }],
-  'depot-bus': [{ units: [single('bus')], aisle: 5, block: 60, cross: 4, edge: 1.3, front: 3, bay: 6, gaps: 0.18, between: 1.3, size: [120, 1e6], lie: 'long' }],
+  'depot-lorry': [{ units: [single('lorry')], aisle: 5, block: 60, cross: 4, edge: 1.4, front: 3, bay: 6, gaps: 0.18, between: 1.4, size: [120, 1e6], lie: 'long', tall: HIGH }, VANS],
+  'depot-bus': [{ units: [single('bus')], aisle: 5, block: 60, cross: 4, edge: 1.3, front: 3, bay: 6, gaps: 0.18, between: 1.3, size: [120, 1e6], lie: 'long', tall: HIGH }, VANS],
   barn: [{ units: [back('stall-cow')], aisle: 2.2, block: 14.2, cross: 2.2, edge: 1.1, front: 2.4, bay: 5, gaps: 0.05, size: [60, 1e6] }],
   glasshouse: [
     { units: [single('bench-plants'), single('bench-plants'), single('bench-seedlings')], aisle: 0.95, block: 9.7, cross: 1.2, edge: 0.9, front: 1.8, bay: 4, size: [30, 1e6] },

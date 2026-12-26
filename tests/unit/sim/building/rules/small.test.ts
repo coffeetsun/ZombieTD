@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { SORTS_OF } from '../../../../../src/content/sorts.ts';
 import type { Frame } from '../../../../../src/sim/building/frame.ts';
+import { litOf } from '../../../../../src/sim/building/lamps.ts';
 import { floorWalk } from '../../../../../src/sim/building/floorWalk.ts';
 import { frameIn } from '../../../../helpers/city.ts';
 import { planFlaws, shutOff } from '../../../../helpers/floors.ts';
@@ -84,4 +85,16 @@ test('every small building of the landmarks can be stepped into, and nothing in 
   });
   expect(count).toBeGreaterThan(90);
   expect(kinds.size).toBeGreaterThan(5);
+});
+
+test('at night nobody has light on in a shed, a garage or a cellar, but at a kiosk, a guard’s hut and public toilets', () => {
+  // The lamps of a room burn from this share of the dark on; nought is always.
+  const always = (frame: Frame, floor: number, seed: number): boolean[] => {
+    const { plan } = fullOn(frame, floor, seed);
+    return litOf(plan, frame, seed).map((l) => l < 0.01);
+  };
+  for (const seed of [1, 2, 3]) {
+    for (const sort of ['shed', 'garage', 'shelter', 'plant', 'boathouse', 'bunker'] as const) expect(always(hut(sort, 8, 6, seed), 0, seed).some(Boolean), sort).toBe(false);
+    for (const sort of ['kiosk', 'guard', 'toilets'] as const) expect(always(hut(sort, 5, 3.6, seed), 0, seed)[0], sort).toBe(true);
+  }
 });

@@ -240,7 +240,7 @@ export function* fillingOf(plan: FloorPlan, frame: Frame, seed: number): Steps<F
   const flats = list.some((w) => w.role === 'cages-hall') ? flatsOf(frame) : [];
   for (const own of Map.groupBy(list, (w) => w.room).values()) {
     const [{ room, role, people }] = own as [Work];
-    const laid = yield* laidIn(plan, frame, room, role, people, bare, luck.fork('laid', room.id), tall, flats);
+    const laid = yield* laidIn(plan, frame, room, role, people, bare, luck.fork('laid', room.id), tall, flats, glass);
     if (laid.length === 0) continue;
     for (const w of own) w.laid = laid;
     const stand = laid.flatMap((p) => (stops(pieceOf(p.piece), p.y) ? [quadOf(p, pieceOf(p.piece))] : []));

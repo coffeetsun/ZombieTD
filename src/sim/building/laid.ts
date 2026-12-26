@@ -1,6 +1,6 @@
 import { pieceOf } from '../../content/furniture.ts';
 import type { Role } from '../../content/patterns.ts';
-import { RANKS } from '../../content/ranks.ts';
+import { RANKS, type Ranks } from '../../content/ranks.ts';
 import type { Rng } from '../../core/rng.ts';
 import type { Steps } from '../../core/steps.ts';
 import type { WalkMap } from '../city/walk.ts';
@@ -11,10 +11,26 @@ import { meet, type Placed, quadOf } from './fit.ts';
 import type { Frame } from './frame.ts';
 import type { Household } from './household.ts';
 import type { FloorPlan, Room } from './plan.ts';
-import { ranksIn, wallsAs } from './ranks.ts';
+import { ranksIn, VIEWS, wallsAs } from './ranks.ts';
+import type { Glass } from './windows.ts';
+
+/** One layout by luck, and where a room has no place for its ranks or for what they look at, the next that has; at last they look another way. */
+function* bestOf(list: readonly Ranks[], first: Ranks, lay: (spec: Ranks, view: number) => Steps<Placed[]>): Steps<Placed[]> {
+  let best: { placed: Placed[]; worth: number } = { placed: [], worth: -1 };
+  for (let view = 0; view < VIEWS; view++) for (const spec of [first, ...list.filter((o) => o !== first)]) {
+    if (view > 0 && !spec.focus) continue;
+    const placed = yield* lay(spec, view);
+    const units: ReadonlySet<string> = new Set(spec.units.flat().map((p) => p.piece));
+    const [rows, sees] = [placed.some((p) => units.has(p.piece)), !spec.focus || placed.some((p) => !units.has(p.piece))];
+    if (rows && sees) return placed;
+    const worth = (rows ? 2 : 0) + (sees ? 1 : 0);
+    if (worth > best.worth) best = { placed, worth };
+  }
+  return best.placed;
+}
 
 /** What is laid out through a whole room at once, before it is furnished part by part: ranks, and what belongs to a wall between two rooms. */
-export function* laidIn(plan: FloorPlan, frame: Frame, room: Room, role: Role, people: Household, map: WalkMap, rng: Rng, tall: number, flats: readonly string[]): Steps<Placed[]> {
+export function* laidIn(plan: FloorPlan, frame: Frame, room: Room, role: Role, people: Household, map: WalkMap, rng: Rng, tall: number, flats: readonly string[], glass: readonly Glass[]): Steps<Placed[]> {
   const gates = gatesBefore(plan, room, people);
   const out: Placed[] = [...panesBetween(plan, room), ...gates];
   if (role === 'deck') return [...out, ...(yield* deckOf(plan, room, map, coresOn(frame, plan.floor), rng.fork('deck'), { last: !frame.storeys.some((s) => s.floor > plan.floor) }))];
@@ -25,7 +41,7 @@ export function* laidIn(plan: FloorPlan, frame: Frame, room: Room, role: Role, p
     if (is === 'engine') return rng.int(0, n - 1);
     return (wears === 'wood' || is === 'table' ? people.wood : wears === 'cloth' || is === 'seat' ? people.cloth : people.paint) % n;
   };
-  const ranks = yield* ranksIn(plan, room, map, coresOn(frame, plan.floor), rng.pick(list), rng.fork('ranks'), finish, tall);
+  const ranks = yield* bestOf(list, rng.pick(list), (spec, view) => ranksIn(plan, room, map, coresOn(frame, plan.floor), spec, rng.fork('ranks'), finish, tall, glass, view));
   // Nobody sits in the way out of the gates.
   if (role === 'cages-hall') out.push(...numbered(ranks, flats));
   out.push(...ranks.filter((p) => !gates.some((q) => Math.hypot(p.x - q.x, p.z - q.z) < 3.4)));

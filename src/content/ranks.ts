@@ -41,5 +41,5 @@ export interface Ranks {
   size?: readonly [from: number, to: number];
 }
 
-/** What a room of a role has of these: one of the list, by luck. */
+/** What a room of a role has of these: one of the list, by luck, and another where that one finds no place. */
 export const RANKS: Partial<Record<Role, readonly Ranks[]>> = { ...WORKS_RANKS, ...TERMINAL_RANKS, ...PUBLIC_RANKS, ...SMALL_RANKS };

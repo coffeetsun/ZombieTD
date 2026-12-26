@@ -65,6 +65,20 @@ test('every faith has a hall that faces one way, with what belongs into it', () 
   }
 });
 
+test('a small church and a small synagogue have seats too, and something to look at', () => {
+  for (const seed of SEEDS) for (const [w, d] of [[10, 6.5], [12, 8], [14, 9], [16, 9]] as const) for (const [sort, hall, focus] of [['church', 'nave', /^table-altar$/], ['synagogue', 'synagogue-hall', /^ark$/]] as const) {
+    const frame = open(sort, square(0, 0, w, d), 1, seed);
+    const full = fullOn(frame, 0, seed);
+    sound(full, frame);
+    const own = thingsIn(full, only(full, hall));
+    const [head] = own.filter((p) => focus.test(p.piece));
+    if (!head) throw new Error(`nothing to look at in a ${sort} of ${w} by ${d}, seed ${seed}`);
+    const rows = own.filter((p) => /^pew/.test(p.piece));
+    expect(rows.length, `${sort}, ${w} by ${d}, seed ${seed}`).toBeGreaterThan(1);
+    looksAt(rows, head);
+  }
+});
+
 test('a small shrine is one room with the house for it, a larger one a hall', () => {
   for (const [w, d] of [[5, 4.4], [4, 3.5]] as const) {
     const frame = open('shrine', square(0, 0, w, d));
@@ -139,6 +153,16 @@ test('a theatre has rows that face its stage, with steps to its doors, a foyer b
     expect(Math.min(...seats.map((p) => Math.hypot(p.x - way.x, p.z - way.z)))).toBeGreaterThan(1.3);
     for (const u of ['foyer', 'box-office', 'toilet', 'dressing', 'props']) expect(all(full.plan, u).length, `${u}, ${w} by ${d}, seed ${seed}`).toBeGreaterThan(0);
   }
+});
+
+test('no theatre of any size is without a stage or a screen', () => {
+  const without: string[] = [];
+  for (let seed = 1; seed <= 6; seed++) for (const [w, d] of [[16, 11], [20, 14], [26, 18], [24, 30], [34, 22], [44, 32]] as const) {
+    const full = fullOn(open('theatre', square(0, 0, w, d), 1, seed), 0, seed);
+    const own = pieces(full, only(full, 'auditorium'));
+    if (!own.some((p) => /^(stage-|screen-film)/.test(p)) || !own.includes('seats-row')) without.push(`${w} by ${d}, seed ${seed}`);
+  }
+  expect(without).toEqual([]);
 });
 
 test('a sports hall has its floor free, and where to change', () => {

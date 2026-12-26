@@ -66,8 +66,25 @@ test('the map’s word goes before a name, and a name before who is in it', () =
   expect(sortOf(alone({ kind: 'industrial', sort: 'farm', name: 'Old Factory' }), 0, 1)).toBe('farm');
   expect(sortOf(alone({ kind: 'public', name: 'Central Library' }, [point({ name: 'City Museum' })]), 0, 1)).toBe('library');
   expect(sortOf(alone({ kind: 'public' }, [point({ name: 'City Museum' })]), 0, 1)).toBe('museum');
+  // A name that says nothing leaves it to who is in it.
+  expect(sortOf(alone({ kind: 'public', name: 'Block 7' }, [point({ name: 'City Museum' })]), 0, 1)).toBe('museum');
   // A word that fits no such building any more says nothing.
   expect(sortFits(sortOf(alone({ kind: 'misc', sort: 'church' }), 0, 1) as Sort, 'misc')).toBe(true);
+});
+
+test('who rents a room in a building does not say what it is, where its own name does or its size', () => {
+  const tenant = [point({ kind: 'station', name: 'Tokyo Station Bus Terminal' })];
+  expect(sortOf(alone({ kind: 'station', name: 'Tokyo Station' }, tenant, 100), 0, 1)).toBe('rail');
+  expect(sortOf(alone({ kind: 'station' }, tenant, 100), 0, 1)).toBe('rail');
+  expect(sortOf(alone({ kind: 'station' }, [point({ kind: 'station', name: 'Marunouchi Subway Line' })], 100), 0, 1)).toBe('rail');
+  // A small one without a name is what stands on its sign.
+  expect(sortOf(alone({ kind: 'station' }, tenant, 20), 0, 1)).toBe('bus');
+  expect(sortOf(alone({ kind: 'station', name: 'Ueno Metro Station' }, [], 30), 0, 1)).toBe('metro');
+});
+
+test('a street is no saint, and not every court is one of law', () => {
+  const of = (name: string): Sort | null => sortOf(alone({ kind: 'public', name }), 0, 1);
+  expect(['Main St Community Center', 'Elm St. Hall', 'Royal Court Theatre', 'St James Theatre', 'Basketball Court Sports Centre', 'St. Paul', 'County Court', 'The Old Court House', 'Moakley Courthouse', 'St John Library'].map(of)).toEqual(['hall', 'hall', 'theatre', 'theatre', 'sports', 'church', 'civic', 'civic', 'civic', 'library']);
 });
 
 test('places of worship are of the faith that they are named after', () => {

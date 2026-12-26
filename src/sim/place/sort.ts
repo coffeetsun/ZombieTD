@@ -9,12 +9,15 @@ const FAITHS: Named<SortOf<'public'>> = [
   ['mosque', /mosque|masjid|islam|\u6e05\u771f|\u30e2\u30b9\u30af/i],
   ['synagogue', /synagog|jewish|chabad|\u72b9\u592a/i],
   ['shrine', /shrine|jinja|jingu|\u795e\u793e|\u795e[\u5bae\u5bab]|\u5929\u6e80[\u5bae\u5bab]|\u7a32\u8377/i],
-  ['church', /church|chapel|cathedral|parish|abbey|minster|christian|catholic|\bst\.? |saint |kirche|\u00e9glise|\u6559\u4f1a|\u6559\u5802|\u793c\u62dc\u5802|\u57fa\u7763/i],
+  ['church', /church|chapel|cathedral|parish|abbey|minster|christian|catholic|^st\.? |\bof st\.? |saint |kirche|\u00e9glise|\u6559\u4f1a|\u6559\u5802|\u793c\u62dc\u5802|\u57fa\u7763/i],
   ['temple', /temple|pagoda|buddh|hindu|\u5bfa|\u5e99|\u5edf|\u4f5b|\u7985/i],
 ];
+/** A court of law, and none for basketball or for eating. */
+const LAW = /court ?house|(county|crown|district|supreme|high|law|city|magistrates.?|state|federal|municipal|family) courts?\b|courts? of |\u6cd5\u9662|\u88c1\u5224\u6240/i;
 const PUBLIC: Named<SortOf<'public'>> = [
   ['library', /librar|biblioth|\u56fe\u4e66\u9986|\u56f3\u66f8\u9928|\u5716\u66f8\u9928/i],
-  ['civic', /court(house)?\b|city hall|town hall|municipal|council|police|registry|government|\u6cd5\u9662|\u88c1\u5224\u6240|\u5e02\u5f79\u6240|\u533a\u5f79\u6240|\u653f\u5e9c|\u8b66|\u516c\u5b89|\u4ea4\u756a/i],
+  ['civic', LAW],
+  ['civic', /city hall|town hall|municipal|council|police|registry|government|\u5e02\u5f79\u6240|\u533a\u5f79\u6240|\u653f\u5e9c|\u8b66|\u516c\u5b89|\u4ea4\u756a/i],
   ['museum', /museum|gallery|\u535a\u7269|\u7f8e\u8853\u9928|\u7f8e\u672f\u9986|\u5c55\u89a7/i],
   ['theatre', /theat(re|er)|cinema|opera|concert|playhouse|\u5267\u9662|\u5287\u5834|\u5267\u573a|\u5f71\u57ce|\u6620\u753b/i],
   ['sports', /sport|stadium|arena|gymnas|swimming|baths|leisure cent|\u4f53\u80b2|\u4f53\u80b2\u9986|\u904b\u52d5|\u30d7\u30fc\u30eb/i],
@@ -43,7 +46,7 @@ const read = <S extends Sort>(list: Named<S>, name: string | null): S | null => 
 /** What a civic building's name says that it is more exactly. */
 export function namedAs(name: string | null): 'court' | 'police' | null {
   if (name === null) return null;
-  return /court(house)?\b|\u6cd5\u9662|\u88c1\u5224\u6240/i.test(name) ? 'court' : /police|\u8b66|\u4ea4\u756a|\u516c\u5b89/i.test(name) ? 'police' : null;
+  return LAW.test(name) ? 'court' : /police|\u8b66|\u4ea4\u756a|\u516c\u5b89/i.test(name) ? 'police' : null;
 }
 
 /** Square metres: a station up to this size only leads down to a train. */
@@ -84,10 +87,12 @@ export function sortOf(place: Pick<PlaceFile, 'buildings' | 'points'>, building:
   const word = b.sort !== null && sortFits(b.sort, b.kind) ? b.sort : null;
   if (word && word !== 'worship') return word;
   const inside = b.shops.flatMap((i) => place.points[i] ?? []);
-  const names = [b.name, ...inside.filter((p) => p.kind === b.kind).map((p) => p.name)];
+  const size = sizeOf(b);
+  // A bus stop or a way down to a metro at a great station, or at one with a name of its own, does not make it one of those.
+  const own = b.kind === 'station' && (b.name !== null || size > METRO_TO);
+  const names = [b.name, ...(own ? [] : inside.filter((p) => p.kind === b.kind).map((p) => p.name))];
   const by = <S extends Sort>(list: Named<S>): S | null => names.reduce<S | null>((had, name) => had ?? read(list, name), null);
   const luck = createRng(seed).fork('sort', b.id).next();
-  const size = sizeOf(b);
   switch (b.kind) {
     case 'parking':
       return 'decks';
