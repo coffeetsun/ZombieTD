@@ -16,7 +16,9 @@ import { createPathMark } from '../render/pathMark.ts';
 import { type DoorsRule, outsideOf } from '../sim/building/doors.ts';
 import { footOf, headOf, heightIn } from '../sim/building/house.ts';
 import { freeIn } from '../sim/building/floorWalk.ts';
+import { toDoor, WITHIN } from '../sim/building/passing.ts';
 import { inLift, type Meant, pickInside } from '../sim/building/pickInside.ts';
+import { DoorStates, type KeptDoors } from '../sim/building/shutting.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import { doorFinder, type Path } from '../sim/city/path.ts';
 import { doorFor, pick } from '../sim/city/pick.ts';
@@ -26,6 +28,7 @@ import type { PlaceFile } from '../sim/place/shape.ts';
 import type { Clock } from '../sim/world/clock.ts';
 import type { Save } from '../sim/save/shape.ts';
 import type { Hold } from '../sim/save/store.ts';
+import { actions } from '../ui/actions.ts';
 import { showAreaMap } from '../ui/areaMap.ts';
 import { hoursSince, remindNow } from '../sim/save/backup.ts';
 import { toFile } from '../sim/save/file.ts';
@@ -39,7 +42,8 @@ import { lookPanel } from '../ui/lookPanel.ts';
 import { qualityButton } from '../ui/quality.ts';
 import { attachStick, steer, type Stick } from '../ui/stick.ts';
 import { attachTaps } from '../ui/tap.ts';
-import { createInsides, type Insides, type Visited } from './insides.ts';
+import { type Beside, createDoorways } from './doorways.ts';
+import { createInsides, type Insides, type LiveFloor, type Visited } from './insides.ts';
 import { type Calls, createCars, createRide, type Ride } from './lift.ts';
 import { createPlayClock } from './playClock.ts';
 import type { SaveStore } from './saves.ts';
@@ -63,6 +67,11 @@ export interface World {
   walk: Walk;
   time: WorldTime;
   insides: Insides;
+  /** How the doors stand that somebody has touched. */
+  doors: DoorStates;
+  /** The door that they can shut or open from where they stand, and doing so. */
+  door(): Beside | null;
+  turnDoor(): void;
   /** Puts the person into a building at once, near a spot of a floor or in the middle of it. False when there is no such floor. */
   enter(building: number, floor: number, near?: { x: number; z: number }): boolean;
   /** The lift that the person stands in, with the floors it goes to. Null elsewhere, while they walk and while it goes. */
@@ -92,7 +101,7 @@ export interface World {
 export async function openWorld(
   stage: Stage,
   view: View,
-  { place, look, start, quality, seed, clock, visited, doorsRule, onShort = () => undefined }: { place: PlaceFile; doorsRule?: DoorsRule; look: Look; start: Spot; visited?: Visited; quality: Quality; seed: number; clock: Clock; onShort?: () => void },
+  { place, look, start, quality, seed, clock, visited, doorsRule, doorsKept, onShort = () => undefined }: { place: PlaceFile; doorsRule?: DoorsRule; doorsKept?: KeptDoors; look: Look; start: Spot; visited?: Visited; quality: Quality; seed: number; clock: Clock; onShort?: () => void },
   onProgress: (share: number) => void,
 ): Promise<World> {
   const { props, map, doors, cars: bays } = await spread(propSteps(place, seed, doorsRule), (done, total) => onProgress((0.5 * done) / Math.max(1, total)));
@@ -104,6 +113,13 @@ export async function openWorld(
   const mark = createPathMark(stage.scene);
   const rooms = new InsideView(stage.scene, city);
   const doorAt = doorFinder(place, doors);
+  const states = new DoorStates(doorsKept);
+  const doorways = createDoorways({ floors: insides.floors, states, noise: () => undefined, others: () => [] });
+  /** How the doors of a floor stand, by their places in its plan. */
+  const standOf = ({ doors: hung }: LiveFloor) => (door: number) => {
+    const d = hung.find((o) => o.door === door);
+    return d === undefined ? null : states.isBroken(d) ? 'broken' : states.isOpen(d) ? 'open' : 'shut';
+  };
   const height = (s: Spot): number => heightIn(insides, s);
   const standing = (): { x: number; z: number; y: number } => ({ x: walk.at().x, z: walk.at().z, y: height(walk.at()) });
   /** Under a block that stands open somebody is still outdoors, as far as the camera goes. */
@@ -164,6 +180,9 @@ export async function openWorld(
     person.setLight(walk.at().inside ? indoorLight(personLight(sky), city.night()) : personLight(sky), walk.at().inside ? 0 : city.night());
     if (riding) go(riding, dt);
     else walk.step(dt, way);
+    // Whoever steers has changed their mind.
+    if (way.dx !== 0 || way.dz !== 0) doorways.want(null);
+    doorways.step(walk.at(), walk.heading(), walk.speed(), walk.busy());
     const rider = walk.at().inside;
     cars.step(settle ? 1e6 : Math.min(dt, LONGEST), calling(walk.at()), riding && rider ? { building: rider.building, core: riding.core, at: riding.at() } : null);
     if (sure) insides.settle(walk.at());
@@ -178,14 +197,26 @@ export async function openWorld(
     const hidden = path?.points.findIndex((p) => floorOf(p) !== floor && !((floor === 0 || floor === null) && atStreet(p, floorOf(p)))) ?? -1;
     mark.show(path ? (hidden < 0 ? path.points : path.points.slice(0, hidden)) : null, path?.reached ?? true, height);
     mark.update(dt, view.orbit().distance);
-    rooms.update(insides.floors(), stage.camera.position, { ...at, inside: spot.inside && floor !== null ? { building: spot.inside.building, floor } : null }, settle ? Infinity : dt, { car: carAt, riding: riding?.core ?? null });
+    rooms.update(insides.floors(), stage.camera.position, { ...at, inside: spot.inside && floor !== null ? { building: spot.inside.building, floor } : null }, settle ? Infinity : dt, { car: carAt, riding: riding?.core ?? null }, standOf);
     city.update(stage.camera, at, settle ? Infinity : dt);
   };
   const found = ({ reached }: Path): void => {
     if (!reached) onShort();
   };
+  /** To a door between two rooms, to open or shut it: at once from beside it. */
+  const goToDoor = (door: number, building: number, floor: number, run: boolean): void => {
+    const [here, live] = [walk.at(), insides.floors().find((f) => f.building === building && f.floor === floor)];
+    const d = live?.doors.find((o) => o.door === door);
+    if (!d) return;
+    if (toDoor(d, here.x, here.z) <= WITHIN) return void doorways.toggle(d, here);
+    // On their side of it, a step before it.
+    const side = (here.x - d.x) * d.nx + (here.z - d.z) * d.nz < 0 ? -1 : 1;
+    walk.send({ x: d.x + d.nx * side * 0.8, z: d.z + d.nz * side * 0.8, level: 0, inside: { building, floor, stair: null } }, { run, found });
+    doorways.want(d);
+  };
   /** The way to what somebody inside pointed at. */
   const goTo = (meant: Meant, building: number, floor: number, run: boolean): void => {
+    if (meant.kind === 'leaf') return goToDoor(meant.door, building, floor, run);
     const on = (f: number, [x, z]: readonly [number, number]): Spot => ({ x, z, level: 0, inside: { building, floor: f, stair: null } });
     if (meant.kind === 'door') return walk.send({ ...outsideOf(meant.door), level: 0 }, { run, found });
     const target = meant.kind === 'floor' ? on(floor, [meant.x, meant.z]) : meant.kind === 'lift' ? on(floor, inLift(meant.core)) : meant.up ? on(floor + 1, headOf(meant.core)) : on(floor - 1, footOf(meant.core));
@@ -197,6 +228,12 @@ export async function openWorld(
     walk,
     time,
     insides,
+    doors: states,
+    door: () => (riding ? null : doorways.beside(walk.at())),
+    turnDoor() {
+      const beside = riding ? null : doorways.beside(walk.at());
+      if (beside) doorways.toggle(beside.door, walk.at());
+    },
     floor: () => floorOf(walk.at()),
     drawnFloors: () => rooms.stats().floors,
     enter(building, floor, near) {
@@ -225,15 +262,23 @@ export async function openWorld(
       walk.put(at);
       riding = { ...createRide(at.inside.floor, floor), core: core.id };
     },
-    sendInto: (building, floor, x, z) => walk.send({ x, z, level: 0, inside: { building, floor, stair: null } }, { found }),
-    sendTo: (x, z, level = 0, run = false) => walk.send({ x, z, level }, { doorAt, found, run }),
+    sendInto(building, floor, x, z) {
+      doorways.want(null);
+      walk.send({ x, z, level: 0, inside: { building, floor, stair: null } }, { found });
+    },
+    sendTo(x, z, level = 0, run = false) {
+      doorways.want(null);
+      walk.send({ x, z, level }, { doorAt, found, run });
+    },
     sendToSeen(right, up, run) {
       if (riding) return;
+      doorways.want(null);
       const { position } = stage.camera;
       const to = new Vector3(right, up, 0.5).unproject(stage.camera);
       const here = walk.at();
       const [house, floor] = [here.inside && insides.house(here.inside.building), floorOf(here)];
-      const meant = house && floor !== null ? pickInside(house, floor, { from: position, to }) : null;
+      const live = house && insides.floors().find((f) => f.building === house.frame.building && f.floor === floor);
+      const meant = house && floor !== null ? pickInside(house, floor, { from: position, to }, live ? rooms.leavesOn(live, standOf(live)) : []) : null;
       if (house && floor !== null && meant) return goTo(meant, house.frame.building, floor, run);
       const hit = pick(place, map, { from: position, to }, city.topOf, insides.isOpen);
       const door = hit.building === null ? null : doorFor(doors, hit.building, hit, here);
@@ -366,6 +411,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   let over: (() => void) | null = null;
   /** Play stops, and the game stands still. */
   const halt = (): void => {
+    window.removeEventListener('keydown', onKey);
     over?.();
     back.disabled = true;
     document.removeEventListener('visibilitychange', onVisibility);
@@ -464,6 +510,14 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   let lastSeen = save.playedSeconds;
   const lift = world && liftPanel((floor) => world?.ride(floor));
   if (lift) ui.append(lift.element);
+  const thumb = world && actions({ door: () => world?.turnDoor() });
+  if (thumb) ui.append(thumb.element);
+  /** On a PC: F shuts or opens the door beside them. */
+  const onKey = (e: KeyboardEvent): void => {
+    if (over || !world || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'KeyF') world.turnDoor();
+  };
+  window.addEventListener('keydown', onKey);
 
   const stick = world && attachStick(canvas, ui);
   const noTaps = world && attachTaps(canvas, (x, y, double) => world?.sendToSeen((x / canvas.clientWidth) * 2 - 1, 1 - (y / canvas.clientHeight) * 2, double));
@@ -474,6 +528,8 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     stage.onFrame((dt) => {
       frame(dt, steer(stick.read(), view.orbit().yaw));
       lift?.show(world?.lift() ?? null, world?.rides() ?? null);
+      const door = world?.door() ?? null;
+      thumb?.show({ door: door && { open: door.open, free: door.free } });
       const seconds = clock.seconds(performance.now());
       tick(seconds, steppedOn());
       if (remindNow(backup, lastSeen, seconds)) note?.show(hoursSince(backup, seconds));

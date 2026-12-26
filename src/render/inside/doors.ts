@@ -4,9 +4,17 @@ import { PLACES } from '../../art/furniture/pictures.ts';
 import type { InnerLeaf, Leaves } from '../../sim/building/insideMesh.ts';
 import { OPEN, WIDE_OPEN } from '../../sim/building/leaves.ts';
 import { SURFACE } from '../../sim/city/mesh.ts';
+import type { LeafLine } from '../../sim/building/pickInside.ts';
 
 /** Metres from a door at which it opens, and seconds that takes. */
 const [NEAR, SWING] = [1.5, 0.28];
+/**
+ * How a door stands that can be shut, by its place in the plan's doors. Null for one that nobody can shut: it opens to
+ * whoever comes, and falls to behind them.
+ */
+export type Stand = (door: number) => 'open' | 'shut' | 'broken' | null;
+export const NOBODY_ASKS: Stand = () => null;
+
 /** Metres to its side at which somebody is still before it. */
 const ASIDE = 0.35;
 const TEXELS = 32;
@@ -25,12 +33,15 @@ export function openness(before: number, leaf: Pick<Leaves, 'x' | 'z' | 'y' | 'n
 export class DoorLeaves {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
   private readonly open: number[];
+  /** Those that were beaten in, and lie on the floor behind their door. */
+  private readonly fallen: boolean[];
   private readonly list: readonly Leaves[];
   private readonly positions: THREE.BufferAttribute;
 
   constructor(list: readonly Leaves[], material: THREE.Material) {
     this.list = list;
     this.open = list.map(() => 0);
+    this.fallen = list.map(() => false);
     const quads = list.length * MOST;
     const geometry = new THREE.BufferGeometry();
     this.positions = new THREE.BufferAttribute(new Float32Array(quads * 12), 3);
@@ -99,6 +110,16 @@ export class DoorLeaves {
       let [a, b] = [-l.width / 2 + wide * part, -l.width / 2 + wide * (part + 1)];
       let [ax, az, bx, bz] = [cx + rx * a, cz + rz * a, cx + rx * b, cz + rz * b];
       let foot = l.y;
+      if (this.fallen[i]) {
+        // Flat on the floor, a little askew, each part of it beside the other.
+        const [askew, deep2, y] = [part === 0 ? 0.12 : -0.2, l.high - 0.1, l.y + 0.05 + part * 0.02];
+        const [ix, iz] = [-l.nx * deep2 + rx * askew, -l.nz * deep2 + rz * askew];
+        this.positions.setXYZ(first, ax, y, az);
+        this.positions.setXYZ(first + 1, bx, y, bz);
+        this.positions.setXYZ(first + 2, bx + ix, y, bz + iz);
+        this.positions.setXYZ(first + 3, ax + ix, y, az + iz);
+        continue;
+      }
       if (l.kind === 'swing') {
         // Each from its hinge at the side of the door to its edge.
         const side = part === 0 ? -1 : 1;
@@ -121,20 +142,39 @@ export class DoorLeaves {
   }
 
   /** Opens the ones beside the person and closes the rest. The doors of a lift stay shut until `ready` says that its car is there. */
-  update(person: { x: number; y: number; z: number }, dt: number, ready: (core: number) => boolean = () => true): void {
+  update(person: { x: number; y: number; z: number }, dt: number, ready: (core: number) => boolean = () => true, stand: Stand = NOBODY_ASKS): void {
     this.list.forEach((l, i) => {
       const before = this.open[i] as number;
-      const now = l.tile === null && !ready(l.core ?? -1) ? Math.max(0, before - dt / SWING) : openness(before, l, person, dt);
-      if (now === before) return;
+      const how = l.core === undefined ? stand(l.door) : null;
+      const fell = how === 'broken' && !this.fallen[i];
+      if (fell) this.fallen[i] = true;
+      const now = how !== null ? stepTo(before, how === 'shut' ? 0 : 1, dt / SWING) : l.tile === null && !ready(l.core ?? -1) ? Math.max(0, before - dt / SWING) : openness(before, l, person, dt);
+      if (now === before && !fell) return;
       this.open[i] = now;
       this.lay(i);
     });
+  }
+
+  /** Where those stand that can be shut, each part of them. `levelOf` says how high a wall is drawn. */
+  *lines(stand: Stand, levelOf: (wall: number) => number): Generator<LeafLine> {
+    for (const [i, l] of this.list.entries()) {
+      const how = l.core === undefined ? stand(l.door) : null;
+      if (how === null || how === 'broken') continue;
+      for (let part = 0; part < this.leavesOf(l); part++) yield lineAt(this.positions, (i * MOST + part) * 4, 1, l, levelOf(l.wall));
+    }
   }
 
   dispose(): void {
     this.mesh.geometry.dispose();
   }
 }
+
+/** From the corner at `first` to the one after it, as a line on the floor. */
+function lineAt(p: THREE.BufferAttribute, first: number, next: number, { door, y, high }: Pick<Leaves, 'door' | 'y' | 'high'>, level: number): LeafLine {
+  return { door, ax: p.getX(first), az: p.getZ(first), bx: p.getX(first + next), bz: p.getZ(first + next), foot: y, top: Math.min(level, y + high) };
+}
+
+const stepTo = (from: number, to: number, by: number): number => (Math.abs(to - from) <= by ? to : from + Math.sign(to - from) * by);
 
 /** Metres from an inner door at which it opens, and how long it takes to open and to fall shut again, in seconds. */
 const [REACH, EARLY, PUSH, FALL] = [1.05, 1.6, 0.26, 0.75];
@@ -166,6 +206,22 @@ export function swingStep(s: Swing, l: Pick<InnerLeaf, 'x' | 'z' | 'y' | 'nx' | 
   return { angle: Math.abs(off) <= most ? goal : s.angle + Math.sign(off) * most, way };
 }
 
+/**
+ * The same for a door that can be shut. Shut it is shut, whoever stands before it. Open it stands as it was found until
+ * somebody goes through, who pushes it before them; and it stays like that.
+ */
+export function hungStep(s: Swing, l: Pick<InnerLeaf, 'x' | 'z' | 'y' | 'nx' | 'nz' | 'width' | 'into' | 'rest'>, how: 'open' | 'shut' | 'broken', person: { x: number; y: number; z: number }, dt: number): Swing {
+  let { way } = s;
+  if (how === 'shut') way = 0;
+  else if (way === 0) {
+    const pushed = swingStep({ angle: s.angle, way: 0 }, l, person, dt).way;
+    // One that somebody opened, and that is not ajar as it was found, stands open whoever is near.
+    way = pushed !== 0 ? pushed : l.rest === 0 ? (l.into[1] ? 1 : -1) : 0;
+  }
+  const goal = how === 'shut' ? 0 : way === 0 ? l.rest : way * OPEN;
+  return { angle: stepTo(s.angle, goal, (dt * OPEN) / PUSH), way };
+}
+
 /** The leaves of the doors between the rooms of one floor, as one mesh whose corners move. They wear furniture's pictures. */
 export class InnerLeaves {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
@@ -173,12 +229,14 @@ export class InnerLeaves {
   private readonly swings: Swing[];
   /** How far open those are that slide. */
   private readonly slid: number[];
+  private readonly fallen: boolean[];
   private readonly positions: THREE.BufferAttribute;
 
   constructor(list: readonly InnerLeaf[], material: THREE.Material) {
     this.list = list;
     this.swings = list.map((l) => ({ angle: l.rest, way: 0 }));
     this.slid = list.map(() => 0);
+    this.fallen = list.map(() => false);
     const corners = list.length * SIDES * 4;
     this.positions = new THREE.BufferAttribute(new Float32Array(corners * 3), 3);
     const [uvs, tiles, more, tints, building] = [new Uint8Array(corners * 2), new Uint8Array(corners), new Uint8Array(corners * 4), new Uint8Array(corners * 4).fill(255), new Uint16Array(corners)];
@@ -225,6 +283,7 @@ export class InnerLeaves {
     const wide = l.width - 0.02;
     const [tx, tz] = [(-az * LEAF_THICK) / 2, (ax * LEAF_THICK) / 2];
     const [foot, top] = [l.y + 0.02, l.y + l.high - 0.02];
+    if (this.fallen[i]) return this.lie(i, l);
     const put = (k: number, along: number, way: 1 | -1, y: number): void => void this.positions.setXYZ(i * SIDES * 4 + k, hx + ax * along + tx * way, y, hz + az * along + tz * way);
     for (const [side, way] of [[0, 1], [1, -1]] as const) {
       put(side * 4, 0.01, way, top);
@@ -237,8 +296,25 @@ export class InnerLeaves {
     this.positions.needsUpdate = true;
   }
 
-  update(person: { x: number; y: number; z: number }, dt: number): void {
+  /** Beaten in: flat on the floor of the room that it was pushed into. */
+  private lie(i: number, l: InnerLeaf): void {
+    const way = (this.swings[i] as Swing).way || 1;
+    const [ux, uz] = [-l.nz, l.nx];
+    const [half, deep] = [l.width / 2 - 0.02, l.high - 0.05];
+    const at = (k: number, u: number, v: number, y: number): void => {
+      // A little askew.
+      const [a, b] = [u + v * 0.13, v + 0.12];
+      this.positions.setXYZ(i * SIDES * 4 + k, l.x + ux * a + l.nx * way * b, l.y + y, l.z + uz * a + l.nz * way * b);
+    };
+    for (const [first, y] of [[0, 0.075], [4, 0.03]] as const) for (const [k, u, v] of [[0, -half, deep], [1, half, deep], [2, half, 0], [3, -half, 0]] as const) at(first + k, u, v, y);
+    for (const [first, u] of [[8, half], [12, -half]] as const) for (const [k, v, y] of [[0, deep, 0.075], [1, deep, 0.03], [2, 0, 0.03], [3, 0, 0.075]] as const) at(first + k, u, v, y);
+    this.positions.needsUpdate = true;
+  }
+
+  update(person: { x: number; y: number; z: number }, dt: number, stand: Stand = NOBODY_ASKS): void {
     this.list.forEach((l, i) => {
+      const how = stand(l.door);
+      if (how !== null) return this.hung(i, l, how, person, dt);
       if (l.slides) {
         const was = this.slid[i] as number;
         const is = openness(was, { ...l.slides, y: l.y, nx: l.nx, nz: l.nz }, person, dt);
@@ -253,6 +329,30 @@ export class InnerLeaves {
       this.swings[i] = now;
       if (now.angle !== before.angle) this.lay(i);
     });
+  }
+
+  private hung(i: number, l: InnerLeaf, how: 'open' | 'shut' | 'broken', person: { x: number; y: number; z: number }, dt: number): void {
+    if (l.slides) {
+      const was = this.slid[i] as number;
+      const is = stepTo(was, how === 'shut' ? 0 : 1, dt / SWING);
+      if (is === was) return;
+      this.slid[i] = is;
+      return this.lay(i);
+    }
+    const before = this.swings[i] as Swing;
+    const now = hungStep(before, l, how, person, dt);
+    const fell = how === 'broken' && !this.fallen[i];
+    if (fell) this.fallen[i] = true;
+    this.swings[i] = now;
+    if (now.angle !== before.angle || fell) this.lay(i);
+  }
+
+  /** The same as of the doors that are drawn apart. */
+  *lines(stand: Stand, levelOf: (wall: number) => number): Generator<LeafLine> {
+    for (const [i, l] of this.list.entries()) {
+      const how = stand(l.door);
+      if (how !== null && how !== 'broken') yield lineAt(this.positions, i * SIDES * 4, 1, l, levelOf(l.wall));
+    }
   }
 
   dispose(): void {

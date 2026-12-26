@@ -1,0 +1,69 @@
+import { expect, test } from 'vitest';
+import { createDoorways, type DoorFloor } from '../../../src/game/doorways.ts';
+import { DoorStates, type HungDoor } from '../../../src/sim/building/shutting.ts';
+import type { Spot } from '../../../src/sim/city/levels.ts';
+
+const hung = (door: number, x: number, more: Partial<HungDoor> = {}): HungDoor => ({ name: `a:1:${door}`, door, outer: null, kind: 'inner', x, z: 0, nx: 0, nz: 1, width: 0.9, found: false, ...more });
+const at = (x: number, z: number, floor = 1): Spot => ({ x, z, level: 0, inside: { building: 0, floor, stair: null } });
+function scene(floors: DoorFloor[], standing: { x: number; z: number }[] = []) {
+  const states = new DoorStates();
+  const heard: string[] = [];
+  return { states, heard, ways: createDoorways({ floors: () => floors, states, noise: (kind) => void heard.push(kind), others: () => standing.map((s) => ({ at: at(s.x, s.z) })) }) };
+}
+const floor = (doors: HungDoor[], f = 1): DoorFloor => ({ building: 0, floor: f, doors });
+
+test('a door that somebody walks through opens before them, is heard, and stays open behind them', () => {
+  const [door, other] = [hung(0, 0), hung(1, 3)];
+  const { states, heard, ways } = scene([floor([door, other])]);
+  for (let z = -2; z < 2; z += 1.4 / 60) ways.step(at(0, z), { x: 0, z: 1 }, 1.4);
+  expect([states.isOpen(door), states.isOpen(other)]).toEqual([true, false]);
+  expect(heard).toEqual(['door']);
+});
+
+test('one can be pushed shut and opened again from beside it, but not with somebody in it, and never once it is broken', () => {
+  const door = hung(0, 0);
+  const { states, heard, ways } = scene([floor([door])]);
+  expect(ways.beside(at(0, 1))).toEqual({ door, open: false, free: true });
+  expect(ways.beside(at(0, 3))).toBeNull();
+  expect(ways.toggle(door, at(0, 1))).toBe(true);
+  expect(ways.beside(at(0, 1))?.open).toBe(true);
+  // They stand in it themselves.
+  expect(ways.beside(at(0, 0.1))?.free).toBe(false);
+  expect(ways.toggle(door, at(0, 0.1))).toBe(false);
+  expect(ways.toggle(door, at(0, 1))).toBe(true);
+  expect(heard).toEqual(['door', 'door']);
+  for (let n = 0; n < 50; n++) states.hit(door);
+  expect(ways.beside(at(0, 1))).toBeNull();
+  expect(ways.toggle(door, at(0, 1))).toBe(false);
+});
+
+test('one of them in a doorway keeps it open', () => {
+  const door = hung(0, 0, { found: true });
+  const { states, ways } = scene([floor([door])], [{ x: 0.2, z: 0.1 }]);
+  expect(ways.beside(at(0, 1))).toMatchObject({ open: true, free: false });
+  expect(ways.toggle(door, at(0, 1))).toBe(false);
+  expect(states.isOpen(door)).toBe(true);
+});
+
+test('doors of other floors are out of reach, and from the street only those to the street are there', () => {
+  const [street, inner] = [hung(0, 0, { outer: 0, kind: 'street', name: 'a:out:0' }), hung(1, 0.2)];
+  const { ways } = scene([floor([street, inner], 0), floor([hung(5, 0)], 1)]);
+  expect(ways.beside(at(0, 1, 2))).toBeNull();
+  expect(ways.beside({ x: 0, z: 1, level: 0 })?.door).toBe(street);
+  expect(ways.beside({ x: 0, z: 1, level: 1 })).toBeNull();
+  expect(ways.beside({ x: 0, z: 1, level: 0, inside: { building: 0, floor: 0, stair: 1 } as never })).toBeNull();
+});
+
+test('whoever is told to see to a door does it when they stand beside it, and forgets it when they go elsewhere', () => {
+  const door = hung(0, 0, { found: true });
+  const { states, ways } = scene([floor([door])]);
+  ways.want(door);
+  ways.step(at(0, 4), { x: 0, z: -1 }, 1.4, true);
+  expect(states.isOpen(door)).toBe(true);
+  ways.step(at(0, 0.9), { x: 0, z: -1 }, 0, false);
+  expect(states.isOpen(door)).toBe(false);
+  ways.want(door);
+  ways.step(at(0, 4), { x: 0, z: 1 }, 0, false);
+  ways.step(at(0, 0.9), { x: 0, z: -1 }, 0, false);
+  expect(states.isOpen(door)).toBe(false);
+});

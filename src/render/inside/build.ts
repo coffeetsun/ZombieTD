@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { type Core, longOf, offBox, stairBox } from '../../sim/building/cores.ts';
 import { FOOT, type InsideMesh, type Part } from '../../sim/building/insideMesh.ts';
+import type { LeafLine } from '../../sim/building/pickInside.ts';
 import { contains } from '../../core/poly.ts';
 import { type City, geometryOf, warmUp } from '../city/build.ts';
 import type { Placed } from '../../sim/building/furnish.ts';
@@ -11,7 +12,7 @@ import type { Quality } from '../quality.ts';
 import { Furniture, type Laid, layOut, LIES, nothingLaid } from './furniture.ts';
 import type { Standing } from '../../sim/building/insideMesh.ts';
 import { hangingToCut, wallsToCut, WallLevels, WHOLE } from './cut.ts';
-import { DoorLeaves, InnerLeaves } from './doors.ts';
+import { DoorLeaves, InnerLeaves, NOBODY_ASKS, type Stand } from './doors.ts';
 import { type CarNow, LiftSigns } from './lifts.ts';
 
 /** A floor as `game` hands it over. */
@@ -180,12 +181,18 @@ class FloorView {
     this.shown = things.length;
   }
 
+  /** Where the leaves stand that somebody in the building can point at: not those of doors to the street, which lead out. */
+  leaves(stand: Stand): LeafLine[] {
+    const levelOf = (wall: number): number => this.levels.levels[wall] as number;
+    return [...(this.inner?.lines(stand, levelOf) ?? []), ...(this.lifts?.lines(stand, levelOf) ?? [])];
+  }
+
   /** Which room of it a spot is in. */
   private roomAt(x: number, z: number): number | null {
     return this.data.mesh.plan.rooms.find((r) => contains([r.ring, ...r.holes], x, z))?.id ?? null;
   }
 
-  update(camera: THREE.Vector3, at: Looking, cityTop: number, dt: number, lifts: Lifts, quality: Quality, night: number): void {
+  update(camera: THREE.Vector3, at: Looking, cityTop: number, dt: number, lifts: Lifts, quality: Quality, night: number, stand: Stand): void {
     const { building, floor } = this.data;
     const here = at.inside?.building === building;
     const seen = here && at.inside?.floor === floor;
@@ -199,15 +206,15 @@ class FloorView {
     const changed = seen ? this.levels.update(this.toCut(camera, at), dt) : this.levels.flatten(here ? WHOLE : cityTop);
     if (changed) this.texture.needsUpdate = true;
     if (this.stairs?.visible) this.cutStairs(camera, at);
-    this.street?.update(at, dt);
-    this.lifts?.update(at, dt, (core) => lifts.riding === null && lifts.car(building, core).at === floor);
+    this.street?.update(at, dt, undefined, stand);
+    this.lifts?.update(at, dt, (core) => lifts.riding === null && lifts.car(building, core).at === floor, stand);
     if (this.signs) {
       this.signs.mesh.visible = seen;
       if (seen) this.signs.update((core) => lifts.car(building, core), lifts.riding);
     }
     if (this.inner) {
       this.inner.mesh.visible = !below;
-      this.inner.update(at, dt);
+      this.inner.update(at, dt, stand);
     }
     this.furniture.group.visible = !below;
     if (this.beams) this.beams.visible = !below && quality !== 'low' && this.light.uBeam.value.r > 0.01;
@@ -293,10 +300,11 @@ export class InsideView {
     }
   }
 
-  /** One frame: `floors` are all that there are. */
-  update(floors: readonly FloorToDraw[], camera: THREE.Vector3, at: Looking, dt: number, lifts: Lifts = STILL): void {
+  /** One frame: `floors` are all that there are, and `standOf` says how the doors of one stand. */
+  update<F extends FloorToDraw>(floors: readonly F[], camera: THREE.Vector3, at: Looking, dt: number, lifts: Lifts = STILL, standOf: (floor: F) => Stand = () => NOBODY_ASKS): void {
+    const there = new Set<FloorToDraw>(floors);
     for (const [data, view] of this.views) {
-      if (floors.includes(data)) continue;
+      if (there.has(data)) continue;
       this.group.remove(view.group);
       view.dispose();
       this.views.delete(data);
@@ -308,7 +316,7 @@ export class InsideView {
       this.group.add(view.group);
     }
     this.enter(floors, at);
-    for (const view of this.views.values()) view.update(camera, at, this.city.topOf(view.data.building), dt, lifts, this.city.level(), this.city.night());
+    for (const data of floors) this.views.get(data)?.update(camera, at, this.city.topOf(data.building), dt, lifts, this.city.level(), this.city.night(), standOf(data));
   }
 
   /** Tells the city what it need not draw, only when that changed. */
@@ -326,6 +334,11 @@ export class InsideView {
     const open = floors.filter((f) => f.floor === 0).map((f) => f.building);
     if (open.join() !== this.open) this.city.setOpen(open);
     this.open = open.join();
+  }
+
+  /** Where the leaves of a floor stand just now, for whoever points at them. */
+  leavesOn(floor: FloorToDraw, stand: Stand): LeafLine[] {
+    return this.views.get(floor)?.leaves(stand) ?? [];
   }
 
   stats(): { floors: number } {

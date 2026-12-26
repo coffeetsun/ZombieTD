@@ -34,6 +34,8 @@ export interface SendOptions {
   doorAt?: DoorAt;
   /** They go in by that door instead: to the target when it is inside, else a few steps behind the door. */
   enter?: boolean;
+  /** What they turn to once they are there. */
+  face?: Way;
   /** Told once when the way is known. */
   found?(path: Path): void;
 }
@@ -87,8 +89,15 @@ function* search(map: WalkMap, ways: Ways | undefined, from: Spot, target: Spot,
   return ways ? yield* underBlocks(ways, path) : path;
 }
 
+/** How what they carry slows them: the share of their usual pace that is left, and whether they can run. */
+export interface Burden {
+  share: number;
+  runs: boolean;
+}
+const FREE: Burden = { share: 1, runs: true };
+
 /** The person on their feet, with no screen. They start at the free ground nearest to `start`, or right there in a building. */
-export function createWalk(map: WalkMap, start: Spot, now: () => number = () => performance.now(), ways?: Ways): Walk {
+export function createWalk(map: WalkMap, start: Spot, now: () => number = () => performance.now(), ways?: Ways, burden: () => Burden = () => FREE): Walk {
   let at = start.inside ? start : nearestFree(map, start.x, start.z, PERSON, start.level);
   let heading: Way = { x: 0, z: 1 };
   let speed = 0;
@@ -118,7 +127,7 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
         path = opts.door && !opts.enter && step.value.reached ? { ...step.value, door: opts.door } : step.value;
         next = 1;
         pace = opts.run || path.length > FAR ? RUN : WALK;
-        face = path.door ? { x: -path.door.nx, z: -path.door.nz } : null;
+        face = opts.face ?? (path.door ? { x: -path.door.nx, z: -path.door.nz } : null);
         opts.found?.(path);
       } else if (now() - began > budget) return;
     }
@@ -151,12 +160,14 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
 
   const follow = (time: number): void => {
     if (!path || !goesOn()) return;
-    let left = pace * time;
+    const { share, runs } = burden();
+    const fast = (runs ? pace : Math.min(pace, WALK)) * share;
+    let left = fast * time;
     while (left > 0 && next < path.points.length) {
       const to = path.points[next] as Spot;
       const [dx, dz] = [to.x - at.x, to.z - at.z];
       const far = Math.hypot(dx, dz);
-      if (far > 1e-9) heading = turned(heading, { x: dx / far, z: dz / far }, (TURN * time * Math.min(left, far)) / (pace * time));
+      if (far > 1e-9) heading = turned(heading, { x: dx / far, z: dz / far }, (TURN * time * Math.min(left, far)) / (fast * time));
       if (far > left) {
         at = { x: at.x + (dx / far) * left, z: at.z + (dz / far) * left, level: to.level, ...(to.inside ? { inside: to.inside } : {}) };
         left = 0;
@@ -166,14 +177,17 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
         next++;
       }
     }
-    speed = (pace * time - left) / time;
+    speed = (fast * time - left) / time;
     if (next >= path.points.length) path = null;
   };
 
   return {
     step(dt, way) {
       const time = Math.min(LONGEST, Math.max(0, dt));
-      const [dx, dz] = [way.dx * time, way.dz * time];
+      const { share, runs } = burden();
+      const asked = Math.hypot(way.dx, way.dz);
+      const slowed = (runs || asked <= WALK ? 1 : WALK / asked) * share;
+      const [dx, dz] = [way.dx * slowed * time, way.dz * slowed * time];
       const wanted = Math.hypot(dx, dz);
       speed = 0;
       if (wanted > 0) {

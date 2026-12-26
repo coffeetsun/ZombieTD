@@ -11,7 +11,22 @@ export type Meant =
   | { kind: 'floor'; x: number; z: number }
   | { kind: 'stair'; core: Core; up: boolean }
   | { kind: 'lift'; core: Core }
-  | { kind: 'door'; door: Door };
+  | { kind: 'door'; door: Door }
+  /** A leaf that hangs in the building, by its door's place in the plan. */
+  | { kind: 'leaf'; door: number };
+
+/** Where the leaf of a door stands just now, from its hinge to its edge, and from where to where it is drawn. */
+export interface LeafLine {
+  door: number;
+  ax: number;
+  az: number;
+  bx: number;
+  bz: number;
+  foot: number;
+  top: number;
+}
+/** A finger hits a leaf this far beside it, in metres. */
+const FINGER = 0.12;
 
 const LOOK = 0.08;
 const DOOR_HIGH = 2.1;
@@ -27,11 +42,30 @@ function throughDoor({ from, to }: { from: At3; to: At3 }, d: Pick<Door, 'x' | '
   return t > 0 && Math.abs(side) <= d.width / 2 && y >= 0 && y <= DOOR_HIGH ? t : null;
 }
 
+/** The same for a leaf: the line comes within a finger of it. */
+function ontoLeaf({ from, to }: { from: At3; to: At3 }, l: LeafLine): number | null {
+  const [dx, dy, dz] = [to.x - from.x, to.y - from.y, to.z - from.z];
+  if (dy >= 0) return null;
+  const [lx, lz] = [l.bx - l.ax, l.bz - l.az];
+  const long = Math.hypot(lx, lz) || 1e-6;
+  // Down along the line while it is between its top and its foot.
+  const [first, last] = [Math.max(0, (l.top - from.y) / dy), (l.foot - from.y) / dy];
+  const n = Math.max(1, Math.ceil(((last - first) * Math.hypot(dx, dy, dz)) / (FINGER / 2)));
+  for (let k = 0; k <= n; k++) {
+    const t = first + ((last - first) * k) / n;
+    const [x, z] = [from.x + dx * t - l.ax, from.z + dz * t - l.az];
+    const along = (x * lx + z * lz) / long;
+    if (along >= -FINGER && along <= long + FINGER && Math.abs(x * lz - z * lx) / long <= FINGER) return t;
+  }
+  return null;
+}
+
 /**
- * What a line from the eye meets on one floor of a house: a stair, a lift, a door to the street, or the floor. Walls
- * are looked through, because those in the way are cut down. Null when it goes past the house.
+ * What a line from the eye meets on one floor of a house: a stair, a lift, a door to the street, one of the leaves
+ * that hang there, or the floor. Walls are looked through, because those in the way are cut down. Null when it goes
+ * past the house.
  */
-export function pickInside(house: House, floor: number, line: { from: At3; to: At3 }): Meant | null {
+export function pickInside(house: House, floor: number, line: { from: At3; to: At3 }, leaves: readonly LeafLine[] = []): Meant | null {
   const plan = house.known(floor);
   const storey = house.storey(floor);
   const { from, to } = line;
@@ -64,6 +98,7 @@ export function pickInside(house: House, floor: number, line: { from: At3; to: A
     }
   }
   if (floor === 0) for (const door of house.frame.doors) take(throughDoor(line, door, 0), { kind: 'door', door });
+  for (const l of leaves) take(ontoLeaf(line, l), { kind: 'leaf', door: l.door });
   const found = best as { t: number; meant: Meant } | null;
   if (found) return found.meant;
   const [x, z] = [from.x + dx * ground, from.z + dz * ground];

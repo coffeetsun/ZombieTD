@@ -554,6 +554,27 @@ progress::-webkit-progress-value {
   color: #f4cb7f;
 }
 
+/* What the right thumb does. */
+.actions-right {
+  position: absolute;
+  right: max(24px, env(safe-area-inset-right));
+  bottom: max(24px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 14px;
+  pointer-events: none;
+}
+.actions-right button {
+  min-width: 84px;
+  min-height: 64px;
+  background: var(--night);
+  pointer-events: auto;
+}
+.actions-right button:disabled {
+  opacity: 0.45;
+}
+
 /* The buttons in a lift, at the side where neither thumb rests. */
 .lift {
   position: absolute;

@@ -42,3 +42,17 @@ test('a lift is hit in it and at its door, and a door to the street leads out', 
   const from = { x: door.x - door.nx * 6, y: 4, z: door.z - door.nz * 6 };
   expect(pickInside(house, 0, { from, to: { x: door.x, y: 1, z: door.z } })).toMatchObject({ kind: 'door', door });
 });
+
+test('the leaf of a door is hit where it stands, no higher than it is cut, and a spot before it is the floor', () => {
+  // Across the room at z = 14, from x = 3 to 4, and cut at 1 m.
+  const leaf = { door: 7, ax: 3, az: 14, bx: 4, bz: 14, foot: 0, top: 1 };
+  const to = (y: number, x = 3.5) => ({ from: { x, y: y + 6, z: 20 }, to: { x, y, z: 14 } });
+  expect(pickInside(house, 0, to(0.6), [leaf])).toEqual({ kind: 'leaf', door: 7 });
+  expect(pickInside(house, 0, to(1.4), [leaf])?.kind).toBe('floor');
+  expect(pickInside(house, 0, to(0.6, 4.3), [leaf])?.kind).toBe('floor');
+  // The floor before it is hit before the line would come to it.
+  expect(pickInside(house, 0, onto(3.5, 0.05, 14.8), [leaf])?.kind).toBe('floor');
+  // Edge on there is still something to hit: a finger is no needle.
+  const edge = { ...leaf, ax: 3.5, bx: 3.5, az: 13.5, bz: 14.4 };
+  expect(pickInside(house, 0, to(0.6, 3.55), [edge])).toEqual({ kind: 'leaf', door: 7 });
+});

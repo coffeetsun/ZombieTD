@@ -29,6 +29,10 @@ export interface Debug {
   floor(): number | null;
   /** The building they are in, which floors of it are there, and its doors, lifts and rooms: null outside. */
   inside(): { building: number; floors: number[]; drawn: number } | null;
+  /** The doors of the floor they are on that can be shut, and how each stands; outside, those of the ground floors that are there. */
+  doors(): { name: string; kind: string; x: number; z: number; open: boolean; broken: boolean }[];
+  /** Shuts or opens the door they stand beside, as its button does. */
+  turnDoor(): void;
   /** What is left of their way, or null. */
   path(): Path | null;
   /** Plays so many seconds at once with nobody steering, and draws the last of them. */
