@@ -17,6 +17,7 @@ const NAMES: Record<Landmark, string> = {
   lalibela: 'Lalibela, Ethiopia',
   'kansas-crossroads': 'Lebanon, Kansas',
   'toa-payoh': '大巴窑中心, 新加坡',
+  'jurong-east': '裕廊东, 新加坡',
 };
 
 const CORS = { 'access-control-allow-origin': '*' };

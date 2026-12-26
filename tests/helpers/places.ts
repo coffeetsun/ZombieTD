@@ -1,6 +1,6 @@
 import { makePlace } from '../../src/sim/place/make.ts';
 import type { Building, Ground, PlaceFile, Street } from '../../src/sim/place/shape.ts';
-import { type Landmark, landmark } from './landmarks.ts';
+import { BEFORE, type Landmark, landmark, landmarkBefore } from './landmarks.ts';
 
 const known = new Map<string, PlaceFile>();
 
@@ -8,7 +8,9 @@ const known = new Map<string, PlaceFile>();
 export function placeOf(name: Landmark, seed = 1, making: 1 | 2 = 2): PlaceFile {
   const had = known.get(`${name} ${seed} ${making}`);
   if (had) return had;
-  const { raw, centre, radius } = landmark(name);
+  // The older ways are held to the recordings that they were made for.
+  const older = BEFORE.find((l) => l === name);
+  const { raw, centre, radius } = older ? landmarkBefore(older) : landmark(name);
   const made = makePlace(raw, seed, centre, radius, making);
   if (!made.ok) throw new Error(made.error);
   known.set(`${name} ${seed} ${making}`, made.value);

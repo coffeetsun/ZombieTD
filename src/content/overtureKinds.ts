@@ -182,3 +182,26 @@ export const groundClass = (cls: string): GroundClass | null => GROUND.get(cls) 
 /** Land that new places tell apart from other green. */
 const COUNTRYSIDE = kinds<'field' | 'wood'>({ field: 'farmland orchard allotments', wood: 'wood forest' });
 export const landClass = (cls: string): GroundClass | 'field' | 'wood' | null => COUNTRYSIDE.get(cls) ?? groundClass(cls);
+
+/** Land whose use says something about the buildings on it, though it is not drawn. */
+const LAND_USE = new Set('residential commercial retail industrial school kindergarten university college hospital clinic religious construction brownfield greenfield garages military theme_park marina railway beach track'.split(' '));
+/** Areas of the map's infrastructure that the game reads. */
+const STRUCTURES = new Set('bridge viaduct trestle aqueduct movable covered cantilever parking platform pier bus_station helipad'.split(' '));
+/** Whether an area of the map is worth carrying home. What land is covered with, as seen from space, comes as `cover-forest` and the like. */
+export const isWanted = (cls: string): boolean => groundClass(cls) !== null || landClass(cls) !== null || LAND_USE.has(cls) || STRUCTURES.has(cls);
+/** What of the land's cover is told apart from bare ground and town. */
+export const COVERS: ReadonlySet<string> = new Set(['forest', 'grass', 'shrub', 'crop', 'wetland', 'mangrove']);
+
+/** Small things that stand where the map says, and the tag of its source that says which kind. */
+export const MAP_THINGS: Readonly<Record<string, string | null>> = {
+  bus_stop: 'shelter', bench: null, waste_basket: null, recycling: null, street_lamp: null, fire_hydrant: null, vending_machine: 'vending', bollard: null, post_box: null, toilets: null, drinking_water: null, fountain: null, artwork: 'artwork_type',
+  picnic_table: null, shelter: null, bicycle_parking: 'capacity', parking_entrance: 'parking', lift_gate: null, traffic_signals: null, information: 'information', flagpole: null,
+};
+/** The tag that says more of an area. */
+export const AREA_KINDS: Readonly<Record<string, string>> = { parking: 'parking', pitch: 'sport', platform: 'train', track: 'sport' };
+/** What bars a way along a line. */
+export const BARRIERS: ReadonlySet<string> = new Set(['fence', 'wall', 'hedge', 'retaining_wall', 'guard_rail']);
+
+/** Who draws outlines from pictures taken from the air: a shadow or a bridge may be among them. */
+const MACHINES = /google|microsoft|zenodo/i;
+export const isByMachine = (source: string | undefined): boolean => MACHINES.test(source ?? '');

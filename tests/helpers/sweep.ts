@@ -45,6 +45,7 @@ export const SAMPLES: Record<Landmark, Sampled> = {
   lalibela: { homes: [6, 0], others: [2, 0] },
   'kansas-crossroads': { homes: [1, 0], others: [1, 0] },
   'toa-payoh': { homes: [8, 0], others: [6, 0], blocks: 12 },
+  'jurong-east': { homes: [8, 0], others: [5, 0], blocks: 12 },
 };
 
 /** Rules that give every end of a room a door. */

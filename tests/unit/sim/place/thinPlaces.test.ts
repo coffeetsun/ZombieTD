@@ -9,7 +9,7 @@ import type { RawFeatures } from '../../../../src/sim/place/raw.ts';
 import type { PlaceFile } from '../../../../src/sim/place/shape.ts';
 import { summarise } from '../../../../src/sim/place/summary.ts';
 import { tradeOf } from '../../../../src/sim/place/trade.ts';
-import { LANDMARKS, type Landmark, landmark } from '../../../helpers/landmarks.ts';
+import { LANDMARKS, type Landmark, landmarkBefore as landmark } from '../../../helpers/landmarks.ts';
 import { LOSSES, thin } from '../../../helpers/thin.ts';
 
 const CENTRE: LatLon = { lat: 48, lon: 11 };
@@ -28,7 +28,7 @@ const made = (raw: RawFeatures, seed = 1, centre = CENTRE, radius = 400): PlaceF
   if (!r.ok) throw new Error(r.error);
   return r.value;
 };
-const from = (name: Landmark, ...what: Parameters<typeof thin>[1][]): PlaceFile => {
+const from = (name: Exclude<Landmark, 'jurong-east'>, ...what: Parameters<typeof thin>[1][]): PlaceFile => {
   const { raw, centre, radius } = landmark(name);
   return made(thin(raw, ...what), 1, centre, radius);
 };

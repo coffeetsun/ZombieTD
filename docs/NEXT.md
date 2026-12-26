@@ -32,6 +32,43 @@
 - **Part 1, step 10: a truer map.** Plan: `docs/superpowers/plans/2026-12-26-part1-step10-truer-map.md`, from the owner's notes of 26 Dec on their own neighbourhood: piers and footbridges that are no buildings, railways with all their tracks, parks, cars parked where cars park, drop-offs, ramps to car parks below ground, balconies. New games only. The owner said yes on 26 Dec: it starts after step 9 is merged. What step 9 left ready for it: a place file's `formatVersion` names the way it was made (2 now; make 3), doors rule 3 is new and in no save yet, and 5 of the city's 256 tiles are free.
 - **Part 2, survival.** The owner answered the questions (`docs/superpowers/specs/2026-12-26-part2-questions.md`); the design is `docs/superpowers/specs/2026-12-26-part2-survival-design.md` and is approved (26 Dec 2026). Its section 15 is the order of steps; each needs a plan.
 
+## What the map holds (step 10)
+
+`node scripts/layers.ts [landmark or lat,lon,radius] [layers] [values]` prints every layer and property of the tiles around a landmark. What the game reads since step 10, by landmark:
+
+| | marina-bay-sands | shibuya-crossing | sapporo-station | levittown | bowdoin-square | harvard-yard | digbeth | lalibela | kansas-crossroads | toa-payoh | jurong-east |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Outlines (parts not counted) | 469 | 707 | 241 | 292 | 659 | 245 | 249 | 391 | 7 | 148 | 342 |
+| of those by a machine, of no kind | 236 | 7 | 14 | 5 | 6 | 2 | 15 | 289 | 0 | 56 | 201 |
+| roofs and shelters | 11 | 8 | 6 | 3 | 1 | 0 | 0 | 6 | 1 | 4 | 5 |
+| with a kind of roof | 85 | 6 | 12 | 0 | 69 | 77 | 1 | 0 | 0 | 8 | 21 |
+| Rail pieces on bridges, on the ground, in tunnels | 1, 0, 0 | 22, 27, 17 | 69, 0, 0 | 0, 0, 0 | 13, 0, 10 | 0, 0, 0 | 40, 30, 2 | 0, 0, 0 | 0, 0, 0 | 0, 0, 0 | 15, 0, 0 |
+| Parking aisles, driveways | 199, 35 | 3, 2 | 6, 1 | 71, 7 | 13, 35 | 6, 19 | 38, 2 | 0, 2 | 0, 0 | 30, 54 | 91, 152 |
+| One-way pieces | 369 | 188 | 38 | 37 | 148 | 103 | 76 | 0 | 0 | 87 | 330 |
+| Areas of car parks | 7 | 2 | 11 | 16 | 20 | 15 | 24 | 0 | 0 | 10 | 6 |
+| Ways into car parks | 16 | 6 | 5 | 0 | 11 | 3 | 0 | 0 | 0 | 10 | 12 |
+| Platforms | 0 | 8 | 12 | 0 | 0 | 0 | 11 | 0 | 0 | 0 | 6 |
+| Areas of bridges | 9 | 4 | 2 | 0 | 0 | 0 | 7 | 0 | 0 | 1 | 0 |
+| Parks and gardens | 25 | 3 | 0 | 1 | 7 | 9 | 5 | 0 | 1 | 1 | 4 |
+| Pitches, playgrounds | 4 | 2 | 0 | 1 | 6 | 0 | 0 | 0 | 0 | 1 | 19 |
+| Bus stops | 26 | 43 | 24 | 4 | 6 | 12 | 29 | 0 | 0 | 13 | 34 |
+| Benches, bins, lamps | 64 | 15 | 57 | 0 | 42 | 230 | 12 | 12 | 1 | 14 | 8 |
+| Fences, walls, hedges | 4 | 3 | 1 | 1 | 26 | 37 | 46 | 9 | 2 | 0 | 0 |
+
+**What was read wrongly before, and why.** Each was found at a public landmark; the older build shows them.
+
+| What the owner saw | Where to see it | Why |
+|---|---|---|
+| Piers of a railway that are houses | Jurong East, along the viaduct: (-270, -339), (-235, -310), (-252, -325), (-199, -282) from its middle | Outlines drawn by a machine from pictures taken from the air (Google, Microsoft). They say nothing of what they are, and an outline with no kind was guessed to be a house or flats. In Singapore half of all outlines are of that sort, because people have drawn all real buildings already. |
+| A footbridge that is a building | Shibuya, the deck at (20, 117) and the way at (199, 77); Marina Bay, on the road bridge at (87, -218) | The map has the deck as a building of no kind, and beside it, in another layer, the area of the bridge, which nobody read. |
+| Two tracks that became one | Jurong East: both tracks of the East-West line were missing. Shibuya: 9 km of track lay on the street | A long track has up to ten marks (bridge from here to there, tunnel from there on). Where a tile's edge cut it, no mark held for most of it, so its height was not known: an underground line was then left out, and others were put on the ground. |
+| Towers that are not there | Marina Bay Financial Centre, Jurong East station, Miyashita Park | They have a level below 0, which only means that something goes over a part of them. They were taken for cellars. |
+| Bare parks, cars anywhere | every landmark | Playgrounds, pitches, benches, car parks with their lanes, ways into car parks and platforms were not read, or only as green and grey. |
+
+**Which part of a long road a tile holds** is worked out now from the joints where other roads touch it: the map says how far along the road each is (`src/game/fetch/locate.ts`). Where there is no joint, the lines of bridges in another layer tell (`settle.ts`). In the recorded landmarks no road or track is left of which nobody knows the height.
+
+**No second source.** The tiles have what matters. What they lack: the number of lanes, taxi stands, and the gates of parks. The game works those out by rule.
+
 ## Numbers from step 9
 
 **How to read them.** `node scripts/sameness.ts` holds every two flats of a block on one floor and the next, every two shops of one trade in a place, and hotel rooms, classrooms, offices and wards against each other: for each thing three questions, is there such a one, does it stand there as seen from the door, has it that colour. 1 is the same room, 0 shares nothing. No two should be over 0.6. `node scripts/budget.ts` stands where a place is fullest and in the largest floor of each kind of building.

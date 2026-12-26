@@ -59,6 +59,10 @@ They also asked whether pictures of the real place (aerial or street photos) cou
 - [ ] **Step 2:** For each of the owner's sentences find at least one public case, with its coordinates and a picture of the game as it is now. Record more landmarks if needed.
 - [ ] **Step 3:** Decide, from the table, whether a second source is needed, and write the decision and why into this plan. Extend `RawFeatures` and the fetch; record the landmarks again beside the old recordings. Commit, push: "Read more of the map".
 
+**Decided (step session, 26 Dec 2026): no second source.** The tiles that the game downloads anyway hold what matters: what small roads are for, one-way marks, the level of every stretch of road and rail, platforms, car parks and which kind, ways into car parks, pitches with their sport, playgrounds, benches, bus stops, fences, the areas of bridges, and who drew each outline. OpenStreetMap's query service would add lanes, taxi stands and the tags of buildings, but it refuses the owner's iPad (tried on 24 Dec) and this environment, and could not be tested. The table is in `docs/NEXT.md`. New landmark for this step: `jurong-east`, a public station on viaducts with malls and hospitals around it. The recordings with more layers are in `tests/places/full/`; the old ones stay beside that folder for the older ways of making a place.
+
+**Versions.** A third way of making a place (`formatVersion` 3), a fourth rule for doors, save version 8. Step 9 is merged and live, so games may have begun with way 2 and rule 3; those keep them. `tests/unit/sim/save/oldCities.test.ts` holds both to what they gave before this step.
+
 ### Task 2: What is not a building, and better guesses
 
 - [ ] **Step 1:** Failing tests on the named cases and on counts; Review Focus 3.

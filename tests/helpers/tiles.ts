@@ -1,6 +1,7 @@
 import { PbfWriter } from 'pbf';
 import { zxyToTileId } from 'pmtiles';
 import { type LatLon, tilesCovering } from '../../src/core/geo.ts';
+import { AREA_KINDS, MAP_THINGS } from '../../src/content/overtureKinds.ts';
 import type { RawFeatures } from '../../src/sim/place/raw.ts';
 import type { Fetcher } from '../../src/sim/place/source.ts';
 
@@ -186,11 +187,17 @@ export function filesFrom(raw: RawFeatures, centre: LatLon, radius: number, rele
       class: b.cls,
       '@name': b.name,
       building_id: b.partOf,
+      '@geometry_source': b.byMachine ? 'Google Open Buildings' : 'OpenStreetMap',
+      level: b.tier,
+      roof_shape: b.roof,
+      num_floors_underground: b.below,
     },
   });
   const water = raw.areas.filter((a) => a.cls === 'water');
-  const land = raw.areas.filter((a) => a.cls !== 'water');
-  const area = (a: RawFeatures['areas'][number]) => ({ type: 'polygon' as const, lines: a.rings, properties: { class: a.cls } });
+  const cover = raw.areas.filter((a) => a.cls.startsWith('cover-'));
+  const land = raw.areas.filter((a) => a.cls !== 'water' && !a.cls.startsWith('cover-'));
+  const tags = (tag: string | null | undefined, kind: string | undefined): string | undefined => (tag && kind ? JSON.stringify({ [tag]: kind }) : undefined);
+  const area = (a: RawFeatures['areas'][number]) => ({ type: 'polygon' as const, lines: a.rings, properties: { class: a.cls === 'water' ? (a.kind ?? 'water') : a.cls, level: a.tier, source_tags: tags(AREA_KINDS[a.cls], a.kind) } });
   return {
     [`tiles/${release}/buildings.pmtiles`]: place(14, {
       building: raw.buildings.filter((b) => b.partOf === undefined).map(building),
@@ -204,13 +211,21 @@ export function filesFrom(raw: RawFeatures, centre: LatLon, radius: number, rele
           subtype: r.subtype ?? 'road',
           class: r.cls,
           width_rules: r.width === undefined ? undefined : JSON.stringify([{ value: r.width }]),
-          road_flags: r.level === 'bridge' || r.level === 'tunnel' ? JSON.stringify([{ values: [`is_${r.level}`] }]) : undefined,
+          road_flags: r.level === 'bridge' || r.level === 'tunnel' ? JSON.stringify([{ values: [`is_${r.level}`, ...(r.bare ? ['is_abandoned'] : [])] }]) : undefined,
+          level_rules: r.tier === undefined ? undefined : JSON.stringify([{ value: r.tier }]),
+          subclass_rules: r.use === undefined ? undefined : JSON.stringify([{ value: r.use }]),
+          access_restrictions: r.oneWay === undefined ? undefined : JSON.stringify([{ access_type: 'denied', when: { heading: r.oneWay === 1 ? 'backward' : 'forward' } }]),
         },
       })),
     }),
     [`tiles/${release}/base.pmtiles`]: place(13, {
       water: water.map(area),
       land_use: land.map(area),
+      land_cover: cover.map((a) => ({ type: 'polygon', lines: a.rings, properties: { subtype: a.cls.slice('cover-'.length) } })),
+      infrastructure: [
+        ...(raw.things ?? []).map((t) => ({ type: 'point' as const, lines: [[[t.lon, t.lat]]] as [number, number][][], properties: { class: t.cls, source_tags: tags(MAP_THINGS[t.cls], t.kind) } })),
+        ...(raw.barriers ?? []).map((b) => ({ type: 'line' as const, lines: [b.pts], properties: { class: b.cls, subtype: 'barrier' } })),
+      ],
       land: raw.points.filter((p) => p.cls === 'tree').map((p) => ({ type: 'point', lines: [[[p.lon, p.lat]]], properties: { class: 'tree' } })),
     }),
     [`tiles/${release}/places.pmtiles`]: place(14, {

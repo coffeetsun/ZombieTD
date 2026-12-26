@@ -9,9 +9,20 @@ export const LANDMARKS = ['marina-bay-sands', 'shibuya-crossing', 'sapporo-stati
 export const THIN = ['lalibela', 'kansas-crossroads'] as const;
 /** The centre of a town of public housing in Singapore. */
 export const ESTATES = ['toa-payoh'] as const;
-export const RECORDED = [...LANDMARKS, ...THIN, ...ESTATES] as const;
+/** Around a station on viaducts, with malls, hospitals and footbridges: recorded with step 10. */
+export const VIADUCTS = ['jurong-east'] as const;
+/** Those that were recorded before step 10 as well, with less of the map. */
+export const BEFORE = [...LANDMARKS, ...THIN, ...ESTATES] as const;
+export const RECORDED = [...BEFORE, ...VIADUCTS] as const;
 export type Landmark = (typeof RECORDED)[number];
 
-export function landmark(name: Landmark): { centre: LatLon; radius: number; raw: RawFeatures } {
-  return JSON.parse(gunzipSync(readFileSync(new URL(`../places/${name}.raw.json.gz`, import.meta.url))).toString());
+export interface Recording {
+  centre: LatLon;
+  radius: number;
+  raw: RawFeatures;
 }
+const read = (file: string): Recording => JSON.parse(gunzipSync(readFileSync(new URL(`../places/${file}.raw.json.gz`, import.meta.url))).toString());
+
+export const landmark = (name: Landmark): Recording => read(`full/${name}`);
+/** The same as it was recorded for games from before step 10. */
+export const landmarkBefore = (name: (typeof BEFORE)[number]): Recording => read(name);
