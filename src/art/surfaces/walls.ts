@@ -1,4 +1,4 @@
-import { type FrontId, hasWideDoor, type StyleId, type WallPart } from '../../content/surfaces.ts';
+import { type FrontId, HALL_GLASS, hasWideDoor, type StyleId, type WallPart } from '../../content/surfaces.ts';
 import { balconyDoor, type Behind, boards, bricks, concrete, coolerBox, cornice, corrugated, doorIn, doorLamp, glass, type Paint, panels, pipe, plinth, render, shutter, slabLine, stone, tiling, washing, windowIn } from './parts.ts';
 import { DIM, type Ink, LIT, SIGN, TILE, type Tile } from './tile.ts';
 
@@ -940,4 +940,18 @@ export function shelves(t: Tile, x: number, y: number, w: number, h: number, bri
     }
     t.rect(x, j + 10, w, 1, ['metal', 3], DIM);
   }
+}
+
+/** A strip of glass as high as a hall. The rows that a high storey takes more than once are like those around them, so that it goes on without a seam. */
+export function drawHallGlass(t: Tile): void {
+  const { from, to } = HALL_GLASS;
+  t.fill(['concrete', 2]);
+  for (let x = from; x < to; x++) {
+    const i = x - from;
+    const edge = i < 3 || i >= to - from - 3;
+    const bar = i === 23 || i === 24;
+    if (edge || bar) t.rect(x, 0, 1, TILE, ['metal', edge && (i === 0 || i === to - from - 1) ? 0 : 1]);
+    else for (let y = 0; y < TILE; y++) t.dot(x, y, ['glass', i % 13 === 5 ? 3 : i % 13 < 4 ? 2 : 1], LIT);
+  }
+  for (const y of [36, 60, 84]) t.rect(from, y, to - from, 2, ['metal', 1]);
 }

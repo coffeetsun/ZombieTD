@@ -1,9 +1,9 @@
-import { CAR_BODIES, CAR_COLOURS, type PropKind } from '../../content/props.ts';
+import { CAR_BODIES, CAR_COLOURS, type PropKind, TREE_SHAPES } from '../../content/props.ts';
 import { area, centroid, contains, distanceToRing } from '../../core/poly.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
 import { copyAll, partOf, runAll, type Steps } from '../../core/steps.ts';
 import { type Door, DOORS_RULE, type DoorsRule, doorSteps, outsideOf } from '../building/doors.ts';
-import type { PlaceFile, Street } from '../place/shape.ts';
+import type { Building, PlaceFile, Street } from '../place/shape.ts';
 import { type Around, aroundOf, aroundSteps } from './around.ts';
 import { crossingSteps, KERB, PAVEMENT_WIDTH } from './ground.ts';
 import { isRoad, junctionSteps } from './junctions.ts';
@@ -50,6 +50,22 @@ const STREET_TREE_EVERY = 10;
 const LAWN = 17;
 const LAWN_TREES = 900;
 const SLOT = 6;
+/** Degrees from the equator within which palms grow. */
+const WARM = 26;
+/** Square metres of a roof that has more than a few coolers on it. */
+const LARGE_ROOF = 500;
+const PLANTED: ReadonlySet<Building['kind']> = new Set<Building['kind']>(['flats', 'office', 'hotel', 'mall', 'shop', 'hospital', 'industrial', 'supermarket', 'school', 'station', 'food']);
+/** Halls of one storey, or malls, with daylight from their roof. */
+const LIT_FROM_ABOVE: ReadonlySet<Building['kind']> = new Set<Building['kind']>(['industrial', 'supermarket', 'mall', 'station']);
+/** Roofs that people go up to, with something to keep them there. */
+const CLIMBED: ReadonlySet<Building['kind']> = new Set<Building['kind']>(['flats', 'office', 'hotel', 'hospital', 'school']);
+type Solid = ReturnType<typeof solidsOf>[number];
+/** A spot on a roof that has something on it, and how far round it that reaches. */
+interface Taken {
+  x: number;
+  z: number;
+  r: number;
+}
 const FILLED = { street: 0.45, lane: 0.25 } as const;
 const FROM_JUNCTION = 8.5;
 const FROM_CROSSING = 6;
@@ -297,7 +313,16 @@ class Maker {
   }
 
   private tree(x: number, z: number, luck: Rng, small = false): boolean {
-    return this.put({ kind: 'tree', x, z, y: 0, turn: luck.next() * Math.PI * 2, variant: luck.int(0, 2) + (small || luck.next() < 0.4 ? 3 : 0), blocks: 0.3 });
+    const turn = luck.next() * Math.PI * 2;
+    const shape = this.shapeOf(luck.int(0, 2), this.rng.fork('shape', Math.round(x * 10), Math.round(z * 10)).next());
+    return this.put({ kind: 'tree', x, z, y: 0, turn, variant: shape + (small || luck.next() < 0.4 ? TREE_SHAPES.length : 0), blocks: 0.3 });
+  }
+
+  /** What grows there: one of the first three shapes, or something that suits how warm it is. */
+  private shapeOf(first: number, luck: number): number {
+    const named = (name: (typeof TREE_SHAPES)[number]): number => TREE_SHAPES.indexOf(name);
+    if (Math.abs(this.place.centre.lat) < WARM) return luck < 0.35 && first !== named('needle') ? first : luck < 0.65 ? named('spreading') : luck < 0.86 ? named('palm') : named('twin');
+    return luck < 0.55 ? first : luck < 0.7 ? named('column') : luck < 0.86 ? named('twin') : named('spreading');
   }
 
   *treesOnMap(): Steps<void> {
@@ -316,7 +341,8 @@ class Maker {
       const luck = this.rng.fork('street trees', i);
       // Some streets have them and some do not.
       if (luck.next() > (s.cls === 'main' ? 0.85 : 0.35)) continue;
-      const kind = luck.int(0, 2);
+      // One kind for all of a street.
+      const kind = this.shapeOf(luck.int(0, 2), this.rng.fork('shape of street', i).next());
       for (const side of [1, -1]) {
         yield this.now;
         along(s.pts, STREET_TREE_EVERY / 2, STREET_TREE_EVERY, (x, z, dx, dz) => {
@@ -324,7 +350,7 @@ class Maker {
           const [px, pz] = [x - dz * off, z + dx * off];
           const [turn, gone] = [luck.next() * 6.28, luck.next()];
           if (gone < 0.15 || !this.roomBehind(px, pz, -dz * side, dx * side) || this.around.roofAt(px - dz * side * 2.2, pz + dx * side * 2.2) > 0) return;
-          this.put({ kind: 'tree', x: px, z: pz, y: 0, turn, variant: kind + 3, blocks: 0.3 });
+          this.put({ kind: 'tree', x: px, z: pz, y: 0, turn, variant: kind + TREE_SHAPES.length, blocks: 0.3 });
         });
       }
     }
@@ -507,6 +533,83 @@ class Maker {
         here.push({ x, z, r });
         this.props.push({ kind, x, z, y: top.height, turn: turn + (luck.next() < 0.5 ? Math.PI / 2 : 0), variant: luck.int(0, 2), blocks: 0, building });
         n++;
+      }
+    }
+    const before = new Map<number, Taken[]>();
+    for (const p of this.props) {
+      if (p.building === undefined) continue;
+      const own = before.get(p.building);
+      const spot = { x: p.x, z: p.z, r: p.kind === 'tank' ? 1.5 : 0.9 };
+      if (own) own.push(spot);
+      else before.set(p.building, [spot]);
+    }
+    for (const [building, b] of this.place.buildings.entries()) {
+      if (!PLANTED.has(b.kind)) continue;
+      yield* this.pause(6);
+      const solids = solidsOf(b);
+      for (const [n, solid] of solids.entries()) this.plant(b, building, solid, n, solids.filter((o) => o.height > solid.height), before.get(building) ?? []);
+    }
+  }
+
+  /** What a large flat roof has besides: plant in rows with ducts between them, hatches, skylights over halls, and a railing where people go up. */
+  private plant(b: Building, building: number, roof: Solid, n: number, over: readonly Solid[], taken: readonly Taken[]): void {
+    const ring = roof.rings[0] ?? [];
+    const size = Math.abs(area(ring));
+    if (size < LARGE_ROOF || roof.height < 4) return;
+    const luck = this.rng.fork('large roof', b.id, n);
+    const stairs = stairSpot(roof.rings, createRng(this.seed).fork('dress', b.id).fork('stairs'));
+    const here: Taken[] = [...(stairs ? [{ ...stairs, r: 2.6 }] : []), ...taken];
+    const turn = lie(ring);
+    const [c, s] = [Math.cos(turn), Math.sin(turn)];
+    const box = boxOf(ring);
+    const covered = (x: number, z: number, r: number): boolean => over.some((o) => contains(o.rings, x, z) || o.rings.some((e) => distanceToRing(e, x, z) < r));
+    const put = (kind: PropKind, x: number, z: number, r: number, way = turn): boolean => {
+      if (here.some((h) => Math.hypot(h.x - x, h.z - z) < h.r + r)) return false;
+      if (!contains(roof.rings, x, z) || roof.rings.some((e) => distanceToRing(e, x, z) < r + 0.7) || covered(x, z, r + 0.4)) return false;
+      here.push({ x, z, r });
+      this.props.push({ kind, x, z, y: roof.height, turn: way, variant: 0, blocks: 0, building });
+      return true;
+    };
+    const somewhere = (): [number, number] => [box[0] + (box[2] - box[0]) * luck.next(), box[1] + (box[3] - box[1]) * luck.next()];
+    // Skylights first: they lie in straight rows, over the hall under them.
+    if (LIT_FROM_ABOVE.has(b.kind)) {
+      const middle = centroid(ring);
+      const each = Math.max(5.5, Math.sqrt(size / 26));
+      for (let i = -5; i <= 5; i++) for (let k = -5; k <= 5; k++) put('skylight', middle.x + i * each * c - k * each * s, middle.z + i * each * s + k * each * c, 1.7);
+    }
+    const rows = Math.min(5, 1 + Math.floor(size / 1100));
+    for (let row = 0; row < rows; row++) {
+      for (let tries = 0; tries < 12; tries++) {
+        const [x, z] = somewhere();
+        if (!put('plant', x, z, 1.7)) continue;
+        const more = luck.int(1, 3);
+        for (let k = 1; k <= more; k++) put('plant', x - s * 3.5 * k, z + c * 3.5 * k, 1.7);
+        // Air goes from them to where it is wanted.
+        for (let k = 0; k < 3; k++) if (!put('duct', x + c * (3.4 + k * 3), z + s * (3.4 + k * 3), 1.49)) break;
+        break;
+      }
+    }
+    for (let k = 0, tries = 0; k < Math.min(3, 1 + size / 2500) && tries < 12; tries++) if (put('hatch', ...somewhere(), 0.8)) k++;
+    // And small things all over what is left.
+    for (let k = 0, tries = 0; k < Math.min(26, size / 140) && tries < 60; tries++) {
+      const cooler = luck.next() < 0.45;
+      if (put(cooler ? 'acUnit' : 'vent', ...somewhere(), cooler ? 0.9 : 0.5, turn + (luck.next() < 0.5 ? Math.PI / 2 : 0))) k++;
+    }
+    if (!CLIMBED.has(b.kind) || luck.next() > 0.6) return;
+    for (let i = 0; i < ring.length / 2; i++) {
+      const [ax, az] = [ring[i * 2] as number, ring[i * 2 + 1] as number];
+      const [bx, bz] = [ring[(i * 2 + 2) % ring.length] as number, ring[(i * 2 + 3) % ring.length] as number];
+      const long = Math.hypot(bx - ax, bz - az);
+      const [dx, dz] = [(bx - ax) / long, (bz - az) / long];
+      const pieces = Math.floor((long - 0.9) / RAILING);
+      for (let k = 0; k < pieces; k++) {
+        const along = long / 2 + (k - (pieces - 1) / 2) * RAILING;
+        for (const side of [1, -1]) {
+          const [x, z] = [ax + dx * along - dz * 0.4 * side, az + dz * along + dx * 0.4 * side];
+          if (!contains(roof.rings, x, z) || covered(x, z, 0.3)) continue;
+          this.props.push({ kind: 'railing', x, z, y: roof.height, turn: Math.atan2(dz, dx), variant: 0, blocks: 0, building });
+          break;
+        }
       }
     }
   }

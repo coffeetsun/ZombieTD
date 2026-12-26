@@ -81,7 +81,7 @@ export const GROUNDS = [
 export type GroundId = (typeof GROUNDS)[number];
 
 /** Pictures for the things in the streets. Each holds many small ones, or a shape with nothing around it. */
-export const THINGS = ['car', 'leaf', 'needle', 'bark', 'things', 'cards', 'blades'] as const;
+export const THINGS = ['car', 'leaf', 'needle', 'bark', 'things', 'cards', 'blades', 'roofs'] as const;
 export type ThingId = (typeof THINGS)[number];
 
 /** Doors that a style or a front does not have a picture of its own for. `front-glass-single` counts as a front. */
@@ -98,7 +98,10 @@ export const DOOR_BOX: Partial<Record<DoorId, { from: number; to: number; top: n
   'door-slide-three': { from: 0, to: 96, top: 8 },
 };
 
-export type SurfaceId = `${StyleId}-${WallPart}` | `${FrontId}-open` | `${FrontId}-shut` | DoorId | GroundId | ThingId;
+/** A strip of glass as high as a hall of one room, cut out of its own tile: around it is the plain wall of its building, from `from` to `to`. */
+export const HALL_GLASS = { id: 'hall-glass', from: 24, to: 72 } as const;
+
+export type SurfaceId = typeof HALL_GLASS.id | `${StyleId}-${WallPart}` | `${FrontId}-open` | `${FrontId}-shut` | DoorId | GroundId | ThingId;
 
 /** Every tile, in the order of its layers. */
 export const SURFACES: readonly SurfaceId[] = [
@@ -107,6 +110,7 @@ export const SURFACES: readonly SurfaceId[] = [
   ...DOORS,
   ...GROUNDS,
   ...THINGS,
+  HALL_GLASS.id,
 ];
 
 const LAYERS = new Map(SURFACES.map((id, i) => [id, i]));

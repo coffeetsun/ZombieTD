@@ -42,12 +42,18 @@ function floorsIn(height: number, kind: Kind, ground: number | null): number {
   return ground === null ? Math.max(1, Math.round(height / storey)) : 1 + Math.max(0, Math.round((height - ground) / storey));
 }
 
-/** What the map says about height, turned into floors. Null when it says nothing. */
-function known(d: Draft, kind: Kind): Standing | null {
-  const { storey } = KIND_TABLE[kind];
+/** Metres that no floor is higher or lower than, whatever the map says: a tower with one floor was only never counted. */
+const [LOFTY, LOW_FLOOR, HIGHEST_HALL] = [8.5, 2.2, 45];
+/** Whether the map's floors and its height can both be true. */
+const agree = (height: number, floors: number, tallRoom: boolean): boolean => height / floors <= (tallRoom ? HIGHEST_HALL : LOFTY) && height / floors >= LOW_FLOOR;
+
+/** What the map says about height, turned into floors. Null when it says nothing. `careful` is the second way of making a place. */
+function known(d: Draft, kind: Kind, careful: boolean): Standing | null {
+  const { storey, tallRoom } = KIND_TABLE[kind];
   const ground = groundOf(d, kind);
   if (d.realHeight !== undefined) {
-    const count = d.realFloors ?? floorsIn(d.realHeight, kind, ground);
+    const said = d.realFloors !== undefined && (!careful || agree(d.realHeight, d.realFloors, tallRoom)) ? d.realFloors : null;
+    const count = said ?? (careful && d.realHeight > HIGHEST_HALL ? Math.max(1, Math.round(d.realHeight / storey)) : floorsIn(d.realHeight, kind, ground));
     return { height: cents(d.realHeight) / 100, heightFrom: 'real', floors: split(d.realHeight, count, ground) };
   }
   if (d.realFloors !== undefined) {
@@ -89,7 +95,7 @@ export function standAll(drafts: readonly Draft[], rng: Rng, guess?: Guess): Sta
   const near = createNear<Neighbour & { kind: Kind }>(NEIGHBOURHOOD);
   const kindOf = (d: Draft): Kind => d.kind ?? 'misc';
   const first = drafts.map((d) => {
-    const standing = known(d, kindOf(d));
+    const standing = known(d, kindOf(d), guess !== undefined);
     if (standing) near.add({ area: d.area, height: standing.height, kind: kindOf(d) }, d.x, d.z);
     return standing;
   });

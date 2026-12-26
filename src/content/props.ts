@@ -1,6 +1,12 @@
 /** What stands in the streets and on the roofs. */
-export const PROP_KINDS = ['lamp', 'tree', 'bush', 'car', 'bin', 'bench', 'busStop', 'bicycle', 'hydrant', 'bollard', 'vending', 'tank', 'acUnit', 'vent', 'railing'] as const;
+export const PROP_KINDS = ['lamp', 'tree', 'bush', 'car', 'bin', 'bench', 'busStop', 'bicycle', 'hydrant', 'bollard', 'vending', 'tank', 'acUnit', 'vent', 'railing', 'plant', 'hatch', 'skylight', 'duct'] as const;
 export type PropKind = (typeof PROP_KINDS)[number];
+
+/** Shapes of trees. A tree's variant is the place of its shape in this list, and as many again for a small one. Add at the end. */
+export const TREE_SHAPES = ['round', 'needle', 'broad', 'column', 'spreading', 'twin', 'palm'] as const;
+
+/** Whether somebody left the lights of a parked car on, or sits in it: the same cars each time, and few of them. */
+export const hasLights = ({ x, z }: { x: number; z: number }): boolean => Math.abs(Math.round(x * 37 + z * 101)) % 11 === 0;
 
 /** Body shapes of cars, in metres. Every car fits in 4.4 by 1.8. `hood` and `boot` are how long the parts before and behind the cabin are. */
 export const CAR_BODIES = [

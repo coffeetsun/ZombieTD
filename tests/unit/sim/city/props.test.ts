@@ -147,7 +147,7 @@ test('large flat roofs carry tanks and boxes, inside their edge, and know their 
   for (const q of up) {
     expect(q.y).toBe(21);
     expect(q.building).toBe(0);
-    expect(Math.min(q.x, q.z, 30 - q.x, 30 - q.z)).toBeGreaterThan(0.8);
+    expect(Math.min(q.x, q.z, 30 - q.x, 30 - q.z)).toBeGreaterThan(q.kind === 'railing' ? 0.35 : 0.8);
   }
 });
 

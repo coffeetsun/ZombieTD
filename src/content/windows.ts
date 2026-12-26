@@ -126,4 +126,5 @@ export const WINDOWS: Partial<Record<SurfaceId, readonly (readonly [x: number, y
   'flats-tiled-single': [[14, 31, 15, 60]],
   'flats-shophouse-single': [[74, 38, 12, 24]],
   'police-single': [[12, 32, 16, 36]],
+  'hall-glass': [[27, 0, 42, 96]],
 };

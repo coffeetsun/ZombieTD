@@ -7,7 +7,7 @@ import type { Frame } from './frame.ts';
 import type { FloorPlan, Room } from './plan.ts';
 import type { Glass } from './windows.ts';
 
-/** A window as the sun sees it: its ends on the wall, its height over the floor, and how steep the sun has to stand to look over what is across the street. */
+/** A pane as the sun sees it: its ends on the wall, its height over the floor, and how steep the sun has to stand to look over what is across the street. */
 export interface Pane {
   ax: number;
   az: number;
@@ -20,7 +20,7 @@ export interface Pane {
 }
 
 /**
- * Whether the sun shines through a window onto a spot of the floor behind it. `toSun` is the way to it. The shader of
+ * Whether the sun shines through a pane onto a spot of the floor behind it. `toSun` is the way to it. The shader of
  * the light on floors has the same rule: change both or neither.
  */
 export function sunOn(p: Pane, x: number, z: number, [sx, sy, sz]: readonly [number, number, number]): boolean {
@@ -39,7 +39,7 @@ export function sunOn(p: Pane, x: number, z: number, [sx, sy, sz]: readonly [num
 
 /** Metres: as far as another house matters, and as far into a room as the light is laid out. Further in it is faint. */
 const [ACROSS, DEEP] = [70, 5.5];
-/** The same to both sides of a window. */
+/** The same to both sides of a pane. */
 const ASIDE = 3.5;
 /** Square metres. */
 const SLIVER = 0.25;
@@ -58,7 +58,7 @@ const boxesOf = (place: PlaceFile): NonNullable<ReturnType<typeof boxes.get>> =>
   return made;
 };
 
-/** How steep one looks up from a window, straight out, to see the sky over what stands there. */
+/** How steep one looks up from a pane, straight out, to see the sky over what stands there. */
 export function horizonOf(place: PlaceFile, building: number, g: Pick<Glass, 'ax' | 'az' | 'bx' | 'bz' | 'low' | 'high'>, base: number, near?: readonly number[]): number {
   const [x, z] = [(g.ax + g.bx) / 2, (g.az + g.bz) / 2];
   const long = Math.hypot(g.bx - g.ax, g.bz - g.az) || 1;
@@ -87,11 +87,11 @@ export function horizonOf(place: PlaceFile, building: number, g: Pick<Glass, 'ax
   return steep;
 }
 
-/** The floor behind every window, as triangles: for each corner its spot, its room and the window that it is asked about. */
+/** The floor behind every pane, as triangles: for each corner its spot, its room and the pane that it is asked about. */
 export interface Sunspots {
   at: Float32Array;
   room: Uint16Array;
-  /** Six numbers for each window that has any: its ends, and its lower and upper edge; then its horizon. */
+  /** Six numbers for each pane that has any: its ends, and its lower and upper edge; then its horizon. */
   panes: Float32Array;
   /** For each corner which of them. */
   pane: Uint16Array;

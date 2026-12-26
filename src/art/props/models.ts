@@ -1,14 +1,14 @@
-import { CAR_BODIES, type PropKind } from '../../content/props.ts';
+import { CAR_BODIES, type PropKind, TREE_SHAPES } from '../../content/props.ts';
 import { type SurfaceId, tileIndex } from '../../content/surfaces.ts';
 import type { Colour } from '../../core/colour.ts';
 import { createRng } from '../../core/rng.ts';
 import { type Brush, MeshBuilder, type MeshData, plain, type Point, SURFACE } from '../../sim/city/mesh.ts';
-import { CAR_AT, CARD_AT, type Region, THING_AT } from './pictures.ts';
+import { CAR_AT, CARD_AT, type Region, ROOF_AT, THING_AT } from './pictures.ts';
 
 /** Models stand on the ground at their middle and face along x. z is to their right. Metres. */
 
 /** Which of a kind's models a variant uses, and how many models there are. */
-export const MODELS: Record<PropKind, number> = { lamp: 1, tree: 3, bush: 1, car: CAR_BODIES.length, bin: 1, bench: 1, busStop: 1, bicycle: 1, hydrant: 1, bollard: 1, vending: 1, tank: 2, acUnit: 1, vent: 1, railing: 1 };
+export const MODELS: Record<PropKind, number> = { lamp: 1, tree: TREE_SHAPES.length, bush: 1, car: CAR_BODIES.length, bin: 1, bench: 1, busStop: 1, bicycle: 1, hydrant: 1, bollard: 1, vending: 1, tank: 2, acUnit: 1, vent: 1, railing: 1, plant: 1, hatch: 1, skylight: 1, duct: 1 };
 
 const WHITE: Colour = [255, 255, 255];
 
@@ -99,16 +99,21 @@ function lamp(): MeshData {
 }
 
 /** How each kind of tree is built: its trunk, and a crown of so many cards around a middle. */
-const TREES = [
-  { trunk: 2.3, thick: 0.17, middle: 4.4, wide: 2.0, high: 1.9, cards: 13, size: 2.5, tile: 'leaf' },
-  { trunk: 1.5, thick: 0.13, middle: 4.4, wide: 1.05, high: 3.0, cards: 13, size: 1.9, tile: 'needle' },
-  { trunk: 2.6, thick: 0.2, middle: 4.5, wide: 2.6, high: 1.3, cards: 15, size: 2.5, tile: 'leaf' },
-] as const;
+const TREES = {
+  round: { trunk: 2.3, thick: 0.17, middle: 4.4, wide: 2.0, high: 1.9, cards: 13, size: 2.5, tile: 'leaf' },
+  needle: { trunk: 1.5, thick: 0.13, middle: 4.4, wide: 1.05, high: 3.0, cards: 13, size: 1.9, tile: 'needle' },
+  broad: { trunk: 2.6, thick: 0.2, middle: 4.5, wide: 2.6, high: 1.3, cards: 15, size: 2.5, tile: 'leaf' },
+  column: { trunk: 1.1, thick: 0.13, middle: 4.3, wide: 0.75, high: 3.6, cards: 14, size: 1.55, tile: 'leaf' },
+  spreading: { trunk: 3.1, thick: 0.24, middle: 4.9, wide: 4.1, high: 0.85, cards: 19, size: 2.6, tile: 'leaf' },
+} as const;
 
 const BARK: Colour = [196, 206, 214];
 
 function tree(which: number): MeshData {
-  const { trunk, thick, middle, wide, high, cards, size, tile } = TREES[which] as (typeof TREES)[number];
+  const shape = TREE_SHAPES[which] as (typeof TREE_SHAPES)[number];
+  if (shape === 'palm') return palm();
+  if (shape === 'twin') return twin();
+  const { trunk, thick, middle, wide, high, cards, size, tile } = TREES[shape];
   const s = new Shape('bark');
   s.round(0, 0, 0, trunk + 0.8, thick, thick * 0.6, 5, { region: [0, 0, 20, 96], tint: BARK }, null);
   for (const [a, up] of [[0.6, 0.5], [2.9, 0.9], [4.8, 0.2]] as const) {
@@ -122,8 +127,97 @@ function tree(which: number): MeshData {
   return s.done();
 }
 
+/** A stem from one spot to another, seen from all sides. */
+function stem(s: Shape, from: Point, to: Point, r0: number, r1: number): void {
+  const ring = ([x, y, z]: Point, r: number, i: number): Point => [x + r * Math.cos((i * 2 * Math.PI) / 5), y, z + r * Math.sin((i * 2 * Math.PI) / 5)];
+  for (let i = 0; i < 5; i++) {
+    const a = ((i + 0.5) * 2 * Math.PI) / 5;
+    s.quad([ring(to, r1, i + 1), ring(to, r1, i), ring(from, r0, i), ring(from, r0, i + 1)], [Math.cos(a), 0, Math.sin(a)], { region: [0, 0, 20, 96], tint: BARK });
+  }
+}
+
+/** A stem that parts in two, each with a crown of its own, one higher than the other. */
+function twin(): MeshData {
+  const s = new Shape('bark');
+  const fork: Point = [0.05, 1.5, 0];
+  stem(s, [0, 0, 0], fork, 0.19, 0.15);
+  stem(s, fork, [0.75, 3.7, 0.2], 0.13, 0.07);
+  stem(s, fork, [-0.65, 4.9, -0.25], 0.13, 0.06);
+  s.use('leaf', true);
+  crown(s, 3.8, 1.35, 1.25, 9, 2.0, 11, [1.0, 0.25]);
+  crown(s, 5.2, 1.3, 1.5, 9, 2.0, 12, [-0.95, -0.3]);
+  return s.done();
+}
+
+/** A bare stem that leans a little, and long leaves that rise from its top and hang down. */
+function palm(): MeshData {
+  const s = new Shape('bark');
+  const top: Point = [0.55, 6.1, 0.1];
+  stem(s, [0, 0, 0], [0.12, 3, 0], 0.17, 0.12);
+  stem(s, [0.12, 3, 0], top, 0.12, 0.1);
+  s.use('cards', true);
+  const luck = createRng(77);
+  const [x, y, w, h] = CARD_AT.frond;
+  for (let n = 0; n < 13; n++) {
+    const a = n * 2.39996;
+    const [dx, dz] = [Math.cos(a), Math.sin(a)];
+    // The young ones in the middle stand up, the old ones hang.
+    const rise = 1.1 - (n / 12) * 1.5 + luck.next() * 0.15;
+    const at = (out: number, up: number, side: number): Point => [top[0] + dx * out - dz * side, top[1] + up - Math.abs(side) * 0.25, top[2] + dz * out + dx * side];
+    const [mid, end] = [[1.35, rise * 0.75], [2.55, rise * 0.75 - 1.05]] as const;
+    const shade = 200 + Math.round((1 - n / 12) * 55);
+    const skin = (from: number): Skin => ({ region: [x + from, y, w / 2, h], tint: [shade, shade, shade], painted: true });
+    const first = s.mesh.corners;
+    s.quad([at(0, 0, -0.35), at(mid[0], mid[1], -0.4), at(mid[0], mid[1], 0.4), at(0, 0, 0.35)], [0, 1, 0], skin(0));
+    s.quad([at(mid[0], mid[1], -0.4), at(end[0], end[1], -0.35), at(end[0], end[1], 0.35), at(mid[0], mid[1], 0.4)], [0, 1, 0], skin(w / 2));
+    for (let k = first; k < s.mesh.corners; k++) s.mesh.lean(k, [dx * 0.5, 0.85, dz * 0.5]);
+  }
+  return s.done();
+}
+
+/** A large box that cools or airs a building, 3 m long, on feet, with two fans in its top. */
+function plant(): MeshData {
+  const s = new Shape('roofs');
+  const [low, high] = [0.18, 1.62];
+  for (const x of [-1.3, 1.18]) for (const z of [-0.7, 0.58]) s.box([x, 0, z], [x + 0.12, low, z + 0.12], { region: ROOF_AT.duct, tint: [120, 124, 130] });
+  for (const side of [1, -1]) {
+    const z = 0.78 * side;
+    s.quad([[-1.5 * side, high, z], [0, high, z], [0, low, z], [-1.5 * side, low, z]], [0, 0, side], { region: ROOF_AT.louvres });
+    s.quad([[0, high, z], [1.5 * side, high, z], [1.5 * side, low, z], [0, low, z]], [0, 0, side], { region: ROOF_AT.panels });
+    s.quad([[1.5 * side, high, 0.78 * side], [1.5 * side, high, -0.78 * side], [1.5 * side, low, -0.78 * side], [1.5 * side, low, 0.78 * side]], [side, 0, 0], { region: ROOF_AT.end });
+  }
+  s.quad([[-1.5, high, -0.78], [1.5, high, -0.78], [1.5, high, 0.78], [-1.5, high, 0.78]], [0, 1, 0], { region: [52, 78, 18, 12], tint: [214, 218, 220] });
+  for (const x of [-0.72, 0.72]) {
+    s.round(x, 0, high, high + 0.22, 0.6, 0.58, 8, { region: ROOF_AT.duct }, null);
+    s.quad([[x - 0.42, high + 0.2, -0.42], [x + 0.42, high + 0.2, -0.42], [x + 0.42, high + 0.2, 0.42], [x - 0.42, high + 0.2, 0.42]], [0, 1, 0], { region: ROOF_AT.fan });
+  }
+  return s.done();
+}
+
+/** A pitched lantern of glass on an upstand, 3 m long. */
+function skylight(): MeshData {
+  const s = new Shape('roofs');
+  s.box([-1.5, 0, -0.8], [1.5, 0.32, 0.8], { region: ROOF_AT.duct, tint: [196, 200, 204] });
+  for (const side of [1, -1]) {
+    for (let n = 0; n < 5; n++) {
+      const [a, b] = [-1.45 + n * 0.58, -1.45 + (n + 1) * 0.58];
+      s.quad([[a, 0.78, 0], [b, 0.78, 0], [b, 0.32, 0.76 * side], [a, 0.32, 0.76 * side]], [0, 1, side], { region: ROOF_AT.pane });
+    }
+    s.outline([[1.45 * side, 0.78, 0], [1.45 * side, 0.32, 0.76], [1.45 * side, 0.32, -0.76]], [side, 0, 0], (p) => [(87 + p[2] * 10) / 96, (74 - (p[1] - 0.32) * 40) / 96]);
+  }
+  return s.done();
+}
+
+/** 3 m of duct on low feet. */
+function duct(): MeshData {
+  const s = new Shape('roofs');
+  for (const x of [-1.2, 1.1]) s.box([x, 0, -0.26], [x + 0.1, 0.24, 0.26], { region: [52, 92, 4, 1] });
+  for (const [a, b] of [[-1.5, 0], [0, 1.5]] as const) s.box([a, 0.24, -0.32], [b, 0.8, 0.32], { region: ROOF_AT.duct }, { region: ROOF_AT.duct, tint: [226, 230, 232] });
+  return s.done();
+}
+
 /** Cards of leaves on an egg around the middle. Their light is that of the egg, so the crown looks round and not like paper. */
-function crown(s: Shape, middle: number, wide: number, high: number, cards: number, size: number, salt: number): void {
+function crown(s: Shape, middle: number, wide: number, high: number, cards: number, size: number, salt: number, [ox, oz]: readonly [number, number] = [0, 0]): void {
   const luck = createRng(40 + salt);
   for (let n = 0; n < cards; n++) {
     // Spread evenly over the egg, from its top down.
@@ -131,7 +225,7 @@ function crown(s: Shape, middle: number, wide: number, high: number, cards: numb
     const r = Math.sqrt(Math.max(0, 1 - y * y));
     const a = n * 2.39996 + luck.next() * 0.5;
     const out: Point = [Math.cos(a) * r, y, Math.sin(a) * r];
-    const at: Point = [out[0] * wide * 0.62, middle + y * high * 0.72, out[2] * wide * 0.62];
+    const at: Point = [ox + out[0] * wide * 0.62, middle + y * high * 0.72, oz + out[2] * wide * 0.62];
     // The card leans half way between lying on the egg and standing up.
     const lean: Point = [out[0], (out[1] * 0.75 + 0.25) * Math.min(1, wide / high), out[2]];
     const long = Math.hypot(...lean) || 1;
@@ -297,6 +391,14 @@ function make(kind: PropKind, which: number): MeshData {
       return new Shape('things').round(0, 0, 0, 0.62, 0.13, 0.12, 6, { region: THING_AT.hydrant }, null).round(0, 0, 0.62, 0.76, 0.14, 0.04, 6, { region: [83, 14, 4, 4] }).box([-0.05, 0.36, -0.22], [0.05, 0.48, 0.22], { region: [83, 14, 4, 4] }).done();
     case 'bollard':
       return new Shape('things').round(0, 0, 0, 0.8, 0.06, 0.06, 6, { region: THING_AT.steel, tint: [120, 124, 130] }).round(0, 0, 0.58, 0.68, 0.066, 0.066, 6, PALE, null).done();
+    case 'plant':
+      return plant();
+    case 'skylight':
+      return skylight();
+    case 'duct':
+      return duct();
+    case 'hatch':
+      return new Shape('things').box([-0.5, 0, -0.45], [0.5, 0.4, 0.45], { region: THING_AT.steel, tint: [176, 182, 188] }, { region: THING_AT.white, tint: [186, 190, 192] }).box([-0.54, 0.4, -0.49], [0.54, 0.47, 0.49], STEEL, { region: THING_AT.white, tint: [206, 208, 206] }).box([-0.12, 0.47, 0.3], [0.12, 0.52, 0.36], BLACK).done();
     case 'vent':
       return new Shape('things').round(0, 0, 0, 0.55, 0.12, 0.12, 6, STEEL, null).round(0, 0, 0.5, 0.78, 0.24, 0.18, 7, { region: THING_AT.steel, tint: [196, 200, 204] }).done();
   }

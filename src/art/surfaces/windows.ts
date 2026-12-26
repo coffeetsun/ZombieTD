@@ -1,4 +1,4 @@
-import { DOORS, FRONTS, leavesOf, STYLES, type SurfaceId, WALL_PARTS } from '../../content/surfaces.ts';
+import { DOORS, FRONTS, HALL_GLASS, leavesOf, STYLES, type SurfaceId, WALL_PARTS } from '../../content/surfaces.ts';
 import { drawTile, TILE } from './index.ts';
 
 export type Pane = readonly [x: number, y: number, w: number, h: number];
@@ -13,6 +13,7 @@ export const WALL_TILES: readonly SurfaceId[] = [
   ...STYLES.flatMap((s) => WALL_PARTS.filter((p) => p !== 'top' && p !== 'blank').map((p): SurfaceId => `${s}-${p}`)),
   ...FRONTS.flatMap((f): SurfaceId[] => [`${f}-open`, `${f}-shut`]),
   ...DOORS.filter((d) => d !== 'door-back' && d !== 'door-bay'),
+  HALL_GLASS.id,
 ];
 const doorIn = (id: SurfaceId): boolean => id.endsWith('-door') || id.endsWith('-shut') || (DOORS as readonly string[]).includes(id);
 

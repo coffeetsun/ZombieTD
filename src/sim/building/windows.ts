@@ -1,4 +1,4 @@
-import { SURFACES } from '../../content/surfaces.ts';
+import { HALL_GLASS, SURFACES } from '../../content/surfaces.ts';
 import { WINDOWS } from '../../content/windows.ts';
 import type { FacadePiece } from '../city/buildings.ts';
 import { tileIn } from '../city/facades.ts';
@@ -76,7 +76,7 @@ export function windowsOn(pieces: readonly FacadePiece[], w: Pick<Wall, 'ax' | '
           const ends = [bay * 3 + x / TEXELS, bay * 3 + (x + wide) / TEXELS].map((v) => from + (v - u(from)) / slope);
           const [a, b] = [Math.max(from, Math.min(...ends)), Math.min(to, Math.max(...ends))];
           const [y0, y1] = [Math.max(base + FLOOR, foot + (96 - y - high) / TEXELS), Math.min(top - 0.05, foot + Math.min(tall, (96 - y) / TEXELS))];
-          if (b - a >= LEAST && y1 - y0 >= LEAST) out.push({ from: a, to: b, low: y0, high: y1, kind: 'glass', seen: [bay, storey, brush.walls[1]] });
+          if (b - a >= LEAST && y1 - y0 >= LEAST) out.push({ from: a, to: b, low: y0, high: y1, kind: 'glass', seen: [bay, SURFACES[tile] === HALL_GLASS.id ? 1 : storey, brush.walls[1]] });
         }
       }
     }

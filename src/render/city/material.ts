@@ -1,6 +1,6 @@
 import { POOL_CELL } from '../../sim/building/pools.ts';
 import * as THREE from 'three';
-import { DOOR_BOX, type DoorId, FRONTS, hasWideDoor, insideIndex, STYLES, tileIndex } from '../../content/surfaces.ts';
+import { DOOR_BOX, type DoorId, FRONTS, HALL_GLASS, hasWideDoor, insideIndex, STYLES, tileIndex } from '../../content/surfaces.ts';
 import { CUT, FLOOR, SURFACE } from '../../sim/city/mesh.ts';
 import type { LandUse } from '../../sim/city/landUse.ts';
 import { type Stack, tileStack } from './tiles.ts';
@@ -215,6 +215,12 @@ const WALL = `
     else if (shut || bay < 0 || bay >= bays || storey >= count) layer = vTiles.w;
     else if (storey == 0 && above == 1 && vTiles.x != vTiles.y) layer = vTiles.x;
     else if (luck(ivec3(own, bay, storey)) < (vMore.y == vTiles.w ? 0.5 : 0.03 + 0.12 * luck(ivec3(own, 0, 99)))) layer = vMore.y;
+    if (layer == ${tileIndex(HALL_GLASS.id)}) {
+      // One strip of glass for all of the hall, with one light behind it.
+      float x = vUvs.x * 32.0 - float(bay) * 96.0;
+      if (x < ${glsl(HALL_GLASS.from)} || x >= ${glsl(HALL_GLASS.to)}) layer = vTiles.w;
+      storey = 1;
+    }
     vec2 smoothly = vec2(vUvs.x, -vAt.y) * 32.0;
     surface = texelOf(vec2(vUvs.x * 32.0, row), dFdx(smoothly), dFdy(smoothly), float(layer));
     ${LAMP_BEHIND}
@@ -457,6 +463,8 @@ const THING = `
       float own = smoothstep(0.02, 0.2, surface.a);
       vPaintNow = mix(vPaintNow, vec3(1.0), own);
       shine += surface.rgb * max(surface.a * 2.0 - 1.0, 0.0) * uNight * 1.5;
+      // The lamps of a car that somebody left on.
+      shine += surface.rgb * vLamps * smoothstep(0.27, 0.32, surface.a) * uNight * 2.2;
     }
     if (vMore.x == 1) surface.rgb *= vPaintNow;
   }`;
@@ -465,10 +473,11 @@ export function propMaterial(radius: number, light: Light, levels: THREE.DataTex
   const material = cityMaterial(radius, light, 'props', `vec3 vPaintNow = vPaint;\n${THING}`, (shader) => {
     shader.uniforms.uLevels = { value: levels };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 paint;\nattribute float standsOn;\nuniform highp sampler2D uLevels;\nflat varying vec3 vPaint;')
+      .replace('#include <common>', '#include <common>\nattribute vec4 paint;\nattribute float standsOn;\nuniform highp sampler2D uLevels;\nflat varying vec3 vPaint;\nflat varying float vLamps;')
       .replace(
         '//cut',
         `vPaint = pow(paint.rgb / 255.0, vec3(2.2));
+        vLamps = paint.a / 255.0;
         // What stands on the roof of a building that is cut down is gone with it.
         if (standsOn > -0.5) {
           int which = int(standsOn + 0.5);
@@ -478,7 +487,7 @@ export function propMaterial(radius: number, light: Light, levels: THREE.DataTex
       )
       .replace('//at', 'vAt = (instanceMatrix * vec4(transformed, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('//more', 'flat varying vec3 vPaint;')
+      .replace('//more', 'flat varying vec3 vPaint;\nflat varying float vLamps;')
       // Leaves are lit by which way the crown faces, from both of their sides.
       .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', `float faceDirection = gl_FrontFacing || vMore.z == ${SURFACE.cutout} ? 1.0 : - 1.0;`));
   });

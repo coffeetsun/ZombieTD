@@ -144,6 +144,15 @@ describe('guesses that used to go wrong', () => {
     }
   });
 
+  test('a tower that the map gives one floor has as many as fit into it, and a hall keeps its one', () => {
+    const raw = features({ buildings: [...rows(30), house('tower', 300, 0, 30, 30, { height: 100, floors: 1, cls: 'retail' }), house('nave', 400, 0, 30, 30, { height: 20, floors: 1, cls: 'church' }), house('squeezed', 500, 0, 20, 20, { height: 9, floors: 8, subtype: 'residential' })] });
+    const { buildings } = made(raw, 1, CENTRE, 700);
+    const floors = (id: string): number => buildings.find((b) => b.id === id)?.floors.length ?? 0;
+    expect(floors('tower')).toBeGreaterThan(15);
+    expect(floors('nave')).toBe(1);
+    expect(floors('squeezed')).toBeLessThan(4);
+  });
+
   test('a glasshouse in a park is one high hall, and no block of flats', () => {
     const { buildings } = placeOf('marina-bay-sands');
     for (const name of ['Flower Dome', 'Cloud Forest']) expect(buildings.find((b) => b.name === name), name).toMatchObject({ kind: 'public', sort: 'hall', height: 30, floors: [30] });

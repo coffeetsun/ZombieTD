@@ -76,6 +76,8 @@ test('the stretch of wall that a tall storey repeats holds nothing that would sh
   for (const { id, rgba, glow } of drawn) {
     // A wide door is drawn once whatever the storey is: see `doorRow`.
     if (([...GROUNDS, ...THINGS] as readonly string[]).includes(id) || (DOOR_BOX[id as DoorId]?.top ?? 99) <= 8) continue;
+    // Glass from the ground to the roof of a hall is the same all the way up.
+    if (id === 'hall-glass') continue;
     expect(glow.slice(8 * TILE, 24 * TILE).some((v) => v > 0), id).toBe(false);
     // A line all of its own at the edge of the stretch: the foot of it must look like the middle of it.
     if (/glass|mall|front|office-banded/.test(id)) continue;

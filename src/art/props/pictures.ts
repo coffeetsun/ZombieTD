@@ -39,18 +39,31 @@ export const THING_AT = {
 export const CARD_AT = {
   bicycle: [0, 0, 56, 34],
   railing: [0, 38, 64, 36],
+  frond: [0, 74, 96, 22],
+} as const satisfies Record<string, Region>;
+
+/** What stands on large roofs. */
+export const ROOF_AT = {
+  louvres: [0, 0, 48, 46],
+  panels: [48, 0, 48, 46],
+  end: [0, 46, 50, 46],
+  fan: [50, 46, 28, 28],
+  pane: [78, 46, 18, 30],
+  duct: [50, 76, 46, 18],
 } as const satisfies Record<string, Region>;
 
 export const BLADES = 3;
 /** The upright signs side by side in their tile. */
 export const BLADE_AT = (n: number): Region => [n * 32, 0, 26, 96];
 
-const PICTURES: Record<ThingId, (t: Tile) => void> = { car, leaf: (t) => leaves(t, false), needle: (t) => leaves(t, true), bark, things, cards, blades };
+const PICTURES: Record<ThingId, (t: Tile) => void> = { car, leaf: (t) => leaves(t, false), needle: (t) => leaves(t, true), bark, things, cards, blades, roofs };
 
 export const drawThing = (t: Tile, id: ThingId): void => PICTURES[id](t);
 
 /** Glass and lamps on things: just enough shine to be left out of the paint. */
 const OWN = DIM - 20;
+/** The lamps of cars: they shine by night where somebody left them on. */
+const LAMP = DIM;
 
 function car(t: Tile): void {
   const PAINT: Ink = ['paint', 2];
@@ -66,8 +79,7 @@ function car(t: Tile): void {
     // The gaps around the doors, and a handle.
     for (const x of [30, 68]) t.rect(x, y, 1, 16, ['paint', 0]);
     own(36, y + 4, 7, 1, ['metal', 1]);
-    if (rear) own(0, y + 3, 4, 6, ['red', 1]);
-    else own(0, y + 4, 6, 4, ['paint', 2]);
+    t.rect(0, y + (rear ? 3 : 4), rear ? 4 : 6, rear ? 6 : 4, rear ? ['red', 1] : ['paint', 2], LAMP);
     own(0, y + 11, 3, 4, ['asphalt', 1]);
   }
   for (let j = 0; j < 20; j++) {
@@ -80,7 +92,7 @@ function car(t: Tile): void {
   // The nose: lamps, grille, plate.
   t.rect(0, 40, 58, 1, ['paint', 1]);
   for (const x of [2, 45]) {
-    own(x, 43, 11, 5, ['paint', 2]);
+    t.rect(x, 43, 11, 5, ['paint', 2], LAMP);
     own(x, 43, 11, 1, ['metal', 3]);
     own(x + 3, 44, 4, 3, ['glass', 4]);
   }
@@ -92,7 +104,7 @@ function car(t: Tile): void {
   own(0, 56, 58, 2, ['ink', 0]);
   t.rect(0, 58, 58, 1, ['paint', 1]);
   for (const x of [1, 49]) {
-    own(x, 60, 8, 6, ['red', 1]);
+    t.rect(x, 60, 8, 6, ['red', 1], LAMP);
     own(x + 1, 64, 6, 1, ['warmLight', 1]);
   }
   own(21, 62, 16, 5, ['paint', 2]);
@@ -255,6 +267,60 @@ function cards(t: Tile): void {
   line(0, 40, 63, 40, ['metal', 0], 1);
   line(0, 66, 63, 66, ['metal', 2], 2);
   for (let x = 5; x < 64; x += 5) if (x !== 30) line(x, 41, x, 66, ['metal', 1], 1);
+  // A leaf of a palm, 3 m long: a stem with blades to both sides, longest in its middle.
+  for (let x = 2; x < 94; x += 2) {
+    const long = Math.round(10 * Math.min(1, (x + 6) / 26) * Math.min(1, (98 - x) / 40));
+    for (const side of [1, -1]) line(x, 85, Math.min(95, x + 5), 85 + side * long, ['leaf', side > 0 ? 1 : 2 + (x % 3 === 0 ? 1 : 0)], 1);
+  }
+  line(0, 84, 92, 84, ['leaf', 3], 2);
+}
+
+/** The boxes that cool and air a large building, seen close: louvres, doors, a fan, a pane of a skylight, a duct. */
+function roofs(t: Tile): void {
+  t.fill(['metal', 2]);
+  const boxed = (x: number, y: number, w: number, h: number): void => {
+    t.rect(x, y, w, h, ['metal', 2]);
+    t.rect(x, y, w, 2, ['metal', 3]);
+    t.rect(x, y + h - 4, w, 1, ['metal', 1]);
+    t.rect(x, y + h - 3, w, 3, ['metal', 0]);
+  };
+  boxed(0, 0, 48, 46);
+  for (let y = 6; y < 39; y += 3) {
+    t.rect(4, y, 40, 1, ['metal', 3]);
+    t.rect(4, y + 1, 40, 2, ['metal', 0]);
+  }
+  t.rect(23, 5, 2, 34, ['metal', 2]);
+  boxed(48, 0, 48, 46);
+  for (const x of [50, 73]) {
+    t.frame(x, 5, 21, 34, ['metal', 1]);
+    t.rect(x + 17, 20, 1, 5, ['ink', 0]);
+    t.rect(x + 2, 7, 17, 1, ['metal', 3]);
+  }
+  t.rect(54, 11, 9, 6, ['warmLight', 1]);
+  t.rect(55, 12, 7, 1, ['ink', 0]);
+  t.rect(55, 14, 5, 1, ['ink', 0]);
+  t.stain(76, 25, 5, 14);
+  boxed(0, 46, 50, 46);
+  t.frame(8, 53, 34, 28, ['metal', 1]);
+  for (let y = 55; y < 79; y += 3) t.rect(10, y, 30, 1, ['metal', 0]);
+  t.stain(12, 81, 6, 7);
+  t.rect(50, 46, 28, 28, ['metal', 2]);
+  for (let j = 0; j < 28; j++) {
+    for (let i = 0; i < 28; i++) {
+      const [x, y] = [i - 13.5, j - 13.5];
+      const off = Math.hypot(x, y);
+      const blade = Math.sin(Math.atan2(y, x) * 5 + off * 0.25) > 0.1;
+      if (off < 13) t.dot(50 + i, 46 + j, off > 11.6 ? ['metal', 3] : off < 3 ? ['metal', 3] : Math.round(off) % 4 === 0 ? ['metal', 1] : blade ? ['metal', 1] : ['ink', 0]);
+    }
+  }
+  // Panes have the light of the hall behind them.
+  t.rect(78, 46, 18, 30, ['glass', 3], DIM);
+  for (let n = 0; n < 30; n++) t.rect(79 + ((n * 7) % 16), 46 + n, 3, 1, ['glass', 4], DIM);
+  t.frame(78, 46, 18, 30, ['metal', 1]);
+  t.rect(50, 76, 46, 18, ['metal', 2]);
+  t.rect(50, 76, 46, 3, ['metal', 3]);
+  t.rect(50, 90, 46, 4, ['metal', 1]);
+  for (const x of [50, 72, 73, 95]) t.rect(x, 76, 1, 18, ['metal', x === 73 ? 3 : 0]);
 }
 
 /** Upright signs as hang over the doors of bars: a mark, then a column of strokes that no one can read. */

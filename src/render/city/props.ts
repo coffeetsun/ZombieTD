@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { modelsOf } from '../../art/props/models.ts';
-import { CAR_COLOURS, PROP_KINDS, type PropKind } from '../../content/props.ts';
+import { CAR_COLOURS, hasLights, PROP_KINDS, type PropKind, TREE_SHAPES } from '../../content/props.ts';
 import { type Colour, colourOf } from '../../core/colour.ts';
 import type { Prop } from '../../sim/city/props.ts';
 import type { MeshData } from '../../sim/city/mesh.ts';
@@ -18,7 +18,7 @@ interface Reach {
 }
 const small = (far: number, most: number): Reach => ({ far, most, above: false, shadow: false });
 const REACH: Record<PropKind, Reach> = {
-  tree: { far: 420, most: 480, above: true, shadow: true },
+  tree: { far: 420, most: 220, above: true, shadow: true },
   car: { far: 320, most: 90, above: true, shadow: true },
   bush: { far: 110, most: 320, above: false, shadow: true },
   lamp: { far: 260, most: 220, above: false, shadow: true },
@@ -32,12 +32,18 @@ const REACH: Record<PropKind, Reach> = {
   hydrant: small(70, 40),
   bollard: small(70, 60),
   vending: { far: 130, most: 60, above: false, shadow: true },
-  railing: small(150, 200),
+  railing: small(170, 420),
+  plant: { far: 380, most: 160, above: true, shadow: true },
+  skylight: { far: 300, most: 120, above: true, shadow: false },
+  duct: small(200, 90),
+  hatch: small(150, 40),
 };
 /** The share of those distances and counts at each level. */
 const SHARE: Record<Quality, number> = { high: 1, medium: 0.55, low: 0.3 };
 /** The things around the person are chosen again when they, or the camera's distance, have moved this far. */
 const MOVED = 12;
+/** How many parked cars throw light before them. */
+const HEADLIGHTS = 40;
 /** Above this, in metres from camera to person, only what shows from above is drawn. */
 const ABOVE = 170;
 /** From further than this trees and cars are a few pixels, and fewer of them are drawn. */
@@ -60,7 +66,7 @@ const paintOf = ({ kind, variant, x, z }: Prop): Colour => {
 const scaleOf = ({ kind, variant, x, z }: Prop): number => {
   if (kind !== 'tree' && kind !== 'bush') return 1;
   const own = 0.9 + ((Math.abs(Math.round(x * 31 + z * 17)) % 100) / 100) * 0.28;
-  return kind === 'bush' ? own : own * (variant >= 3 ? 0.82 : 1.22);
+  return kind === 'bush' ? own : own * (variant >= TREE_SHAPES.length ? 0.82 : 1.22);
 };
 
 interface Model {
@@ -77,6 +83,8 @@ export class PropField {
   private readonly models: Model[] = [];
   private readonly pools: THREE.InstancedMesh | null = null;
   private readonly lamps: Prop[];
+  /** Parked cars with their lights on. */
+  private readonly lit: Prop[];
   private readonly things: { dispose(): void }[] = [];
   private at = { x: Infinity, z: Infinity, away: 0 };
   private quality: Quality = 'high';
@@ -94,10 +102,11 @@ export class PropField {
       });
     }
     this.lamps = props.filter((p) => p.kind === 'lamp');
-    if (this.lamps.length > 0) {
+    this.lit = props.filter((p) => p.kind === 'car' && hasLights(p));
+    if (this.lamps.length + this.lit.length > 0) {
       const disc = new THREE.PlaneGeometry(13, 13).rotateX(-Math.PI / 2);
       const glow = poolMaterial(light);
-      this.pools = new THREE.InstancedMesh(disc, glow, Math.min(this.lamps.length, REACH.lamp.most));
+      this.pools = new THREE.InstancedMesh(disc, glow, Math.min(this.lamps.length, REACH.lamp.most) + Math.min(this.lit.length, HEADLIGHTS));
       this.pools.frustumCulled = false;
       this.pools.renderOrder = 1;
       this.things.push(disc, glow, this.pools);
@@ -173,18 +182,24 @@ export class PropField {
       mesh.castShadow = REACH[kind].shadow && away < SHADOWS;
       shown.forEach((p, i) => {
         mesh.setMatrixAt(i, place(p, scaleOf(p)));
-        paint.setXYZ(i, ...paintOf(p));
+        paint.setXYZW(i, ...paintOf(p), kind === 'car' && hasLights(p) ? 255 : 0);
         building.setX(i, p.building ?? -1);
       });
       for (const attribute of [mesh.instanceMatrix, paint, building]) attribute.needsUpdate = true;
     }
     if (this.pools) {
-      const lit = near(this.lamps, x, z, 200 + away, this.pools.instanceMatrix.count);
+      const lit = near(this.lamps, x, z, 200 + away, Math.min(this.lamps.length, REACH.lamp.most));
+      const cars = near(this.lit, x, z, 120 + away, Math.min(this.lit.length, HEADLIGHTS));
       lit.forEach((p, i) => {
         const [c, s] = [Math.cos(p.turn), Math.sin(p.turn)];
         this.pools?.setMatrixAt(i, matrix.makeTranslation(p.x + c * 1.5, 0.05, p.z + s * 1.5));
       });
-      this.pools.count = lit.length;
+      // In front of a car the light is longer than wide.
+      cars.forEach((p, i) => {
+        const [c, s] = [Math.cos(p.turn), Math.sin(p.turn)];
+        this.pools?.setMatrixAt(lit.length + i, matrix.set(c * 0.55, 0, -s * 0.24, p.x + c * 4.6, 0, 1, 0, 0.06, s * 0.55, 0, c * 0.24, p.z + s * 4.6, 0, 0, 0, 1));
+      });
+      this.pools.count = lit.length + cars.length;
       this.pools.instanceMatrix.needsUpdate = true;
     }
   }

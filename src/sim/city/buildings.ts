@@ -1,4 +1,4 @@
-import { type FrontId, type StyleId, type SurfaceId, tileIndex, type WallPart } from '../../content/surfaces.ts';
+import { type FrontId, HALL_GLASS, type StyleId, type SurfaceId, tileIndex, type WallPart } from '../../content/surfaces.ts';
 import { shade } from '../../core/colour.ts';
 import { area, centroid, contains } from '../../core/poly.ts';
 import { createRng, hash32 } from '../../core/rng.ts';
@@ -226,6 +226,8 @@ function boardOn(e: Edge, out: readonly [number, number], first: number, buildin
   return { building, name, x, y: first >= 4 ? 3.08 : 2.84, z, nx: out[0], nz: out[1], wide: e.to - e.from };
 }
 
+/** Halls with glass up to their roof. Of others one sees plain wall there. */
+const GLAZED_HALL: ReadonlySet<Building['kind']> = new Set<Building['kind']>(['public', 'station', 'school', 'hotel', 'hospital', 'office']);
 const part = (style: StyleId, name: WallPart): number => tileIndex(`${style}-${name}`);
 
 function dress(b: Building, index: number, solids: readonly { rings: number[][]; base: number; height: number }[], doors: readonly Door[], to: { mesh: MeshBuilder; trim: MeshBuilder; signs: SignSpot[]; spill: Foot; balconies?: Balcony[] }, around: Around, seed: number): number {
@@ -335,6 +337,9 @@ function dress(b: Building, index: number, solids: readonly { rings: number[][];
         let shopFront = under ? null : shop(i);
         // Low buildings and gaps have small windows at the back. Towers look out on every side.
         const side = part(style, look.narrow || b.height < 16 ? 'side' : 'upper');
+        // A hall of one room shows no rows of windows, as if it had floors: glass from the first band to the top, or plain wall.
+        const hall = b.floors.length === 1 && storeys.first > 0 && storeys.count > 1;
+        const above = hall ? (GLAZED_HALL.has(b.kind) && (look.front || !look.narrow) ? tileIndex(HALL_GLASS.id) : blankTile) : null;
         const wear = (from: number, to2: number, low: number, high: number, { bays, blank }: { bays: number; blank: number }, d?: (typeof here)[number]): void => {
           const t = (at: number): [number, number] => {
             const share = (at - e.from) / (e.to - e.from);
@@ -344,8 +349,8 @@ function dress(b: Building, index: number, solids: readonly { rings: number[][];
           mesh.brush = {
             tint,
             door: d ? Math.min(NO_DOOR, forward ? bays - 1 - bay : bay) : NO_DOOR,
-            tiles: look.front ? [shopFront ? tileIndex(`${shopFront}-open`) : part(style, 'ground'), part(style, 'upper'), part(style, 'top'), blankTile] : look.shut >= top - PARAPET ? [blankTile, blankTile, blankTile, blankTile] : [side, side, part(style, 'top'), blankTile],
-            more: [d ? (panes.has(d.door) && look.front ? part(style, 'ground') : tileIndex(doorTileOf(style, shopFront, d.door, own % 3 === 0))) : blankTile, look.front || side === part(style, 'upper') ? part(style, 'odd') : blankTile, SURFACE.wall, CUT.follow],
+            tiles: look.front ? [shopFront ? tileIndex(`${shopFront}-open`) : part(style, 'ground'), above ?? part(style, 'upper'), part(style, 'top'), blankTile] : look.shut >= top - PARAPET ? [blankTile, blankTile, blankTile, blankTile] : [side, above ?? side, part(style, 'top'), blankTile],
+            more: [d ? (panes.has(d.door) && look.front ? part(style, 'ground') : tileIndex(doorTileOf(style, shopFront, d.door, own % 3 === 0))) : blankTile, above ?? (look.front || side === part(style, 'upper') ? part(style, 'odd') : blankTile), SURFACE.wall, CUT.follow],
             facts: [storeys.low, storeys.first, storeys.each, storeys.count],
             walls: [bays, own, look.shut, base],
           };
