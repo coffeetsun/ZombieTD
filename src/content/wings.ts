@@ -122,6 +122,27 @@ export const WING_ROOMS = {
   luggage: room(7, 34, 2.2, { near: 'door' }),
   breakfast: room(20, 130, 3.4, { light: 'glass' }),
   'hotel-bar': room(26, 130, 4),
+  // Works: what lies at the side of a hall, and smaller ones over it.
+  'works-office': room(8, 60, 2.6, { near: 'door' }),
+  drivers: room(7, 24, 2.4, { near: 'bay', open: true }),
+  cage: room(8, 48, 2.6, { light: 'dark' }),
+  toolroom: room(8, 36, 2.4, { light: 'dark' }),
+  quality: room(9, 36, 2.6),
+  'materials-store': room(12, 240, 3.2, { near: 'bay', door: 2.4 }),
+  'goods-store': room(12, 240, 3.2, { near: 'bay', door: 2.4 }),
+  'front-office': room(7, 30, 2.4, { near: 'door', open: true }),
+  'oil-store': room(4, 16, 1.7, { light: 'dark' }),
+  'fuel-store': room(7, 36, 2.4, { near: 'bay' }),
+  'duty-room': room(9, 44, 2.6, { near: 'door' }),
+  'feed-store': room(6, 44, 2.2),
+  'light-unit': room(44, 270, 5, { door: 1.8 }),
+  // Stations and car parks.
+  'ticket-office': room(8, 70, 2.8, { near: 'door' }),
+  'waiting-room': room(14, 140, 3.4, { near: 'door', open: true }),
+  'lost-property': room(8, 44, 2.4),
+  'control-room': room(10, 54, 3),
+  'deck-lobby': room(4, 60, 1.8, { open: true }),
+  'sweeper-store': room(8, 24, 2.6, { door: 1.8 }),
   // Either.
   toilet: { ...back(toilet, { light: 'dark' }), size: [2.8, 15], across: 1.5 },
   changing: { ...back(changing, { light: 'dark' }), size: [8, 48] },
@@ -131,7 +152,7 @@ export const WING_ROOMS = {
 } as const satisfies Record<string, WingRoom>;
 export type WingUse = keyof typeof WING_ROOMS;
 /** The room behind the main door, and halls behind bays. */
-export const HALL_USES = ['reception', 'front-desk', 'engines', 'gear-hall', 'office-lobby', 'school-hall', 'sports-hall', 'assembly', 'canteen', 'hotel-lobby', 'restaurant-hall', 'pool-hall', 'food-court'] as const;
+export const HALL_USES = ['reception', 'front-desk', 'engines', 'gear-hall', 'office-lobby', 'school-hall', 'sports-hall', 'assembly', 'canteen', 'hotel-lobby', 'restaurant-hall', 'pool-hall', 'food-court', 'warehouse-hall', 'factory-hall', 'garage-hall', 'depot-hall', 'barn', 'glasshouse', 'tank-hall', 'station-hall', 'paid-hall', 'metro-hall', 'bus-hall', 'ferry-hall', 'deck'] as const;
 export type HallUse = (typeof HALL_USES)[number];
 export const wingRoom = (use: string): WingRoom | undefined => (WING_ROOMS as Readonly<Record<string, WingRoom>>)[use];
 

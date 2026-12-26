@@ -18,24 +18,25 @@ import { offices } from './offices.ts';
 import { school } from './school.ts';
 import { shops } from './shops.ts';
 import { station } from './station.ts';
+import { works } from './works.ts';
 
 /**
  * How each kind of building is cut into rooms. A later step adds a rule to this list and names it for its kinds. A
  * floor that somebody has seen is kept in the save, so a rule may change: its version goes up then.
  */
-export const RULES: Readonly<Record<string, FloorRule>> = { bare, flats, house, shops, clinic, station, offices, school, hotel, mall };
+export const RULES: Readonly<Record<string, FloorRule>> = { bare, flats, house, shops, clinic, station, offices, school, hotel, mall, works };
 
-const RULE_OF: Partial<Record<Kind, string>> = { flats: 'flats', house: 'house', shop: 'shops', food: 'shops', supermarket: 'shops', hospital: 'clinic', police_fire: 'station', office: 'offices', school: 'school', hotel: 'hotel', mall: 'mall' };
+const RULE_OF: Partial<Record<Kind, string>> = { flats: 'flats', house: 'house', shop: 'shops', food: 'shops', supermarket: 'shops', hospital: 'clinic', police_fire: 'station', office: 'offices', school: 'school', hotel: 'hotel', mall: 'mall', industrial: 'works' };
 
 export const ruleFor = (kind: Kind): string => RULE_OF[kind] ?? 'bare';
 
 /** Where a floor of these cannot be mended the first rule cuts it. */
-const GIVES_WAY: ReadonlySet<string> = new Set(['flats', 'shops', 'clinic', 'station', 'offices', 'school', 'hotel', 'mall']);
+const GIVES_WAY: ReadonlySet<string> = new Set(['flats', 'shops', 'clinic', 'station', 'offices', 'school', 'hotel', 'mall', 'works']);
 
 /** Rules with rooms so large that one may reach around a corner or a stair, and end where nobody gets to. */
-const OPENS_HALVES: ReadonlySet<string> = new Set(['offices', 'school', 'hotel', 'mall']);
+const OPENS_HALVES: ReadonlySet<string> = new Set(['offices', 'school', 'hotel', 'mall', 'works']);
 /** What everybody walks through. */
-const WAYS: ReadonlySet<string> = new Set(['corridor', 'core', 'food-court', 'school-hall', 'office-lobby', 'hotel-lobby']);
+const WAYS: ReadonlySet<string> = new Set(['corridor', 'core', 'food-court', 'school-hall', 'office-lobby', 'hotel-lobby', 'warehouse-hall', 'factory-hall', 'garage-hall', 'depot-hall', 'barn', 'glasshouse', 'tank-hall']);
 
 /** The plan with a door to every end of a room that is shut off: from a way that everybody uses, or else from a room of the same people. A whole school is that. */
 function* halvesOpened(plan: FloorPlan, frame: Frame): Steps<FloorPlan> {

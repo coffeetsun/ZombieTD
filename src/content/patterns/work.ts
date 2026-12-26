@@ -138,5 +138,6 @@ export const STOCK_OF: Readonly<Record<string, readonly PieceId[]>> = {
   department: ['garment-rail', 'wall-folded', 'wall-cosmetics', 'wall-shoes', 'wall-ceramics', 'wall-linen', 'dummy', 'boxes'], mall: ['wall-household', 'wall-paper', 'chairs-stacked', 'ladders', 'boxes', 'cones'],
   hotel: ['rack-towels', 'wall-linen', 'chairs-stacked', 'crates-drinks', 'wall-household', 'bed-ward-bare', 'boxes'],
   school: ['wall-paper', 'wall-novels', 'chairs-stacked', 'wall-files', 'ball-cage', 'wall-household', 'cart-books'], office: ['wall-paper', 'wall-files', 'cabinet-high', 'boxes', 'wall-household'],
+  works: ['wall-household', 'wall-paper', 'boxes', 'cabinet-high', 'cones', 'ladders'],
   hospital: ['wall-linen', 'wall-household', 'wall-medicine', 'cart-linen', 'bed-ward-bare', 'wheelchair', 'wall-files', 'chairs-stacked'], police: ['shelf-evidence', 'wall-files', 'filing-cabinet', 'cones', 'bike-police'], fire: ['rack-hoses', 'wall-parts', 'cones', 'rack-air', 'generator', 'wall-tools'],
 };

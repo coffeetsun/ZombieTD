@@ -3,7 +3,7 @@ import type { RoomLook } from './insides.ts';
 import type { InsideFloor, InsideWall } from './surfaces.ts';
 
 /** Large houses with a purpose. */
-export type HouseKind = 'hospital' | 'station' | 'office' | 'school' | 'hotel' | 'mall';
+export type HouseKind = 'hospital' | 'station' | 'office' | 'school' | 'hotel' | 'mall' | 'works';
 
 /** What the rooms of such a house wear: one of each list for a floor, so that one knows where one is. */
 interface WingLook {
@@ -106,6 +106,28 @@ const MALL: Readonly<Record<string, WingLook>> = {
   guard: looks(['plaster', 'blue'], ['lino', 'concrete']),
   office: looks(['white', 'plaster', 'green'], ['carpet', 'lino']),
 };
+/** Block, sheet and concrete; only where people sit is there any paint. */
+const WORKS: Readonly<Record<string, WingLook>> = {
+  hall: looks(['block', 'steel', 'block', 'brick'], ['concrete', 'polished', 'concrete']),
+  service: looks(['block', 'plaster'], ['concrete', 'polished']),
+  'garage-hall': looks(['block', 'white', 'brick', 'yellow'], ['polished', 'concrete']),
+  barn: looks(['board', 'block', 'brick'], ['concrete']),
+  glasshouse: looks(['white', 'plaster'], ['concrete', 'tile']),
+  'tank-hall': looks(['steel'], ['concrete']),
+  kept: looks(['block', 'steel'], ['concrete']),
+  cage: looks(['steel', 'block'], ['concrete']),
+  'works-office': looks(['plaster', 'white', 'green'], ['lino', 'carpet', 'lino-brown']),
+  drivers: looks(['paint', 'yellow', 'blue'], ['lino', 'tile']),
+  toolroom: looks(['block', 'steel'], ['concrete', 'rubber']),
+  quality: looks(['white', 'tiles'], ['white', 'lino']),
+  'front-office': looks(['yellow', 'white', 'red'], ['tile', 'lino', 'check']),
+  'oil-store': looks(['block'], ['concrete']),
+  'fuel-store': looks(['block', 'red'], ['concrete']),
+  'duty-room': looks(['paint', 'plaster'], ['lino', 'lino-brown']),
+  'feed-store': looks(['board', 'block'], ['concrete']),
+  mess: looks(['yellow', 'green', 'paint'], ['check', 'lino', 'red-tiles']),
+};
+const HALL_LIKE = /^(racks|line|depot)-/;
 /** The rooms of guests: old and plain, for people on business, or grand. */
 const GUESTS: readonly { rooms: WingLook; ways: WingLook; halls: WingLook }[] = [
   { rooms: looks(['flowers', 'stripes', 'paper', 'plaster'], ['boards', 'carpet-sand', 'lino-brown', 'boards-dark']), ways: looks(['stripes', 'plaster', 'paper'], ['carpet-red', 'lino-brown', 'carpet-sand']), halls: looks(['board', 'plaster', 'paper'], ['check', 'boards-dark', 'tile']) },
@@ -146,11 +168,11 @@ const EITHER: Readonly<Record<string, WingLook>> = {
   mortuary: looks(['tiles', 'tiles-green'], ['tile', 'small-tiles']),
 };
 
-const LOOKS: Readonly<Record<HouseKind, Readonly<Record<string, WingLook>>>> = { hospital: HOSPITAL, station: STATION, office: OFFICE, school: SCHOOL, hotel: HOTEL, mall: MALL };
+const LOOKS: Readonly<Record<HouseKind, Readonly<Record<string, WingLook>>>> = { hospital: HOSPITAL, station: STATION, office: OFFICE, school: SCHOOL, hotel: HOTEL, mall: MALL, works: WORKS };
 const from = <T>(list: readonly T[], i: number): T => list[i % list.length] as T;
 /** `turn` is the same for all rooms of a kind on a floor. Null for what has no look of its own. */
 export function wingLook(role: string, house: HouseKind, turn: number): RoomLook | null {
-  const own = LOOKS[house][role] ?? EITHER[role];
+  const own = LOOKS[house][role] ?? (house === 'works' ? WORKS[HALL_LIKE.test(role) ? 'hall' : role.startsWith('kept-') ? 'kept' : role] : undefined) ?? EITHER[role];
   return own ? { wall: from(own.walls, turn), floor: from(own.floors, turn) } : null;
 }
 /** Of a firm's rooms, small ones have a wall of their own now and then. */

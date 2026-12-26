@@ -139,6 +139,18 @@ export const INNER_DOORS: Readonly<Record<string, InnerDoorFacts>> = {
   'pool-hall': door(4, 0.6, 'glass'),
   // Malls.
   service: door(4, 0.6, 'steel', 'swing'),
+  // Works.
+  'works-office': door(6, 0.4, 'glass', 'white'),
+  cage: door(9, 0.9, 'bars'),
+  toolroom: door(6, 0.5, 'steel', 'bars'),
+  quality: door(6, 0.6, 'white', 'glass'),
+  'materials-store': door(4, 0.3, 'strips', 'steel'),
+  'goods-store': door(4, 0.3, 'strips', 'steel'),
+  'oil-store': door(9, 0.9, 'steel'),
+  'fuel-store': door(8, 0.8, 'steel'),
+  'duty-room': door(5, 0.4, 'glass', 'wood'),
+  'feed-store': door(5, 0.5, 'wood', 'strips'),
+  'light-unit': door(6, 0.6, 'steel', 'swing'),
   // Until a kind has rooms of its own.
   room: door(3, 0.5, 'wood', 'white'),
 };

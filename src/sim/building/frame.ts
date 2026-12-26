@@ -3,6 +3,8 @@ import { sizeOf } from '../../core/planar.ts';
 import { runAll, type Steps } from '../../core/steps.ts';
 import { type Balcony, type FacadePiece, facadeOf } from '../city/buildings.ts';
 import type { Building, PlaceFile } from '../place/shape.ts';
+import type { Sort } from '../../content/sorts.ts';
+import { sortOf } from '../place/sort.ts';
 import { stationOf } from '../place/trade.ts';
 import { at, type Core, placeCores, SMALL } from './cores.ts';
 import type { Door } from './doors.ts';
@@ -32,6 +34,8 @@ export interface Frame {
   tenants: Tenants;
   /** For a station which of the two it is. */
   station: 'police' | 'fire' | null;
+  /** What one of a broad kind really is: a warehouse, a library, a shed. */
+  sort: Sort | null;
   /** Pieces that no stair fits into, by floor. From outside they are there; inside they are shut. */
   shut: { floor: number; shape: Shape }[];
   /** What its walls show to the street: where the windows are, and the balconies. */
@@ -48,7 +52,7 @@ export function* frameSteps(place: PlaceFile, building: number, seed: number, do
   if (!frame) return null;
   const b = place.buildings[building] as Building;
   yield { done: 0, total: 1 };
-  return { ...frame, ...facadeOf(place, building, seed, doors), tenants: tenantsOf(place, building, seed, frame.doors, frame.storeys), station: b.kind === 'police_fire' ? stationOf(place, building, seed) : null };
+  return { ...frame, ...facadeOf(place, building, seed, doors), tenants: tenantsOf(place, building, seed, frame.doors, frame.storeys), station: b.kind === 'police_fire' ? stationOf(place, building, seed) : null, sort: sortOf(place, building, seed) };
 }
 
 function* bareFrame(place: PlaceFile, building: number, seed: number, doors: readonly Door[], kept?: readonly Core[]): Steps<Frame | null> {
@@ -126,7 +130,7 @@ function reachedFrom(b: Building, building: number, all: readonly Storey[], own:
     const piece = pieceAt(c.from, c);
     return piece !== undefined && has(c.from, piece);
   });
-  return { building, id: b.id, storeys, cores: used.map((c, id) => ({ ...c, id })), doors: [...own], rule: ruleFor(b.kind), kind: b.kind, tenants: { doors: new Map(), floors: new Map(), left: [] }, station: null, shut, pieces: [], balconies: [] };
+  return { building, id: b.id, storeys, cores: used.map((c, id) => ({ ...c, id })), doors: [...own], rule: ruleFor(b.kind), kind: b.kind, tenants: { doors: new Map(), floors: new Map(), left: [] }, station: null, sort: null, shut, pieces: [], balconies: [] };
 }
 
 export const storeyOf = (frame: Frame, floor: number): Storey | undefined => storeyAt(frame.storeys, floor);

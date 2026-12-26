@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { FURNITURE, PIECES, pieceOf } from '../../../src/content/furniture.ts';
 import { EXTRAS, KITCHENS_IN, NEEDS, PATTERNS, type Role, ZONES } from '../../../src/content/patterns.ts';
+import { RANKS } from '../../../src/content/ranks.ts';
 import { RAMPS } from '../../../src/content/palette.ts';
 
 test('there are at least 70 kinds of things, each in its finishes from the palette', () => {
@@ -34,8 +35,9 @@ test('there are enough patterns for each kind of room', () => {
 });
 
 test('every kind of thing is used by some pattern or list', async () => {
-  const text = JSON.stringify([PATTERNS, ZONES, KITCHENS_IN, EXTRAS, NEEDS, await import('../../../src/content/patterns.ts')]);
+  const text = JSON.stringify([PATTERNS, ZONES, KITCHENS_IN, EXTRAS, NEEDS, RANKS, await import('../../../src/content/patterns.ts')]);
   // Curtains, mats, mirrors and the numbers of doors are put in by rule.
-  const byRule = ['curtain', 'curtain-slim', 'mirror', 'towel-rail', 'heater', 'doormat', 'rug-long', 'figure', 'bath-mat', 'first-aid'];
+  // Gates, and all that belongs to the bays of a car park, are laid by rule as well.
+  const byRule = ['gate-ticket', 'fence-glass', 'bay-lines', 'figure-floor', 'arrow-lane', 'column-deck', 'lamp-tube', 'booth-park', 'barrier-up', 'ramp-car', 'ramp-end', 'curtain', 'curtain-slim', 'mirror', 'towel-rail', 'heater', 'doormat', 'rug-long', 'figure', 'bath-mat', 'first-aid', 'glass-inner'];
   expect(PIECES.filter((id) => !text.includes(`"${id}"`) && !byRule.includes(id))).toEqual([]);
 });

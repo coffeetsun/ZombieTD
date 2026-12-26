@@ -2,6 +2,7 @@ import { type Is, pieceOf, type PieceId } from '../furniture.ts';
 import type { Trade } from '../trades.ts';
 import type { BackUse } from '../units.ts';
 import type { HallUse, WingUse } from '../wings.ts';
+import type { Makes, Stores } from '../works.ts';
 
 /**
  * How rooms are furnished, as data: a pattern is a short list of sets, and a set is a few pieces that stand together,
@@ -14,6 +15,8 @@ export type Role =
   | 'closet' | 'entry' | 'landing' | 'balcony' | 'cellar' | 'corridor' | 'lobby' | 'store'
   | 'washing' | 'cycles' | 'lockers' | 'plant' | 'residents' | 'refuse' | 'passage'
   | 'hallway' | 'landing-work' | 'meeting-room' | 'school-way' | 'hotel-way' | 'concourse'
+  /** Halls and stores of works, by what is kept or made there. */
+  | `racks-${Stores}` | `kept-${Stores}` | `line-${Makes}` | 'depot-lorry' | 'depot-bus'
   | Trade | BackUse | WingUse | HallUse;
 
 /**
