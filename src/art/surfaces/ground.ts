@@ -151,6 +151,25 @@ const PAINTS: Record<GroundId, Paint> = {
       t.rect(x, y + 1, 2, 1, ['earth', 0]);
     }
   },
+  // Rows of a crop, half a metre from one to the next, with earth between them.
+  'field-rows': (t) => {
+    t.fill(['earth', 1]);
+    t.wear(70, 1, undefined, 3);
+    for (let row = 0; row < 6; row++) for (let x = 0; x < TILE; x += 2) {
+      const y = row * 16 + 5 + t.rng.int(0, 1);
+      t.rect(x, y, 2, 5 + t.rng.int(0, 2), ['leaf', t.rng.next() < 0.35 ? 2 : 1]);
+      if (t.rng.next() < 0.3) t.dot(x, y - 1, ['leaf', 3]);
+    }
+  },
+  // Ripe grain, bent a little by the wind, with the tracks of a tractor through it.
+  'field-grain': (t) => {
+    t.fill(['wood', 3]);
+    for (let n = 0; n < 900; n++) {
+      const [x, y] = [t.rng.int(0, TILE - 1), t.rng.int(0, TILE - 1)];
+      t.rect(x, y, 1, 2, n % 3 === 0 ? ['wood', 2] : n % 7 === 0 ? ['yellow', 1] : ['plaster', 1]);
+    }
+    for (const y of [30, 66]) for (let x = 0; x < TILE; x++) if (t.rng.next() < 0.7) t.rect(x, y + t.rng.int(0, 1), 1, 2, ['earth', 2]);
+  },
   // Bare ground between buildings in a town: poured in bays, stained and patched.
   'yard-a': (t) => {
     t.fill(['concrete', 2]);

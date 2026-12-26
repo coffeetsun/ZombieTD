@@ -1,19 +1,26 @@
 import { type Kind, KIND_TABLE } from '../../content/kinds.ts';
-import { buildingSort, groundClass, placeFacts, placeSort, streetClass, type StreetClass } from '../../content/overtureKinds.ts';
+import { buildingHint, buildingSort, groundClass, landClass, placeFacts, placeSort, streetClass, type StreetClass } from '../../content/overtureKinds.ts';
 import { type Sort, sortFits } from '../../content/sorts.ts';
-import { type LatLon, toMetres } from '../../core/geo.ts';
+import { type LatLon, toLatLon, toMetres } from '../../core/geo.ts';
 import { area, centroid, clipToCircle, contains, lineInCircle, simplify } from '../../core/poly.ts';
 import { err, ok, type Result } from '../../core/result.ts';
-import { createRng } from '../../core/rng.ts';
+import { createRng, type Rng } from '../../core/rng.ts';
 import type { Draft } from './draft.ts';
 import { giveEssentials } from './essentials.ts';
+import { type Guess, guessCivic, guessFrom, guessShops, settleParks } from './guess.ts';
 import { type Standing, standAll } from './heights.ts';
 import { settleKinds } from './kindOf.ts';
 import { createNear } from './near.ts';
 import type { RawFeatures } from './raw.ts';
 import type { Building, Ground, Need, PlaceFile, PlacePoint, Street } from './shape.ts';
 
+/** The first way of making a place wanted so many. */
 const FEWEST_BUILDINGS = 30;
+/** With fewer than this the player is told that there is little here. */
+export const FEW_BUILDINGS = 30;
+/** The ways there are to make a place. A place in a save keeps the one it was made by, and is never made again. */
+export type Making = 1 | 2;
+const MAKING: Making = 2;
 /** Shops the map is less sure of than this are dropped. */
 const SURE = 0.75;
 /** Two pieces that share more than this of the smaller are two copies of one. */
@@ -217,9 +224,11 @@ function solids(d: Draft, height: number, storey: number): Building['parts'] {
   return parts;
 }
 
-/** Trees, and the shops the game knows, each put in the building it stands in. */
-function pointsOf(raw: RawFeatures, centre: LatLon, radius: number, drafts: readonly Draft[], seed: number): PlacePoint[] {
-  const cell = 60;
+/** Metres along the side of the squares that say which buildings are where. */
+const CELL = 60;
+/** The buildings whose box reaches into each square, by their places in the list. */
+function cellsOf(drafts: readonly Draft[]): (x: number, z: number) => readonly number[] {
+  const cell = CELL;
   const cells = new Map<string, number[]>();
   drafts.forEach((d, index) => {
     for (const piece of d.pieces) {
@@ -232,6 +241,58 @@ function pointsOf(raw: RawFeatures, centre: LatLon, radius: number, drafts: read
       }
     }
   });
+  return (x, z) => cells.get(`${Math.floor(x / cell)},${Math.floor(z / cell)}`) ?? [];
+}
+
+/** A building lies in another when so much of it does. */
+const WITHIN = 0.92;
+/** What stands in one that nobody knows anything about, and fills this much of it, is what is really there. */
+const FILLS = 0.2;
+/** Metres that a tower rises over what it stands on. */
+const RISES = 3;
+
+/**
+ * The buildings without those that the map puts into another one: a tower becomes a part of what it stands on, and a low
+ * one is a room of it. Of a roof without a name over real buildings those stay.
+ */
+function unstacked(drafts: Draft[]): Draft[] {
+  const at = cellsOf(drafts);
+  const inside = new Map<number, number[]>();
+  drafts.forEach((d, i) => {
+    const own = d.pieces[0] ?? [];
+    let best: number | null = null;
+    for (const k of at(d.x, d.z)) {
+      const other = drafts[k] as Draft;
+      if (k === i || other.area < d.area || (other.area === d.area && k > i) || !other.pieces.some((piece) => covered(own, piece) >= WITHIN)) continue;
+      if (best === null || other.area > (drafts[best] as Draft).area) best = k;
+    }
+    if (best !== null) inside.set(best, [...(inside.get(best) ?? []), i]);
+  });
+  const gone = new Set<number>();
+  for (const [k, list] of inside) {
+    const outer = drafts[k] as Draft;
+    const inner = list.map((i) => drafts[i] as Draft);
+    const says = (d: Draft): boolean => d.name !== null || buildingHint(d.subtype, d.cls) !== null;
+    if ((!says(outer) || outer.cls === 'roof') && inner.some(says) && inner.reduce((sum, d) => sum + d.area, 0) > outer.area * FILLS) {
+      gone.add(k);
+      continue;
+    }
+    for (const i of list) {
+      const d = drafts[i] as Draft;
+      gone.add(i);
+      const low = outer.ownHeight ?? outer.realHeight;
+      if (d.realHeight === undefined || low === undefined || d.realHeight < low + RISES) continue;
+      outer.parts.push(...d.pieces.map((rings) => ({ rings, base: 0, height: d.realHeight, floors: undefined })));
+      outer.realHeight = Math.max(outer.realHeight ?? 0, d.realHeight);
+      outer.realFloors = undefined;
+    }
+  }
+  return drafts.filter((_, i) => !gone.has(i));
+}
+
+/** Trees, and the shops the game knows, each put in the building it stands in. */
+function pointsOf(raw: RawFeatures, centre: LatLon, radius: number, drafts: readonly Draft[], seed: number): PlacePoint[] {
+  const buildingsAt = cellsOf(drafts);
   const points: PlacePoint[] = [];
   for (const p of raw.points) {
     const at = toMetres(centre, p);
@@ -243,8 +304,7 @@ function pointsOf(raw: RawFeatures, centre: LatLon, radius: number, drafts: read
     }
     const facts = placeFacts(p.category);
     if (facts === null || !((p.confidence ?? 0) >= SURE)) continue;
-    const here = cells.get(`${Math.floor(x / cell)},${Math.floor(z / cell)}`) ?? [];
-    const building = here.find((index) => drafts[index]?.pieces.some((piece) => contains(piece, x, z))) ?? null;
+    const building = buildingsAt(x, z).find((index) => drafts[index]?.pieces.some((piece) => contains(piece, x, z))) ?? null;
     if (outside && building === null) continue;
     if (building !== null) drafts[building]?.shops.push({ index: points.length, facts, sort: placeSort(p.category) });
     points.push({ x, z, cls: facts.cls, kind: facts.kind, gives: facts.gives, trade: createRng(seed).fork('trade', Math.round(x * 100), Math.round(z * 100), p.name ?? '').pick(facts.trades), name: p.name ?? null, building });
@@ -254,6 +314,7 @@ function pointsOf(raw: RawFeatures, centre: LatLon, radius: number, drafts: read
 
 /** What the map says that a building really is: its own word, else that of whoever is in it. */
 function sortFrom(d: Draft, kind: Kind): Sort | null {
+  if (d.sort && sortFits(d.sort, kind)) return d.sort;
   const words = [buildingSort(d.subtype, d.cls), ...d.shops.map((s) => s.sort)].filter((s) => s !== null && sortFits(s, kind));
   return words.find((s) => s !== 'worship') ?? words[0] ?? null;
 }
@@ -272,9 +333,9 @@ function streetsOf(raw: RawFeatures, centre: LatLon, radius: number): Street[] {
 }
 
 /** Land and water. `onRoof` tells which pools to leave out. */
-function groundOf(raw: RawFeatures, centre: LatLon, radius: number, onRoof: (ring: readonly number[]) => boolean): Ground[] {
+function groundOf(raw: RawFeatures, centre: LatLon, radius: number, onRoof: (ring: readonly number[]) => boolean, making: Making): Ground[] {
   return raw.areas.flatMap((a) => {
-    const cls = groundClass(a.cls);
+    const cls = making === 1 ? groundClass(a.cls) : landClass(a.cls);
     const rings = cls === null ? null : outline(centre, a.rings);
     if (cls === null || rings === null || (cls === 'water' && onRoof(rings[0] ?? []))) return [];
     const cut = rings.map((ring) => (clipToCircle(simplify(ring, FINE), radius)[0] ?? []).map(round));
@@ -286,7 +347,7 @@ function groundOf(raw: RawFeatures, centre: LatLon, radius: number, onRoof: (rin
 
 /** Streets, land and water alone, to choose a spot on before the rest is read. */
 export function sketchPlace(raw: RawFeatures, centre: LatLon, radius: number): Pick<PlaceFile, 'streets' | 'ground'> {
-  return { streets: streetsOf(raw, centre, radius), ground: groundOf(raw, centre, radius, () => false) };
+  return { streets: streetsOf(raw, centre, radius), ground: groundOf(raw, centre, radius, () => false, MAKING) };
 }
 
 /** How often a kind has a floor below ground, from so many square metres and floors on: only where there is a stair already. Those that are not here go by the rule in `src/sim/building/storeys.ts`, which every old place has. */
@@ -298,16 +359,56 @@ function cellarOf(kind: Kind, size: number, floors: number, luck: number): numbe
   return facts && size >= facts[1] && floors >= facts[2] && luck < facts[0] ? 1 : 0;
 }
 
-/** Turns loose map features into the game's own description of the place. The same input and seed always give the same place. */
-export function makePlace(raw: RawFeatures, seed: number, centre: LatLon, radius: number): Result<PlaceFile, 'too-few-buildings'> {
-  const drafts = draftAll(raw, centre, radius);
-  if (drafts.length < FEWEST_BUILDINGS) return err('too-few-buildings');
+/** In farming country the map has a few fields and leaves out the rest: so much of the land it names is fields then, and no more than so much is built on. */
+const [FARMED, BUILT] = [0.3, 0.03];
+function isFarmland(ground: readonly Ground[], drafts: readonly Draft[], radius: number): boolean {
+  const size = (cls: Ground['cls']): number => ground.reduce((sum, g) => sum + (g.cls === cls ? Math.abs(area(g.rings[0] ?? [])) : 0), 0);
+  const fields = size('field');
+  return fields > 0 && fields > (fields + size('green') + size('wood')) * FARMED && drafts.reduce((sum, d) => sum + d.area, 0) < Math.PI * radius * radius * BUILT;
+}
+/** All of a place, as a ring whose corners lie on its edge. */
+const circle = (radius: number): number[] => Array.from({ length: 64 }, (_, i) => [round(Math.cos((i / 64) * Math.PI * 2) * radius), round(Math.sin((i / 64) * Math.PI * 2) * radius)]).flat();
+
+/** Shops that nobody knows of but that are surely there, as points of the map without a name. */
+function putGuessed(points: PlacePoint[], drafts: readonly Draft[], streets: readonly Street[], guess: Guess, rng: Rng): void {
+  for (const { draft, trade, facts } of guessShops(drafts, streets, guess, (d) => d.realFloors ?? (d.realHeight === undefined ? guess.floors(d) : Math.max(1, Math.round(d.realHeight / 3.3))), rng)) {
+    draft.shops.push({ index: points.length, facts, sort: null });
+    points.push({ x: round(draft.x), z: round(draft.z), cls: facts.cls, kind: facts.kind, gives: facts.gives, trade, name: null, building: drafts.indexOf(draft) });
+  }
+}
+
+/**
+ * Turns loose map features into the game's own description of the place. The same input and seed always give the same
+ * place. There are two ways: the first is that of all saves from before step 9 and gives the same for ever; the second
+ * makes more of a map that knows little (`guess.ts`), takes apart what is stacked, and tells fields and woods from lawns.
+ */
+export function makePlace(raw: RawFeatures, seed: number, centre: LatLon, radius: number, making: Making = MAKING): Result<PlaceFile, 'too-few-buildings'> {
+  const all = draftAll(raw, centre, radius);
+  const drafts = making === 1 ? all : unstacked(all);
+  if (drafts.length < (making === 1 ? FEWEST_BUILDINGS : 1)) return err('too-few-buildings');
+
+  const roofs = createNear<Draft>(200);
+  for (const d of drafts) roofs.add(d, d.x, d.z);
+  const onRoof = (ring: readonly number[]): boolean => {
+    if (Math.abs(area(ring)) > POOL) return false;
+    const { x, z } = centroid(ring);
+    return roofs.within(x, z, 400).some((d) => d.pieces.some((piece) => contains(piece, x, z)));
+  };
+  const streets = streetsOf(raw, centre, radius);
+  const ground = groundOf(raw, centre, radius, onRoof, making);
+  if (making !== 1 && isFarmland(ground, drafts, radius)) ground.unshift({ cls: 'field', rings: [circle(radius)] });
 
   const rng = createRng(seed);
   const points = pointsOf(raw, centre, radius, drafts, seed);
-  settleKinds(drafts);
+  const guess = making === 1 ? undefined : guessFrom(drafts, rng);
+  settleKinds(drafts, guess);
+  if (guess) {
+    settleParks(drafts, ground, rng);
+    guessCivic(drafts, rng);
+    putGuessed(points, drafts, streets, guess, rng);
+  }
   giveEssentials(drafts, new Set(points.flatMap((p): Need[] => (p.building === null && p.gives !== null ? [p.gives] : []))), rng);
-  const standing = standAll(drafts, rng);
+  const standing = standAll(drafts, rng, guess);
 
   const buildings = drafts.map((d, i): Building => {
     const { height, heightFrom, floors } = standing[i] as Standing;
@@ -328,22 +429,49 @@ export function makePlace(raw: RawFeatures, seed: number, centre: LatLon, radius
     };
   });
 
-  const roofs = createNear<Draft>(200);
-  for (const d of drafts) roofs.add(d, d.x, d.z);
-  const onRoof = (ring: readonly number[]): boolean => {
-    if (Math.abs(area(ring)) > POOL) return false;
-    const { x, z } = centroid(ring);
-    return roofs.within(x, z, 400).some((d) => d.pieces.some((piece) => contains(piece, x, z)));
-  };
-
   return ok({
-    formatVersion: 1,
+    formatVersion: making,
     centre: { lat: centre.lat, lon: centre.lon },
     radius,
     source: { name: 'overture', release: raw.release },
     buildings,
-    streets: streetsOf(raw, centre, radius),
-    ground: groundOf(raw, centre, radius, onRoof),
+    streets,
+    ground,
     points,
   });
+}
+
+/** Metres between two pins that are tried, and how much better one has to be. */
+const [PIN_STEP, PIN_BETTER] = [100, 2.5];
+
+/**
+ * The nearest pin around which there is more, as far as what was read of the map reaches: tiles go further than the
+ * circle. Null when there is none that is worth it.
+ */
+export function betterPin(raw: RawFeatures, centre: LatLon, radius: number): { centre: LatLon; buildings: number; metres: number } | null {
+  const near = createNear<string>(200);
+  const seen = new Set<string>();
+  let [here, far] = [0, 0];
+  for (const b of raw.buildings) {
+    const first = b.rings[0]?.[0];
+    if (!first || b.partOf !== undefined || seen.has(b.id)) continue;
+    seen.add(b.id);
+    const { x, z } = toMetres(centre, { lat: first[1], lon: first[0] });
+    near.add(b.id, x, z);
+    far = Math.max(far, Math.hypot(x, z));
+    if (Math.hypot(x, z) <= radius) here++;
+  }
+  const enough = Math.max(FEW_BUILDINGS, here * PIN_BETTER);
+  // From the inside out: the first that will do is the nearest, but for the best of its ring.
+  for (let ring = PIN_STEP; ring <= far; ring += PIN_STEP) {
+    let best: { x: number; z: number; n: number } | null = null;
+    const steps = Math.max(8, Math.round((Math.PI * 2 * ring) / (PIN_STEP * 1.5)));
+    for (let k = 0; k < steps; k++) {
+      const [x, z] = [Math.cos((k / steps) * Math.PI * 2) * ring, Math.sin((k / steps) * Math.PI * 2) * ring];
+      const n = near.within(x, z, radius).length;
+      if (n >= enough && (best === null || n > best.n)) best = { x, z, n };
+    }
+    if (best) return { centre: toLatLon(centre, best.x, best.z), buildings: best.n, metres: ring };
+  }
+  return null;
 }

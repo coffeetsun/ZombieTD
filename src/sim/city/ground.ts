@@ -1,13 +1,14 @@
 import { type SurfaceId, tileIndex } from '../../content/surfaces.ts';
 import { type Colour, shade } from '../../core/colour.ts';
-import { area } from '../../core/poly.ts';
+import { area, centroid } from '../../core/poly.ts';
 import { hash32 } from '../../core/rng.ts';
 import { partOf, runAll, type Steps } from '../../core/steps.ts';
 import type { Ground, PlaceFile, Street } from '../place/shape.ts';
 import { type DeckLine, deckSteps, pierHalf, piersOf } from './bridges.ts';
 import { type Junction, junctionSteps } from './junctions.ts';
 import { type LandUse, landSteps } from './landUse.ts';
-import { type Brush, fillArea, MeshBuilder, type MeshData, plain, type Point, soundRings, SURFACE, TILE_METRES } from './mesh.ts';
+import { countrySteps } from './country.ts';
+import { type Brush, fillArea, fillRings, MeshBuilder, type MeshData, plain, type Point, soundRings, SURFACE, TILE_METRES } from './mesh.ts';
 import { inset } from './roofs.ts';
 
 /**
@@ -62,7 +63,14 @@ const FIELDS: Record<string, Brush> = {
   slabs: field('paved-a', 'paved-a', 'paved-a'),
   bricks: field('paved-b', 'paved-b', 'paved-b'),
   railway: field('ballast', 'ballast', 'ballast'),
+  wood: field('grass-c', 'grass-a', 'grass-c', [196, 200, 184]),
 };
+/** What grows on farmland, by turns: rows of green, grain, bare earth and meadow. */
+const CROPS: readonly Brush[] = [plain(t('field-rows')), plain(t('field-grain')), plain(t('field-rows'), [236, 244, 214]), plain(t('earth'), [226, 214, 204]), plain(t('field-grain'), [244, 238, 216]), FIELDS.green as Brush];
+/** Metres around a farm where nothing is sown. */
+const YARD = 8;
+/** Metres: how large a parcel is, along the longest side of a field and across it, and the grass between two. */
+const [PARCEL_LONG, PARCEL_WIDE, BALK] = [210, 130, 1.6];
 /** The land is lawn or yard: the shader asks the map of land use. */
 const LAND: Brush = { ...plain(t('grass-a')), tiles: [t('grass-a'), t('grass-b'), t('yard-a'), t('yard-b')], more: [t('grass-c'), t('earth'), SURFACE.land, 0] };
 const WATER: Brush = { ...plain(t('water-a')), tiles: [t('water-a'), t('water-b'), 0, 0], more: [0, 0, SURFACE.water, 0] };
@@ -92,16 +100,19 @@ export function* groundSteps(place: PlaceFile): Steps<GroundMeshes> {
   let done = 0;
   const { radius } = place;
   land(meshes.ground, radius + SKIRT);
+  const houses = place.ground.some((g) => g.cls === 'field') ? place.buildings.map((b) => centroid(b.rings[0] ?? [])) : [];
   for (const [n, piece] of place.ground.entries()) {
     yield { done: done++, total };
-    layArea(meshes, piece, radius, n);
+    layArea(meshes, piece, radius, n, houses);
   }
   const junctions = yield* partOf(junctionSteps(place), { done, total });
   yield { done, total };
   const crossings = yield* partOf(crossingSteps(place), { done, total });
   const bare = yield* bareStretches(place, junctions, crossings, { done, total });
   const level = ORDER.map((cls) => place.streets.flatMap((s, i) => (s.cls === cls && s.level === 'ground' ? [{ s, i }] : [])));
-  const kerbed = level.flat().filter(({ s }) => s.cls === 'main' || s.cls === 'street');
+  const country = yield* partOf(countrySteps(place), { done, total });
+  yield { done, total };
+  const kerbed = level.flat().filter(({ s }) => (s.cls === 'main' || s.cls === 'street') && !country.has(s));
 
   const slabs = (s: Street): Brush => road(['pavement-a', 'pavement-b', 'pavement-b'], s.width + PAVEMENT_WIDTH * 2, MARKS.none);
   /** The same for each of them, with a stop now and then. */
@@ -151,7 +162,7 @@ function land(mesh: MeshBuilder, r: number): void {
   }
 }
 
-function layArea(to: Record<'ground' | 'streets' | 'water' | 'waterMask', MeshBuilder>, { rings, cls }: Ground, radius: number, number: number): void {
+function layArea(to: Record<'ground' | 'streets' | 'water' | 'waterMask', MeshBuilder>, { rings, cls }: Ground, radius: number, number: number, houses: readonly { x: number; z: number }[]): void {
   const sound = soundRings(rings);
   const filled = sound && fillArea(sound, radius);
   if (!sound || !filled) return;
@@ -189,9 +200,55 @@ function layArea(to: Record<'ground' | 'streets' | 'water' | 'waterMask', MeshBu
     to.water.brush = plain(t('deck'), [190, 186, 180]);
     to.water.walls(sound, LOW, 0, true, onRim);
     lay(to.waterMask, 0, WATER);
-  } else if (cls === 'green') lay(to.ground, GREEN, FIELDS.green as Brush);
+  } else if (cls === 'green' || cls === 'wood') lay(to.ground, GREEN, FIELDS[cls] as Brush);
+  else if (cls === 'field') {
+    lay(to.ground, GREEN, FIELDS.green as Brush);
+    parcels(to.ground, sound, number, houses);
+  }
   // Railway land is as bare as a paved square. Small squares are sometimes laid in brick.
   else lay(to.streets, GREEN, FIELDS[cls === 'rail' ? 'railway' : Math.abs(area(sound[0] as number[])) < 3000 && hash32('paving', number) % 3 === 0 ? 'bricks' : 'slabs'] as Brush, false);
+}
+
+/** The part of a ring that lies on one side of a line: where `x * nx + z * nz` is at least `from`. */
+function cutAt(ring: readonly number[], nx: number, nz: number, from: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < ring.length; i += 2) {
+    const k = (i + 2) % ring.length;
+    const [ax, az, bx, bz] = [ring[i], ring[i + 1], ring[k], ring[k + 1]] as [number, number, number, number];
+    const [a, b] = [ax * nx + az * nz - from, bx * nx + bz * nz - from];
+    if (a >= 0) out.push(ax, az);
+    if (a >= 0 !== b >= 0) out.push(ax + ((bx - ax) * a) / (a - b), az + ((bz - az) * a) / (a - b));
+  }
+  return out;
+}
+
+/** Farmland in parcels along its longest side, each with its own crop. */
+function parcels(mesh: MeshBuilder, rings: readonly number[][], number: number, houses: readonly { x: number; z: number }[]): void {
+  const outer = rings[0] as number[];
+  let [long, turn] = [0, 0];
+  for (let i = 0; i < outer.length; i += 2) {
+    const k = (i + 2) % outer.length;
+    const [dx, dz] = [(outer[k] as number) - (outer[i] as number), (outer[k + 1] as number) - (outer[i + 1] as number)];
+    if (Math.hypot(dx, dz) > long) [long, turn] = [Math.hypot(dx, dz), Math.atan2(dz, dx)];
+  }
+  const [c, s] = [Math.cos(turn), Math.sin(turn)];
+  const [us, vs] = [outer.flatMap((x, i) => (i % 2 === 0 ? [x * c + (outer[i + 1] as number) * s] : [])), outer.flatMap((x, i) => (i % 2 === 0 ? [(outer[i + 1] as number) * c - x * s] : []))];
+  const [u0, u1, v0, v1] = [Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)];
+  const [nu, nv] = [Math.max(1, Math.round((u1 - u0) / PARCEL_LONG)), Math.max(1, Math.round((v1 - v0) / PARCEL_WIDE))];
+  for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+    const [ua, ub] = [u0 + ((u1 - u0) * i) / nu + BALK, u0 + ((u1 - u0) * (i + 1)) / nu - BALK];
+    const [va, vb] = [v0 + ((v1 - v0) * j) / nv + BALK, v0 + ((v1 - v0) * (j + 1)) / nv - BALK];
+    const own = rings.map((ring) => cutAt(cutAt(cutAt(cutAt(ring, c, s, ua), -c, -s, -ub), -s, c, va), s, -c, -vb));
+    // Around a farm the grass is left.
+    if (houses.some(({ x, z }) => { const [u, v] = [x * c + z * s, z * c - x * s]; return u > ua - YARD && u < ub + YARD && v > va - YARD && v < vb + YARD; })) continue;
+    const sound = soundRings(own);
+    const triangles = sound && fillRings(sound);
+    if (!sound || !triangles) continue;
+    const luck = hash32('crop', number, i, j);
+    mesh.brush = CROPS[luck % CROPS.length] as Brush;
+    // Rows go along the field, or across it.
+    mesh.flat(sound, triangles, GREEN, 1, turn + (luck % 7 === 0 ? Math.PI / 2 : 0));
+  }
 }
 
 /** A street's own line at one height, without repeated points. */

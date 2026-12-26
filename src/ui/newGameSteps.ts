@@ -25,11 +25,20 @@ interface OnMap extends Trail {
   map: SmallMap | null;
 }
 
+/** A spot not far off that has more buildings around it. */
+export interface BetterPin {
+  centre: LatLon;
+  buildings: number;
+  metres: number;
+}
+
 export type SearchMessage = SearchProblem | 'too-few';
 
 interface Searching extends Trail {
   busy: boolean;
   message: SearchMessage | null;
+  /** With too few buildings around the last pin: where there are more. */
+  better?: BetterPin | null;
 }
 
 export type NewGameState =
@@ -49,12 +58,15 @@ export type NewGameState =
       place: PlaceFile;
       seed: number;
       colourBy: 'kind' | 'height';
+      /** Where there is more, when there is little here. */
+      better: BetterPin | null;
     })
   | (Trail & {
       at: 'person';
       place: PlaceFile;
       seed: number;
       colourBy: 'kind' | 'height';
+      better: BetterPin | null;
       saving: boolean;
       message: 'not-kept' | null;
     });
@@ -70,8 +82,9 @@ export type NewGameEvent =
   | { type: 'here' }
   | { type: 'progress'; progress: FetchProgress }
   | { type: 'fetchFailed'; problem: FetchProblem; partial: Partial<RawFeatures> }
-  | { type: 'tooFew' }
-  | { type: 'made'; place: PlaceFile; seed: number }
+  | { type: 'tooFew'; better?: BetterPin | null }
+  | { type: 'made'; place: PlaceFile; seed: number; better?: BetterPin | null }
+  | { type: 'better' }
   | { type: 'retry' }
   | { type: 'colour'; by: 'kind' | 'height' }
   | { type: 'chosen' }
@@ -90,10 +103,15 @@ const isFar = (map: LatLon, pin: LatLon): boolean => {
   return Math.hypot(x, z) > PIN_ROOM;
 };
 
+const toBetter = (s: NewGameState & Trail, better: BetterPin | null | undefined): NewGameState =>
+  better ? { at: 'pin', ...trailOf(s), centre: better.centre, map: null, loading: true, message: null } : s;
+
 const searching = (s: In<'search' | 'results'>, event: NewGameEvent): NewGameState => {
   switch (event.type) {
+    case 'better':
+      return toBetter(s, s.better);
     case 'search':
-      return s.busy ? s : { ...s, query: event.query, busy: true, message: null };
+      return s.busy ? s : { ...s, query: event.query, busy: true, message: null, better: null };
     case 'found':
       return s.busy ? { ...s, at: 'results', found: event.found, busy: false } : s;
     case 'searchFailed':
@@ -153,7 +171,7 @@ export function step(s: NewGameState, event: NewGameEvent): NewGameState {
         case 'fetchFailed':
           return { at: 'problem', ...trailOf(s), centre: s.centre, map: s.map, problem: event.problem, partial: event.partial };
         case 'tooFew':
-          return { at: 'search', ...trailOf(s), busy: false, message: 'too-few' };
+          return { at: 'search', ...trailOf(s), busy: false, message: 'too-few', better: event.better ?? null };
         case 'made':
           return {
             at: 'confirm',
@@ -161,6 +179,7 @@ export function step(s: NewGameState, event: NewGameEvent): NewGameState {
             place: event.place,
             seed: event.seed,
             colourBy: 'kind',
+            better: event.better ?? null,
           };
         case 'back':
           return toPin(s);
@@ -176,6 +195,9 @@ export function step(s: NewGameState, event: NewGameEvent): NewGameState {
       switch (event.type) {
         case 'colour':
           return s.colourBy === event.by ? s : { ...s, colourBy: event.by };
+        // To the pin that has more around it, on its own small map.
+        case 'better':
+          return toBetter(s, s.better);
         case 'chosen':
           return { ...s, at: 'person', saving: false, message: null };
         case 'back':
@@ -190,7 +212,7 @@ export function step(s: NewGameState, event: NewGameEvent): NewGameState {
         case 'saveFailed':
           return s.saving ? { ...s, saving: false, message: 'not-kept' } : s;
         case 'back':
-          return s.saving ? s : { at: 'confirm', ...trailOf(s), place: s.place, seed: s.seed, colourBy: s.colourBy };
+          return s.saving ? s : { at: 'confirm', ...trailOf(s), place: s.place, seed: s.seed, colourBy: s.colourBy, better: s.better };
         default:
           return s;
       }

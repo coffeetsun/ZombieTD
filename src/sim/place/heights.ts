@@ -1,6 +1,7 @@
 import { KIND_TABLE, type Kind } from '../../content/kinds.ts';
 import type { Rng } from '../../core/rng.ts';
 import { type Draft, ENOUGH_NEIGHBOURS, NEIGHBOURHOOD } from './draft.ts';
+import type { Guess } from './guess.ts';
 import { createNear, median } from './near.ts';
 import type { Building } from './shape.ts';
 
@@ -74,8 +75,17 @@ export function fromNeighbours(area: number, neighbours: readonly Neighbour[]): 
   return Math.min(height, SLENDEREST * Math.sqrt(area));
 }
 
-/** Heights and floors for every building, in order. Every draft must have its kind. */
-export function standAll(drafts: readonly Draft[], rng: Rng): Standing[] {
+/** No guess gives these more floors: in the country, and in a dense town. */
+const MOST_FLOORS: Readonly<Partial<Record<Kind, readonly [number, number]>>> = { house: [2, 3], shop: [2, 4], food: [2, 4], school: [2, 4], police_fire: [2, 3], hospital: [3, 6], mall: [3, 6], hotel: [3, 9], misc: [1, 1], office: [3, 9] };
+/** The share of the ground that is built on from which a town is dense. */
+const DENSE = 0.25;
+
+/** Metres: what stands in a park, and how much floors differ from house to house. */
+const [LOW_FROM, LOW_TO] = [2.8, 4.4];
+const [LESS, MORE] = [0.93, 0.15];
+
+/** Heights and floors for every building, in order. Every draft must have its kind. With `guess` what nobody knows goes by how close buildings stand. */
+export function standAll(drafts: readonly Draft[], rng: Rng, guess?: Guess): Standing[] {
   const near = createNear<Neighbour & { kind: Kind }>(NEIGHBOURHOOD);
   const kindOf = (d: Draft): Kind => d.kind ?? 'misc';
   const first = drafts.map((d) => {
@@ -88,7 +98,18 @@ export function standAll(drafts: readonly Draft[], rng: Rng): Standing[] {
     if (standing) return standing;
     const kind = kindOf(d);
     const { storey, defaultHeight, tallRoom } = KIND_TABLE[kind];
+    if (guess && d.low) {
+      const height = cents(LOW_FROM + (LOW_TO - LOW_FROM) * rng.fork('height', d.id).next()) / 100;
+      return { height, heightFrom: 'guessed', floors: [height] };
+    }
     const alike = near.within(d.x, d.z, NEIGHBOURHOOD).filter((n) => n.kind === kind);
+    if (guess && !tallRoom && fromNeighbours(d.area, alike) === null) {
+      const each = cents(storey * (LESS + MORE * rng.fork('storey', d.id).next())) / 100;
+      const ground = groundOf(d, kind);
+      const count = Math.min(guess.floors(d), MOST_FLOORS[kind]?.[guess.cover(d) < DENSE ? 0 : 1] ?? 99);
+      const height = cents(heightOf(count, each, ground)) / 100;
+      return { height, heightFrom: 'guessed', floors: split(height, count, ground) };
+    }
     const wanted = (fromNeighbours(d.area, alike) ?? defaultHeight) * (0.85 + 0.3 * rng.fork('height', d.id).next());
     const ground = groundOf(d, kind);
     const count = floorsIn(wanted, kind, ground);

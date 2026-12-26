@@ -22,7 +22,7 @@ const STILLS: readonly Still[] = [
   ['The cells of a police station. The bars stand open for now.', `${BOSTON}&building=226&floor=0&x=270.78&z=-5.58&distance=19&pitch=60&yaw=200`],
   ['The hall of a fire station, with coats, boots and hoses along the wall.', `${BOSTON}&building=73&floor=0&x=-160.6&z=91.11&distance=20&pitch=50&yaw=30`],
   ['A weak spot: far from the street, a very large hospital has big stores and meeting rooms one behind the other.', `${BOSTON}&building=172&floor=0&x=-32.47&z=-118.82&distance=24&pitch=60&yaw=30`],
-  ['A weak spot: the hall of a mall is still bare. Malls come in step 8b.', `${SHIBUYA}&building=289&floor=0&distance=30&pitch=50&yaw=80`],
+  ['A weak spot: the hall of a mall is still bare. Malls come in step 8b.', `${SHIBUYA}&building=288&floor=0&distance=30&pitch=50&yaw=80`],
 ];
 await makePage('shops', {
   title: 'Shops, food, hospitals and stations, step 8a',

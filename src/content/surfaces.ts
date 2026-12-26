@@ -73,6 +73,8 @@ export const GROUNDS = [
   'roof-tile-a',
   'roof-tile-b',
   'floor',
+  'field-rows',
+  'field-grain',
   'canvas',
   'render',
 ] as const;

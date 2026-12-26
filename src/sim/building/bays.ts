@@ -5,7 +5,7 @@ import type { WalkMap } from '../city/walk.ts';
 import { at as inCore, type Core } from './cores.ts';
 import { meet, type Placed, type Quad } from './fit.ts';
 import type { FloorPlan, Room } from './plan.ts';
-import { zonesOf } from './ranks.ts';
+import { wallsAs, zonesOf } from './ranks.ts';
 import { groundOf } from './room.ts';
 
 /**
@@ -124,7 +124,11 @@ export function* deckOf(plan: FloorPlan, room: Room, map: WalkMap, cores: readon
     }
   }
   if (best.bays.length === 0) return [];
-  const bays = yield* reached(best.bays, map, wayIn ? { x: wayIn.x - wayIn.nx * 3, z: wayIn.z - wayIn.nz * 3 } : null, clearAt);
+  // The corner of a wall may reach in between two of the spots that were asked for.
+  const walls = wallsAs(plan, room);
+  const whole = best.bays.filter((b) => !walls.some((w) => meet(w.q, { x: b.x, z: b.z, c: b.c, s: b.s, hw: BAY.wide / 2, hd: BAY.deep / 2, y0: 0, y1: 2 }, -0.02)));
+  yield STOP;
+  const bays = yield* reached(whole, map, wayIn ? { x: wayIn.x - wayIn.nx * 3, z: wayIn.z - wayIn.nz * 3 } : null, clearAt);
   yield STOP;
   const out: Placed[] = [];
   const put = (piece: string, x: number, z: number, c: number, s: number, finish = 0, y = 0): void => void out.push({ piece, x, z, y, turn: Math.atan2(s, c), finish, room: room.id });

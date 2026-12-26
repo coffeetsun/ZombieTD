@@ -140,7 +140,7 @@ test('bathrooms are mostly shut, other doors stand as somebody left them, and li
 });
 
 test('no leaf is in the way of anything on a floor of each landmark', () => {
-  for (const [name, building, floor] of [['shibuya-crossing', 195, 1], ['sapporo-station', 18, 2], ['levittown', 15, 0]] as const) {
+  for (const [name, building, floor] of [['shibuya-crossing', 194, 1], ['sapporo-station', 18, 2], ['levittown', 15, 0]] as const) {
     const place = placeOf(name);
     const frame = frameOf(place, building, 1, doorsOn(place, 1)) as Frame;
     const { plan, placed, leaves } = full(frame, floor, 1);
@@ -150,7 +150,7 @@ test('no leaf is in the way of anything on a floor of each landmark', () => {
 }, 60_000);
 
 test('nobody’s front door meets another, on real floors with other seeds', () => {
-  for (const [name, building, floor, seed] of [['bowdoin-square', 80, 2, 2], ['sapporo-station', 18, 2, 3], ['shibuya-crossing', 195, 1, 2], ['shibuya-crossing', 9, 2, 3]] as const) {
+  for (const [name, building, floor, seed] of [['bowdoin-square', 80, 2, 2], ['sapporo-station', 18, 2, 3], ['shibuya-crossing', 194, 1, 2], ['shibuya-crossing', 9, 2, 3]] as const) {
     const place = placeOf(name, seed);
     const frame = frameOf(place, building, seed, doorsOn(place, seed)) as Frame;
     const { plan, placed } = full(frame, floor, seed);

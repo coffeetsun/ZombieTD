@@ -178,3 +178,7 @@ const GROUND = kinds<GroundClass>({
 
 /** Null for land the game does not show. */
 export const groundClass = (cls: string): GroundClass | null => GROUND.get(cls) ?? null;
+
+/** Land that new places tell apart from other green. */
+const COUNTRYSIDE = kinds<'field' | 'wood'>({ field: 'farmland orchard allotments', wood: 'wood forest' });
+export const landClass = (cls: string): GroundClass | 'field' | 'wood' | null => COUNTRYSIDE.get(cls) ?? groundClass(cls);

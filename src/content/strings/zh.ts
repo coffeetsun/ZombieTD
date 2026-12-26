@@ -48,7 +48,7 @@ export const S = {
   searchOffline: '没有网络。选择地方时需要联网，之后就不用了。',
   searchBusy: '搜索太频繁了，请等一会儿再试。',
   searchFailed: '搜索服务暂时出错了，请稍后再试。',
-  tooFewBuildings: '这里的建筑太少，请试试附近的车站、街道或地标',
+  tooFewBuildings: '这里一栋建筑也没有，请试试附近的车站、街道或地标',
 
   pinTitle: '拖动地图，放好图钉',
   pinNote: '圈内是游戏的范围，半径{r}米。',
@@ -72,6 +72,9 @@ export const S = {
   byKind: '按类型',
   byHeight: '按高度',
   buildingCount: '{n}栋建筑',
+  guessedCount: '{n}（推测）',
+  fewBuildings: '这里几乎没有建筑，物资和藏身处都会很少。',
+  betterPin: '改到约{m}米外，那里有{n}栋以上的建筑',
   tallest: '最高{m}米',
   heights: '高度',
   heightReal: '实测',

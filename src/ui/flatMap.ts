@@ -60,6 +60,8 @@ const COLOURS = {
   land: '#1e2127',
   water: '#24475f',
   green: '#2b3f31',
+  field: '#4a4630',
+  wood: '#22382a',
   paved: '#2d3037',
   railLand: '#292b30',
   main: '#6b6f78',
@@ -174,7 +176,7 @@ export function drawPlace(ctx: CanvasRenderingContext2D, place: Drawable, view: 
   ctx.lineJoin = 'round';
   ctx.lineCap = 'butt';
   const paths = pathsOf(place);
-  for (const [cls, colour] of [['green', COLOURS.green], ['paved', COLOURS.paved], ['rail', COLOURS.railLand], ['water', COLOURS.water]] as const) {
+  for (const [cls, colour] of [['green', COLOURS.green], ['field', COLOURS.field], ['wood', COLOURS.wood], ['paved', COLOURS.paved], ['rail', COLOURS.railLand], ['water', COLOURS.water]] as const) {
     const path = paths.ground.get(cls);
     if (path === undefined) continue;
     ctx.fillStyle = colour;

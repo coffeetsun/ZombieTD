@@ -16,6 +16,8 @@ const SIZE = 128;
 const REACH = 45;
 /** Open country's own say, against one house's. */
 const COUNTRY = 0.12;
+/** What open land says for itself in a dense town: heard only where no building is within some 40 m. */
+const WIDE_OPEN = 0.012;
 /** Where buildings cover more of the ground than this, and few are houses, a gap between them is no meadow. */
 const TOWN = 0.13;
 
@@ -48,7 +50,8 @@ export function* landSteps(place: PlaceFile, reach: number): Steps<LandUse> {
   yield { done: total, total };
   const covered = place.buildings.reduce((sum, b) => sum + Math.abs(area(b.rings[0] ?? [])), 0) / (Math.PI * place.radius * place.radius);
   const houses = place.buildings.filter((b) => b.kind === 'house').length / Math.max(1, place.buildings.length);
-  const open = covered > TOWN && houses < 0.3 ? 0 : COUNTRY;
-  const green = Uint8Array.from(all, (sum, i) => Math.round((255 * ((lawn[i] as number) + open)) / (sum + COUNTRY)));
+  // In a place made the second way the middle of a wide open space is grass all the same.
+  const open = covered > TOWN && houses < 0.3 ? (place.formatVersion === 1 ? 0 : WIDE_OPEN) : COUNTRY;
+  const green = Uint8Array.from(all, (sum, i) => Math.round((255 * ((lawn[i] as number) + open)) / (sum + (open === WIDE_OPEN ? WIDE_OPEN : COUNTRY))));
   return { size: SIZE, cell, origin, green };
 }

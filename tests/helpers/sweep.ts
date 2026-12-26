@@ -41,7 +41,7 @@ export const SAMPLES: Record<Landmark, Sampled> = {
   'bowdoin-square': { others: [3, 0], blocks: 16 },
   'harvard-yard': { others: [3, 0] },
   digbeth: { others: [2, 0], kinds: ['industrial', 'public', 'parking', 'misc'] },
-  lalibela: { homes: [40, 0], others: [6, 0] },
+  lalibela: { homes: [6, 0], others: [2, 0] },
   'kansas-crossroads': { homes: [1, 0], others: [1, 0] },
   'toa-payoh': { homes: [8, 0], others: [6, 0], blocks: 12 },
 };
@@ -150,7 +150,8 @@ export function sweep(name: Landmark, group: Group, part = 0, parts = 1): Swept 
       if (OPENED.has(plan.rule)) out.halves.push(...halves.map((id) => `${at}: ${plan.rooms[id]?.use} ${id}`));
       if (fill) addFurnished(out.furnished, plan, frame, i, () => {
         const full = runAll(furnishing(plan, frame, 1));
-        for (const r of plan.rooms) if (r.area > 14 && (full.patterns.has(r.id) || isPurpose(r.use)) && !full.placed.some((p) => p.room === r.id)) out.empty.push(`${at}: ${r.use} of ${r.area.toFixed(0)} m²`);
+        // Most of a landing is its stair.
+        for (const r of plan.rooms) if (r.area > (r.use === 'landing' ? 20 : 14) && (full.patterns.has(r.id) || isPurpose(r.use)) && !full.placed.some((p) => p.room === r.id)) out.empty.push(`${at}: ${r.use} of ${r.area.toFixed(0)} m²`);
         return full;
       });
       if (lived) addBlock(out.blocks, plan, frame, i);

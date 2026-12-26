@@ -12,6 +12,7 @@ import { type Chart, chartSteps, PASSES } from './chart.ts';
 import { netSteps } from './path.ts';
 import { solidsOf } from './solids.ts';
 import { stairSpot } from './trim.ts';
+import { countryRoads, countrySteps } from './country.ts';
 import { openSteps } from '../building/ground.ts';
 import { type Block, block, isFree, type WalkMap, walkSteps } from './walk.ts';
 
@@ -41,6 +42,8 @@ const LAMP_EVERY = { main: 30, street: 35 } as const;
 const LAMP_OFF = 0.4;
 const TREE_AREA = 60;
 const TREES = 400;
+/** The same in a wood. */
+const [WOOD_AREA, WOOD_TREES] = [30, 900];
 const FROM_EDGE = 2;
 const STREET_TREE_EVERY = 10;
 /** Trees on lawns between houses: one try for a square of so many metres. */
@@ -91,6 +94,7 @@ export function* propSteps(place: PlaceFile, seed: number, rule: DoorsRule = DOO
   const total = place.streets.length + place.buildings.length;
   yield { done: 0, total };
   yield* partOf(aroundSteps(place), { done: 0, total });
+  yield* partOf(countrySteps(place), { done: 0, total });
   const maker = new Maker(place, seed, { done: total, total });
   yield* maker.doorsAt(doors);
   for (const make of [maker.stops, maker.lamps, maker.cars, maker.treesOnMap, maker.streetTrees, maker.greens, maker.lawns, maker.pavements, maker.banks, maker.roofs]) {
@@ -150,7 +154,9 @@ class Maker {
     this.seed = seed;
     this.around = aroundOf(place);
     this.rng = createRng(seed).fork('props');
-    this.roads = place.streets.flatMap((s, i) => (isRoad(s) ? [{ s, i }] : []));
+    // Along a road through open country nothing stands and nobody parks.
+    const country = countryRoads(place);
+    this.roads = place.streets.flatMap((s, i) => (isRoad(s) && !country.has(s) ? [{ s, i }] : []));
     this.water = place.ground.filter((g) => g.cls === 'water').map((g) => ({ rings: g.rings, box: boxOf(g.rings[0] ?? []) }));
   }
 
@@ -326,12 +332,14 @@ class Maker {
 
   *greens(): Steps<void> {
     let left = TREES;
+    let woods = WOOD_TREES;
     for (const [i, g] of this.place.ground.entries()) {
       const outer = g.rings[0];
-      if (g.cls !== 'green' || !outer || left <= 0) continue;
+      const isWood = g.cls === 'wood';
+      if ((g.cls !== 'green' && !isWood) || !outer || (isWood ? woods : left) <= 0) continue;
       const luck = this.rng.fork('green', i);
       const box = boxOf(outer);
-      const wanted = Math.min(left, Math.floor(Math.abs(area(outer)) / TREE_AREA));
+      const wanted = Math.min(isWood ? woods : left, Math.floor(Math.abs(area(outer)) / (isWood ? WOOD_AREA : TREE_AREA)));
       const tries = wanted * 3;
       let got = 0;
       for (let n = 0; n < tries && got < wanted; n++) {
@@ -339,12 +347,13 @@ class Maker {
         const [x, z] = [box[0] + (box[2] - box[0]) * luck.next(), box[1] + (box[3] - box[1]) * luck.next()];
         // They stand in groves, with open grass between.
         const grove = Math.sin(x * 0.07 + i) + Math.sin(z * 0.09 + i * 2) + Math.sin((x + z) * 0.05);
-        if (grove < -0.3 && luck.next() < 0.8) continue;
+        if (!isWood && grove < -0.3 && luck.next() < 0.8) continue;
         if (!contains(g.rings, x, z) || g.rings.some((ring) => distanceToRing(ring, x, z) < FROM_EDGE)) continue;
         if (luck.next() < 0.2) this.put({ kind: 'bush', x, z, y: 0, turn: luck.next() * 6, variant: luck.int(0, 2), blocks: 0.45 });
         else if (this.tree(x, z, luck)) got++;
       }
-      left -= got;
+      if (isWood) woods -= got;
+      else left -= got;
     }
   }
 
@@ -362,7 +371,7 @@ class Maker {
         const [x, z] = [-radius + (col + luck.next()) * LAWN, -radius + (row + luck.next()) * LAWN];
         const green = land.green[Math.min(land.size - 1, Math.floor((z - land.origin) / land.cell)) * land.size + Math.min(land.size - 1, Math.floor((x - land.origin) / land.cell))] ?? 0;
         if (green < 150 || left <= 0 || luck.next() > 0.6) continue;
-        if (this.place.ground.some((g) => (g.cls === 'paved' || g.cls === 'green') && contains(g.rings, x, z))) continue;
+        if (this.place.ground.some((g) => (g.cls === 'paved' || g.cls === 'green' || g.cls === 'field' || g.cls === 'wood') && contains(g.rings, x, z))) continue;
         // A crown needs more room than a trunk.
         if ([0, 1, 2, 3].some((k) => this.around.roofAt(x + Math.cos(k * 1.57) * 2.4, z + Math.sin(k * 1.57) * 2.4) > 0)) continue;
         if (this.tree(x, z, luck, luck.next() < 0.5)) left--;

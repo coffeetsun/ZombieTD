@@ -1,7 +1,9 @@
 import { expect, test } from 'vitest';
 import { clipToCircle, distanceToRing } from '../../../../src/core/poly.ts';
 import { buildGround } from '../../../../src/sim/city/ground.ts';
-import { tileIndex } from '../../../../src/content/surfaces.ts';
+import { SURFACES, tileIndex } from '../../../../src/content/surfaces.ts';
+import { landUse } from '../../../../src/sim/city/landUse.ts';
+import type { PlaceFile } from '../../../../src/sim/place/shape.ts';
 import { SURFACE } from '../../../../src/sim/city/mesh.ts';
 import { facing, flaws, triangles, vertices } from '../../../helpers/mesh.ts';
 import { solid, square, street, town } from '../../../helpers/places.ts';
@@ -256,4 +258,29 @@ test('around a dense town the open land is paved too', () => {
   const blocks = Array.from({ length: 64 }, (_, i) => solid(`b${i}`, [square(-200 + (i % 8) * 50, -200 + Math.floor(i / 8) * 50, 30)], 20));
   const { land } = buildGround(town({ radius: 250, buildings: blocks }));
   expect(Math.max(...land.green)).toBeLessThan(110);
+});
+
+test('farmland is laid out in parcels with different crops, in rows, and a strip of grass between them', () => {
+  const { ground } = buildGround(town({ ground: [{ cls: 'field', rings: [square(-400, -400, 700)] }] }));
+  const crops = new Set(vertices(ground).flatMap((_, i) => (tileAt(ground, i) === tileIndex('field-rows') ? ['rows'] : tileAt(ground, i) === tileIndex('field-grain') ? ['grain'] : [])));
+  expect([...crops].toSorted()).toEqual(['grain', 'rows']);
+  expect(flaws(ground)).toEqual([]);
+  // Between two parcels one sees the grass under them.
+  const sown = triangles(ground).filter((_, i) => /^field/.test(SURFACES[tileAt(ground, ground.indexes[i * 3] ?? -1)] ?? ''));
+  const size = sown.reduce((sum, { points: [a, b, c] }) => sum + Math.abs((b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2])) / 2, 0);
+  expect(size).toBeGreaterThan(150_000);
+  expect(size).toBeLessThan(480_000);
+});
+
+test('in a new place the middle of a wide open space in a dense town is grass, and a gap between buildings is not', () => {
+  const buildings = Array.from({ length: 196 }, (_, i) => solid(`b${i}`, [square((i % 14) * 30 - 210, Math.floor(i / 14) * 30 - 210, 22)], 15, { kind: 'flats' })).filter((b) => Math.hypot(b.rings[0]?.[0] ?? 0, b.rings[0]?.[1] ?? 0) > 110);
+  const greenAt = (place: PlaceFile, x: number, z: number): number => {
+    const { green, size, cell, origin } = landUse(place, 300);
+    return green[Math.floor((z - origin) / cell) * size + Math.floor((x - origin) / cell)] ?? -1;
+  };
+  const place = town({ radius: 230, buildings });
+  expect(greenAt(place, 0, 0)).toBeLessThan(60);
+  const made = { ...place, formatVersion: 2 as const };
+  expect(greenAt(made, 0, 0)).toBeGreaterThan(200);
+  expect(greenAt(made, 175, 175)).toBeLessThan(60);
 });

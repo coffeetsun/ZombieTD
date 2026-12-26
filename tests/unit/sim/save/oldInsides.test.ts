@@ -12,7 +12,7 @@ import { unpackFloor } from '../../../../src/sim/building/stored.ts';
 import { propsAndMap } from '../../../../src/sim/city/props.ts';
 import { parseSave } from '../../../../src/sim/save/migrate.ts';
 import { furnitureFlaws } from '../../../helpers/furniture.ts';
-import { placeOf } from '../../../helpers/places.ts';
+import { oldPlaceOf } from '../../../helpers/places.ts';
 import { doorsOn } from '../../../helpers/city.ts';
 
 /** Shibuya as it was saved before shops, hospitals and stations had insides of their own. */
@@ -30,7 +30,7 @@ const kept = Object.entries(save.floors).map(([name, stored]) => {
 });
 
 test('no door has moved, and every kept floor still has its doors to the street where the building has them', () => {
-  expect(doors).toEqual(propsAndMap(placeOf('shibuya-crossing'), save.seed, 1).doors);
+  expect(doors).toEqual(propsAndMap(oldPlaceOf('shibuya-crossing'), save.seed, 1).doors);
   expect(kept.length).toBeGreaterThanOrEqual(2);
   for (const { plan, frame, floor } of kept) {
     const outer = plan.doors.filter((d) => d.outer !== null);

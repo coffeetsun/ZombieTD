@@ -9,7 +9,7 @@ import { buildWalkMap, isFree, type WalkMap } from '../../../../src/sim/city/wal
 import { stationOf } from '../../../../src/sim/place/trade.ts';
 import type { PlaceFile } from '../../../../src/sim/place/shape.ts';
 import { LANDMARKS } from '../../../helpers/landmarks.ts';
-import { placeOf, solid, square, street, town } from '../../../helpers/places.ts';
+import { oldPlaceOf, solid, square, street, town } from '../../../helpers/places.ts';
 
 /** Where doors stood when the first insides were made: saves from then hold floors that fit these and no others. */
 const recorded: Record<string, unknown[][]> = JSON.parse(gunzipSync(readFileSync(new URL('./fixtures/doors-1.json.gz', import.meta.url))).toString());
@@ -21,7 +21,7 @@ const make = (place: PlaceFile, rule: 1 | 2, seed = 1): { doors: Door[]; map: Wa
 const has = (shape: number[][], d: Door): boolean => groundOf(shape).has(d.x - d.nx * 0.4, d.z - d.nz * 0.4);
 
 describe.each(LANDMARKS)('%s', (name) => {
-  const place = placeOf(name);
+  const place = oldPlaceOf(name);
   const [one, two] = [make(place, 1), make(place, 2)];
 
   test('no door of the first version has moved', () => {

@@ -2,9 +2,10 @@ import { S } from '../content/strings/zh.ts';
 import { fill } from '../core/fill.ts';
 import { createRng } from '../core/rng.ts';
 import { type LatLon, toLatLon, toMetres } from '../core/geo.ts';
-import { makePlace, sketchPlace } from '../sim/place/make.ts';
+import { betterPin, FEW_BUILDINGS, makePlace, sketchPlace } from '../sim/place/make.ts';
 import type { RawFeatures } from '../sim/place/raw.ts';
 import { type FetchProblem, type MapSource, type Theme, THEMES } from '../sim/place/source.ts';
+import type { Need } from '../sim/place/shape.ts';
 import { summarise } from '../sim/place/summary.ts';
 import type { Look } from '../sim/person/look.ts';
 import { newSave, type Save } from '../sim/save/shape.ts';
@@ -12,7 +13,7 @@ import type { SaveStore } from '../sim/save/store.ts';
 import { button, h, randomId } from './dom.ts';
 import { attachPanZoom, type Drawable, drawPlace, fitView, HEIGHT_STEPS, kindColours, liveCanvas, type View } from './flatMap.ts';
 import { type Maker, makePerson } from './makePerson.ts';
-import { FIRST, type NewGameEvent, type NewGameState, type SearchMessage, step } from './newGameSteps.ts';
+import { type BetterPin, FIRST, type NewGameEvent, type NewGameState, type SearchMessage, step } from './newGameSteps.ts';
 import { notify } from './notice.ts';
 import { oneAtATime } from './once.ts';
 import { newSaveName } from './title.ts';
@@ -179,7 +180,9 @@ export function showNewGame(root: HTMLElement, deps: NewGameDeps, on: { start(sa
         if (!got.ok) return { type: 'fetchFailed', ...got.error };
         const seed = deps.seed();
         const place = makePlace(got.value, seed, centre, PLACE_RADIUS);
-        return place.ok ? { type: 'made', place: place.value, seed } : { type: 'tooFew' };
+        const few = !place.ok || place.value.buildings.length < FEW_BUILDINGS;
+        const better = few ? betterPin(got.value, centre, PLACE_RADIUS) : null;
+        return place.ok ? { type: 'made', place: place.value, seed, better } : { type: 'tooFew', better };
       },
       { type: 'fetchFailed', problem: 'failed', partial: resume },
     );
@@ -236,6 +239,10 @@ export function showNewGame(root: HTMLElement, deps: NewGameDeps, on: { start(sa
     search(box.value);
   });
 
+  /** Offers the spot where there are more buildings. */
+  const betterButton = (better: BetterPin | null | undefined): HTMLElement | null =>
+    better ? button(fill(S.betterPin, { m: better.metres, n: better.buildings }), () => send({ type: 'better' })) : null;
+
   const searchPanel = (s: At<'search' | 'results'>): HTMLElement[] => {
     searchButton.disabled = s.busy;
     const results = s.found.map((found) => {
@@ -247,7 +254,7 @@ export function showNewGame(root: HTMLElement, deps: NewGameDeps, on: { start(sa
     return [
       h('h2', '', S.searchTitle),
       form,
-      ...(s.busy ? [h('p', 'quiet', S.searching)] : s.message === null ? [] : [alert(SEARCH_WORDS[s.message])]),
+      ...(s.busy ? [h('p', 'quiet', S.searching)] : s.message === null ? [] : [alert(SEARCH_WORDS[s.message]), ...(s.better ? [h('div', 'choices', betterButton(s.better))] : [])]),
       ...(s.at === 'results' ? [h('ul', 'results', ...results)] : []),
       h('div', 'choices', button(S.backToTitle, () => {
         close();
@@ -312,6 +319,7 @@ export function showNewGame(root: HTMLElement, deps: NewGameDeps, on: { start(sa
       el.setAttribute('aria-pressed', String(s.colourBy === by));
       return el;
     };
+    const need = (name: string, what: Need): HTMLElement => fact(name, sum.guessed[what] ? fill(S.guessedCount, { n: sum.essentials[what] }) : sum.essentials[what]);
     const kinds = kindColours
       .filter(({ kind }) => sum.byKind[kind] > 0)
       .toSorted((a, b) => sum.byKind[b.kind] - sum.byKind[a.kind])
@@ -324,13 +332,14 @@ export function showNewGame(root: HTMLElement, deps: NewGameDeps, on: { start(sa
     return [
       h('h2', '', S.confirmTitle),
       h('p', '', `${fill(S.buildingCount, { n: sum.buildings })} · ${fill(S.tallest, { m: Math.round(sum.tallest) })}`),
+      ...(sum.buildings < FEW_BUILDINGS ? [alert(S.fewBuildings), h('div', 'choices', betterButton(s.better))] : []),
       h('div', 'switch', colourButton('kind', S.byKind), colourButton('height', S.byHeight)),
       h(
         'div',
         'facts',
         ...(s.colourBy === 'height' ? [h('ul', 'legend', ...steps)] : []),
         h('h3', '', S.essentials),
-        h('dl', '', fact(S.needFood, sum.essentials.food), fact(S.needMedicine, sum.essentials.medicine), fact(S.needTools, sum.essentials.tools)),
+        h('dl', '', need(S.needFood, 'food'), need(S.needMedicine, 'medicine'), need(S.needTools, 'tools')),
         h('h3', '', S.heights),
         h('dl', '', fact(S.heightReal, sum.heightFrom.real), fact(S.heightFloors, sum.heightFrom.floors), fact(S.heightGuessed, sum.heightFrom.guessed)),
         h('h3', '', S.kinds),

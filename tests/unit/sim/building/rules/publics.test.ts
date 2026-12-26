@@ -87,7 +87,7 @@ test('a small shrine is one room with the house for it, a larger one a hall', ()
     expect(full.plan.rooms.map((r) => r.use)).toEqual(['shrine-room']);
     expect(those(full, /^house-shrine$/).length).toBe(1);
   }
-  const frame = frameIn('shibuya-crossing', 432) as Frame;
+  const frame = frameIn('shibuya-crossing', 431) as Frame;
   const full = fullOn(frame, 0);
   sound(full, frame);
   expect(pieces(full, only(full, 'temple-hall'))).toContain('altar-temple');
@@ -211,7 +211,7 @@ test('a hall for everybody is put away or set for something, with a kitchen', ()
 
 test('the public buildings of the landmarks are what the map says', () => {
   const HALLS: Partial<Record<Sort, string>> = { church: 'nave', library: 'stacks', museum: 'gallery', theatre: 'auditorium', shrine: 'temple-hall' };
-  for (const [name, list] of [['bowdoin-square', [10, 20, 29, 308, 325, 330]], ['harvard-yard', [20, 30, 48, 94, 112]], ['marina-bay-sands', [48, 107, 201]], ['shibuya-crossing', [432]]] as const) for (const i of list) {
+  for (const [name, list] of [['bowdoin-square', [10, 20, 29, 308, 325, 330]], ['harvard-yard', [20, 30, 48, 94, 112]], ['marina-bay-sands', [48, 106, 194]], ['shibuya-crossing', [431]]] as const) for (const i of list) {
     const frame = frameIn(name, i) as Frame;
     const full = fullOn(frame, 0);
     expect(planFlaws(full.plan, frame), `${name} ${i}`).toEqual([]);

@@ -87,7 +87,7 @@ test('small stations have what fits: a way into the ground, a hall with bays, a 
 });
 
 test('shops of a station are who the map says, and stand before the gates or behind them', () => {
-  for (const nth of [44, 240]) {
+  for (const nth of [44, 239]) {
     const frame = frameIn('shibuya-crossing', nth) as Frame;
     const full = fullOn(frame, 0);
     // The first one ends in a neck of four metres with a stair in it: nobody gets behind that.
@@ -97,7 +97,7 @@ test('shops of a station are who the map says, and stand before the gates or beh
     expect(frame.tenants.doors.size).toBe(0);
     const trades = (frame.tenants.floors.get(0) ?? []).map((t) => t.trade);
     // The second is seven metres wide and has room for three.
-    const count = nth === 240 ? 3 : trades.length;
+    const count = nth === 239 ? 3 : trades.length;
     expect(trades.length).toBeGreaterThan(2);
     expect(trades.filter((t) => full.plan.rooms.some((r) => r.use === t)).length).toBeGreaterThan(count * 0.75);
     expect(full.plan.rooms.filter((r) => trades.includes(r.use as (typeof trades)[number])).length).toBeGreaterThan(count * 0.75);
@@ -105,7 +105,7 @@ test('shops of a station are who the map says, and stand before the gates or beh
 });
 
 test('over the hall of a large station are shops along concourses, and the points of the map that have no door', () => {
-  const frame = frameIn('shibuya-crossing', 253) as Frame;
+  const frame = frameIn('shibuya-crossing', 252) as Frame;
   const up = fullOn(frame, 1);
   expect(up.plan.rule).toBe('mall');
   expect(planFlaws(up.plan, frame)).toEqual([]);

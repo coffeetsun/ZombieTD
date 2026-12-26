@@ -5,18 +5,18 @@ import { type Landmark, landmark } from './landmarks.ts';
 const known = new Map<string, PlaceFile>();
 
 /** A recorded landmark, made into a place: once for each worker, so nobody may change it. */
-export function placeOf(name: Landmark, seed = 1): PlaceFile {
-  const had = known.get(`${name} ${seed}`);
+export function placeOf(name: Landmark, seed = 1, making: 1 | 2 = 2): PlaceFile {
+  const had = known.get(`${name} ${seed} ${making}`);
   if (had) return had;
   const { raw, centre, radius } = landmark(name);
-  const made = makePlace(raw, seed, centre, radius);
+  const made = makePlace(raw, seed, centre, radius, making);
   if (!made.ok) throw new Error(made.error);
-  known.set(`${name} ${seed}`, made.value);
+  known.set(`${name} ${seed} ${making}`, made.value);
   return made.value;
 }
 
 /** The same as it was made for games from before step 9. */
-export const oldPlaceOf = (name: Landmark, seed = 1): PlaceFile => placeOf(name, seed);
+export const oldPlaceOf = (name: Landmark, seed = 1): PlaceFile => placeOf(name, seed, 1);
 
 export const square = (x: number, z: number, w: number, d = w): number[] => [x, z, x + w, z, x + w, z + d, x, z + d];
 

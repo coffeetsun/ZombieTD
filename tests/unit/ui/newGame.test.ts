@@ -117,3 +117,18 @@ test('an event that makes no sense changes nothing', () => {
   };
   for (const state of states) for (const event of senseless[state.at]) expect(step(state, event), `${state.at} ${event.type}`).toBe(state);
 });
+
+test('where there is little, the better pin near by is offered, and taken on a map of its own', () => {
+  const better = { centre: { lat: 1, lon: 2 }, buildings: 60, metres: 900 };
+  const few = after(...toDownload, { type: 'made', place, seed: 5, better });
+  expect(few).toMatchObject({ at: 'confirm', better });
+  expect(step(few, { type: 'better' })).toMatchObject({ at: 'pin', centre: better.centre, map: null, loading: true, query: 'st' });
+  // Kept while the person is made, and gone where there is no need of it.
+  expect(step(step(few, { type: 'chosen' }), { type: 'back' })).toMatchObject({ at: 'confirm', better });
+  const plenty = after(...toConfirm);
+  expect(step(plenty, { type: 'better' })).toBe(plenty);
+  // With no building at all it is offered beside the search.
+  const none = after(...toDownload, { type: 'tooFew', better });
+  expect(step(none, { type: 'better' })).toMatchObject({ at: 'pin', centre: better.centre });
+  expect(step(none, { type: 'search', query: 'x' })).toMatchObject({ better: null });
+});

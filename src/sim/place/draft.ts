@@ -30,4 +30,8 @@ export interface Draft {
   shops: { index: number; facts: PlaceFacts; sort: Sort | null }[];
   kind: Kind | null;
   kindFrom: Building['kindFrom'];
+  /** What a guess says that it really is. */
+  sort?: Sort;
+  /** It stands in a park and has one floor. */
+  low?: boolean;
 }

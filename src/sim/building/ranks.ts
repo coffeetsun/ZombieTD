@@ -63,6 +63,13 @@ export const wallsAs = (plan: FloorPlan, room: Room): { w: FloorPlan['walls'][nu
     return [{ w, q: { x: (w.ax + w.bx) / 2, z: (w.az + w.bz) / 2, c: (w.bz - w.az) / long, s: -(w.bx - w.ax) / long, hw: long / 2, hd: w.outer ? OUTER : INNER / 2, y0: 0, y1: 9 } }];
   });
 
+/** Whether a wall is right behind a thing, and goes along its back. */
+const backed = (walls: readonly { q: Quad }[], q: Quad): boolean =>
+  walls.some(({ q: w }) => {
+    const off = Math.abs((q.x - w.x) * w.c + (q.z - w.z) * w.s) - w.hd - q.hd;
+    return Math.abs(q.c * w.c + q.s * w.s) > 0.9998 && off < 0.045 && Math.abs((q.x - w.x) * w.s - (q.z - w.z) * w.c) < w.hw + 0.35;
+  });
+
 /** A hall as its ranks see it: `t` goes along them and `d` from one to the next, from the head or from a wall on. */
 interface Seen {
   spot(t: number, d: number): [x: number, z: number];
@@ -184,7 +191,8 @@ export function* ranksIn(plan: FloorPlan, room: Room, map: WalkMap, cores: reado
       };
       const all = setAt(set, x, z, view.c, view.s, room.id, finish);
       if (all.some((p, i) => !(set[i] as Part).may && !lit(p))) continue;
-      const put = all.filter((p) => p.y + pieceOf(p.piece).size[2] < tall - 0.06 && lit(p));
+      const hung = (p: Placed, piece = pieceOf(p.piece)): boolean => piece.hangs === undefined || piece.hung === true || backed(walls, quadOf(p, piece));
+      const put = all.filter((p) => p.y + pieceOf(p.piece).size[2] < tall - 0.06 && lit(p) && hung(p));
       const quads = put.map((p) => quadOf(p, pieceOf(p.piece)));
       if (!quads.every((q, i) => pieceOf((put[i] as Placed).piece).flat || inside(q, has, map) && !zones.some((o) => meet(o, q, 0)) && !walls.some((o) => meet(o.q, q)))) continue;
       const stand = quads.filter((_, i) => stops(pieceOf((put[i] as Placed).piece), (put[i] as Placed).y));

@@ -2,6 +2,7 @@ import type { Kind } from '../../content/kinds.ts';
 import { buildingHint } from '../../content/overtureKinds.ts';
 import { type Draft, ENOUGH_NEIGHBOURS, NEIGHBOURHOOD } from './draft.ts';
 import { fromNeighbours, type Neighbour } from './heights.ts';
+import type { Guess } from './guess.ts';
 import { createNear } from './near.ts';
 
 /** Metres to a floor when the kind is not known yet. */
@@ -53,8 +54,11 @@ function fits(kind: Kind, area: number, floors: number | null): boolean {
   return area >= 80 && (floors === null || floors >= 2);
 }
 
-/** Gives every draft its kind: from the map, else from the shops inside, else from its size and neighbours. */
-export function settleKinds(drafts: readonly Draft[]): void {
+/**
+ * Gives every draft its kind: from the map, else from the shops inside, else from its size and neighbours. With `guess`
+ * what none of these say goes by how close buildings stand there.
+ */
+export function settleKinds(drafts: readonly Draft[], guess?: Guess): void {
   const heights = createNear<Neighbour>(NEIGHBOURHOOD);
   for (const d of drafts) {
     const height = d.realHeight ?? (d.realFloors === undefined ? undefined : d.realFloors * ANY_STOREY);
@@ -64,8 +68,11 @@ export function settleKinds(drafts: readonly Draft[]): void {
   const floorsOf = (d: Draft): number | null => {
     if (d.realFloors !== undefined) return d.realFloors;
     const height = d.realHeight ?? fromNeighbours(d.area, heights.within(d.x, d.z, NEIGHBOURHOOD));
-    return height === null ? null : Math.max(1, Math.round(height / ANY_STOREY));
+    if (height === null) return guess ? guess.floors(d) : null;
+    return Math.max(1, Math.round(height / ANY_STOREY));
   };
+  /** Whether that comes from the map at all, of this building or of those around it. */
+  const told = (d: Draft): boolean => d.realFloors !== undefined || d.realHeight !== undefined || fromNeighbours(d.area, heights.within(d.x, d.z, NEIGHBOURHOOD)) !== null;
 
   const settled = createNear<Kind>(NEIGHBOURHOOD);
   const open: { d: Draft; floors: number | null }[] = [];
@@ -103,7 +110,7 @@ export function settleKinds(drafts: readonly Draft[]): void {
     for (const kind of around) tally.set(kind, (tally.get(kind) ?? 0) + 1);
     const [common, times] = [...tally].reduce((a, b) => (b[1] > a[1] ? b : a), ['misc', 0] as [Kind, number]);
     const nudged = times >= ENOUGH_NEIGHBOURS && times * 2 >= around.length && fits(common, d.area, floors);
-    d.kind = nudged ? common : fromSize(d.area, floors);
+    d.kind = nudged ? common : guess && !told(d) ? guess.kind(d, floors) : fromSize(d.area, floors);
     d.kindFrom = 'guessed';
   }
 }

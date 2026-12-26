@@ -44,7 +44,7 @@ const StreetSchema = z.object({
   level: z.enum(['ground', 'bridge', 'tunnel']),
 });
 
-const GroundSchema = z.object({ rings: Rings, cls: z.enum(['water', 'green', 'paved', 'rail']) });
+const GroundSchema = z.object({ rings: Rings, cls: z.enum(['water', 'green', 'paved', 'rail', 'field', 'wood']) });
 
 const PointSchema = z.object({
   x: Metres,
@@ -61,7 +61,8 @@ const PointSchema = z.object({
 });
 
 export const PlaceSchema = z.object({
-  formatVersion: z.literal(1),
+  /** Which way of making it was used: see `makePlace`. Places from before it had a second one stay as they are. */
+  formatVersion: z.union([z.literal(1), z.literal(2)]),
   centre: z.object({ lat: z.number(), lon: z.number() }),
   radius: z.number().positive(),
   source: z.object({ name: z.literal('overture'), release: z.string() }),

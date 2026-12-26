@@ -9,7 +9,7 @@ import { fillingOf } from '../../../../src/sim/building/furnish.ts';
 import { runAll } from '../../../../src/core/steps.ts';
 
 /** The largest floors there are: whoever walks in must not notice how much work they are. */
-const LARGE: readonly [Landmark, building: number, floor: number][] = [['marina-bay-sands', 181, 0], ['sapporo-station', 11, 0], ['digbeth', 45, 0]];
+const LARGE: readonly [Landmark, building: number, floor: number][] = [['marina-bay-sands', 174, 0], ['sapporo-station', 11, 0], ['digbeth', 45, 0]];
 
 test.each(LARGE)('%s %i, floor %i, is cut and furnished in short steps', (landmark, building, floor) => {
   const frame = frameIn(landmark, building);
@@ -24,7 +24,7 @@ test.each(LARGE)('%s %i, floor %i, is cut and furnished in short steps', (landma
 }, 120_000);
 
 test('things stand around somebody long before all of a large hall is done', () => {
-  const frame = frameIn('marina-bay-sands', 181);
+  const frame = frameIn('marina-bay-sands', 174);
   if (!frame) throw new Error('no frame');
   const plan = runAll(planSteps(frame, 0, 1)) as FloorPlan;
   const door = frame.doors[0] as (typeof frame.doors)[number];
