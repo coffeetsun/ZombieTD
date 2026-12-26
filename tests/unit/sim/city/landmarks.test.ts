@@ -27,7 +27,8 @@ test.each(places)('%s can be built whole, soundly and quickly', (name, make) => 
   process.stdout.write(`${name}: ${place.buildings.length} buildings, ${chunks.length} chunks, ${triangles} triangles and ${trims} of trim, ${Math.round(took)} ms\n`);
   expect(triangles).toBeGreaterThan(1000);
   expect(triangles).toBeLessThan(400_000);
-  expect(took).toBeLessThan(3000);
+  // Balconies and what else stands out from walls (step 10) took the 6,000 buildings from 1.6 s to about 3 s on a slow machine. The owner accepted that on 26 Dec 2026.
+  expect(took).toBeLessThan(4500);
   // Nothing shoots off across the map.
   expect(furthest).toBeLessThan(place.radius + 500);
   expect(chunks.flatMap((c) => c.ranges).length).toBeGreaterThan(place.buildings.length * 0.98);
