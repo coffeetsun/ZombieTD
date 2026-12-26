@@ -56,6 +56,8 @@ const LOWEST_SUN = (8 * Math.PI) / 180;
 const SHADOW_MAP = 2048;
 /** What is around a basement. */
 const EARTH = '#171310';
+/** Metres from the person to a block from which on its balconies throw no shadows of their own: a tower has thousands of edges, and from there they are a few pixels. */
+const TRIM_SHADOWS = 45;
 /** The light of lamps in rooms by night. */
 const LAMP = new THREE.Color(0.5, 0.42, 0.33);
 
@@ -368,7 +370,9 @@ class BuiltCity implements City {
       const off = Math.hypot(Math.max(box[0] - x, 0, x - box[2]), Math.max(box[1] - z, 0, z - box[3]));
       mesh.visible = off < draw + away;
       for (const strip of flat) strip.visible = off < near * 1.5 && away < near * 1.5;
-      if (trim) trim.visible = off < near - away * 0.4 && away < near * 0.85;
+      if (!trim) continue;
+      trim.visible = off < near - away * 0.4 && away < near * 0.85;
+      trim.castShadow = off < TRIM_SHADOWS;
     }
     this.field.update(x, z, away);
     this.signs.update(x, z, away);

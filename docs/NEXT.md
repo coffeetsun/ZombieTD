@@ -26,7 +26,7 @@
 
 - **Part 1, step 9: finishing.** Branch `claude/part1-step9-finish`. **Part 1 is built.** First the owner's notes of 26 Dec: the person has profiles and views half way between, with eyes, faces, hair and clothes drawn finer; two keys at once steer diagonally; a mall, a station and a large shop have a few entrances with sliding doors 3 m wide in place of a door for every shop; and blocks of flats in Singapore and Malaysia stand on void decks, with tables, letter boxes and lifts, while elsewhere they have a lobby, shops, or parking between columns, by region. Then: a place with hardly any map gets streets, woods and houses guessed from what there is, and starts with a warning. Rooms differ more: buildings have an age, homes the habits of their region, and rooms the traces of who uses them. Rain falls beyond the windows, the sun lies on floors, lift doors show where the car is, halls of one storey have tall glass, large roofs have plant, trees have seven shapes, some parked cars have their lights on, shops shut at night. A save goes out as one file and comes back, and the game reminds after every two hours of play. Medium is inside half the budget. New games have doors rule 3 and the second way of making a place; no door, storey or kept floor of an old save has moved, and its place is untouched. The save is version 7. Twenty-four pictures, and four before and now: `docs/look/part1.html`; the people: `docs/look/person.html`.
 
-- **Part 1, step 10: a truer map.** Branch `claude/part1-step10-map`, from the owner's notes of 26 Dec on their own neighbourhood. New games only. More of the map's own layers are read (service roads, one-way, car parks, platforms, playgrounds, pitches, roofs). Outlines that are no building are what they are: a viaduct's piers, decks for people on foot, roofs on posts, tanks, steel trees; 87 of them in nine places, 45 of which had been homes. Every track is drawn, on viaducts with columns that one walks under, with platforms at stations. Parks have paths, beds, ponds, shelters, playgrounds, courts and lamps. Cars stand in marked bays, at kerbs where a region allows it, and on drives; none stands anywhere else. Malls, hotels, hospitals, stations, large offices and schools have a drop-off where the street has room, and 22 car parks below ground have a ramp that one walks down: gate, barrier, booth and lane. Flats have balconies by the home, large doors a roof, malls a terrace over it, houses porches and carports. Roads know their lanes and which way cars go, for the day when somebody drives. New games have the third way of making a place and doors rule 4; the save is version 8. No door, storey or kept floor of an old save has moved, and its place is untouched; some offices and schools in old saves are furnished a little differently (33 of 536 floors looked at). Seventeen views, nine of them before and now: `docs/look/map.html`.
+- **Part 1, step 10: a truer map.** Branch `claude/part1-step10-map`, from the owner's notes of 26 Dec on their own neighbourhood. New games only. More of the map's own layers are read (service roads, one-way, car parks, platforms, playgrounds, pitches, roofs). Outlines that are no building are what they are: a viaduct's piers, decks for people on foot, roofs on posts, tanks, steel trees; 87 of them in nine places, 45 of which had been homes. Every track is drawn, on viaducts with columns that one walks under, with platforms at stations. Parks have paths, beds, ponds, shelters, playgrounds, courts and lamps. Cars stand in marked bays, at kerbs where a region allows it, and on drives; none stands anywhere else. Malls, hotels, hospitals, stations, large offices and schools have a drop-off where the street has room, and 23 car parks below ground have a ramp that one walks down: gate, barrier, booth and lane. Flats have balconies by the home, large doors a roof, malls a terrace over it, houses porches and carports. Roads know their lanes and which way cars go, for the day when somebody drives. New games have the third way of making a place and doors rule 4; the save is version 8. No door, storey or kept floor of an old save has moved, and its place is untouched; some offices and schools in old saves are furnished a little differently (33 of 536 floors looked at). Eighteen views, ten of them before and now: `docs/look/map.html`.
 
 ## Next
 
@@ -65,6 +65,7 @@
 | A footbridge that is a building | Shibuya, the deck at (20, 117) and the way at (199, 77); Marina Bay, on the road bridge at (87, -218) | The map has the deck as a building of no kind, and beside it, in another layer, the area of the bridge, which nobody read. |
 | Two tracks that became one | Jurong East: both tracks of the East-West line were missing. Shibuya: 9 km of track lay on the street | A long track has up to ten marks (bridge from here to there, tunnel from there on). Where a tile's edge cut it, no mark held for most of it, so its height was not known: an underground line was then left out, and others were put on the ground. |
 | Towers that are not there | Marina Bay Financial Centre, Jurong East station, Miyashita Park | They have a level below 0, which only means that something goes over a part of them. They were taken for cellars. |
+| Towers that are low houses (nobody asked, but Singapore's blocks are drawn so) | Jurong East: a block of 38 floors had 2, J'Den 2 of 40; the HDB Hub in Toa Payoh 8 of 26 | The map gives their floors only on the parts of the building, and only the building itself was asked. |
 | Bare parks, cars anywhere | every landmark | Playgrounds, pitches, benches, car parks with their lanes, ways into car parks and platforms were not read, or only as green and grey. |
 
 **Which part of a long road a tile holds** is worked out now from the joints where other roads touch it: the map says how far along the road each is (`src/game/fetch/locate.ts`). Where there is no joint, the lines of bridges in another layer tell (`settle.ts`). In the recorded landmarks no road or track is left of which nobody knows the height.
@@ -77,32 +78,33 @@ How often each fault was there before and now, in places made from the same reco
 
 | | bowdoin-square | digbeth | harvard-yard | jurong-east | levittown | marina-bay-sands | sapporo-station | shibuya-crossing | toa-payoh | together |
 |---|---|---|---|---|---|---|---|---|---|---|
-| “Buildings” that were none (homes among them) | 3 (0) | 4 (3) | 1 (0) | 26 (12) | 3 (0) | 32 (22) | 3 (0) | 8 (1) | 7 (7) | 87 (45) |
+| “Buildings” that were none (homes among them) | 2 (0) | 4 (3) | 1 (0) | 26 (12) | 3 (0) | 33 (22) | 3 (0) | 8 (1) | 7 (7) | 87 (45) |
+| Towers that stood as low houses | 0 | 0 | 0 | 11, 0 | 0 | 0 | 0 | 2, 0 | 7, 0 | 20, 0 |
 | Stretches of track | 2, 2 | 44, 50 | 1, 0 | 10, 14 | none | none | 59, 59 | 35, 53 | none | 151, 178 |
 | Metres of track | 1,076, 1,076 | 4,365, 4,279 | 165, 0 | 3,979, 5,986 | | | 7,093, 7,093 | 4,091, 4,397 | | 20,769, 22,831 |
-| Things in parks | 73, 283 | 24, 174 | 133, 436 | 111, 246 | 219, 395 | 988, 2,860 | no park | 108, 56 | 59, 205 | 1,715, 4,655 |
+| Things in parks | 73, 283 | 24, 174 | 133, 436 | 111, 246 | 219, 395 | 988, 2,857 | no park | 108, 56 | 59, 205 | 1,715, 4,652 |
 | Cars outside any bay, of all | 141 of 183, 0 of 176 | 376 of 440, 0 of 309 | 78 of 107, 0 of 92 | 369 of 372, 0 of 20 | 313 of 327, 0 of 623 | 416 of 422, 0 of 138 | 254 of 319, 0 of 45 | 170 of 191, 0 of 15 | 155 of 161, 0 of 105 | 2,272 of 2,522, 0 of 1,523 |
 | Drop-offs (none before) | 5 | 3 | 7 | 10 | 1 | 15 | 19 | 6 | 4 | 70 |
-| Ramps to car parks below (none before) | 7 | 0 | 1 | 1 | 0 | 8 | 3 | 2 | 0 | 22 |
-| Balconies | 704, 1,909 | 4, 73 | 104, 502 | 697, 1,985 | 0, 10 | 375, 919 | 210, 789 | 397, 1,082 | 1,102, 1,704 | 3,593, 8,973 |
-| Buildings with a roof over a door (none before) | 73 | 15 | 57 | 29 | 62 | 63 | 57 | 82 | 15 | 453 |
+| Ramps to car parks below (none before) | 7 | 0 | 1 | 1 | 0 | 8 | 3 | 2 | 1 | 23 |
+| Balconies | 704, 1,909 | 4, 73 | 104, 502 | 697, 3,405 | 0, 10 | 375, 919 | 210, 789 | 397, 1,106 | 1,102, 3,147 | 3,593, 11,860 |
+| Buildings with a roof over a door (none before) | 74 | 15 | 57 | 31 | 62 | 63 | 57 | 83 | 15 | 457 |
 
 The track under Harvard Square and some at Digbeth run in tunnels, and are no longer drawn on the ground. In Shibuya's two parks trees made way: one of them is a mall with a garden on its roof.
 
-**What the picture costs** (`node scripts/budget.ts`): the most triangles and the most calls of any view, against 400,000 and 150 at High and 200,000 and 75 at Medium. The largest is an office of 12,900 m² in Jurong East, from 60 m. Two things pay for what is new: shadows are drawn only of things that the sun's light reaches, and a long viaduct is a few pieces.
+**What the picture costs** (`node scripts/budget.ts`): the most triangles and the most calls of any view, against 400,000 and 150 at High and 200,000 and 75 at Medium. The largest is an office of 12,900 m² in Jurong East, from 60 m. Three things pay for what is new: shadows are drawn only of things that the sun's light reaches, balconies more than 45 m away throw none, and a long viaduct is a few pieces.
 
 | | Street at High | Street at Medium | Largest insides at High | at Medium |
 |---|---|---|---|---|
-| bowdoin-square | 206,548, 117 | 91,028, 67 | 297,108, 123 | 127,510, 69 |
-| digbeth | 115,155, 85 | 53,410, 51 | 255,165, 128 | 132,639, 72 |
-| harvard-yard | 161,824, 116 | 79,003, 69 | 259,072, 114 | 155,438, 70 |
-| jurong-east | 195,718, 86 | 98,202, 51 | 368,618, 116 | 199,194, 70 |
-| levittown | 148,079, 85 | 62,588, 51 | 245,770, 113 | 130,448, 62 |
-| marina-bay-sands | 178,666, 103 | 101,952, 61 | 291,258, 129 | 163,459, 70 |
-| sapporo-station | 165,645, 95 | 73,180, 55 | 232,139, 132 | 107,428, 71 |
-| shibuya-crossing | 198,181, 75 | 79,622, 44 | 283,280, 136 | 138,047, 69 |
-| toa-payoh | 191,182, 94 | 56,246, 50 | 282,938, 120 | 131,153, 67 |
-| lalibela | 115,110, 71 | not measured | 137,197, 71 | not measured |
+| bowdoin-square | 187,098, 112 | 91,038, 67 | 247,257, 120 | 127,378, 69 |
+| digbeth | 115,155, 85 | 53,410, 51 | 250,174, 124 | 132,639, 72 |
+| harvard-yard | 161,824, 116 | 79,003, 69 | 256,638, 114 | 155,438, 70 |
+| jurong-east | 206,533, 77 | 93,687, 48 | 379,685, 119 | 197,615, 69 |
+| levittown | 147,901, 85 | 62,588, 51 | 244,052, 110 | 130,448, 62 |
+| marina-bay-sands | 179,288, 102 | 102,274, 61 | 290,958, 128 | 163,781, 70 |
+| sapporo-station | 145,319, 91 | 73,180, 55 | 217,456, 130 | 107,428, 71 |
+| shibuya-crossing | 201,158, 89 | 92,485, 48 | 275,045, 129 | 133,358, 69 |
+| toa-payoh | 171,991, 92 | 88,046, 58 | 254,834, 123 | 131,183, 70 |
+| lalibela | 113,691, 68 | 46,778, 36 | 136,759, 69 | 54,794, 44 |
 
 ## Numbers from step 9
 
@@ -373,8 +375,9 @@ None of this can be tried in Safari from the cloud. **Start a new game for it** 
 ## To know
 
 - **What looks weakest in step 10, in order.** What the map calls a square is paved, also Harvard Yard, which is a lawn with old trees. A garden on the roof of a mall (Miyashita Park in Shibuya) is a bare roof. Streets in Japan and Singapore look emptier, because nobody may park there: Shibuya has 15 cars on its streets where it had 191. Platforms on viaducts cannot be climbed, and trains are nowhere. Graveyards have no trees and grounds for baseball no lines. Balconies of hotels and houses, and the terraces over the doors of malls, are looks only: no door leads onto them. Along a long front all awnings have one colour. Where a deck for people on foot is one large area, thin lines of railing show the ways that the map draws over it.
-- A building without room for a ramp has no car park below since step 10: 11 of 33 that would have had one.
+- A building without room for a ramp has no car park below since step 10: 12 of 35 that would have had one.
 - Cars stand as they stood at eight in the morning, when a new game begins, and do not come and go with the hour. `fullness` in `src/content/parking.ts` knows every hour, for whoever wants them to.
+- One shop door in nine places (a gym in Jurong East) is at the tip of an outline that ends in a point, and opens nowhere. The map knows some toilets, vending machines, lamps and bicycle stands that the game reads and does not use yet.
 - The map does not say how many lanes a road has: that is worked out from its width.
 - What a machine drew from pictures taken from the air and nobody has named is a hut when it is under 420 m² in a town that people have mapped. A small real house that nobody drew would be one too.
 
