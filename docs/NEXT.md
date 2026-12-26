@@ -317,6 +317,9 @@ None of this can be tried in Safari from the cloud. **Start a new game for it** 
 
 ## Known and left for later
 
+- **From step 9.** If one drags the small map in the moment after 改到… (the better pin that a thin place offers) and before it has loaded, the pin may land beside where it should. 导入存档 reads the whole of a file before it looks at what it is, so a film of gigabytes picked by mistake may close the page (no save is lost). A door's width is any number now, so the compiler no longer catches a wrong one (`Door` in `doors.ts`).
+- A way across a block with cars under it goes by another gap where a car stands behind the nearest; it tries six pairs of gaps and then says that it cannot get there.
+
 - **From step 6, what looks weakest, in order.** Rooms on deep floors are long and narrow: the bare rule only cuts blocks into strips.
 - The map says nothing about basements. Half of the flat blocks, offices and malls of 600 m² and more have one level by rule; since step 8c a new place also gives one to some houses, shops, hotels, schools, hospitals and others that have a stair (`CELLARS` in `src/sim/place/make.ts`).
 - A building that says it has one floor but is over 9 m tall, and is no hall, gets the floors that its windows show.
