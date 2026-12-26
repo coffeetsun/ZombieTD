@@ -700,3 +700,261 @@ progress::-webkit-progress-value {
     height: 92%;
   }
 }
+
+/* A search under way, over what is searched. */
+#ui > .searching {
+  pointer-events: none;
+}
+.searching {
+  position: absolute;
+  top: -26px;
+  left: -26px;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: conic-gradient(var(--lit) var(--share, 0deg), rgb(20 22 26 / 0.7) 0deg);
+  -webkit-mask: radial-gradient(closest-side, transparent 66%, #000 68%);
+  mask: radial-gradient(closest-side, transparent 66%, #000 68%);
+}
+
+/* Things: what lies before the person on the left, what they carry on the right, and what is chosen below. */
+.things {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 12px 20px;
+  padding: max(16px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  background: rgb(20 22 26 / 0.9);
+}
+.things > header {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.things header > .quiet {
+  margin-right: auto;
+  font-variant-numeric: tabular-nums;
+}
+.things .tabs {
+  display: flex;
+  gap: 8px;
+}
+.things .tabs button[aria-selected='true'] {
+  border-color: var(--lit);
+  color: #f4cb7f;
+}
+.things :is(.there, .mine) {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+.things .there {
+  padding: 12px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.things .mine {
+  padding: 0 4px 4px 0;
+}
+.things .pile {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 8px;
+}
+.things .pile > p {
+  grid-column: 1 / -1;
+  margin: 24px 0;
+  text-align: center;
+}
+.thing {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  min-width: 0;
+  min-height: 104px;
+  padding: 6px 4px;
+  background: #30343b;
+  touch-action: pan-y;
+}
+.thing[aria-pressed='true'] {
+  border-color: var(--lit);
+  box-shadow: 0 0 0 1px var(--lit);
+}
+.pic {
+  flex: none;
+  display: block;
+  width: 72px;
+  height: 72px;
+  background-repeat: no-repeat;
+  background-size: contain;
+  pointer-events: none;
+}
+.pic.plain {
+  image-rendering: pixelated;
+}
+.thing .name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.thing .n {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--night);
+  color: #f4cb7f;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
+}
+.thing .dot {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--ink);
+  border-radius: 50%;
+  background: var(--colour);
+}
+.things .bag {
+  background: #3d3a33;
+}
+.load {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.load i {
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: linear-gradient(90deg, transparent calc(30% - 1px), var(--ink) 30%, transparent calc(30% + 1px), transparent calc(62.5% - 1px), var(--ink) 62.5%, transparent calc(62.5% + 1px)), var(--panel);
+}
+.load b {
+  display: block;
+  width: var(--full, 0%);
+  height: 100%;
+  background: #7fa06a;
+  opacity: 0.85;
+}
+.load[data-state='slow'] b {
+  background: var(--lit);
+}
+.load:is([data-state='heavy'], [data-state='full']) b {
+  background: var(--danger);
+}
+.load .quiet {
+  min-width: 5em;
+}
+.things .body {
+  display: flex;
+  gap: 12px;
+}
+.things .figure {
+  flex: none;
+  height: 104px;
+  padding: 0 8px;
+}
+.things .worn {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+}
+.things .holds h3 {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 14px 0 6px;
+  font-size: 15px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.things .detail {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  box-sizing: border-box;
+  min-height: 122px;
+  padding: 12px 16px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.things .detail > .quiet {
+  margin: 0 auto;
+}
+.detail .pic {
+  width: 96px;
+  height: 96px;
+}
+.detail .words {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.detail :is(h3, p) {
+  margin: 0;
+}
+.detail h3 {
+  font-size: 19px;
+}
+.detail .does {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+.detail .actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.detail .actions button {
+  padding: 8px 14px;
+}
+.detail .amount {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.detail .amount input {
+  width: 160px;
+  accent-color: #e2a04e;
+}
+.detail .amount output {
+  min-width: 2em;
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+@media (orientation: portrait), (max-width: 760px) {
+  .things {
+    grid-template: auto minmax(0, 0.8fr) minmax(0, 1fr) auto / minmax(0, 1fr);
+  }
+  .things .detail {
+    flex-wrap: wrap;
+  }
+  .detail .does {
+    flex: 1 1 100%;
+  }
+}

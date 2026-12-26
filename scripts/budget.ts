@@ -1,4 +1,5 @@
 import { chromium, type Page } from '@playwright/test';
+import { THING_IDS } from '../src/content/things.ts';
 import { area } from '../src/core/poly.ts';
 import { rad } from '../src/render/orbit.ts';
 import type { Quality } from '../src/render/quality.ts';
@@ -121,6 +122,14 @@ for (const name of wanted) {
     for (const { building, floor, what } of insides) {
       if (!(await page.evaluate(([b, f]) => window.__debug?.enter(b as number, f as number), [building, floor]))) continue;
       for (const [view, distance] of [['14.5 m', 14.5], ['60 m', 60]] as const) say(what, view, await costAt(page, distance, rad(50)));
+      if (building !== insides[0]?.building) continue;
+      // The same with 500 piles put down around them, as many as each shows.
+      await page.evaluate((ids) => {
+        const debug = window.__debug;
+        const at = debug?.person();
+        for (let i = 0; at && i < 500; i++) debug?.lay(ids[i % ids.length] as string, 3, { x: at.x + (i % 25) - 12, z: at.z + Math.floor(i / 25) - 10 });
+      }, [...THING_IDS]);
+      for (const [view, distance] of [['14.5 m', 14.5], ['60 m', 60]] as const) say(`${what}, 500 piles lying`, view, await costAt(page, distance, rad(50)));
     }
     await page.close();
     for (const line of lines) console.log(line);

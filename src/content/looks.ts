@@ -90,8 +90,9 @@ export const HAIRS: Record<Gender, readonly HairShape[]> = {
 export const TOPS = ['jacket', 'hoodie', 'tee', 'coat', 'shirt', 'vest', 'uniform', 'overall', 'sweater', 'blouse'] as const;
 export const BOTTOMS = ['trousers', 'shorts', 'cargo', 'jeans', 'skirt', 'leggings'] as const;
 export const SHOES = ['boots', 'trainers', 'loafers', 'tallBoots'] as const;
-/** Somebody may carry nothing. */
-export const CARRIED = ['backpack', 'shoulderBag'] as const;
+/** Somebody may carry nothing. Only the first two can be chosen when a person is made: the others are bags that are found. */
+export const CARRIED = ['backpack', 'shoulderBag', 'bigPack', 'carrier', 'holdall', 'suitcase'] as const;
+export const STARTERS = 2;
 /** What is on a face or a head. Somebody may have several or none; only men have a beard. */
 export const MARKS = ['glasses', 'cap', 'mask', 'scar', 'beard', 'earrings'] as const;
 export const CLOTH_COLOURS = ['#a95a24', '#303c5a', '#465636', '#7a2f35', '#565a63', '#b9ae97', '#2c2c33', '#3f7c80', '#8b6187', '#d3a03f', '#dfe0dc', '#86a9c2'] as const;

@@ -1,6 +1,6 @@
 import type { TOPS } from '../../content/looks.ts';
 import { between, type Pixels, type Ramp, type Row, type Spot } from './pixels.ts';
-import { BAG, GOLD, LEGS, MIDDLE, PACK, type Person, SHIRT, SKIN, TOP, WHITE } from './slots.ts';
+import { BAG, CASE, GOLD, HOLD, LEGS, MIDDLE, PACK, type Person, SHIRT, SKIN, TOP, WHITE } from './slots.ts';
 
 /** Everything on a line from a to b. */
 interface Line {
@@ -245,5 +245,43 @@ export function sideOf(c: Pixels, p: Person, y: (v: number) => number, up: numbe
     c.dot(SKIN[2], [26, y(23) + up], [27, y(23) + up], [27, y(24) + up]);
     c.dot(TOP[3], [front, y(28)], [front + 1, y(28)], [front, y(29)], [front + 1, y(29)], [front, y(31)]);
     c.shift(TOP, -1, ...between([back + 1, y(40)], [front - 1, y(40)]));
+  }
+}
+
+/** A large rucksack from behind, up past their neck and as wide as they are. */
+export function bigPackFromBehind(c: Brush, p: Person, y: (v: number) => number, up: number): void {
+  const w = p.build.shoulder * 0.98;
+  c.slab([[y(17) + up, MIDDLE - w + 1.5, MIDDLE + w - 1.5], [y(20) + up, MIDDLE - w, MIDDLE + w], [y(44), MIDDLE - w, MIDDLE + w], [y(47), MIDDLE - w + 1.5, MIDDLE + w - 1.5]], PACK);
+  // What is rolled up on top, two buckles, and a large pocket.
+  c.slab([[y(13) + up, MIDDLE - w - 1.5, MIDDLE + w + 1.5], [y(18) + up, MIDDLE - w - 1.5, MIDDLE + w + 1.5]], BAG);
+  for (const x of [18, 28]) {
+    c.dot(PACK[0], line([x, y(18) + up], [x, y(43)]), line([x + 1, y(18) + up], [x + 1, y(43)]));
+    c.dot(WHITE, [x, y(28)], [x + 1, y(28)]);
+  }
+  c.shift(PACK, -1, line([15, y(24) + up], [32, y(24) + up]));
+  c.slab([[y(33), 18.5, 29.5], [y(43), 18.5, 29.5]], PACK, -0.2);
+}
+
+/** Where a bag hangs from a hand: before them in the picture, at their side, or half way. `back` is the way behind them, across the picture. */
+export function heldBag(c: Pixels, p: Person, hand: Spot, back: -1 | 0 | 1): void {
+  const [x, y] = [hand[0], hand[1] + 2.5];
+  if (p.held === 'carrier') {
+    c.dot(SHIRT[1], ...between([Math.round(x) - 2, Math.round(y) + 4], [Math.round(x), Math.round(y)]), ...between([Math.round(x) + 1, Math.round(y) + 4], [Math.round(x), Math.round(y)]));
+    c.slab([[y + 3, x - 3.6, x + 3.6], [y + 7, x - 4.6, x + 4.6], [y + 14, x - 5, x + 5], [y + 16, x - 3.4, x + 3.4]], SHIRT);
+    c.shift(SHIRT, -1, ...between([Math.round(x) - 2, Math.round(y) + 6], [Math.round(x) - 3, Math.round(y) + 13]), ...between([Math.round(x) + 2, Math.round(y) + 8], [Math.round(x) + 3, Math.round(y) + 14]));
+  } else if (p.held === 'holdall') {
+    // Seen from its end when they come or go, and along its side otherwise.
+    const half = back === 0 ? 5 : 8.5;
+    for (const k of [-1, 1]) c.dot(HOLD[0], ...between([Math.round(x + k * half * 0.45), Math.round(y) + 5], [Math.round(x), Math.round(y)]));
+    c.slab([[y + 4, x - half + 1.5, x + half - 1.5], [y + 6, x - half, x + half], [y + 13, x - half, x + half], [y + 15, x - half + 1.5, x + half - 1.5]], HOLD);
+    c.dot(HOLD[3], ...between([Math.round(x - half) + 2, Math.round(y) + 6], [Math.round(x + half) - 2, Math.round(y) + 6]));
+    for (const k of [-1, 1]) c.dot(HOLD[0], ...between([Math.round(x + k * half * 0.45), Math.round(y) + 6], [Math.round(x + k * half * 0.45), Math.round(y) + 14]));
+  } else if (p.held === 'suitcase') {
+    // It rolls behind them on its two wheels, on a long handle.
+    const at = x + back * 8;
+    c.limb([x, y], [at, 53], 0.8, 0.8, CASE);
+    c.slab([[51, at - 5, at + 5], [53, at - 5.6, at + 5.6], [67, at - 5.6, at + 5.6], [69, at - 4.6, at + 4.6]], CASE);
+    for (const k of [-3, 0, 3]) c.shift(CASE, -1, ...between([Math.round(at) + k, 54], [Math.round(at) + k, 66]));
+    c.dot(SHIRT[0], [Math.round(at) - 4, 69], [Math.round(at) - 3, 69], [Math.round(at) + 3, 69], [Math.round(at) + 2, 69]);
   }
 }

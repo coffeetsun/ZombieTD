@@ -13,14 +13,15 @@ const MOST = 400_000;
 
 /**
  * One self-contained page of stills from the game under its captions, in `docs/look/`, from a preview that is running.
+ * What the player reads on the screen is shown when an address says `ui=1`. `after` is more of the page, below the stills.
  * `pairs` need a second address after the first, of a preview of the older build; without one they are left out.
  */
-export async function makePage(name: string, { title, heading, intro, stills, pairs = [], most = MOST }: { title: string; heading: string; intro: string; stills: readonly Still[]; pairs?: readonly Pair[]; most?: number }): Promise<void> {
+export async function makePage(name: string, { title, heading, intro, stills, pairs = [], most = MOST, after = '' }: { title: string; heading: string; intro: string; stills: readonly Still[]; pairs?: readonly Pair[]; most?: number; after?: string }): Promise<void> {
   const [server = 'http://localhost:4173', older] = process.argv.slice(2);
   const browser = await chromium.launch();
   const take = async (from: string, address: string, [width, height]: readonly [number, number]): Promise<string> => {
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2 });
-    await page.goto(`${from}/?shot=1&ui=0&${address}`);
+    await page.goto(`${from}/?shot=1&${address.includes('ui=1') ? '' : 'ui=0&'}${address}`);
     await page.locator('body[data-ready="1"]').waitFor({ timeout: 90_000 });
     const limit = (most * width * height) / (1194 * 834);
     let picture: Buffer = Buffer.alloc(limit + 1);
@@ -57,7 +58,7 @@ export async function makePage(name: string, { title, heading, intro, stills, pa
 <h1>${heading}</h1>
 <p>${intro}</p>
 ${figures.join('\n')}
-</html>
+${after}</html>
 `,
   );
 }

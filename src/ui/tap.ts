@@ -20,7 +20,12 @@ export interface Taps {
   move(f: Finger): void;
   up(f: Finger): void;
   cancel(id: number): void;
+  /** The finger has stayed where it is for as long as a hold takes. Where that is, or null when it is no hold. */
+  held(id: number): { x: number; y: number } | null;
 }
+
+/** Milliseconds that a finger stays for a hold. */
+export const HOLD_MS = 480;
 
 /** Tells a tap from a drag, a pinch and the thumb-stick. */
 export function createTaps(screen: () => { width: number; height: number }, onTap: (x: number, y: number, double: boolean) => void): Taps {
@@ -52,14 +57,22 @@ export function createTaps(screen: () => { width: number; height: number }, onTa
       held.delete(id);
       if (one?.id === id) one = null;
     },
+    held(id) {
+      if (one?.id !== id || held.size !== 1) return null;
+      const { x, y } = one;
+      // Lifting it is no tap any more.
+      one = null;
+      return { x, y };
+    },
   };
 }
 
 /** Listens for taps on an element. Gives back how to stop. */
-export function attachTaps(el: HTMLElement, onTap: (x: number, y: number, double: boolean) => void, corner = true): () => void {
+export function attachTaps(el: HTMLElement, onTap: (x: number, y: number, double: boolean) => void, corner = true, onHold: ((x: number, y: number) => void) | null = null): () => void {
   const none = { width: 0, height: 0 };
   const taps = createTaps(() => (corner ? { width: el.clientWidth, height: el.clientHeight } : none), onTap);
   const off = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const finger = (e: PointerEvent): Finger => ({ id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp, mouse: e.pointerType === 'mouse' });
   followFingers<true>(
     el,
@@ -68,6 +81,11 @@ export function attachTaps(el: HTMLElement, onTap: (x: number, y: number, double
         // Only the first button of a mouse taps. The others turn and tilt.
         if (e.button !== 0) return null;
         taps.down(finger(e));
+        clearTimeout(timer);
+        if (onHold) timer = setTimeout(() => {
+          const at = taps.held(e.pointerId);
+          if (at) onHold(at.x, at.y);
+        }, HOLD_MS);
         return true;
       },
       move: (e) => taps.move(finger(e)),
@@ -75,5 +93,8 @@ export function attachTaps(el: HTMLElement, onTap: (x: number, y: number, double
     },
     off.signal,
   );
-  return () => off.abort();
+  return () => {
+    clearTimeout(timer);
+    off.abort();
+  };
 }

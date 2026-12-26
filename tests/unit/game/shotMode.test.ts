@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { parseShot } from '../../../src/game/shotMode.ts';
 import { rad } from '../../../src/render/orbit.ts';
 
-const DEFAULTS = { yaw: 0.6, pitch: rad(50), distance: 14.5, quality: 'high', ui: true, place: null, x: 0, z: 0, at: false, building: null, floor: 0, doors: 4, hour: 12, weather: 'clear' };
+const DEFAULTS = { yaw: 0.6, pitch: rad(50), distance: 14.5, quality: 'high', ui: true, place: null, x: 0, z: 0, at: false, building: null, floor: 0, doors: 4, hour: 12, weather: 'clear', open: null, carry: [], lay: [], choose: null };
 
 test('the city of an older save', () => {
   expect(parseShot('?shot=1&doors=2')?.doors).toBe(2);
@@ -42,4 +42,8 @@ test('the hour and the weather, with junk left out', () => {
   expect(parseShot('?shot=1&hour=99&weather=snow')).toMatchObject({ hour: 24, weather: 'clear' });
   expect(parseShot('?shot=1&hour=-3&weather=')).toMatchObject({ hour: 0, weather: 'clear' });
   expect(parseShot('?shot=1&hour=noon')).toMatchObject({ hour: 12 });
+});
+
+test('what a still shows of things: a piece that stands open, what they carry and what lies about', () => {
+  expect(parseShot('?shot=1&open=wall-cupboard&carry=rucksack,tin-beans:12&lay=axe,no%20thing:3,book:2&choose=4')).toEqual({ ...DEFAULTS, open: 'wall-cupboard', carry: [['rucksack', 1], ['tin-beans', 12]], lay: [['axe', 1], ['book', 2]], choose: 4 });
 });
