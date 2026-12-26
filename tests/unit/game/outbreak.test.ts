@@ -12,10 +12,10 @@ const place = placeOf('shibuya-crossing');
 const city = cityOf('shibuya-crossing');
 const clockAt = (minute: number): Clock => ({ day: 1 + Math.floor(minute / 1440), minute: minute % 1440 });
 const AT: Spot = { x: 200, z: 100, level: 0 };
-function start(clock: Clock, began?: number, kept?: Parameters<typeof createOutbreak>[0]['kept']): Outbreak {
+function start(clock: Clock, began?: number, kept?: Parameters<typeof createOutbreak>[0]['kept'], at = AT): Outbreak {
   const spread = runAll(outbreakSteps(place, 1, clock, kept?.began ?? began));
   const insides = createInsides(place, city.map, city.doors, 1, undefined, undefined, meanwhileOf(() => spread));
-  insides.settle(AT);
+  insides.settle(at);
   return createOutbreak({ spread, insides, outside: city.map, props: city.props, seed: 1, kept, air: () => ({ night: 0, rain: 0 }), look: defaultLook, now: () => 0 });
 }
 const person = (at = AT) => ({ at, speed: 0, crouched: false });
@@ -91,4 +91,31 @@ test('the way to where it began is told as one of eight', () => {
   expect(wayTo(spread, { x: 140, z: -40 })).toBe(5);
   expect(wayTo(spread, { x: 0, z: -400 })).toBe(0);
   expect(wayTo(null, { x: 0, z: 0 })).toBeNull();
+});
+
+test('a door that one of them beats on is told as struck for a moment, blow by blow', () => {
+  const now = clockAt(15 * 60);
+  // A home on the eighth floor of a block in Shibuya, where somebody has turned behind a door.
+  const building = place.buildings.findIndex((b) => b.id === 'd51414f3-f1dc-485b-934f-1c1651012526');
+  const flat: Spot = { x: 252.1, z: -121.35, level: 0, inside: { building, floor: 8, stair: null } };
+  const outbreak = start(now, 540, undefined, flat);
+  outbreak.settle(now, person(flat));
+  const beaten = new Set<string>();
+  let [blows, frames] = [0, 0];
+  for (let n = 0; n < 60 * 14; n++) {
+    if (n % 180 === 0) outbreak.noise('run', flat);
+    outbreak.step(1 / 60, now, person(flat), { x: 0, z: 1 }, false);
+    for (const { what, door } of outbreak.happened()) {
+      if (what !== 'beat' || door === undefined) continue;
+      expect(outbreak.struck(door)).toBe(true);
+      beaten.add(door);
+      blows++;
+    }
+    frames += [...beaten].filter((d) => outbreak.struck(d)).length;
+  }
+  expect(blows).toBeGreaterThan(3);
+  // Some frames for each, and then it stands still again.
+  expect(frames / blows).toBeGreaterThan(3);
+  expect(frames / blows).toBeLessThan(12);
+  expect(outbreak.struck('no such door')).toBe(false);
 });

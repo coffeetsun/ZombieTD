@@ -8,6 +8,35 @@ async function play(page: Page): Promise<void> {
   await newGame(page);
   await expect.poll(() => page.evaluate(() => window.__debug?.person() !== null)).toBe(true);
 }
+const [SHIBUYA, FLAT] = ['place=shibuya-crossing', 'building=d51414f3-f1dc-485b-934f-1c1651012526&floor=8&x=252.1&z=-121.35&after=6&hour=13&distance=12&pitch=50&yaw=110'];
+for (const [name, address] of [
+  ['street', `${SHIBUYA}&x=203&z=88&after=1&hour=10&distance=34&pitch=42&yaw=20`],
+  ['hall', `${SHIBUYA}&building=86786c45-2ddc-42d8-8cec-7fb39b87eecf&floor=0&x=136&z=108&after=4&hour=13&distance=24&pitch=48&yaw=30`],
+  ['family', `${SHIBUYA}&${FLAT}`],
+] as const) {
+  test(`the turned: ${name}`, async ({ page }) => {
+    await page.goto(`/?shot=1&ui=0&${address}`);
+    await page.locator('body[data-ready="1"]').waitFor();
+    await expect(page).toHaveScreenshot(`outbreak-${name}.png`);
+  });
+}
+
+test('the turned: a door is beaten', async ({ page }) => {
+  await page.goto(`/?shot=1&debug=1&ui=0&${SHIBUYA}&${FLAT}`);
+  await page.locator('body[data-ready="1"]').waitFor();
+  // Somebody is heard before the door of a home that holds one who turned.
+  const beating = await page.evaluate(() => {
+    const debug = window.__debug;
+    for (let n = 0; n < 4; n++) {
+      debug?.noiseAt('run', 252.1, -121.35);
+      debug?.play(3);
+    }
+    return debug?.outbreak()?.near.beating;
+  });
+  expect(beating).toBe(1);
+  await expect(page).toHaveScreenshot('outbreak-door.png');
+});
+
 /** Beside the first door between two rooms of some house that is shut or open. */
 const besideDoor = (page: Page) =>
   page.evaluate(() => {

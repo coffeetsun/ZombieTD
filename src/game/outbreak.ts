@@ -65,6 +65,8 @@ export interface Outbreak {
   loud(): number;
   /** Something that the person did is heard. */
   noise(kind: NoiseKind, at: Spot): void;
+  /** Whether somebody strikes the door of that name just now, which one sees it do. */
+  struck(door: string): boolean;
   /** What happened in the last step. */
   happened(): readonly Happening[];
   /** How much of their speed the person keeps who goes that way through those who press around them. */
@@ -93,6 +95,8 @@ export interface OutbreakOf {
 const COUNTS = 1;
 /** Metres a second that a noise fades from the meter, and seconds that somebody is marked who heard something. */
 const [FADES, HEARD] = [14, 2.6];
+/** Seconds that a door gives when it is struck. */
+const GIVES = 0.1;
 /** Minutes after it began from which on nothing more comes to lie in the streets. */
 const LIES_UNTIL = 14 * 60;
 /** A building that is cut lower than this shows its ground floor. */
@@ -133,6 +137,8 @@ export function createOutbreak({ spread, insides, outside, props, seed, kept, ai
     const marked = time - m.since;
     return { mark: m.mark === 'heard' && marked > HEARD ? null : m.mark, marked };
   };
+  /** When each door was struck last. */
+  const blows = new Map<string, number>();
   const isBegun = (clock: Clock): boolean => spread !== null && minutesOf(clock) >= spread.began;
   const countOn = (clock: Clock): void => {
     if (!spread) return;
@@ -169,7 +175,9 @@ export function createOutbreak({ spread, insides, outside, props, seed, kept, ai
       begun = isBegun(clock);
       if (!begun) return;
       countOn(clock);
-      crowd?.step(dt, person);
+      if (!crowd) return;
+      crowd.step(dt, person);
+      for (const { what, door } of crowd.happened) if (what === 'beat' && door !== undefined) blows.set(door, crowd.time);
     },
     settle(clock, person) {
       begun = isBegun(clock);
@@ -195,6 +203,7 @@ export function createOutbreak({ spread, insides, outside, props, seed, kept, ai
       return out;
     },
     loud: () => loud,
+    struck: (door) => crowd !== null && crowd.time - (blows.get(door) ?? -Infinity) < GIVES,
     happened: () => (begun && crowd ? crowd.happened : []),
     slows: (dx, dz) => (begun && crowd ? crowd.slows(dx, dz) : 1),
     isHunted: () => begun && (crowd?.isHunted() ?? false),

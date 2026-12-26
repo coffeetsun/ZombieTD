@@ -34,7 +34,9 @@ interface Place {
 export const PLACES: Readonly<Record<string, Place>> = (() => {
   const out: Record<string, Place> = {};
   const space = THING_TILES.map((): [number, number, number, number][] => [[0, 0, TILE + 1, TILE + 1]]);
-  const list = Object.entries(PICTURES as Record<string, Picture>).sort((a, b) => Math.max(b[1].w, b[1].h) - Math.max(a[1].w, a[1].h) || b[1].w * b[1].h - a[1].w * a[1].h || (a[0] < b[0] ? -1 : 1));
+  // What came later goes into what space is left, so that all others stay where they were: their wear is drawn by their place.
+  const late = (id: string): number => (id in AFTERMATH_PICTURES ? 1 : 0);
+  const list = Object.entries(PICTURES as Record<string, Picture>).sort((a, b) => late(a[0]) - late(b[0]) || Math.max(b[1].w, b[1].h) - Math.max(a[1].w, a[1].h) || b[1].w * b[1].h - a[1].w * a[1].h || (a[0] < b[0] ? -1 : 1));
   for (const [id, picture] of list) {
     // One texel between them, so that none shows at another's edge.
     const [w, h] = [picture.w + 1, picture.h + 1];

@@ -28,13 +28,16 @@
 
 - **Part 1, step 10: a truer map.** Branch `claude/part1-step10-map`, from the owner's notes of 26 Dec on their own neighbourhood. New games only. More of the map's own layers are read (service roads, one-way, car parks, platforms, playgrounds, pitches, roofs). Outlines that are no building are what they are: a viaduct's piers, decks for people on foot, roofs on posts, tanks, steel trees; 87 of them in nine places, 45 of which had been homes. Every track is drawn, on viaducts with columns that one walks under, with platforms at stations. Parks have paths, beds, ponds, shelters, playgrounds, courts and lamps. Cars stand in marked bays, at kerbs where a region allows it, and on drives; none stands anywhere else. Malls, hotels, hospitals, stations, large offices and schools have a drop-off where the street has room, and 23 car parks below ground have a ramp that one walks down: gate, barrier, booth and lane. Flats have balconies by the home, large doors a roof, malls a terrace over it, houses porches and carports. Roads know their lanes and which way cars go, for the day when somebody drives. New games have the third way of making a place and doors rule 4; the save is version 8. No door, storey or kept floor of an old save has moved, and its place is untouched; some offices and schools in old saves are furnished a little differently (33 of 536 floors looked at). Eighteen views, ten of them before and now: `docs/look/map.html`.
 
+- **Part 2, step 3: the outbreak and the zombies.** Branch `claude/part2-step3-outbreak`. A new game begins at eight on a working morning with everybody in the place accounted for: at home, at work, at school, in shops and streets, by the plans of its buildings. Between half past eight and half past ten some turn where the crowds are, and it goes from there building by building and street by street; after three days about one in six to one in four has turned, one home in six holds somebody, and most others are gone. Near the player they are people of the place with their own look, clothes and wounds. They stand, wander, hear, see, follow, press and beat on doors; a door that is shut holds for a while by what it is made of. Crouching is quiet and hides behind low things. What happened in each home shows in its doors, chairs, stains and dropped things. Nobody can be hurt yet. Saves are version 9, and an older save begins its first morning again. `docs/look/outbreak.html` shows it.
+
 ## Next
 
 - **The owner starts a new game in their own neighbourhood** and says what is still wrong there: nobody here has seen it. Only new games have what step 10 changed.
 - **The owner plays part 1 as a whole on the iPad** (one list below, the most important first).
 - **Part 2, step 1: things, bags and looting.** The plan is `docs/superpowers/plans/2026-12-26-part2-step1-things.md`. Its session needs the owner's yes. The pictures of its 349 things are drawn by the owner's image agent by `docs/art/things-brief.md`, onto the branch `art/things`; a second batch of portrait parts (things worn on the face, marks, make-up, the dead: 110 pictures) by `docs/portraits/more-brief.md`, onto `portraits/full`.
 - **Part 2, step 2: the body, needs, time and sleep.** The plan is `docs/superpowers/plans/2026-12-26-part2-step2-body.md`. It starts after step 1 is merged, and its session needs the owner's yes.
-- **Part 2, step 3: the outbreak and the zombies.** The plan is `docs/superpowers/plans/2026-12-26-part2-step3-outbreak.md`. It is built beside steps 1 and 2 on a branch of its own (the owner, 26 Dec 2026), and merges `main` before it ends.
+- **Joining part 2, step 3 to steps 1 and 2.** It was finished while `main` had neither. What must be joined is under "What step 3 leaves to be joined".
+- **Part 2, step 4: fighting and wounds.** It needs a plan and the owner's yes. What it finds ready is under "What step 4 finds".
 - **Portraits.** All 250 raw pictures are on the branch `portraits/full` (made by the owner's image agent, 26 Dec 2026). A session is building the tool that cuts, stacks and repaints them, on `claude/portraits-tool`; it ends with `docs/look/portraits.html` for the owner to judge.
 - **Part 2, survival.** The owner answered the questions (`docs/superpowers/specs/2026-12-26-part2-questions.md`); the design is `docs/superpowers/specs/2026-12-26-part2-survival-design.md` and is approved (26 Dec 2026). Its section 15 is the order of steps; each needs a plan.
 
@@ -75,6 +78,50 @@
 **Which part of a long road a tile holds** is worked out now from the joints where other roads touch it: the map says how far along the road each is (`src/game/fetch/locate.ts`). Where there is no joint, the lines of bridges in another layer tell (`settle.ts`). In the recorded landmarks no road or track is left of which nobody knows the height.
 
 **No second source.** The tiles have what matters. What they lack: the number of lanes, taxi stands, and the gates of parks. The game works those out by rule.
+
+## Numbers from part 2, step 3
+
+**People, and where the turned are** (`node scripts/outbreak-sheet.ts <landmark> 1 0,2,6,24,72`, seed 1):
+
+| | People | Turned after 2 h | 24 h | 72 h | in streets | in homes | in other buildings | Homes that hold one | Gone | Dead |
+|---|---|---|---|---|---|---|---|---|---|---|
+| marina-bay-sands | 44,408 | 3,096 | 11,312 | 11,340 | 1,723 | 259 | 9,358 | 1 in 6.0 | 30,621 | 2,127 |
+| shibuya-crossing | 30,533 | 1,077 | 4,615 | 4,668 | 850 | 466 | 3,352 | 1 in 6.4 | 24,487 | 801 |
+| sapporo-station | 23,374 | 727 | 3,898 | 3,933 | 601 | 334 | 2,998 | 1 in 5.7 | 18,418 | 724 |
+| levittown | 1,318 | 29 | 124 | 124 | 27 | 27 | 70 | 1 in 5.2 | 1,138 | 17 |
+| bowdoin-square | 28,785 | 298 | 4,263 | 4,345 | 561 | 1,018 | 2,766 | 1 in 6.2 | 22,537 | 718 |
+| harvard-yard | 15,245 | 172 | 908 | 912 | 169 | 91 | 652 | 1 in 8.6 | 14,009 | 158 |
+| digbeth | 4,874 | 45 | 248 | 249 | 48 | 11 | 190 | 1 in 9.1 | 4,550 | 50 |
+| jurong-east | 37,260 | 857 | 5,989 | 6,079 | 999 | 1,211 | 3,869 | 1 in 6.6 | 28,595 | 1,013 |
+| toa-payoh | 12,298 | 165 | 1,636 | 1,715 | 210 | 899 | 606 | 1 in 7.0 | 9,120 | 202 |
+| lalibela | 281 | 8 | 21 | 21 | 6 | 14 | 1 | 1 in 6.8 | 229 | 0 |
+
+Working out three days takes 0.8 s at Marina Bay and under 0.5 s elsewhere, in steps, while the city is made.
+
+**What drawing them costs** (`node scripts/budget.ts shibuya-crossing,marina-bay-sands high,medium,low http://localhost:4173 turned`; the budget is 150 calls and 400,000 triangles at High with 64 MB, half of the first two at Medium). The table is in `docs/look/outbreak.html`. The most in one view: at High 150 drawn at Marina Bay (78 calls, 173,603 triangles, 64 MB) and 139 in Shibuya (106 calls); at Medium 80 (67 calls, 88,411 triangles, 30 MB); at Low 40 (53 calls, 64,927 triangles, 29 MB). All of them are one mesh and their shades another, whatever their number. The largest mall of Marina Bay had 64 MB before this step and should have about 68 now: reckoned, not measured.
+
+**The rules' time a frame**, 420 bodies, a quiet machine here: 0.14 to 0.20 ms on average, under 1.8 ms in 99 of 100 frames, 7.7 ms at worst; with all of them drawn to one noise 0.26 to 0.37 ms, under 1.3 ms, 8.7 ms at worst.
+
+**The save**: 292 of them remembered one by one, with doors, are 19 KB (4.6 KB packed); 364 are 26 KB (5.6 KB). 320 is the most.
+
+## What step 3 leaves to be joined
+
+Steps 1 and 2 were built beside it and were not in `main` when it ended. `Outbreak` in `src/game/outbreak.ts` is what they ask.
+
+- **The save.** Step 3 took version 9 (`outbreak`, `doors`, fixture `v8-lalibela.json.gz`), and step 1's branch has a version 9 of its own (`v8-levittown.json.gz`). Whoever merges second gives theirs the next free number in `SAVE_VERSION`, `migrate.ts` and the names of the fixtures and tests. The two change different fields, so nothing else hangs on the order.
+- **Searching is heard**: `outbreak.noise('search', at)` while the ring of a search runs, `'force'` for a thing that is broken open.
+- **What is carried** and those who press around somebody both slow: in `play.ts` the walker gets `slows` from the outbreak, and step 1's burden is the other factor. Multiply them.
+- **What lies about** (`src/sim/outbreak/aftermath.ts`) is scenery, in a list of its own beside a floor's things. Bags and cases there could be searched once step 1's containers have a name for them.
+- **Time**: no speeding up while `isHunted()`; a sleeper is woken by `wakes()`; `light(at)` each frame for a lamp or a torch that is lit in the dark; the power that fails goes into `meanwhileOf(spread, power)` in `play.ts`, and sliding doors then stand as they are.
+- **Files both changed**: `play.ts`, `pickInside.ts`, `build.ts`, `src/art/person/slots.ts` and `body.ts`. The slots of the living go up to 56 there and those of the turned begin at 64 here, so they do not meet. `walker.ts` is the same on both.
+
+## What step 4 finds
+
+- Every body near the player is one of `crowd.bodies` with a place, a heading, a state and a `key` that stays the same. Whoever is within `PRESS.reach` (0.85 m) of the person and `hunting` stands there and reaches; that is where a bite begins.
+- `HURTS` in `src/art/person/turned.ts` are the wounds that are drawn today. A new body costs 512 bytes, so one that is hit can have a palette of its own.
+- A body that is put down has to be remembered like a `Stray` (`src/sim/outbreak/kept.ts`), and `shifts` takes it out of the count of its street or floor. Litter that stays (`lying`) is where the dead go.
+- `noise('shot', at)`, `'glass'`, `'force'` and `'car'` have their reach in `NOISES` and are used by nobody yet.
+- Doors keep how much they have taken (`DoorStates`), so a weapon or a shoulder can use the same blows.
 
 ## Part 2 step 3, before anything was changed
 
@@ -399,6 +446,16 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 
 None of this can be tried in Safari from the cloud. **Start a new game for it** (old saves keep their doors, streets and ground floors), and look at `docs/look/map.html` and `docs/look/part1.html` first.
 
+**Part 2, step 3, before all others.** In a new game; look at `docs/look/outbreak.html` first.
+
+- **Sneak past a crowd by touch.** Go out, find some of them, and tap 蹲下 at the lower right. Go round them with the thumb, near walls and cars. Does the thumb still steer finely while the other hand turns the view? Does the row of bars that says how loud you are tell you enough? Then run once and see who comes.
+- **Close a door behind you with them after you.** Tap the leaf of the door, or 关门. Is the button there when you need it, is the leaf easy to hit with a finger, and is it clear that the door holds, or gives?
+- **Is it smooth at 画质 高 with a hundred of them in view?** Stand in the main street of a busy place some hours in and turn the view round; then the hall of a mall. Does the iPad get warm? If it stutters: is 中 smooth?
+- **The first morning.** You have from half an hour to two and a half before it begins. Did you notice when it did, and from where? Is there too little to notice, or too much?
+- **Do they look right?** Slow, ordinary, each somebody. Any two alike side by side? Is anything too much, or too little?
+- **A home whose family has turned.** Listen at the door as it were: is it clear from outside, once you look in, that somebody is there? Is it a shock you want?
+- **Leave the game with some of them after you, and come back.** Are they where they were?
+
 0. **Your own neighbourhood again, in a new game (step 10).** Are the pillars of the railway and the footbridges right now, and are both tracks there? Is any real building missing? Does the park read as a park? Are there car parks where they really are, and a drop-off and a ramp at the mall you know? Do the balconies suit the blocks? Walk down a ramp: does it feel like one?
 
 1. **Take a save out and put it back.** Title, 存档, 导出, then 存到文件…: does the iPad's share sheet open, and does 存储到"文件" keep a file that ends in `.moshi`? Delete that save (or open the game on the PC), 导入存档, choose the file: are you the same person in the same room? Do it from the home screen too, not only in Safari. After two hours of play the game asks by itself: does 导出存档 there work as well?
@@ -414,6 +471,10 @@ None of this can be tried in Safari from the cloud. **Start a new game for it** 
 11. **What only you can say about the steps before:** is walking by tap what you expect, on the stairs, into a building by a second tap, and through swinging doors? Is there too much furniture or too little in homes, shops, wards, offices, concourses? Is any place of worship shown in a way you would not want?
 
 ## To know
+
+- **What looks weakest in part 2, step 3, in order.** The living are counted and not drawn, as planned, so the first morning is a quiet street and then one with the turned in it: nobody is seen to run. Without sound (step 6) one learns of a crowd behind a wall only by looking. Those that beat on a door stand and reach at it while its leaf shakes with each blow; no hand is seen to hit it, and a door does not show how much it has taken. A crowd is made of some thirty figures at High and eighteen at Low, so two in it may share hair and the cut of their clothes in other colours. They climb stairs one behind the other, so a stair holds a crowd up for longer than it would in life. Glass that gives does so without splinters.
+- The outbreak is the same for one seed and hour however it was got there, and takes no notice of what the player does; what the player changed is held beside it.
+- **An older save begins the first morning again** (day 1, eight o'clock) with everything else as it was. Doors that were passed are as the story of the building says.
 
 - **What looks weakest in step 10, in order.** What the map calls a square is paved, also Harvard Yard, which is a lawn with old trees. A garden on the roof of a mall (Miyashita Park in Shibuya) is a bare roof. Streets in Japan and Singapore look emptier, because nobody may park there: Shibuya has 15 cars on its streets where it had 191. Platforms on viaducts cannot be climbed, and trains are nowhere. Graveyards have no trees and grounds for baseball no lines. Balconies of hotels and houses, and the terraces over the doors of malls, are looks only: no door leads onto them. Along a long front all awnings have one colour. Where a deck for people on foot is one large area, thin lines of railing show the ways that the map draws over it.
 - A building without room for a ramp has no car park below since step 10: 12 of 35 that would have had one.
@@ -445,6 +506,7 @@ None of this can be tried in Safari from the cloud. **Start a new game for it** 
 
 ## Known and left for later
 
+- **From part 2, step 3.** Past 320 remembered ones the oldest are back where they came from. Three pictures of things have had the same name twice since part 1 (`switches`, `rungs`, `bread-top`): the later one is drawn for both; a test holds that there are no more. A crowd drawn to a noise far off sets out up to 0.6 s late, while its way is worked out. Doors to the street of a building nobody is near are not beaten down.
 - **From step 9.** If one drags the small map in the moment after 改到… (the better pin that a thin place offers) and before it has loaded, the pin may land beside where it should. 导入存档 reads the whole of a file before it looks at what it is, so a film of gigabytes picked by mistake may close the page (no save is lost). A door's width is any number now, so the compiler no longer catches a wrong one (`Door` in `doors.ts`).
 - A way across a block with cars under it goes by another gap where a car stands behind the nearest; it tries six pairs of gaps and then says that it cannot get there.
 

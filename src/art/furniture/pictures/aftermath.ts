@@ -32,33 +32,33 @@ function sheet(p: Pen, x: number, y: number): void {
 }
 
 export const AFTERMATH_PICTURES = {
-  'pool-a': card(35, 30, pool),
-  'pool-b': card(35, 30, pool),
-  'drops-a': card(24, 24, (p) => {
+  'left-pool-a': card(35, 30, pool),
+  'left-pool-b': card(35, 30, pool),
+  'left-drops-a': card(24, 24, (p) => {
     blot(p, 10, 12, 4, 3.4);
     drops(p, 16);
   }),
-  'drops-b': card(24, 24, (p) => drops(p, 26)),
-  smear: card(20, 60, (p) => {
-    blot(p, 10, 9, 6, 6);
-    for (let x = 4; x < 17; x++) {
+  'left-drops-b': card(24, 24, (p) => drops(p, 26)),
+  'left-smear': card(18, 48, (p) => {
+    blot(p, 9, 8, 5.4, 5.4);
+    for (let x = 3; x < 15; x++) {
       if (p.next() < 0.22) continue;
-      const long = p.int(26, 58);
-      for (let y = 9; y < long; y++) if (p.next() > (y - 9) / 70) p.dot(x + Math.round(Math.sin(y * 0.09) * 1.6), y, y < 26 ? WET : y < 42 ? DRY : RIM, 1);
+      const long = p.int(20, 47);
+      for (let y = 8; y < long; y++) if (p.next() > (y - 8) / 56) p.dot(x + Math.round(Math.sin(y * 0.1) * 1.5), y, y < 21 ? WET : y < 34 ? DRY : RIM, 1);
     }
   }),
   /** Somebody walked away from there: each print fainter than the last. */
-  steps: card(16, 60, (p) => {
-    for (let n = 0; n < 5; n++) {
-      const [x, y] = [n % 2 === 0 ? 2 : 9, 1 + n * 12];
-      const ink = n < 2 ? WET : n < 4 ? DRY : RIM;
+  'left-steps': card(14, 48, (p) => {
+    for (let n = 0; n < 4; n++) {
+      const [x, y] = [n % 2 === 0 ? 1 : 8, 1 + n * 12];
+      const ink = n < 1 ? WET : n < 3 ? DRY : RIM;
       for (let j = 0; j < 9; j++) for (let i = 0; i < 4; i++) if (!(j === 5 || (j === 6 && i > 0)) && p.next() > n * 0.13) p.dot(x + i + (j > 5 && i === 3 ? -1 : 0), y + j, ink, 1);
     }
   }),
-  papers: card(35, 30, (p) => {
-    for (let i = 0; i < 8; i++) sheet(p, p.int(0, 26), p.int(0, 21));
+  'left-papers': card(30, 26, (p) => {
+    for (let i = 0; i < 6; i++) sheet(p, p.int(0, 21), p.int(0, 17));
   }),
-  shards: card(30, 24, (p) => {
+  'left-shards': card(30, 24, (p) => {
     for (let i = 0; i < 46; i++) {
       const [x, y] = [p.int(1, 27), p.int(1, 21)];
       p.dot(x, y, ['glass', 4], 1);
@@ -66,15 +66,15 @@ export const AFTERMATH_PICTURES = {
       if (p.next() < 0.3) p.dot(x, y + 1, ['tile', 3], 1);
     }
   }),
-  coffee: card(20, 16, (p) => {
+  'left-coffee': card(20, 16, (p) => {
     for (let y = 2; y < 14; y++) for (let x = 6; x < 19; x++) if (Math.hypot((x - 12) / 6.4, (y - 8) / 5.4) + p.next() * 0.14 < 1) p.dot(x, y, ['earth', x + y > 21 ? 0 : 1], 1);
   }),
-  'phone-face': pic(5, 3, (p) => {
+  'left-phone-face': pic(5, 3, (p) => {
     p.own(0, 0, 5, 3, ['ink', 0]);
     p.own(1, 0, 1, 3, ['glass', 3]);
     p.own(2, 1, 2, 1, ['glass', 2]);
   }),
-  'goods-strewn': card(29, 22, (p) => {
+  'left-goods-strewn': card(29, 22, (p) => {
     for (const [x, y, ink] of [[16, 3, ['red', 1]], [22, 9, ['yellow', 1]], [14, 15, ['green', 1]], [24, 17, ['warmLight', 1]], [19, 11, ['blue', 2]]] as const) {
       p.rect(x, y, 4, 3, ink as Ink, 1);
       p.rect(x, y, 4, 1, ['paint', 2], 1);

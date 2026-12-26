@@ -7,7 +7,7 @@ const NOBODY = { x: 50, y: 0, z: 50 };
 const leaf: InnerLeaf = { look: 'wood', hinge: 1, rest: 0, into: [true, true], x: 0, z: 0, nx: 0, nz: 1, y: 0, width: 0.9, high: 2.1, wall: 3, door: 7 };
 const front: Leaves = { x: 0, z: 0, nx: 0, nz: 1, y: 0, width: 1, high: 2.1, kind: 'swing', tile: 0, box: { from: 0, to: 29, top: 29 }, tint: [255, 255, 255], luck: [0, 0], wall: 2, outer: null, own: true, door: 4 };
 const material = new THREE.MeshBasicMaterial();
-const always = (how: 'open' | 'shut' | 'broken'): Stand => () => how;
+const always = (how: NonNullable<ReturnType<Stand>>): Stand => () => how;
 const highest = (mesh: THREE.Mesh, corners: number): number => Math.max(...Array.from({ length: corners }, (_, i) => mesh.geometry.getAttribute('position').getY(i)));
 
 test('a door that is shut stays shut whoever stands before it, and one that was opened stays open when they are gone', () => {
@@ -56,4 +56,22 @@ test('where a leaf can be pointed at is where it is drawn: across the door when 
   inner.update({ x: 0, y: 0, z: -0.6 }, 1, always('open'));
   const [open] = inner.lines(always('open'), () => 99);
   expect(Math.abs((open?.bz ?? 0) - (open?.az ?? 0))).toBeGreaterThan(0.8);
+});
+
+test('a door that is struck gives a little in its frame, falls back, and can be pointed at all the while', () => {
+  const inner = new InnerLeaves([leaf], material);
+  const outer = new DoorLeaves([front], material);
+  const deepest = (mesh: THREE.Mesh, corners: number): number => Math.max(...Array.from({ length: corners }, (_, i) => Math.abs(mesh.geometry.getAttribute('position').getZ(i))));
+  for (const l of [inner, outer]) {
+    const go = (how: 'shut' | 'struck', seconds: number): number => {
+      for (let t = 0; t < seconds; t += 1 / 60) l.update(NOBODY, 1 / 60, ...((l === outer ? [undefined, always(how)] : [always(how)]) as never[]));
+      return deepest(l.mesh, 4);
+    };
+    const still = go('shut', 1);
+    const struck = go('struck', 0.1);
+    expect(struck - still).toBeGreaterThan(0.025);
+    expect(struck - still).toBeLessThan(0.12);
+    expect([...l.lines(always('struck'), () => 1)].length).toBeGreaterThan(0);
+    expect(go('shut', 0.2)).toBeCloseTo(still, 5);
+  }
 });

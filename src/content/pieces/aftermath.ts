@@ -7,9 +7,9 @@ export const AFTERMATH_PIECES = {
   'stain-pool': lies(1.12, 0.94, 0.012, ['red 0', 'brick 0', 'brick 1']),
   'stain-drops': lies(0.75, 0.75, 0.012, ['red 0', 'brick 0', 'brick 1']),
   /** Somebody was dragged, or dragged themselves. */
-  'stain-smear': lies(0.62, 1.9, 0.012, ['red 0', 'brick 0']),
-  'stain-steps': lies(0.5, 1.9, 0.012, ['red 0', 'brick 0']),
-  'papers-strewn': lies(1.1, 0.94, 0.012, ['paint 2', 'plaster 3']),
+  'stain-smear': lies(0.56, 1.5, 0.012, ['red 0', 'brick 0']),
+  'stain-steps': lies(0.44, 1.5, 0.012, ['red 0', 'brick 0']),
+  'papers-strewn': lies(0.94, 0.82, 0.012, ['paint 2', 'plaster 3']),
   'glass-strewn': lies(0.94, 0.75, 0.012, ['glass 3', 'glass 4']),
   'coffee-spilt': lies(0.62, 0.5, 0.09, ['paint 2', 'plaster 3']),
   'shoe-lost': lies(0.3, 0.13, 0.1, ['asphalt 1', 'red 1', 'paint 1', 'blue 1']),

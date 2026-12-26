@@ -142,7 +142,7 @@ export async function openWorld(
   /** How the doors of a floor stand, by their places in its plan. */
   const standOf = ({ doors: hung }: LiveFloor) => (door: number) => {
     const d = hung.find((o) => o.door === door);
-    return d === undefined ? null : outbreak.doors.isBroken(d) ? 'broken' : outbreak.doors.isOpen(d) ? 'open' : 'shut';
+    return d === undefined ? null : outbreak.doors.isBroken(d) ? 'broken' : outbreak.doors.isOpen(d) ? 'open' : outbreak.struck(d.name) ? 'struck' : 'shut';
   };
   const height = (s: Spot): number => heightIn(insides, s);
   const standing = (): { x: number; z: number; y: number } => ({ x: walk.at().x, z: walk.at().z, y: height(walk.at()) });

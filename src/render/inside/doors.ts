@@ -10,11 +10,14 @@ import type { LeafLine } from '../../sim/building/pickInside.ts';
 const [NEAR, SWING] = [1.5, 0.28];
 /**
  * How a door stands that can be shut, by its place in the plan's doors. Null for one that nobody can shut: it opens to
- * whoever comes, and falls to behind them.
+ * whoever comes, and falls to behind them. One that is `struck` is shut, and somebody beats on it just now.
  */
-export type Stand = (door: number) => 'open' | 'shut' | 'broken' | null;
+export type How = 'open' | 'shut' | 'struck' | 'broken';
+export type Stand = (door: number) => How | null;
 export const NOBODY_ASKS: Stand = () => null;
 
+/** How far a shut door gives when it is struck: of all that it opens, and as an angle for one that swings. */
+const [GIVES, SHAKES] = [0.12, 0.055];
 /** Metres to its side at which somebody is still before it. */
 const ASIDE = 0.35;
 const TEXELS = 32;
@@ -148,7 +151,7 @@ export class DoorLeaves {
       const how = l.core === undefined ? stand(l.door) : null;
       const fell = how === 'broken' && !this.fallen[i];
       if (fell) this.fallen[i] = true;
-      const now = how !== null ? stepTo(before, how === 'shut' ? 0 : 1, dt / SWING) : l.tile === null && !ready(l.core ?? -1) ? Math.max(0, before - dt / SWING) : openness(before, l, person, dt);
+      const now = how !== null ? stepTo(before, how === 'shut' ? 0 : how === 'struck' ? GIVES : 1, dt / SWING) : l.tile === null && !ready(l.core ?? -1) ? Math.max(0, before - dt / SWING) : openness(before, l, person, dt);
       if (now === before && !fell) return;
       this.open[i] = now;
       this.lay(i);
@@ -210,15 +213,15 @@ export function swingStep(s: Swing, l: Pick<InnerLeaf, 'x' | 'z' | 'y' | 'nx' | 
  * The same for a door that can be shut. Shut it is shut, whoever stands before it. Open it stands as it was found until
  * somebody goes through, who pushes it before them; and it stays like that.
  */
-export function hungStep(s: Swing, l: Pick<InnerLeaf, 'x' | 'z' | 'y' | 'nx' | 'nz' | 'width' | 'into' | 'rest'>, how: 'open' | 'shut' | 'broken', person: { x: number; y: number; z: number }, dt: number): Swing {
+export function hungStep(s: Swing, l: Pick<InnerLeaf, 'x' | 'z' | 'y' | 'nx' | 'nz' | 'width' | 'into' | 'rest'>, how: How, person: { x: number; y: number; z: number }, dt: number): Swing {
   let { way } = s;
-  if (how === 'shut') way = 0;
+  if (how === 'shut' || how === 'struck') way = 0;
   else if (way === 0) {
     const pushed = swingStep({ angle: s.angle, way: 0 }, l, person, dt).way;
     // One that somebody opened, and that is not ajar as it was found, stands open whoever is near.
     way = pushed !== 0 ? pushed : l.rest === 0 ? (l.into[1] ? 1 : -1) : 0;
   }
-  const goal = how === 'shut' ? 0 : way === 0 ? l.rest : way * OPEN;
+  const goal = how === 'shut' ? 0 : how === 'struck' ? (l.into[1] ? SHAKES : -SHAKES) : way === 0 ? l.rest : way * OPEN;
   return { angle: stepTo(s.angle, goal, (dt * OPEN) / PUSH), way };
 }
 
@@ -331,10 +334,10 @@ export class InnerLeaves {
     });
   }
 
-  private hung(i: number, l: InnerLeaf, how: 'open' | 'shut' | 'broken', person: { x: number; y: number; z: number }, dt: number): void {
+  private hung(i: number, l: InnerLeaf, how: How, person: { x: number; y: number; z: number }, dt: number): void {
     if (l.slides) {
       const was = this.slid[i] as number;
-      const is = stepTo(was, how === 'shut' ? 0 : 1, dt / SWING);
+      const is = stepTo(was, how === 'shut' ? 0 : how === 'struck' ? GIVES / 2 : 1, dt / SWING);
       if (is === was) return;
       this.slid[i] = is;
       return this.lay(i);

@@ -166,7 +166,8 @@ export class TurnedView {
       marks++;
       // It jumps up as it comes.
       const up = 0.34 * Math.sin(Math.min(1, marked / 0.22) * Math.PI * 0.62);
-      at.setXYZW(n, x, y + 1.62 + up, z, 2);
+      // Over their head as they are drawn, which leans back with them.
+      at.setXYZW(n, x, y, z, 2 + 1.42 + up);
       cell.setXYZW(n, MARK_CELLS[mark], 0, 0, 0);
       n++;
     }
@@ -229,11 +230,12 @@ function turnedMaterial(figures: THREE.DataArrayTexture, inks: THREE.DataTexture
       float row = turnedOver ? -cell.y - 100.0 : cell.y;
       vPixel = vec2(turnedOver ? 48.0 - uv.x * 48.0 : uv.x * 48.0, (1.0 - uv.y) * 72.0);
       vCell = ivec4(int(cell.x), int(row + 0.5), int(cell.z), int(cell.w));
-      vRoom = at.w;
+      vRoom = min(at.w, 2.0);
       vFar = distance(at.xyz, uPerson);
-      vec3 transformed = at.xyz + uTurn * position;`)
+      vec3 drawn = position + vec3(0.0, max(0.0, at.w - 2.0), 0.0);
+      vec3 transformed = at.xyz + uTurn * drawn;`)
       .replace('#include <project_vertex>', `#include <project_vertex>
-      vec4 standing = projectionMatrix * viewMatrix * vec4(at.xyz + vec3(uYaw.x, 0.0, uYaw.y) * position.x + vec3(0.0, position.y, 0.0), 1.0);
+      vec4 standing = projectionMatrix * viewMatrix * vec4(at.xyz + vec3(uYaw.x, 0.0, uYaw.y) * drawn.x + vec3(0.0, drawn.y, 0.0), 1.0);
       gl_Position.z = standing.z / standing.w * gl_Position.w;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
