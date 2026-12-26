@@ -1,0 +1,86 @@
+import { z } from 'zod';
+import { PARTS } from '../../content/people.ts';
+import { WARDROBES } from '../../content/wear.ts';
+import type { KeptDoors } from '../building/shutting.ts';
+import type { Spot } from '../city/levels.ts';
+import { STATES } from '../zombie/body.ts';
+import type { Stray } from '../zombie/crowd.ts';
+import { beginsAt, SPREAD_RULE } from './spread.ts';
+
+/**
+ * What a save keeps of the outbreak. Who turned where follows again from the seed and the hour, so only this is kept:
+ * when it began, those who are not where the counts have them, counts that a noise moved, and doors that were touched.
+ */
+
+const int = z.number().int();
+/** Where: x, z and level, and in a building its place in the list and the floor. */
+const SpotSchema = z.union([z.tuple([z.number(), z.number(), z.union([z.literal(0), z.literal(1)])]), z.tuple([z.number(), z.number(), z.literal(0), int.min(0), int])]);
+const StraySchema = z.tuple([
+  /** Who they are, what they wear by its place in the list, and whether they are old. */
+  z.string(), int.min(0).lt(WARDROBES.length), z.union([z.literal(0), z.literal(1)]),
+  /** Which count they are of, and the how-manieth there. */
+  z.string(), int.min(0),
+  /** What they were there, by its place in the list. */
+  int.min(0).lt(PARTS.length).nullable(),
+  SpotSchema, z.number(),
+  /** What they are about, where they want to go, and how many seconds ago they knew of somebody. */
+  int.min(0).lt(STATES.length), SpotSchema.nullable(), z.number().min(0).nullable(),
+]);
+export const OutbreakSchema = z.object({
+  /** The version of the rule and its tables. */
+  rule: z.literal(SPREAD_RULE),
+  /** Minutes from the first midnight. */
+  began: z.number().min(0),
+  strays: z.array(StraySchema),
+  shifts: z.record(z.string(), int),
+});
+/** By a door's name: 0 shut, 1 open, 2 broken for good, and how many blows it has taken. */
+export const DoorsSchema = z.record(z.string(), z.tuple([z.union([z.literal(0), z.literal(1), z.literal(2)]), int.min(0)]));
+
+export type StoredOutbreak = z.infer<typeof OutbreakSchema>;
+
+/** The outbreak of a game that has not begun. */
+export const freshOutbreak = (seed: number): StoredOutbreak => ({ rule: SPREAD_RULE, began: beginsAt(seed), strays: [], shifts: {} });
+
+const cm = (v: number): number => Math.round(v * 100) / 100;
+type StoredSpot = z.infer<typeof SpotSchema>;
+const packSpot = ({ x, z: south, level, inside }: Spot): StoredSpot => (inside ? [cm(x), cm(south), 0, inside.building, inside.floor] : [cm(x), cm(south), level]);
+const unpackSpot = ([x, south, level, building, floor]: StoredSpot): Spot => ({ x, z: south, level, ...(building === undefined || floor === undefined ? {} : { inside: { building, floor, stair: null } }) });
+
+export interface Remembered {
+  began: number;
+  strays: readonly Stray[];
+  shifts: ReadonlyMap<string, number>;
+  doors: KeptDoors;
+}
+
+export function packOutbreak({ began, strays, shifts }: Omit<Remembered, 'doors'>): StoredOutbreak {
+  return {
+    rule: SPREAD_RULE,
+    began,
+    strays: strays.map((s) => [
+      s.who.id, WARDROBES.indexOf(s.who.wardrobe), s.who.old ? 1 : 0, s.origin.from, s.origin.nth, s.part === null ? null : PARTS.indexOf(s.part),
+      packSpot(s.at), cm(Math.atan2(s.hz, s.hx)), STATES.indexOf(s.state), s.after && packSpot(s.after), s.knew === null ? null : Math.round(Math.max(0, s.knew)),
+    ]),
+    shifts: Object.fromEntries([...shifts].filter(([, n]) => n !== 0)),
+  };
+}
+
+export function unpackOutbreak({ began, strays, shifts }: StoredOutbreak, doors: KeptDoors): Remembered {
+  return {
+    began,
+    strays: strays.map(([id, wardrobe, old, from, nth, part, at, angle, state, after, knew]): Stray => ({
+      who: { id, wardrobe: WARDROBES[wardrobe] as (typeof WARDROBES)[number], old: old === 1 },
+      origin: { from, nth },
+      part: part === null ? null : (PARTS[part] as (typeof PARTS)[number]),
+      at: unpackSpot(at),
+      hx: Math.cos(angle),
+      hz: Math.sin(angle),
+      state: STATES[state] as (typeof STATES)[number],
+      after: after && unpackSpot(after),
+      knew,
+    })),
+    shifts: new Map(Object.entries(shifts)),
+    doors,
+  };
+}

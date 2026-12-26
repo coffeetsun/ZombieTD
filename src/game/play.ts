@@ -25,6 +25,7 @@ import type { Someone } from '../sim/zombie/crowd.ts';
 import { doorFinder, type Path } from '../sim/city/path.ts';
 import { doorFor, pick } from '../sim/city/pick.ts';
 import { propSteps } from '../sim/city/props.ts';
+import { packOutbreak, type Remembered, unpackOutbreak } from '../sim/outbreak/kept.ts';
 import type { Look } from '../sim/person/look.ts';
 import type { PlaceFile } from '../sim/place/shape.ts';
 import type { Clock } from '../sim/world/clock.ts';
@@ -45,7 +46,7 @@ import { qualityButton } from '../ui/quality.ts';
 import { attachStick, steer, type Stick } from '../ui/stick.ts';
 import { attachTaps } from '../ui/tap.ts';
 import type { Beside } from './doorways.ts';
-import { createOutbreak, type KeptOutbreak, meanwhileOf, type Outbreak, outbreakSteps, wayTo } from './outbreak.ts';
+import { createOutbreak, meanwhileOf, type Outbreak, outbreakSteps, wayTo } from './outbreak.ts';
 import { createInsides, type Insides, type LiveFloor, type Visited } from './insides.ts';
 import { type Calls, createCars, createRide, type Ride } from './lift.ts';
 import { createPlayClock } from './playClock.ts';
@@ -114,7 +115,7 @@ export interface World {
 export async function openWorld(
   stage: Stage,
   view: View,
-  { place, look, start, quality, seed, clock, visited, doorsRule, outbreak: own = {}, onShort = () => undefined }: { place: PlaceFile; doorsRule?: DoorsRule; outbreak?: { began?: number; kept?: KeptOutbreak } | null; look: Look; start: Spot; visited?: Visited; quality: Quality; seed: number; clock: Clock; onShort?: () => void },
+  { place, look, start, quality, seed, clock, visited, doorsRule, outbreak: own = {}, onShort = () => undefined }: { place: PlaceFile; doorsRule?: DoorsRule; outbreak?: { began?: number; kept?: Remembered } | null; look: Look; start: Spot; visited?: Visited; quality: Quality; seed: number; clock: Clock; onShort?: () => void },
   onProgress: (share: number) => void,
 ): Promise<World> {
   const { props, map, doors, cars: bays } = await spread(propSteps(place, seed, doorsRule), (done, total) => onProgress((0.42 * done) / Math.max(1, total)));
@@ -128,7 +129,7 @@ export async function openWorld(
     const slows = outbreak.slows(toward.x, toward.z);
     return { share: slows * (crouched ? CROUCHES : 1), runs: !crouched && slows > 0.5 };
   });
-  const startOutbreak = (kept?: KeptOutbreak): Outbreak => createOutbreak({ spread: counts, insides, outside: map, props, seed, kept, air: () => ({ night: city.night(), rain: time.shown().sky.rain }), look: () => shape });
+  const startOutbreak = (kept?: Remembered): Outbreak => createOutbreak({ spread: counts, insides, outside: map, props, seed, kept, air: () => ({ night: city.night(), rain: time.shown().sky.rain }), look: () => shape });
   const city = await buildCity(stage.scene, place, quality, (done, total) => onProgress(0.5 + (0.5 * done) / total), { seed, props, doors, cars: bays });
   let shape = look;
   let person: PersonView = createPerson(stage.scene, look);
@@ -421,7 +422,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     stage.stop();
     ui.replaceChildren(h('div', 'building', line));
     try {
-      world = await openWorld(stage, view, { place, look, start: startOf(save, place), doorsRule: save.doorsRule, visited: { floors: save.floors, stairs: save.stairs }, quality: deps.quality, seed: save.seed, clock: save.clock, onShort: () => notify(S.cannotReach) }, tell);
+      world = await openWorld(stage, view, { place, look, start: startOf(save, place), doorsRule: save.doorsRule, visited: { floors: save.floors, stairs: save.stairs }, quality: deps.quality, seed: save.seed, clock: save.clock, outbreak: { kept: unpackOutbreak(save.outbreak, save.doors) }, onShort: () => notify(S.cannotReach) }, tell);
     } catch {
       notify(S.buildFailed);
       hold.release();
@@ -437,7 +438,8 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   const asItIs = (): Save => {
     const at = world?.walk.at();
     const player = at && place ? playerAt(at, place) : save.player;
-    return { ...save, ...world?.insides.visited(), person: look, backup, player, clock: world ? { ...world.time.clock() } : save.clock, playedSeconds: clock.seconds(performance.now()) };
+    const outbreak = world?.outbreak().kept();
+    return { ...save, ...world?.insides.visited(), ...(outbreak ? { outbreak: packOutbreak(outbreak), doors: outbreak.doors } : {}), person: look, backup, player, clock: world ? { ...world.time.clock() } : save.clock, playedSeconds: clock.seconds(performance.now()) };
   };
   const write = async (): Promise<void> => {
     if (left) return;

@@ -3,10 +3,11 @@ import { MIND } from '../content/zombies.ts';
 import type { Steps } from '../core/steps.ts';
 import type { Placed } from '../render/turned.ts';
 import { heightIn } from '../sim/building/house.ts';
-import { DoorStates, type KeptDoors, QUIET } from '../sim/building/shutting.ts';
+import { DoorStates, QUIET } from '../sim/building/shutting.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import type { Prop } from '../sim/city/props.ts';
 import type { WalkMap } from '../sim/city/walk.ts';
+import type { Remembered } from '../sim/outbreak/kept.ts';
 import { leftInStreet, leftOn } from '../sim/outbreak/aftermath.ts';
 import { beginSteps, beginsAt, type Spread, spreadTo } from '../sim/outbreak/spread.ts';
 import { storiesOf } from '../sim/outbreak/story.ts';
@@ -15,21 +16,11 @@ import type { PlaceFile } from '../sim/place/shape.ts';
 import type { Clock } from '../sim/world/clock.ts';
 import type { Body } from '../sim/zombie/body.ts';
 import { coverOutside } from '../sim/zombie/cover.ts';
-import { Crowd, type Happening, type HeldFloor, type Someone, type Stray } from '../sim/zombie/crowd.ts';
+import { Crowd, type Happening, type HeldFloor, type Someone } from '../sim/zombie/crowd.ts';
 import { type Air, carries } from '../sim/zombie/senses.ts';
 import { createDoorways, type Doorways } from './doorways.ts';
 import type { Insides, LiveFloor, Meanwhile } from './insides.ts';
 import type { Placed as Lying } from '../sim/building/furnish.ts';
-
-/** What the save keeps of the outbreak: all else follows again from the seed. */
-export interface KeptOutbreak {
-  /** The minute of the first day at which it begins, when that is not the seed's. */
-  began: number;
-  /** Those who are not where the counts have them, and counts that a noise moved. */
-  strays: readonly Stray[];
-  shifts: ReadonlyMap<string, number>;
-  doors: KeptDoors;
-}
 
 /** Minutes since the first day began. */
 export const minutesOf = ({ day, minute }: Clock): number => (day - 1) * 1440 + minute;
@@ -83,7 +74,7 @@ export interface Outbreak {
   isHunted(): boolean;
   wakes(): boolean;
   light(at: { x: number; z: number }): void;
-  kept(): KeptOutbreak;
+  kept(): Remembered;
 }
 
 export interface OutbreakOf {
@@ -92,7 +83,7 @@ export interface OutbreakOf {
   outside: WalkMap;
   props: readonly Prop[];
   seed: number;
-  kept?: KeptOutbreak | undefined;
+  kept?: Remembered | undefined;
   air(): Air;
   look(): Look;
   now?: () => number;

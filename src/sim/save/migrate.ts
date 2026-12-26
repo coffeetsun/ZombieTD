@@ -1,4 +1,5 @@
 import { err, ok, type Result } from '../../core/result.ts';
+import { freshOutbreak } from '../outbreak/kept.ts';
 import { defaultLook } from '../person/look.ts';
 import { SAVE_VERSION, SaveSchema, type Save } from './shape.ts';
 
@@ -26,8 +27,11 @@ const MIGRATIONS: readonly Migration[] = [
   { from: 6, run: (old) => ({ ...old, version: 7, backup: { at: 0, remind: true } }) },
   // Until step 10 less of the map was read. The place stays as it was made: it only says so.
   { from: 7, run: (old) => ({ ...old, version: 8, ...('place' in old ? { place: withLessOfTheMap(old.place) } : {}) }) },
+  // Nothing had happened yet. It opens at eight in the morning of the day it begins, with the person where they stand.
+  { from: 8, run: (old) => ({ ...old, version: 9, clock: { day: 1, minute: 480 }, outbreak: freshOutbreak(seedOf(old)), doors: {} }) },
 ];
 
+const seedOf = (old: object): number => ('seed' in old && typeof old.seed === 'number' ? old.seed : 0);
 const isObject = (v: unknown): v is object => typeof v === 'object' && v !== null;
 const withTrades = (place: unknown): unknown =>
   isObject(place) && 'points' in place && Array.isArray(place.points) ? { ...place, points: place.points.map((p: unknown) => (isObject(p) ? { ...p, trade: null } : p)) } : place;

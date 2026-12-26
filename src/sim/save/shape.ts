@@ -2,10 +2,11 @@ import { z } from 'zod';
 import { DOORS_RULE } from '../building/doors.ts';
 import { defaultLook, LookSchema } from '../person/look.ts';
 import { StoredCoreSchema, StoredFloorSchema } from '../building/stored.ts';
+import { DoorsSchema, freshOutbreak, OutbreakSchema } from '../outbreak/kept.ts';
 import { PlaceSchema } from '../place/shape.ts';
 
 /** Raise this with every change of shape, and add a migration in migrate.ts. */
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 
 export const SaveSchema = z.object({
   version: z.literal(SAVE_VERSION),
@@ -36,6 +37,10 @@ export const SaveSchema = z.object({
   /** Plans of the floors already visited, keyed "building:floor", and the stairs of those buildings by their ids. */
   floors: z.record(z.string(), StoredFloorSchema),
   stairs: z.record(z.string(), z.array(StoredCoreSchema)),
+  /** When the outbreak begins, and what of it does not follow from the seed. */
+  outbreak: OutbreakSchema,
+  /** Doors that somebody opened, shut or broke. */
+  doors: DoorsSchema,
   /** What the player changed in the world. Later parts. */
   changes: z.record(z.string(), z.unknown()),
   playedSeconds: z.number().min(0),
@@ -59,6 +64,8 @@ export function newSave(id: string, name: string, seed: number): Save {
     clock: { day: 1, minute: 480 },
     floors: {},
     stairs: {},
+    outbreak: freshOutbreak(seed),
+    doors: {},
     changes: {},
     playedSeconds: 0,
     backup: { at: 0, remind: true },
