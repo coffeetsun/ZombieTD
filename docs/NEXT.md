@@ -156,7 +156,7 @@ Working out three days takes 0.8 s at Marina Bay and under 0.5 s elsewhere, in s
 
 **The rules' time a frame**, 420 bodies, a quiet machine here: 0.14 to 0.20 ms on average, under 1.8 ms in 99 of 100 frames, 7.7 ms at worst; with all of them drawn to one noise 0.26 to 0.37 ms, under 1.3 ms, 8.7 ms at worst.
 
-**The save** (before the review; homes that one was in add some 50 bytes each): 292 of them remembered one by one, with doors, are 19 KB (4.6 KB packed); 364 are 26 KB (5.6 KB). 320 is the most.
+**The save** (before the review; homes that one was in add some 50 bytes each): 292 of them remembered one by one, with doors, are 19 KB (4.6 KB packed); 364 are 26 KB (5.6 KB). At most it is the 420 near and 320 further off: some 50 KB (11 KB).
 
 ## What step 3 leaves to step 2
 
@@ -503,7 +503,7 @@ In a new game; look at `docs/look/outbreak.html` first.
 - **Sneak past a crowd by touch.** Go out, find some of them, and tap 蹲下 at the lower right while your left thumb steers. Go round them, near walls and cars. Do both thumbs work at once, and does the left one still steer finely? Does the row of bars that says how loud you are tell you enough? Then run once and see who comes.
 - **Close a door behind you with them after you.** Tap the leaf of the door, or 关门. Is the button there when you need it, is the leaf easy to hit with a finger, and is it clear that the door holds, or gives?
 - **Is it smooth at 画质 高 with a hundred of them in view?** Stand in the main street of a busy place some hours in and turn the view round; then the hall of a mall. Does the iPad get warm? If it stutters: is 中 smooth?
-- **The first morning.** You have from half an hour to two and a half before it begins. Did you notice when it did, and from where? Is there too little to notice, or too much?
+- **The first morning.** It begins between 8:30 and 10:30, one to four minutes of play after the start. Did you notice when it did, and from where? Is there too little to notice, or too much?
 - **Do they look right?** Slow, ordinary, each somebody. Any two alike side by side? Is anything too much, or too little?
 - **A home whose family has turned.** Listen at the door as it were: is it clear from outside, once you look in, that somebody is there? Is it a shock you want?
 - **Search a cupboard with one of them in the next room.** Searching is heard five metres off: is that fair?
