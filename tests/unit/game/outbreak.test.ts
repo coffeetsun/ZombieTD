@@ -1,6 +1,8 @@
 import { expect, test } from 'vitest';
 import { runAll } from '../../../src/core/steps.ts';
 import { createInsides } from '../../../src/game/insides.ts';
+import { APPEARS_INSIDE } from '../../../src/content/zombies.ts';
+import { floorsOf } from '../../../src/sim/outbreak/gather.ts';
 import { homeAt, KnownHomes } from '../../../src/sim/outbreak/homes.ts';
 import { packOutbreak, unpackOutbreak } from '../../../src/sim/outbreak/kept.ts';
 import { createOutbreak, meanwhileOf, minutesOf, type Outbreak, outbreakSteps, wayTo } from '../../../src/game/outbreak.ts';
@@ -159,3 +161,28 @@ test('a door that one of them beats on is told as struck for a moment, blow by b
   expect(frames / blows).toBeLessThan(12);
   expect(outbreak.struck('no such door')).toBe(false);
 });
+
+test('at the minute it begins nobody is there out of nowhere before the eyes of whoever stands where it does', () => {
+  const began = 9 * 60;
+  const spread = runAll(outbreakSteps(place, 1, clockAt(began + 5), began));
+  // The floors of the places it begins in, with somebody who turned at once, and the person two steps from them.
+  const [first] = spread.starts.flatMap((building) => [...floorsOf(spread, building, spread.turned[building] as number)].map(([floor, count]) => ({ building, floor, count }))).sort((a, b) => b.count - a.count);
+  if (!first) throw new Error('it begins nowhere');
+  const on = (x: number, z: number): Spot => ({ x, z, level: 0, inside: { building: first.building, floor: first.floor, stair: null } });
+  const look = startWith(clockAt(began + 5), began, undefined, on(0, 0));
+  look[0].settle(clockAt(began + 5), person(on(0, 0)));
+  const one = look[0].crowd?.bodies.find((b) => b.at.inside?.building === first.building && b.at.inside.floor === first.floor);
+  if (!one) throw new Error('nobody on that floor');
+  const at = on(one.at.x + 1.5, one.at.z);
+
+  const [outbreak] = startWith(clockAt(8 * 60), began, undefined, at);
+  outbreak.settle(clockAt(8 * 60), person(at));
+  for (let n = 0; n < 60; n++) outbreak.step(1 / 60, clockAt(began - 1), person(at), { x: 0, z: 1 }, false);
+  const came: number[] = [];
+  for (let n = 0; n < 120; n++) {
+    const before = new Set(outbreak.crowd?.bodies);
+    outbreak.step(1 / 60, clockAt(began + 5), person(at), { x: 0, z: 1 }, false);
+    for (const b of outbreak.crowd?.bodies ?? []) if (!before.has(b) && b.at.inside?.building === first.building && b.at.inside.floor === first.floor) came.push(Math.hypot(b.at.x - at.x, b.at.z - at.z));
+  }
+  expect(Math.min(...came, 99)).toBeGreaterThan(APPEARS_INSIDE - 0.1);
+}, 30_000);

@@ -238,6 +238,8 @@ export class Crowd {
     this.time += Math.max(0, dt);
     if (this.time - this.looked < LOOKS_EVERY) return;
     [this.looked, this.person] = [this.time, person];
+    // Somebody is here and sees what comes: when it begins, nobody is there all at once.
+    this.began = true;
     this.readFloors();
     this.enter();
   }
