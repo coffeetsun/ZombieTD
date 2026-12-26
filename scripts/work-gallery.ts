@@ -19,8 +19,8 @@ const STILLS: readonly Still[] = [
   ['A double room with its bathroom.', `${SINGAPORE}&building=7d232bb7-aed7-4f8c-b4a8-f26a0fc0366c&floor=3&x=-25.7&z=75.1&distance=11&pitch=50&yaw=30`],
   ['A suite at the top of another hotel.', `${SINGAPORE}&building=c0a6ec89-c631-477b-a861-190d100ae8b7&floor=6&x=-768&z=16&distance=13&pitch=50&yaw=30`],
   ['The concourse of a mall. The shops along it stand open.', `${SAPPORO}&building=862c6075-de84-4186-9d44-c0274100a3fa&floor=0&x=-135&z=122&distance=22&pitch=45&yaw=210`],
-  ['The food court near the top of a mall, with a row of stalls.', `${SHIBUYA}&building=45a43088-992b-4c64-897f-4e7b38d6c298&floor=4&x=-84&z=118&distance=16&pitch=45&yaw=210`],
-  ['A department store, which fills one end of a floor.', `${SHIBUYA}&building=45a43088-992b-4c64-897f-4e7b38d6c298&floor=1&x=-120&z=126.9&distance=20&pitch=48&yaw=210`],
+  ['The food court near the top of a mall, with a row of stalls.', `${SHIBUYA}&building=90d817ee-b8cf-478d-9205-0bb9f431115b&floor=6&x=-98.6&z=-190.7&distance=18&pitch=45&yaw=300`],
+  ['A department store, which fills one end of a floor.', `${SHIBUYA}&building=28365600-1fac-437a-bc6e-873114dfbb2e&floor=4&x=-2&z=216&distance=18&pitch=46&yaw=210`],
   ['A weak spot: the map has a mall drawn over this hotel, so a dark patch of the mall’s floor lies in the lobby.', `${SINGAPORE}&building=32bc3ee0-3a08-4d83-b6e6-30581bc54cf6&floor=0&x=5.8&z=-79&distance=18&pitch=46&yaw=30`],
   ['A weak spot: in a mall that is a bent ring, straight concourses do not go all the way round, and one shop fills a whole side.', `${SINGAPORE}&building=0d5501ed-70e8-4833-9978-00eb8de2fb1e&floor=3&distance=75&pitch=80&yaw=0`],
 ];

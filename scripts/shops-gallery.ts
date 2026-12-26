@@ -11,7 +11,7 @@ const STILLS: readonly Still[] = [
   ['A pharmacy, with shelf after shelf of small white boxes. This is where medicine will be found.', `${SHIBUYA}&building=6e6ecba1-6019-4310-beea-21226ded85a0&floor=0&x=-229.7&z=160.9&distance=12&pitch=52&yaw=30`],
   ['A hardware shop between bare blocks.', `${SHIBUYA}&building=5113e76b-2a2c-4009-9403-7a93b0868506&floor=1&x=-220.3&z=-156.1&distance=12&pitch=52&yaw=30`],
   ['Clothes: rails, folded piles, dummies and a cubicle to try things on.', `${SHIBUYA}&building=66799df8-b9c1-458f-b7e2-4c109ba15769&floor=0&x=-210.3&z=-80.5&distance=12&pitch=52&yaw=210`],
-  ['A noodle place. One eats at the counter, and the kitchen is behind it.', `${SHIBUYA}&building=7da3db31-ec78-4b41-a353-9b37ac7717a5&floor=1&x=-41.3&z=-249.9&distance=13&pitch=52&yaw=30`],
+  ['A noodle place. One eats at the counter, and the kitchen is behind it.', `${SHIBUYA}&building=88bfd95d-f055-47ad-85e0-47b4e7cece28&floor=0&x=195.2&z=-132.1&distance=13&pitch=50&yaw=30`],
   ['A restaurant with its kitchen at the back.', `${SHIBUYA}&building=5951d75f-fae4-444f-96f9-4005cbb2bfee&floor=1&x=-191.2&z=92.8&distance=17&pitch=58&yaw=30`],
   ['A bar two floors up at 22:00.', `${SHIBUYA}&building=d6e4101a-634c-40c6-8ee6-583776c1454a&floor=2&x=-241.7&z=-15.6&distance=10&pitch=46&yaw=30&hour=22`],
   ['Shops and places to eat of one corner from above. No two are the same room.', `${SHIBUYA}&building=dae4c9b0-ea85-4341-a937-96e7fca33a33&floor=0&distance=42&pitch=78&yaw=20`],
