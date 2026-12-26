@@ -1,4 +1,6 @@
 import type { Part, Role } from './patterns/kit.ts';
+import { PUBLIC_RANKS } from './patterns/public.ts';
+import { SMALL_RANKS } from './patterns/small.ts';
 import { TERMINAL_RANKS } from './patterns/terminal.ts';
 import { WORKS_RANKS } from './patterns/works.ts';
 
@@ -40,4 +42,4 @@ export interface Ranks {
 }
 
 /** What a room of a role has of these: one of the list, by luck. */
-export const RANKS: Partial<Record<Role, readonly Ranks[]>> = { ...WORKS_RANKS, ...TERMINAL_RANKS };
+export const RANKS: Partial<Record<Role, readonly Ranks[]>> = { ...WORKS_RANKS, ...TERMINAL_RANKS, ...PUBLIC_RANKS, ...SMALL_RANKS };

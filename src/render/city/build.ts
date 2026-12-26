@@ -14,7 +14,8 @@ import { Cutaway } from './cutaway.ts';
 import type { Prop } from '../../sim/city/props.ts';
 import { PropField } from './props.ts';
 import { Signs } from './signs.ts';
-import { bridgeMaterial, buildingMaterial, createLight, footMaterial, groundMaterial, landTexture, type Light, OPEN, spillMaterial } from './material.ts';
+import { fewerCorners } from '../../core/poly.ts';
+import { bridgeMaterial, buildingMaterial, createLight, footMaterial, groundMaterial, landTexture, type Light, OPEN, spillMaterial, WITHOUT, type Without } from './material.ts';
 
 export interface City {
   /** How the city is lit from now on. `minute` is the minute of the day, for where the sun is. */
@@ -134,6 +135,8 @@ class BuiltCity implements City {
   readonly radius: number;
   private readonly open = { value: new Int32Array(OPEN).fill(-1) };
   private entered: number | null = null;
+  private readonly place: PlaceFile;
+  private readonly without: Without = { corners: Array.from({ length: WITHOUT }, () => new THREE.Vector2()), count: { value: 0 }, from: { value: 0 } };
   private buried = false;
   private readonly toSun = new THREE.Vector3(0, 1, 0);
   private sky = skyAt(720, 'clear');
@@ -151,6 +154,7 @@ class BuiltCity implements City {
     this.scene = scene;
     this.quality = quality;
     this.radius = place.radius;
+    this.place = place;
     this.addGround(place.radius, ground);
 
     this.cutaway = new Cutaway(place, chunks.flatMap((c) => c.ranges));
@@ -237,7 +241,7 @@ class BuiltCity implements City {
     flat(meshes.water, -3, 'draw');
     flat(meshes.streets, -2, 'any');
     if (meshes.bridges.indexes.length > 0) {
-      const decks = this.add(geometryOf(meshes.bridges), bridgeMaterial(radius, this.light, this.person, this.landMap));
+      const decks = this.add(geometryOf(meshes.bridges), bridgeMaterial(radius, this.light, this.person, this.landMap, this.without));
       decks.castShadow = decks.receiveShadow = true;
     }
   }
@@ -268,6 +272,10 @@ class BuiltCity implements City {
     if (at) this.cutaway.enter(at.building, at.from);
     else if (this.entered !== null) this.cutaway.enter(this.entered, null);
     this.entered = at?.building ?? null;
+    const ring = at ? fewerCorners(this.place.buildings[at.building]?.rings[0] ?? [], WITHOUT) : [];
+    this.without.count.value = ring.length / 2;
+    this.without.from.value = (at?.from ?? 0) - 0.2;
+    for (let i = 0; i < ring.length; i += 2) this.without.corners[i / 2]?.set(ring[i] as number, ring[i + 1] as number);
     // No rain falls through the floors above, which are only not drawn.
     this.rain.group.visible = at === null;
   }

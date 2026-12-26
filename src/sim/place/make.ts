@@ -289,6 +289,15 @@ export function sketchPlace(raw: RawFeatures, centre: LatLon, radius: number): P
   return { streets: streetsOf(raw, centre, radius), ground: groundOf(raw, centre, radius, () => false) };
 }
 
+/** How often a kind has a floor below ground, from so many square metres and floors on: only where there is a stair already. Those that are not here go by the rule in `src/sim/building/storeys.ts`, which every old place has. */
+const CELLARS: Readonly<Partial<Record<Kind, readonly [share: number, size: number, floors: number]>>> = {
+  house: [0.16, 60, 2], shop: [0.22, 70, 2], food: [0.22, 70, 2], supermarket: [0.3, 400, 2], hotel: [0.6, 300, 3], school: [0.3, 700, 2], hospital: [0.7, 500, 2], police_fire: [0.35, 200, 2], public: [0.5, 300, 2], parking: [0.4, 900, 2], station: [0.4, 600, 2], industrial: [0.2, 400, 2],
+};
+function cellarOf(kind: Kind, size: number, floors: number, luck: number): number {
+  const facts = CELLARS[kind];
+  return facts && size >= facts[1] && floors >= facts[2] && luck < facts[0] ? 1 : 0;
+}
+
 /** Turns loose map features into the game's own description of the place. The same input and seed always give the same place. */
 export function makePlace(raw: RawFeatures, seed: number, centre: LatLon, radius: number): Result<PlaceFile, 'too-few-buildings'> {
   const drafts = draftAll(raw, centre, radius);
@@ -310,7 +319,7 @@ export function makePlace(raw: RawFeatures, seed: number, centre: LatLon, radius
       height,
       heightFrom,
       floors,
-      basements: 0,
+      basements: cellarOf(kind, d.pieces.reduce((s, p) => s + Math.abs(area(p[0] ?? [])), 0), floors.length, rng.fork('cellar', d.id).next()),
       kind,
       kindFrom: d.kindFrom,
       sort: sortFrom(d, kind),

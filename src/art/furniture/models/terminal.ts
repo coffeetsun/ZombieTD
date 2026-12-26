@@ -5,7 +5,7 @@ import { type Build, cupboard } from './kit.ts';
 import { board, wheels } from './shop.ts';
 import { sheet } from './ward.ts';
 
-const FIGURES: readonly PictureId[] = ['figure-0', 'figure-1', 'figure-2', 'figure-3', 'figure-4', 'figure-5', 'figure-6', 'figure-7', 'figure-8', 'figure-9'];
+const FIGURES: readonly PictureId[] = ['digit-0', 'digit-1', 'digit-2', 'digit-3', 'digit-4', 'digit-5', 'digit-6', 'digit-7', 'digit-8', 'digit-9'];
 
 export const TERMINAL_MODELS: Record<keyof typeof TERMINAL_PIECES, Build> = {
   'gate-ticket': (s, w, d, h) => {

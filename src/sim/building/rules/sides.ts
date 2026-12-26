@@ -54,6 +54,8 @@ export interface HallFloor {
   sides: readonly Side[];
   /** A wall across the hall, so much of the way in from the main door, with one wide way through it: what lies beyond is this. */
   split?: { use: string; at: number };
+  /** The hall is cut into rooms of about so many square metres that a visit goes round. */
+  ring?: number;
   /** The room before every stair, if it is one of its own. */
   landing?: string;
   /** Shop doors that somebody else is behind. */
@@ -117,7 +119,7 @@ class Squares {
     const lifts = cores.map((c) => liftBox(c));
     const kept = doors.map((d) => ({ d, keep: KEEP[d.kind] }));
     for (let r = 0; r < this.rows; r++) for (let c = 0; c < this.cols; c++) {
-      if (++asked % MANY === 0) yield STOP;
+      if (++asked % (MANY / 2) === 0) yield STOP;
       const i = r * this.cols + c;
       const [x, z] = this.spot(c, r);
       if (!g.has(x, z)) continue;
@@ -153,6 +155,14 @@ class Squares {
       } else if (this.solid[i] === 0) this.solid[i] = 2;
     }
     return size;
+  }
+  /** Nothing is built there. */
+  hold([a, b, c, d]: Box): void {
+    const [u0, v0] = this.g.box;
+    for (let r = Math.max(0, Math.floor((b - v0) / CELL)); r < Math.min(this.rows, (d - v0) / CELL); r++) for (let k = Math.max(0, Math.floor((a - u0) / CELL)); k < Math.min(this.cols, (c - u0) / CELL); k++) {
+      const i = r * this.cols + k;
+      if (this.solid[i] === 0) this.solid[i] = 2;
+    }
   }
   /** Whether so much of a box is floor that nobody has yet. */
   isFree(b: Box, share: number): boolean {
@@ -339,14 +349,14 @@ function* whole(s: Squares, rooms: readonly Room[]): Steps<boolean> {
 }
 
 /** Cuts a floor into its hall and the rooms along its sides. */
-export function* hallFloor(frame: Frame, storey: Storey, { rule, hall, other = 'stock', sides, split, landing, let: rented = new Set(), most = MOST }: HallFloor, rng: Rng): Steps<FloorPlan> {
+export function* hallFloor(frame: Frame, storey: Storey, { rule, hall, other = 'stock', sides, split, ring, landing, let: rented = new Set(), most = MOST }: HallFloor, rng: Rng): Steps<FloorPlan> {
   const cores = coresOn(frame, storey.floor);
   const outside = storey.floor === 0 ? frame.doors : [];
   const boxes = rented.size > 0 && storey.floor === 0 ? yield* unitSteps(frame, storey, cores, { only: (i) => rented.has(i) }) : [];
   const units = yield* fitUnits(frame, storey, boxes, rng.fork('units'));
   const lines: Seg[] = [...units.lines];
   const shapes = [...storey.shapes].sort((a, b) => sizeOf(b) - sizeOf(a));
-  const cut: { ground: Ground; rooms: Room[]; use: string; beyond: ((u: number, v: number) => boolean) | null; before: Box[] }[] = [];
+  const cut: { ground: Ground; rooms: Room[]; use: string; beyond: ((u: number, v: number) => boolean) | null; before: Box[]; round: Round | null }[] = [];
   let left = [...sides];
   for (const [n, shape] of shapes.entries()) {
     const g = groundOf(shape);
@@ -355,10 +365,10 @@ export function* hallFloor(frame: Frame, storey: Storey, { rule, hall, other = '
     const rooms: Room[] = [];
     // Another piece as large as half of the first is a hall like that.
     const isHall = n === 0 || g.size > groundOf(shapes[0] as Shape).size * 0.5;
-    const piece: (typeof cut)[number] = { ground: g, rooms, use: isHall ? hall : g.size > 14 && other === 'stock' ? hall : other, beyond: null, before: [] };
+    const piece: (typeof cut)[number] = { ground: g, rooms, use: isHall ? hall : g.size > 14 && other === 'stock' ? hall : other, beyond: null, before: [], round: null };
     cut.push(piece);
     yield STOP;
-    if ((left.length === 0 && !split && !landing) || (n > 0 && !landing)) continue;
+    if ((left.length === 0 && !split && !landing && !ring) || (n > 0 && !landing)) continue;
     const s = yield* new Squares(g).mark(own, doors, boxes.map((u) => u.corner));
     yield STOP;
     const of = (kind: Door['kind']): [number, number][] => doors.filter((d) => d.kind === kind).map((d) => [d.x, d.z]);
@@ -372,6 +382,11 @@ export function* hallFloor(frame: Frame, storey: Storey, { rule, hall, other = '
     }
     const main = of('main').length > 0 ? of('main') : [...stairs, ...of('bay'), ...of('shop')].slice(0, 1);
     const anchors = { main, bay: of('bay').length > 0 ? of('bay') : of('back').length > 0 ? of('back') : main, far: main, stairs: stairs.length > 0 ? stairs : main };
+    if (ring && n === 0) {
+      piece.round = roundOf(g, ring, own, doors);
+      for (const [a, b] of piece.round.lines) lines.push(...clipLine(shape, ...g.fromOwn(...a), ...g.fromOwn(...b)));
+      for (const [u, v] of piece.round.ways) s.hold([u - 1.3, v - 1.3, u + 1.3, v + 1.3]);
+    }
     const line = split && (yield* lineAcross(s, main[0] ?? null, split.at));
     if (line) {
       piece.beyond = line.beyond;
@@ -401,18 +416,72 @@ export function* hallFloor(frame: Frame, storey: Storey, { rule, hall, other = '
   const useAt = (x: number, z: number): Use => {
     const unit = units.at(x, z);
     if (unit) return unit;
-    for (const [n, { ground: g, rooms, use, beyond, before }] of cut.entries()) {
+    for (const [n, { ground: g, rooms, use, beyond, before, round }] of cut.entries()) {
       if (!g.has(x, z)) continue;
       const [u, v] = g.toOwn(x, z);
       const own = rooms.findIndex(({ box: b }) => u > b[0] && u < b[2] && v > b[1] && v < b[3]);
       const at_ = before.findIndex((b) => u > b[0] && u < b[2] && v > b[1] && v < b[3]);
       if (at_ >= 0) return { use: landing as string, name: `landing ${n} ${at_}`, keep: true };
+      if (own < 0 && round) return { use, name: `gallery ${round.at(u, v)}`, keep: true };
       return own < 0 ? (split && beyond?.(u, v) ? { use: split.use, name: `beyond ${n}`, keep: true } : { use, name: `hall ${n}`, keep: true }) : { use: (rooms[own] as Room).use, name: `room ${n} ${own}`, home: CELLS + own, entry: true, keep: true };
     }
     return { use: hall, name: 'hall 0', keep: true };
   };
-  return yield* cutFloor(frame, storey, { lines, useAt, order: [], leads, widths }, ...rule);
+  return yield* cutFloor(frame, storey, { lines, useAt, order: [], leads, widths, ...(ring ? { also: goesRound } : {}) }, ...rule);
 }
+/** A hall in rooms: where one is, by its place on the way round, and the lines between them. */
+interface Round {
+  lines: [[number, number], [number, number]][];
+  /** Where one goes over into the next. */
+  ways: [u: number, v: number][];
+  at(u: number, v: number): string;
+}
+/** Metres across that a floor has at least for rooms on both sides of a wall along its middle, and of every room. */
+const [TWICE, ROOM_WIDE] = [13, 5.5];
+/** No room of a round is longer than so many times its width, where that can be helped. */
+const SLIM = 1.7;
+function roundOf(g: Ground, each: number, cores: readonly Core[], doors: readonly Door[]): Round {
+  const { box: [u0, v0, u1, v1], size } = g;
+  const along = u1 - u0 >= v1 - v0;
+  const [long, wide] = along ? [u1 - u0, v1 - v0] : [v1 - v0, u1 - u0];
+  const rows = wide >= TWICE && size > each * 1.6 ? 2 : 1;
+  const cols = Math.max(rows, Math.min(Math.floor(long / ROOM_WIDE), Math.round(size / each / rows), Math.ceil((long / (wide / rows)) * SLIM)));
+  const spot = (t: number, d: number): [number, number] => (along ? [u0 + t, v0 + d] : [u0 + d, v0 + t]);
+  // No wall ends at a door, or goes through a stair and the floor before it.
+  const kept = [
+    ...cores.map((c) => landingOf(c, g, LANDING + 0.5, longOf(c) + 0.3)),
+    ...doors.map(({ x, z }): Box => { const [u, v] = g.toOwn(x, z); return [u - 1.4, v - 1.4, u + 1.4, v + 1.4]; }),
+  ].map(([a, b, c, d]): Box => (along ? [a - u0, b - v0, c - u0, d - v0] : [b - v0, a - u0, d - v0, c - u0]));
+  const clear = (at_: number, k: 0 | 1, reach: number): number => {
+    for (let off = 0; off < reach; off += 0.25) for (const o of [at_ + off, at_ - off]) if (!kept.some((b) => o > b[k] && o < b[k + 2 as 2 | 3])) return o;
+    return at_;
+  };
+  const turns = Array.from({ length: cols - 1 }, (_, i) => clear(((i + 1) * long) / cols, 0, (long / cols) * 0.36));
+  const middle = clear(wide / 2, 1, wide * 0.2);
+  const lines: Round['lines'] = turns.map((t): Round['lines'][number] => [spot(t, -1), spot(t, wide + 1)]);
+  if (rows === 2) lines.push([spot(-1, middle), spot(long + 1, middle)]);
+  // Beside the middle wall, not at the outer ones, where rooms stand.
+  const ways = turns.map((t) => (rows === 2 ? [middle * 0.64, wide - (wide - middle) * 0.64] : [wide / 2]).map((d) => spot(t, d))).flat();
+  if (rows === 2) ways.push(spot((turns[0] ?? long) * 0.62, middle), spot(long - (long - (turns.at(-1) ?? 0)) * 0.62, middle));
+  return {
+    lines,
+    ways,
+    at: (u, v) => {
+      const [t, d] = along ? [u - u0, v - v0] : [v - v0, u - u0];
+      const col = turns.filter((o) => t > o).length;
+      // There along one side and back along the other.
+      return `${rows === 2 && d > middle ? cols * 2 - 1 - col : col} of ${cols * rows}`;
+    },
+  };
+}
+/** Whether two rooms follow each other on the way round. */
+function goesRound(a: Use, b: Use): boolean {
+  const [p, q] = [a, b].map((u) => /^gallery (\d+) of (\d+)$/.exec(u.name ?? ''));
+  if (!p || !q) return false;
+  const [i, k, n] = [Number(p[1]), Number(q[1]), Number(p[2])];
+  return Math.abs(i - k) === 1 || (n > 2 && Math.abs(i - k) === n - 1);
+}
+
 /** The walls of a box, as far as the floor goes. */
 const edgesOf = (shape: Shape, g: Ground, [a, b, c, d]: Box): Seg[] => ([[[a, b], [c, b]], [[c, b], [c, d]], [[c, d], [a, d]], [[a, d], [a, b]]] as const).flatMap(([p, q]) => {
   const [e, f] = [clampTo(g, p), clampTo(g, q)];
@@ -422,13 +491,17 @@ const edgesOf = (shape: Shape, g: Ground, [a, b, c, d]: Box): Seg[] => ([[[a, b]
 /** Metres of a landing that is a room of its own. */
 const DEEP = 2.3;
 /** The floor before a stair and its lift, in the ground's own way of counting. Stairs lie along one of its ways nearly always. */
-function landingOf(c: Core, g: Ground): Box {
+function landingOf(c: Core, g: Ground, before = DEEP, into = -INNER / 2): Box {
   const lift = liftBox(c);
   const [v0, v1] = [Math.min(-c.lane, lift?.[1] ?? 0) - INNER / 2, Math.max(c.lane, lift?.[3] ?? 0) + INNER / 2];
-  const all = ([[-DEEP, v0], [-DEEP, v1], [-INNER / 2, v0], [-INNER / 2, v1]] as const).map(([u, v]) => g.toOwn(...at(c, u, v)));
+  const all = ([[-before, v0], [-before, v1], [into, v0], [into, v1]] as const).map(([u, v]) => g.toOwn(...at(c, u, v)));
   return [Math.min(...all.map((p) => p[0])), Math.min(...all.map((p) => p[1])), Math.max(...all.map((p) => p[0])), Math.max(...all.map((p) => p[1]))];
 }
 
+/** Metres: how deep both parts of a hall want to be, half of the widest way through, and the floor on both sides of that. */
+const [SHALLOW, WAY_THROUGH, BEFORE_GATES] = [9, 12.5, 4.6];
+/** Square metres. */
+const TINY = 60;
 /** Where a hall is parted: straight across the way in from the main door, clear of stairs and of everybody's door. */
 function* lineAcross(s: Squares, door: readonly [number, number] | null, wish: number): Steps<{ a: [number, number]; b: [number, number]; beyond(u: number, v: number): boolean } | null> {
   const { g, cols, rows, floor, solid } = s;
@@ -436,37 +509,52 @@ function* lineAcross(s: Squares, door: readonly [number, number] | null, wish: n
   const [du, dv] = door ? g.toOwn(...door) : [u0, (v0 + v1) / 2];
   // The door is in a side of the box, or near one: the way in goes from there to the side across.
   const off = [du - u0, dv - v0, u1 - du, v1 - dv];
-  let best: { side: number; k: number; worth: number } | null = null;
+  let best: { side: 0 | 1 | 2 | 3; k: number; worth: number } | null = null;
   const walls = new Sums(cols, rows, (c, r) => solid[r * cols + c] === 1);
+  yield STOP;
   const kept = new Sums(cols, rows, (c, r) => (solid[r * cols + c] as number) > 0);
+  yield STOP;
   const free = new Sums(cols, rows, (c, r) => floor[r * cols + c] === 1);
   const whole = free.in(0, 0, cols, rows);
   yield STOP;
   for (const side of [0, 1, 2, 3] as const) {
-    if ((off[side] as number) > Math.min(...off) + 0.5) continue;
     const seen = seenFrom(side, s);
-    for (let k = 6; k < seen.deep - 5; k++) {
+    // A long station that one comes into by its side is parted across, but only if there is no better way.
+    const aside = (off[side] as number) > Math.min(...off) + 0.5 ? 5 : 0;
+    // Both parts of a small house are small.
+    const least = g.size < TINY ? 3 : 6;
+    for (let k = least; k < seen.deep - least + 1; k++) {
       const before = seen.count(free, 0, 0, seen.long, k) / whole;
-      if (before < 0.25 || before > 0.75) continue;
+      if (before < Math.min(0.25, wish * 0.7) || before > 0.75 || k * CELL < (off[side] as number) + least / 2) continue;
       // Nothing in the band but a wall now and then, and somewhere in it a long clear stretch.
       const band = seen.count(walls, 0, k - 2, seen.long, k + 2);
       const near = seen.count(kept, 0, k - 1, seen.long, k + 1);
       const across = seen.count(free, 0, k - 1, seen.long, k + 1) / 2;
       if (across * CELL < 2.6) continue;
-      const worth = -Math.abs(before - wish) * 30 - (band / Math.max(1, across)) * 14 - (near / Math.max(1, across)) * 3;
+      // How deep the floor is on both sides of it, on the whole.
+      const deep = (Math.min(before, 1 - before) * whole * CELL) / across;
+      const worth = -Math.abs(before - wish) * 30 - (band / across) * 14 - (near / across) * 3 - aside - Math.max(0, SHALLOW - deep) * 2;
       if (best === null || worth > best.worth) best = { side, k, worth };
     }
     yield STOP;
   }
   if (!best) return null;
   const { side, k } = best;
-  const box = seenFrom(side as 0 | 1 | 2 | 3, s).box(0, 0, k);
+  const seen = seenFrom(side, s);
+  const box = seen.box(0, 0, k);
   const across = side % 2 === 0;
   const line = across ? (side === 0 ? box[2] : box[0]) : side === 1 ? box[3] : box[1];
-  // Rooms keep clear of it.
+  // The way through it is in the middle of its longest stretch.
+  let [run, end, now] = [0, 0, 0];
+  for (let t = 0; t < seen.long; t++) {
+    now = seen.count(free, t, k - 1, t + 1, k + 1) === 2 && seen.count(walls, t, k - 1, t + 1, k + 1) === 0 ? now + 1 : 0;
+    if (now > run) [run, end] = [now, t + 1];
+  }
+  const [middle, half] = [(end - run / 2) * CELL, Math.min((run * CELL) / 2, WAY_THROUGH)];
+  // Rooms keep clear of it, and of the floor before the way through.
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-    const at_ = across ? u0 + (c + 0.5) * CELL : v0 + (r + 0.5) * CELL;
-    if (Math.abs(at_ - line) < 1.4 && solid[r * cols + c] === 0) solid[r * cols + c] = 2;
+    const [at_, along] = across ? [u0 + (c + 0.5) * CELL, (r + 0.5) * CELL] : [v0 + (r + 0.5) * CELL, (c + 0.5) * CELL];
+    if (Math.abs(at_ - line) < (Math.abs(along - middle) < half ? BEFORE_GATES : 1.4) && solid[r * cols + c] === 0) solid[r * cols + c] = 2;
   }
   return {
     a: across ? [line, v0 - 1] : [u0 - 1, line],
@@ -484,6 +572,7 @@ const isLanding = (u: Use): boolean => u.name?.startsWith('landing ') ?? false;
 function leads(from: Use, to: Use): number | null {
   const units = unitLeads(cellFree(from), cellFree(to), 5);
   if (units !== undefined) return units;
+  if (from.name?.startsWith('gallery ') && to.name?.startsWith('gallery ')) return goesRound(from, to) ? 1 : 70;
   if (from.use === 'lift') return null;
   if (to.use === 'lift') return from.use === 'core' ? 6 : isRoom(from) ? 45 : 1;
   if (to.use === 'core' || from.use === 'core') {
@@ -496,11 +585,12 @@ const cellFree = (u: Use): Use => ((u.home ?? 0) >= CELLS ? { use: u.use, name: 
 
 const WAYS = [2.4, 1.8, 1.2, 0.9] as const;
 const PLAIN = [0.9] as const;
-const GATES = [12, 9.6, 7.2, 4.8, 3.6, 2.4, 1.2, 0.9] as const;
+const GATES = [24, 18, 12, 9.6, 7.2, 4.8, 3.6, 2.4, 1.2, 0.9] as const;
 export function widths(a: Use, b: Use): readonly number[] {
   if ([a, b].some((u) => u.use === 'core' || u.use === 'lift')) return PLAIN;
   // The way through the gates, in whole lanes of 1.2 m.
-  if ([a, b].some((u) => u.name?.startsWith('beyond ')) && [a, b].some((u) => u.name?.startsWith('hall '))) return GATES;
+  if ([a, b].some((u) => u.name?.startsWith('beyond ')) && [a, b].some((u) => u.name?.startsWith('hall '))) return [a, b].some((u) => u.use === 'paid-hall') ? GATES : a.use === b.use ? PLAIN : WAYS;
+  if ([a, b].every((u) => u.name?.startsWith('gallery '))) return WAYS;
   const [p, q] = [wingRoom(a.use), wingRoom(b.use)];
   if (p?.open || q?.open) return WAYS;
   const wide = Math.max(p?.door ?? 0, q?.door ?? 0);

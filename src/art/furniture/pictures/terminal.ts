@@ -34,16 +34,16 @@ const figure = (n: number): Picture => card(8, 15, (p) => {
 });
 
 export const TERMINAL_PICTURES = {
-  'figure-0': figure(0),
-  'figure-1': figure(1),
-  'figure-2': figure(2),
-  'figure-3': figure(3),
-  'figure-4': figure(4),
-  'figure-5': figure(5),
-  'figure-6': figure(6),
-  'figure-7': figure(7),
-  'figure-8': figure(8),
-  'figure-9': figure(9),
+  'digit-0': figure(0),
+  'digit-1': figure(1),
+  'digit-2': figure(2),
+  'digit-3': figure(3),
+  'digit-4': figure(4),
+  'digit-5': figure(5),
+  'digit-6': figure(6),
+  'digit-7': figure(7),
+  'digit-8': figure(8),
+  'digit-9': figure(9),
   concrete: swatch(['concrete', 3], ['concrete', 2]),
   'gate-side': pic(48, 31, (p) => {
     p.own(0, 0, 48, 31, STEEL);

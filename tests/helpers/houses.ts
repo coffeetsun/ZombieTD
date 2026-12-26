@@ -11,6 +11,8 @@ export function houseFlaws(frame: Frame, plans: readonly FloorPlan[]): string[] 
   const out: string[] = [];
   for (const plan of plans) {
     out.push(...planFlaws(plan, frame).filter((f) => !/opens nowhere/.test(f) || frame.shut.length === 0).map((f) => `floor ${plan.floor}: ${f}`));
+    // What lies below ground is asked about in `rules/below.test.ts`.
+    if (plan.rule === 'below' && plan.floor < 0) continue;
     if (plan.rule !== 'house') {
       out.push(`floor ${plan.floor}: made by ${plan.rule}`);
       continue;

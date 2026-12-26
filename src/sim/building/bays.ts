@@ -188,7 +188,7 @@ export function* deckOf(plan: FloorPlan, room: Room, map: WalkMap, cores: readon
       if (clearAt(x, z) < DRIVES || !g.has(x, z)) continue;
       const nth = Math.round((t + lane.long / 2 - 5) / 7.5);
       put('lamp-tube', x, z, -lane.s, lane.c, 0, pieceOf('lamp-tube').hangs ?? 2.6);
-      if (nth % 2 === 1 && !zones.some((o) => meet(o, { x, z, c: lane.c, s: lane.s, hw: 0.3, hd: 1, y0: 0, y1: 1 }, 0))) put('arrow-lane', x + lane.c * 1.8, z + lane.s * 1.8, lane.c * way, lane.s * way);
+      if (nth % 2 === 1 && [0.5, 1.8, 3.1].every((a) => clearAt(x + lane.c * a, z + lane.s * a) >= 60 && g.has(x + lane.c * a, z + lane.s * a)) && !zones.some((o) => meet(o, { x, z, c: lane.c, s: lane.s, hw: 0.3, hd: 1, y0: 0, y1: 1 }, 0))) put('arrow-lane', x + lane.c * 1.8, z + lane.s * 1.8, lane.c * way, lane.s * way);
     }
   }
   // Whoever comes in stops at a booth, with its arm up.

@@ -1,3 +1,5 @@
+import { at } from '../../src/sim/building/cores.ts';
+import { coresOn } from '../../src/sim/building/cut.ts';
 import { backOf } from '../../src/content/units.ts';
 import { contains } from '../../src/core/poly.ts';
 import { homesOf } from '../../src/sim/building/home.ts';
@@ -49,6 +51,12 @@ export function shutOff(plan: FloorPlan, frame: Frame, over = 6): string[] {
   });
   // Where somebody comes in: stairs and doors to the street.
   const from = new Set(parts.filter(({ room }) => room.use === 'core' || plan.doors.some((d) => d.outer !== null && d.a === room.id)).flatMap(({ count }) => count.slice(0, 1).map(([region]) => region)));
+  // An open stair has no room of its own: one steps off it into whatever is there.
+  for (const c of coresOn(frame, plan.floor)) if (c.open) {
+    const [x, z] = at(c, -0.7, 0);
+    const region = chart.regionAt(Math.floor((z - map.originZ) / map.cell) * map.width + Math.floor((x - map.originX) / map.cell), 0);
+    if (region >= 0) from.add(region);
+  }
   return parts.flatMap(({ room, count }) => count.flatMap(([region, size]) => (size > over && !from.has(region) ? [`${size.toFixed(0)} of ${room.area.toFixed(0)} m² of ${room.use} ${room.id}`] : [])));
 }
 
@@ -74,7 +82,7 @@ export function addWalked(out: Walked, plan: FloorPlan, frame: Frame, i: number,
   out.time += took;
   if (took > out.worst) [out.worst, out.where] = [took, `${frame.kind} ${i}, floor ${floor}, ${Math.round(area)} m²`];
   // A rule of its own that gave way to the first one fell back as well.
-  if (plan.fellBack || (frame.rule !== 'bare' && plan.rule === 'bare' && floor >= 0)) out.fell++;
+  if (plan.fellBack || (frame.rule !== 'bare' && plan.rule === 'bare')) out.fell++;
   if (plan.rule !== 'bare' && floor > 0) for (const home of homesOf(plan, frame)) {
     out.sizes.push(home.rooms.reduce((n, r) => n + (plan.rooms[r]?.area ?? 0), 0));
     const kind = home.rooms.map((r) => plan.rooms[r]?.use ?? '').filter((u) => !['entry', 'closet', 'landing', 'utility'].includes(u)).sort().join('+');

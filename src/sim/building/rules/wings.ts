@@ -91,7 +91,7 @@ export function* wing(frame: Frame, storey: Storey, { rule, programme, wide, rea
   const boxes = ground && rented.size > 0 ? yield* unitSteps(frame, storey, cores, { only: (i) => rented.has(i) }) : [];
   const units = yield* fitUnits(frame, storey, boxes, rng.fork('units'));
   /** `over`: it lies over a corridor. */
-  const halls: { use: HallUse; box: [number, number][]; over?: boolean; behind?: LargeWish['behind'] & { box: [number, number][] } }[] = [];
+  const halls: { use: HallUse | WingUse; box: [number, number][]; over?: boolean; behind?: LargeWish['behind'] & { box: [number, number][] } }[] = [];
   for (const wish of ground ? wishes.filter(behindBay) : []) {
     const box = yield* hallOf(wish, frame, storey, cores, boxes.map((u) => u.corner), () => false);
     if (box) halls.push({ use: wish.use, box });

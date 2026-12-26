@@ -151,6 +151,33 @@ export const INNER_DOORS: Readonly<Record<string, InnerDoorFacts>> = {
   'duty-room': door(5, 0.4, 'glass', 'wood'),
   'feed-store': door(5, 0.5, 'wood', 'strips'),
   'light-unit': door(6, 0.6, 'steel', 'swing'),
+  // Stations and car parks.
+  'ticket-office': door(7, 0.9, 'white', 'glass'),
+  'lost-property': door(6, 0.5, 'white', 'wood'),
+  'control-room': door(8, 0.7, 'steel', 'glass'),
+  'deck-lobby': door(5, 0.5, 'glass'),
+  'sweeper-store': door(7, 0.7, 'steel', 'bars'),
+  // Places for everybody.
+  vestry: door(7, 0.7, 'wood', 'dark'),
+  parish: door(5, 0.4, 'wood', 'white', 'glass'),
+  ablution: door(6, 0.4, 'white', 'glass'),
+  childrens: door(4, 0.2, 'glass', 'white'),
+  'study-room': door(6, 0.5, 'glass', 'white'),
+  'closed-stack': door(8, 0.9, 'steel', 'white'),
+  collection: door(8, 0.9, 'steel'),
+  conservation: door(7, 0.8, 'white', 'steel'),
+  'box-office': door(7, 0.9, 'white', 'dark'),
+  auditorium: door(5, 0.7, 'swing', 'dark'),
+  dressing: door(6, 0.6, 'white', 'wood'),
+  props: door(6, 0.6, 'steel', 'swing'),
+  projection: door(8, 0.9, 'dark', 'steel'),
+  chamber: door(5, 0.6, 'dark', 'wood'),
+  courtroom: door(5, 0.8, 'dark', 'wood'),
+  'kit-store': door(6, 0.6, 'steel', 'swing'),
+  // Below ground.
+  'boiler-room': door(8, 0.8, 'steel'),
+  larder: door(7, 0.7, 'wood', 'bars'),
+  'hobby-room': door(6, 0.4, 'wood', 'white', 'dark'),
   // Until a kind has rooms of its own.
   room: door(3, 0.5, 'wood', 'white'),
 };

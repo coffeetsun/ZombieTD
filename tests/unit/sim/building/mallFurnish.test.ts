@@ -133,10 +133,12 @@ test('floors that an older version left bare become shops round a concourse', ()
 }, 60_000);
 
 test('the shops under a mall are no cellar', () => {
-  const f = built('mall', square(0, 0, 50, 40), 4, 1, { basements: 1 }, [], true);
-  const p = planOn(f, -1);
-  const looks = looksOf(p, f, 1, 'mall');
-  const worn = new Set(shopsOn(p, f, 1).map((s) => looks[s.front]?.wall));
+  // Under some malls are cars: this is one with shops.
+  const seed = [1, 2, 3, 4, 5, 6].find((n) => planOn(built('mall', square(0, 0, 50, 40), 4, n, { basements: 1 }, [], true), -1, n).rule === 'mall') as number;
+  const f = built('mall', square(0, 0, 50, 40), 4, seed, { basements: 1 }, [], true);
+  const p = planOn(f, -1, seed);
+  const looks = looksOf(p, f, seed, 'mall');
+  const worn = new Set(shopsOn(p, f, seed).map((s) => looks[s.front]?.wall));
   expect(worn.size).toBeGreaterThan(3);
 }, 30_000);
 

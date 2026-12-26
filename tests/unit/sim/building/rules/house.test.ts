@@ -42,9 +42,9 @@ test('a hut is one room', () => {
   expect(plan.rooms.map((r) => r.use)).toEqual(['studio']);
 });
 
-test('a basement is one room under the house', () => {
+test('a basement is a cellar with a boiler, and the rest beside it', () => {
   const frame = made(HOUSES['three storeys and a basement'] as Building, 1);
-  expect((planFloor(frame, -1, 1) as FloorPlan).rooms.map((r) => r.use)).toEqual(['cellar']);
+  expect((planFloor(frame, -1, 1) as FloorPlan).rooms.map((r) => r.use)).toEqual(expect.arrayContaining(['cellar-hall', 'boiler-room']));
 });
 
 test.each(['levittown', 'marina-bay-sands'] as const)('%s: its houses are cut in many ways', (name) => {

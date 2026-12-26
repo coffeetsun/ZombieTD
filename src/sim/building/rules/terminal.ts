@@ -3,6 +3,7 @@ import type { Steps } from '../../../core/steps.ts';
 import type { Frame } from '../frame.ts';
 import type { FloorPlan } from '../plan.ts';
 import type { Storey } from '../storeys.ts';
+import { MALL_FROM } from '../tenants.ts';
 import { mall } from './mall.ts';
 import { offices } from './offices.ts';
 import { letFloor } from './shops.ts';
@@ -11,8 +12,8 @@ import { hallFloor, type Side } from './sides.ts';
 export const TERMINAL = 1;
 const RULE = ['terminal', TERMINAL] as const;
 const clamp = (v: number, least: number, most: number): number => Math.min(most, Math.max(least, v));
-/** Square metres of a floor over the hall from which on shops stand along concourses there, and up to which one firm has it. */
-const [MALL_FROM, ONE_TO] = [900, 170];
+/** Square metres of a floor over the hall up to which one firm has it. */
+const ONE_TO = 170;
 /** The same of a small station from which on there are gates in it. */
 const GATES_FROM = 70;
 

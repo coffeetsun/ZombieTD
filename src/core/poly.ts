@@ -176,3 +176,19 @@ export function distanceToRing(ring: readonly number[], x: number, z: number): n
   }
   return near;
 }
+
+/** A ring with no more corners than so many: those that change its shape least go first. */
+export function fewerCorners(ring: readonly number[], most: number): number[] {
+  const out = [...ring];
+  while (out.length / 2 > most) {
+    const n = out.length;
+    let [at, least] = [0, Infinity];
+    for (let i = 0; i < n; i += 2) {
+      const [ax, az, bx, bz, cx, cz] = [(i + n - 2) % n, (i + n - 1) % n, i, i + 1, (i + 2) % n, (i + 3) % n].map((k) => out[k] as number) as [number, number, number, number, number, number];
+      const size = Math.abs((bx - ax) * (cz - az) - (bz - az) * (cx - ax));
+      if (size < least) [at, least] = [i, size];
+    }
+    out.splice(at, 2);
+  }
+  return out;
+}

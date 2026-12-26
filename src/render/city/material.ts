@@ -367,14 +367,32 @@ export const groundMaterial = (radius: number, light: Light, land: LandUse, land
     shader.fragmentShader = shader.fragmentShader.replace('//more', BLUR);
   });
 
+/** The outline that no bridge is drawn in, with how many of its corners count and from which height up: that of the building one is in. */
+export interface Without {
+  corners: THREE.Vector2[];
+  count: { value: number };
+  from: { value: number };
+}
+/** Corners of that outline at most. */
+export const WITHOUT = 48;
+
 /** Bridges, with a round opening wherever one lies between the camera and the person at `person`. */
-export function bridgeMaterial(radius: number, light: Light, person: THREE.Vector3, landMap: THREE.DataTexture): THREE.MeshLambertMaterial {
+export function bridgeMaterial(radius: number, light: Light, person: THREE.Vector3, landMap: THREE.DataTexture, without: Without): THREE.MeshLambertMaterial {
   return cityMaterial(radius, light, 'bridge', FLAT, (shader) => {
     // Decks never ask about land, but the shader has the question in it.
-    Object.assign(shader.uniforms, { uPerson: { value: person }, uLand: { value: landMap }, uLandAt: { value: new THREE.Vector2(0, 1) } });
-    shader.fragmentShader = shader.fragmentShader.replace('//more', `uniform vec3 uPerson;${BLUR}`).replace(
+    Object.assign(shader.uniforms, { uPerson: { value: person }, uWithout: { value: without.corners }, uCorners: without.count, uFrom: without.from, uLand: { value: landMap }, uLandAt: { value: new THREE.Vector2(0, 1) } });
+    shader.fragmentShader = shader.fragmentShader.replace('//more', `uniform vec3 uPerson;\nuniform vec2 uWithout[${WITHOUT}];\nuniform int uCorners;\nuniform float uFrom;${BLUR}`).replace(
       '#include <clipping_planes_fragment>',
       `#include <clipping_planes_fragment>
+        // Trains and footbridges of the map go right through some halls. Whoever is in one sees the hall.
+        if (uCorners > 0 && vAt.y > uFrom) {
+          bool within = false;
+          for (int i = 0, j = uCorners - 1; i < uCorners; j = i++) {
+            vec2 a = uWithout[i], b = uWithout[j];
+            if ((a.y > vAt.z) != (b.y > vAt.z) && vAt.x < (b.x - a.x) * (vAt.z - a.y) / (b.y - a.y) + a.x) within = !within;
+          }
+          if (within) discard;
+        }
         vec3 sight = uPerson - cameraPosition;
         float along = dot(vAt - cameraPosition, sight) / dot(sight, sight);
         // A deck lower than their chest hides no more than feet, and the one they stand on stays whole under them.

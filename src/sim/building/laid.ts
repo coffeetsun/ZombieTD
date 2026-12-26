@@ -4,17 +4,20 @@ import { RANKS } from '../../content/ranks.ts';
 import type { Rng } from '../../core/rng.ts';
 import type { Steps } from '../../core/steps.ts';
 import type { WalkMap } from '../city/walk.ts';
+import { deckOf } from './bays.ts';
 import { INNER } from './cores.ts';
 import { coresOn } from './cut.ts';
-import type { Placed } from './fit.ts';
+import { meet, type Placed, quadOf } from './fit.ts';
 import type { Frame } from './frame.ts';
 import type { Household } from './household.ts';
 import type { FloorPlan, Room } from './plan.ts';
-import { ranksIn } from './ranks.ts';
+import { ranksIn, wallsAs } from './ranks.ts';
 
 /** What is laid out through a whole room at once, before it is furnished part by part: ranks, and what belongs to a wall between two rooms. */
-export function* laidIn(plan: FloorPlan, frame: Frame, room: Room, role: Role, people: Household, map: WalkMap, rng: Rng, tall: number): Steps<Placed[]> {
-  const out: Placed[] = [...panesBetween(plan, room)];
+export function* laidIn(plan: FloorPlan, frame: Frame, room: Room, role: Role, people: Household, map: WalkMap, rng: Rng, tall: number, flats: readonly string[]): Steps<Placed[]> {
+  const gates = gatesBefore(plan, room, people);
+  const out: Placed[] = [...panesBetween(plan, room), ...gates];
+  if (role === 'deck') return [...out, ...(yield* deckOf(plan, room, map, coresOn(frame, plan.floor), rng.fork('deck'), { last: !frame.storeys.some((s) => s.floor > plan.floor) }))];
   const list = (RANKS[role] ?? []).filter((r) => (!r.size || (room.area >= r.size[0] && room.area <= r.size[1])) && (!r.tall || (tall >= r.tall[0] && tall < r.tall[1])));
   if (list.length === 0) return out;
   const finish = ({ is, finishes, wears }: ReturnType<typeof pieceOf>): number => {
@@ -22,8 +25,51 @@ export function* laidIn(plan: FloorPlan, frame: Frame, room: Room, role: Role, p
     if (is === 'engine') return rng.int(0, n - 1);
     return (wears === 'wood' || is === 'table' ? people.wood : wears === 'cloth' || is === 'seat' ? people.cloth : people.paint) % n;
   };
-  out.push(...(yield* ranksIn(plan, room, map, coresOn(frame, plan.floor), rng.pick(list), rng.fork('ranks'), finish, tall)));
+  const ranks = yield* ranksIn(plan, room, map, coresOn(frame, plan.floor), rng.pick(list), rng.fork('ranks'), finish, tall);
+  // Nobody sits in the way out of the gates.
+  if (role === 'cages-hall') out.push(...numbered(ranks, flats));
+  out.push(...ranks.filter((p) => !gates.some((q) => Math.hypot(p.x - q.x, p.z - q.z) < 3.4)));
   return out;
+}
+
+/** Each cage has the number of a flat on its door, for as long as there are any. */
+function numbered(cages: readonly Placed[], flats: readonly string[]): Placed[] {
+  const { size, hangs = 1.6 } = pieceOf('figure-cage');
+  return cages.filter((p) => p.piece === 'cage').slice(0, flats.length).flatMap((p, n) => {
+    const text = [...(flats[n] as string)];
+    const [c, s] = [Math.cos(p.turn), Math.sin(p.turn)];
+    const v = pieceOf(p.piece).size[1] / 2 + size[1] / 2 + 0.004;
+    return text.map((figure, i): Placed => {
+      const u = -(i - (text.length - 1) / 2) * 0.11;
+      return { piece: 'figure-cage', x: p.x + c * v - s * u, z: p.z + s * v + c * u, y: hangs, turn: p.turn, finish: Number(figure), room: p.room };
+    });
+  });
+}
+
+/** Metres from one lane through the gates to the next, and how far behind the way in they begin: a door needs that much floor. */
+const [LANE, BEHIND] = [1.2, 1];
+const HALLS: ReadonlySet<string> = new Set(['station-hall', 'metro-hall']);
+/** The line of gates behind a way in from the hall, and glass at both of its ends, so that nobody goes around it. */
+function gatesBefore(plan: FloorPlan, room: Room, people: Household): Placed[] {
+  if (room.use !== 'paid-hall') return [];
+  const [gate, fence] = [pieceOf('gate-ticket'), pieceOf('fence-glass')];
+  const walls = wallsAs(plan, room);
+  return plan.doors.flatMap((d): Placed[] => {
+    if (d.outer !== null || (d.a !== room.id && d.b !== room.id)) return [];
+    const from = plan.rooms[d.a === room.id ? d.b : d.a];
+    if (!from || !HALLS.has(from.use)) return [];
+    const way = d.a === room.id ? -1 : 1;
+    const [nx, nz] = [d.nx * way, d.nz * way];
+    const put = (piece: string, u: number, v: number, across: boolean): Placed => ({ piece, x: d.x + nx * v - nz * u, z: d.z + nz * v + nx * u, y: 0, turn: Math.atan2(nz, nx) + (across ? Math.PI / 2 : 0), finish: people.paint % pieceOf(piece).finishes.length, room: room.id });
+    const lanes = Math.max(1, Math.round(d.width / LANE));
+    const v = BEHIND + gate.size[1] / 2;
+    const half = (lanes * LANE) / 2;
+    // One gate more than there are lanes: the last ones stand at the glass.
+    const row = Array.from({ length: lanes + 1 }, (_, i) => put('gate-ticket', -half + i * LANE, v, false));
+    const side = half + gate.size[0] / 2 + fence.size[1] / 2 + 0.01;
+    // Where a wall is that near, it does what the glass would.
+    return [...row, ...[-1, 1].map((s) => put('fence-glass', s * side, INNER / 2 + fence.size[0] / 2 + 0.01, true))].filter((p) => !walls.some(({ w, q }) => Math.abs((w.bx - w.ax) * d.nx + (w.bz - w.az) * d.nz) > 0.1 * Math.hypot(w.bx - w.ax, w.bz - w.az) && meet(q, quadOf(p, pieceOf(p.piece)), 0.02)));
+  });
 }
 
 /** Whoever works in one of these sees into the hall before it. */

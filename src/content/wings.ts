@@ -143,6 +143,31 @@ export const WING_ROOMS = {
   'control-room': room(10, 54, 3),
   'deck-lobby': room(4, 60, 1.8, { open: true }),
   'sweeper-store': room(8, 24, 2.6, { door: 1.8 }),
+  // Places for everybody.
+  vestry: room(8, 44, 2.4),
+  parish: room(20, 130, 4, { door: 1.8 }),
+  ablution: room(8, 44, 2.3, { near: 'door' }),
+  childrens: room(16, 100, 3.6, { open: true }),
+  'study-room': room(14, 70, 3.2, { light: 'glass' }),
+  'closed-stack': room(12, 400, 3, { light: 'dark' }),
+  cloakroom: room(8, 50, 2.4, { near: 'door', open: true }),
+  collection: room(13, 300, 3, { light: 'dark', door: 1.8 }),
+  conservation: room(14, 90, 3),
+  'box-office': room(8.5, 26, 2.6, { near: 'door' }),
+  'foyer-bar': room(14, 90, 3, { open: true }),
+  dressing: room(9, 44, 2.6, { light: 'dark' }),
+  props: room(12, 90, 3, { light: 'dark', door: 1.8 }),
+  projection: room(8, 28, 2.4, { light: 'dark' }),
+  chamber: room(48, 260, 6.4, { door: 1.8 }),
+  courtroom: room(48, 230, 6.4, { door: 1.8 }),
+  'kit-store': room(10, 80, 2.6, { light: 'dark', door: 1.8 }),
+  // Below ground.
+  'boiler-room': room(3.6, 90, 1.7, { light: 'dark' }),
+  larder: room(4, 12, 1.7, { light: 'dark' }),
+  'hobby-room': room(12, 34, 3),
+  cold: room(4.5, 40, 1.9, { light: 'dark' }),
+  washing: room(8, 60, 2.4),
+  refuse: room(6, 30, 2.1, { light: 'dark' }),
   // Either.
   toilet: { ...back(toilet, { light: 'dark' }), size: [2.8, 15], across: 1.5 },
   changing: { ...back(changing, { light: 'dark' }), size: [8, 48] },
@@ -152,7 +177,7 @@ export const WING_ROOMS = {
 } as const satisfies Record<string, WingRoom>;
 export type WingUse = keyof typeof WING_ROOMS;
 /** The room behind the main door, and halls behind bays. */
-export const HALL_USES = ['reception', 'front-desk', 'engines', 'gear-hall', 'office-lobby', 'school-hall', 'sports-hall', 'assembly', 'canteen', 'hotel-lobby', 'restaurant-hall', 'pool-hall', 'food-court', 'warehouse-hall', 'factory-hall', 'garage-hall', 'depot-hall', 'barn', 'glasshouse', 'tank-hall', 'station-hall', 'paid-hall', 'metro-hall', 'bus-hall', 'ferry-hall', 'deck'] as const;
+export const HALL_USES = ['reception', 'front-desk', 'engines', 'gear-hall', 'office-lobby', 'school-hall', 'sports-hall', 'assembly', 'canteen', 'hotel-lobby', 'restaurant-hall', 'pool-hall', 'food-court', 'warehouse-hall', 'factory-hall', 'garage-hall', 'depot-hall', 'barn', 'glasshouse', 'tank-hall', 'station-hall', 'paid-hall', 'metro-hall', 'bus-hall', 'ferry-hall', 'deck', 'nave', 'synagogue-hall', 'prayer-hall', 'temple-hall', 'shrine-room', 'quiet-hall', 'stacks', 'gallery', 'foyer', 'auditorium', 'public-hall', 'community-hall', 'shed', 'garage', 'kiosk', 'hut', 'shelter', 'plant-hut', 'boathouse', 'bunker', 'cellar-hall', 'cages-hall', 'stock-hall'] as const;
 export type HallUse = (typeof HALL_USES)[number];
 export const wingRoom = (use: string): WingRoom | undefined => (WING_ROOMS as Readonly<Record<string, WingRoom>>)[use];
 
@@ -190,7 +215,7 @@ export const HOSPITAL_FLOORS = {
   theatres: programme(['theatre', 'recovery', 'theatre', 'laboratory', 'nurses', 'changing', 'medicines', 'stock', 'toilet'], ['theatre', 'recovery', 'laboratory', 'changing'], { stock: 0.9, theatre: 0.5, medicines: 0.4, linen: 0.4, laboratory: 1, staffroom: 0.8, meeting: 0.8, consult: 1, recovery: 0.6, changing: 0.6, toilet: 0.4 }, [3.8, 7.6], [4.6, 7.4]),
   /** Patients come here for a day. */
   practices: programme(['waiting', 'consult', 'consult', 'consult', 'consult', 'treat', 'toilet', 'toilet', 'xray', 'laboratory'], ['waiting', 'treat', 'toilet', 'consult', 'consult'], { consult: 6, treat: 1.6, exercise: 0.7, stock: 0.8, meeting: 0.8, waiting: 0.7, toilet: 0.4, staffroom: 0.5 }, [3, 5.2], [2.8, 5]),
-  below: programme(['mortuary', 'washhouse', 'stock', 'stock', 'changing'], ['stock', 'washhouse'], { stock: 5, changing: 0.4, linen: 0.8, toilet: 0.3, medicines: 0.3 }, [4, 8], [4, 8]),
+  below: programme(['mortuary', 'washhouse', 'plant', 'stock', 'stock', 'changing'], ['stock', 'washhouse'], { stock: 5, changing: 0.4, linen: 0.8, toilet: 0.3, medicines: 0.3 }, [4, 8], [4, 8]),
 } as const satisfies Record<string, Programme>;
 
 const DRILL: Programme['vast'] = ['exercise', 'staffroom', 'mess'];
@@ -200,7 +225,7 @@ export const POLICE_FLOORS = {
   ground: programme(['cells', 'interview', 'toilet', 'bureau', 'interview', 'armoury'], ['cells', 'interview', 'toilet', 'bureau'], { bureau: 3, stock: 0.6, interview: 0.8, records: 0.5, meeting: 0.5, staffroom: 0.6, changing: 0.4 }, [3.4, 6.4], [2.8, 5.4], DRILL),
   first: programme(['mess', 'changing', 'records', 'bureau', 'bureau', 'toilet', 'meeting'], ['changing', 'bureau', 'toilet'], { bureau: 4, meeting: 1, records: 0.6, stock: 0.6, interview: 0.3, staffroom: 0.7, changing: 0.4, exercise: 0.7 }, [3.4, 7], [2.8, 5.2], DRILL),
   above: programme(['bureau', 'bureau', 'meeting', 'toilet', 'records'], ['bureau', 'toilet'], { bureau: 5, meeting: 1.2, records: 0.7, stock: 0.6, staffroom: 0.8, interview: 0.3, changing: 0.3 }, [3.2, 7.4], [2.8, 5.2], DRILL),
-  below: programme(['stock', 'records', 'changing'], ['stock'], { stock: 3, records: 1.4 }, [3.4, 7], [3.4, 7], DRILL),
+  below: programme(['stock', 'plant', 'records', 'changing'], ['stock'], { stock: 3, records: 1.4 }, [3.4, 7], [3.4, 7], DRILL),
 } as const satisfies Record<string, Programme>;
 
 export const FIRE_FLOORS = {
@@ -208,7 +233,15 @@ export const FIRE_FLOORS = {
   ground: programme(['gear', 'workshop', 'toilet', 'bureau'], ['gear', 'bureau'], { stock: 0.8, bureau: 1, gear: 0.8, meeting: 0.6, workshop: 0.5, changing: 0.6, staffroom: 0.6 }, [3, 5.6], [2.4, 5], DRILL),
   first: programme(['bunks', 'mess', 'showers', 'toilet', 'bunks', 'changing', 'bureau'], ['bunks', 'showers', 'toilet'], { bunks: 2, bureau: 1.4, exercise: 1, meeting: 0.8, staffroom: 0.6, stock: 0.6 }, [3.4, 6.6], [2.4, 4.8], DRILL),
   above: programme(['bureau', 'meeting', 'toilet', 'staffroom'], ['bureau', 'toilet'], { bureau: 3, bunks: 1, exercise: 0.8, meeting: 1, stock: 0.7 }, [3.4, 6.6], [2.4, 4.8], DRILL),
-  below: programme(['stock', 'changing'], ['stock'], { stock: 3, workshop: 1 }, [3.4, 7], [3.4, 7], DRILL),
+  below: programme(['stock', 'plant', 'changing'], ['stock'], { stock: 3, workshop: 1 }, [3.4, 7], [3.4, 7], DRILL),
+} as const satisfies Record<string, Programme>;
+
+/** Town halls and courts. */
+export const CIVIC_FLOORS = {
+  ground: programme(['bureau', 'toilet', 'toilet', 'guard', 'bureau', 'meeting', 'archive', 'bureau'], ['toilet', 'bureau', 'meeting', 'archive', 'staffroom'], { bureau: 6, meeting: 1, archive: 1.4, records: 0.6, stock: 0.5, staffroom: 0.5, print: 0.4 }, [3.2, 6.6], [2.8, 5.4], ['staffroom', 'archive', 'meeting']),
+  court: programme(['cells', 'toilet', 'toilet', 'guard', 'bureau', 'interview', 'interview', 'archive'], ['toilet', 'bureau', 'interview', 'archive', 'meeting'], { bureau: 5, meeting: 1.4, interview: 0.9, archive: 1.4, records: 0.8, stock: 0.4, staffroom: 0.5 }, [3.2, 6.6], [2.8, 5.4], ['staffroom', 'archive', 'meeting']),
+  above: programme(['toilet', 'bureau', 'bureau', 'meeting', 'archive'], ['toilet', 'bureau', 'meeting'], { bureau: 6, meeting: 1.4, archive: 1, stock: 0.6, staffroom: 0.8, print: 0.4 }, [3.2, 7], [2.8, 5.4], ['staffroom', 'archive', 'meeting']),
+  below: programme(['plant', 'archive', 'stock'], ['stock', 'archive', 'plant'], { archive: 3, stock: 2, plant: 0.4 }, [3.6, 7], [3.6, 7], ['staffroom', 'archive']),
 } as const satisfies Record<string, Programme>;
 
 const DEEP_OFFICE: Programme['vast'] = ['staffroom', 'archive', 'meeting'];

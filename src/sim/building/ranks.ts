@@ -4,10 +4,10 @@ import type { Ranks } from '../../content/ranks.ts';
 import type { Rng } from '../../core/rng.ts';
 import type { Steps } from '../../core/steps.ts';
 import type { WalkMap } from '../city/walk.ts';
-import { at as inCore, type Core, liftBox, longOf, OUTER } from './cores.ts';
+import { at as inCore, type Core, INNER, liftBox, longOf, OUTER } from './cores.ts';
 import { meet, type Placed, type Quad, quadOf } from './fit.ts';
 import type { FloorPlan, Room } from './plan.ts';
-import { groundOf } from './room.ts';
+import { type Ground, groundOf } from './room.ts';
 
 /**
  * Straight ranks of the same things through a whole hall. Every block of them has free floor all around it, so nothing
@@ -22,6 +22,8 @@ const EACH = 0.45;
 /** Metres that a place along a rank is moved by, to find where a hall that is not straight begins. */
 const SLIDE = 0.25;
 const BAY = 2.5;
+/** Metres that what a hall looks at is moved to a side, where a room or a stair is in its way. */
+const ASIDE = [0, 1.5, -1.5, 3, -3, 5, -5, 8, -8] as const;
 /** In a hall up to so many square metres it matters where the first rank stands. */
 const SMALL = 500;
 
@@ -51,6 +53,14 @@ export function zonesOf(plan: FloorPlan, room: Room, cores: readonly Core[], { f
   }
   return out;
 }
+
+/** The walls around a room as boxes, each as thick as it is on this side. */
+export const wallsAs = (plan: FloorPlan, room: Room): { w: FloorPlan['walls'][number]; q: Quad }[] =>
+  plan.walls.flatMap((w) => {
+    const long = Math.hypot(w.bx - w.ax, w.bz - w.az);
+    if (!w.rooms.includes(room.id) || long < 0.05) return [];
+    return [{ w, q: { x: (w.ax + w.bx) / 2, z: (w.az + w.bz) / 2, c: (w.bz - w.az) / long, s: -(w.bx - w.ax) / long, hw: long / 2, hd: w.outer ? OUTER : INNER / 2, y0: 0, y1: 9 } }];
+  });
 
 /** A hall as its ranks see it: `t` goes along them and `d` from one to the next, from the head or from a wall on. */
 interface Seen {
@@ -123,6 +133,7 @@ export function* ranksIn(plan: FloorPlan, room: Room, map: WalkMap, cores: reado
       ...(across ? { t0: v0, t1: v1, long: u1 - u0 } : { t0: u0, t1: u1, long: v1 - v0 }),
     };
   };
+  const walls = spec.focus ? wallsAs(plan, room) : [];
   const longer = u1 - u0 >= v1 - v0;
   if (spec.head !== undefined) {
     // The end of the hall that is furthest from its main door.
@@ -140,16 +151,21 @@ export function* ranksIn(plan: FloorPlan, room: Room, map: WalkMap, cores: reado
     const facing = spec.head !== undefined;
     // Ranks with a head look back at it.
     const [nx, nz] = facing ? [-view.c, -view.s] : [view.c, view.s];
-    const { from, middle } = facing ? headOf(view, has) : { from: 0, middle: (view.t0 + view.t1) / 2 };
+    const heads = facing ? headOf(view, has) : [{ from: 0, middle: (view.t0 + view.t1) / 2 }];
+    let { from, middle } = heads[0] as (typeof heads)[number];
     const focus: Placed[] = [];
     const inWay: Quad[] = [];
-    for (const set of facing ? (spec.focus ?? []) : []) {
-      const [x, z] = view.spot(middle, from + OUTER + 0.03);
+    // What it looks at: the first that fits, where the hall begins, or where it is wide.
+    for (const [set, head] of facing ? (spec.focus ?? []).flatMap((o) => heads.flatMap((h) => ASIDE.map((a) => [o, { from: h.from, middle: h.middle + a }] as const))) : []) {
+      const [x, z] = view.spot(head.middle, head.from + OUTER + 0.03);
       const put = setAt(set, x, z, view.c, view.s, room.id, finish).filter((p) => p.y + pieceOf(p.piece).size[2] < tall - 0.06);
       const quads = put.map((p) => quadOf(p, pieceOf(p.piece)));
-      if (!quads.every((q, i) => pieceOf((put[i] as Placed).piece).flat || inside(q, has, map) && !zones.some((o) => meet(o, q, 0)))) continue;
+      if (!quads.every((q, i) => pieceOf((put[i] as Placed).piece).flat || inside(q, has, map) && !zones.some((o) => meet(o, q, 0)) && !walls.some((o) => meet(o.q, q)))) continue;
+      const stand = quads.filter((_, i) => stops(pieceOf((put[i] as Placed).piece), (put[i] as Placed).y));
+      if (!(yield* passed(plan, room, cores, map, g, stand))) continue;
+      ({ from, middle } = head);
       focus.push(...put);
-      inWay.push(...quads.filter((_, i) => stops(pieceOf((put[i] as Placed).piece), (put[i] as Placed).y)));
+      inWay.push(...stand);
       break;
     }
     yield STOP;
@@ -188,6 +204,46 @@ export function* ranksIn(plan: FloorPlan, room: Room, map: WalkMap, cores: reado
   return best.placed;
 }
 
+/** Metres: the squares by which one asks whether a hall still hangs together, and how near to a thing somebody walks. */
+const [SQUARE, NEAR] = [0.4, 0.34];
+/** Whether one gets from every door and stair of a hall to every other with these things in it: ranks have a way all around them, but what they look at stands at a wall. */
+function* passed(plan: FloorPlan, room: Room, cores: readonly Core[], map: WalkMap, g: Ground, stand: readonly Quad[]): Steps<boolean> {
+  const [u0, v0, u1, v1] = g.box;
+  const [cols, rows] = [Math.ceil((u1 - u0) / SQUARE), Math.ceil((v1 - v0) / SQUARE)];
+  const open = new Uint8Array(cols * rows);
+  for (let r = 0; r < rows; r++) {
+    if (r % 12 === 11) yield STOP;
+    for (let c = 0; c < cols; c++) {
+      const [x, z] = g.fromOwn(u0 + (c + 0.5) * SQUARE, v0 + (r + 0.5) * SQUARE);
+      const i = Math.floor((z - map.originZ) / map.cell) * map.width + Math.floor((x - map.originX) / map.cell);
+      if ((map.clear[i] ?? 0) >= 30 && g.has(x, z) && !stand.some((q) => Math.abs((x - q.x) * q.c + (z - q.z) * q.s) < q.hd + NEAR && Math.abs((z - q.z) * q.c - (x - q.x) * q.s) < q.hw + NEAR)) open[r * cols + c] = 1;
+    }
+  }
+  const goals: number[][] = [];
+  const goal = (x: number, z: number): void => {
+    const [u, v] = g.toOwn(x, z);
+    const own: number[] = [];
+    for (let r = Math.floor((v - v0) / SQUARE) - 2; r <= (v - v0) / SQUARE + 2; r++) for (let c = Math.floor((u - u0) / SQUARE) - 2; c <= (u - u0) / SQUARE + 2; c++) if (c >= 0 && r >= 0 && c < cols && r < rows && open[r * cols + c] === 1) own.push(r * cols + c);
+    goals.push(own);
+  };
+  for (const d of plan.doors) if (d.a === room.id || d.b === room.id) goal(d.x + d.nx * (d.a === room.id ? -1 : 1), d.z + d.nz * (d.a === room.id ? -1 : 1));
+  for (const c of cores) if (g.has(...inCore(c, -0.6, 0))) goal(...inCore(c, -0.9, 0));
+  const first = goals.find((o) => o.length > 0)?.[0];
+  if (first === undefined) return true;
+  const seen = new Uint8Array(open.length);
+  seen[first] = 1;
+  const queue = [first];
+  for (const i of queue) {
+    if (queue.length % 4000 === 0) yield STOP;
+    const c = i % cols;
+    for (const o of [c > 0 ? i - 1 : -1, c < cols - 1 ? i + 1 : -1, i - cols, i + cols]) if (o >= 0 && o < open.length && open[o] === 1 && seen[o] === 0) {
+      seen[o] = 1;
+      queue.push(o);
+    }
+  }
+  return goals.every((own) => own.some((i) => seen[i] === 1));
+}
+
 /** Whether a thing stands wholly on free floor. */
 function inside(q: Quad, has: (x: number, z: number) => boolean, map: WalkMap): boolean {
   for (const a of [-1, -0.5, 0, 0.5, 1]) for (const b of [-1, 0, 1]) {
@@ -199,8 +255,8 @@ function inside(q: Quad, has: (x: number, z: number) => boolean, map: WalkMap): 
   return true;
 }
 
-/** Where the wall at the head of a hall is, and the middle of the hall before it. An apse is part of it as far as it is wide enough. */
-function headOf({ spot, t0, t1, long }: Seen, has: (x: number, z: number) => boolean): { from: number; middle: number } {
+/** Where the wall at the head of a hall is, and the middle of the hall before it; then where it is wider, between rooms that stand at its end. An apse is part of it as far as it is wide enough. */
+function headOf({ spot, t0, t1, long }: Seen, has: (x: number, z: number) => boolean): { from: number; middle: number }[] {
   const wideAt = (d: number): { wide: number; middle: number } => {
     let [best, run, end] = [0, 0, t0];
     for (let t = t0 + SLIDE / 2; t < t1; t += SLIDE) {
@@ -210,6 +266,12 @@ function headOf({ spot, t0, t1, long }: Seen, has: (x: number, z: number) => boo
     return { wide: best, middle: end - best / 2 };
   };
   const { wide, middle } = wideAt(long * 0.4);
-  for (let d = 0.05; d < long * 0.4; d += 0.1) if (wideAt(d).wide > Math.min(5, wide * 0.6) && has(...spot(middle, d))) return { from: d - 0.05, middle };
-  return { from: 0, middle };
+  const out = [Math.min(5, wide * 0.6), wide * 0.6, wide * 0.93].flatMap((least) => {
+    for (let d = 0.05; d < long * 0.4; d += 0.1) {
+      const here = wideAt(d);
+      if (here.wide > least && has(...spot(here.middle, d))) return [{ from: d - 0.05, middle: least > 5 ? here.middle : middle }];
+    }
+    return [];
+  });
+  return out.length > 0 ? out : [{ from: 0, middle }];
 }

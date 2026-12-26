@@ -1,6 +1,6 @@
 import { type Is, type Piece, type PieceId, pieceOf, stops } from '../../content/furniture.ts';
 import { DESK_LIGHT, DESKS, firmOfRoom } from '../../content/firms.ts';
-import { ABOUT, type At, EXTRAS, type Group, HOTEL_FULL, KITCHENS_IN, NEEDS, MALL_FULL, OFFICE_FULL, ON_TOP, ON_WALLS, ON_WORKTOPS, type Part, type Pattern, PATTERNS, type Role, type Rows, SCHOOL_FULL, STOCK_OF, TERMINAL_FULL, TIGHT, WORKS_FULL, ZONES } from '../../content/patterns.ts';
+import { ABOUT, type At, EXTRAS, type Group, HOTEL_FULL, KITCHENS_IN, NEEDS, MALL_FULL, OFFICE_FULL, PUBLIC_FULL, ON_TOP, ON_WALLS, ON_WORKTOPS, type Part, type Pattern, PATTERNS, type Role, type Rows, SCHOOL_FULL, SMALL_FULL, STOCK_OF, TERMINAL_FULL, TIGHT, WORKS_FULL, ZONES } from '../../content/patterns.ts';
 import { COMMON, SHARED } from '../../content/homes.ts';
 import { LOTS } from '../../content/pieces/shelves.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
@@ -12,6 +12,8 @@ import { reachSteps, walkAround, walkSteps, writeThings } from './floorWalk.ts';
 import type { Frame } from './frame.ts';
 import { cornersOfPart, HALL_FROM, type HallPart, inPart, isLarge, partsOf } from './halls.ts';
 import { laidIn } from './laid.ts';
+import { homesOf } from './home.ts';
+import { planSteps } from './rules/index.ts';
 import { type Household, livingOn, rolesOf } from './household.ts';
 import type { FloorPlan, Room } from './plan.ts';
 import { roomsOf } from './rooms.ts';
@@ -110,6 +112,8 @@ export class Filling {
       }
       if (!best.ready) {
         best.ready = job.fit.standing.map((o) => o.placed);
+        // In a hut that somebody hardly turns around in, what came first is enough.
+        if (this.frame.kind === 'misc' && best.room.area < TINY) best.ready = best.ready.slice(0, FEW);
         const { id } = best.room;
         this.patterns.set(id, [this.patterns.get(id) ?? '', job.name].filter((n) => n !== '').join(' + '));
         best.job = null;
@@ -146,6 +150,8 @@ export class Filling {
 
 const offOf = ({ box: [x0, z0, x1, z1] }: Work, x: number, z: number): number => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
 
+/** Square metres of a hut, and how many things are in it at most. */
+const [TINY, FEW] = [6, 3];
 /** Metres around somebody that stay free. */
 const BODY = 0.4;
 /** Whether what is ready would stand where somebody is. */
@@ -162,6 +168,18 @@ const boxAround = (flat: readonly number[]): Work['box'] => {
   for (let i = 0; i < flat.length; i += 2) [x0, z0, x1, z1] = [Math.min(x0, flat[i] as number), Math.min(z0, flat[i + 1] as number), Math.max(x1, flat[i] as number), Math.max(z1, flat[i + 1] as number)];
   return [x0, z0, x1, z1];
 };
+
+/** So many floors of a block are asked for the numbers of their flats: more would take too long, and the cages further off have none. */
+const ASKED = 4;
+function* flatsOf(frame: Frame, seed: number): Steps<string[]> {
+  const out: string[] = [];
+  for (const { floor } of frame.storeys.filter((s) => s.floor >= 0).slice(0, ASKED)) {
+    const plan = yield* planSteps(frame, floor, seed);
+    if (plan) out.push(...homesOf(plan, frame).flatMap((h) => h.number ?? []));
+    yield STOP;
+  }
+  return out;
+}
 
 /** What there is to furnish on a floor: nothing of it is there yet. */
 export function* fillingOf(plan: FloorPlan, frame: Frame, seed: number): Steps<Filling> {
@@ -227,9 +245,10 @@ export function* fillingOf(plan: FloorPlan, frame: Frame, seed: number): Steps<F
   }
   yield STOP;
   const tall = frame.storeys.find((s) => s.floor === plan.floor)?.height ?? 3;
+  const flats = list.some((w) => w.role === 'cages-hall') ? yield* flatsOf(frame, seed) : [];
   for (const own of Map.groupBy(list, (w) => w.room).values()) {
     const [{ room, role, people }] = own as [Work];
-    const laid = yield* laidIn(plan, frame, room, role, people, bare, luck.fork('laid', room.id), tall);
+    const laid = yield* laidIn(plan, frame, room, role, people, bare, luck.fork('laid', room.id), tall, flats);
     if (laid.length === 0) continue;
     for (const w of own) w.laid = laid;
     const stand = laid.flatMap((p) => (stops(pieceOf(p.piece), p.y) ? [quadOf(p, pieceOf(p.piece))] : []));
@@ -262,13 +281,13 @@ const SHOPS_FULL: Partial<Record<Role, number>> = {
   'front-desk': 0.2, interview: 0.24, records: 0.4, mess: 0.3, bunks: 0.36, gear: 0.4, workshop: 0.38, showers: 0.3, engines: 0.42, 'gear-hall': 0.24,
 };
 /** Square metres of furniture for each of floor that a room is filled up to. */
-const FULL: Partial<Record<Role, number>> = { living: 0.3, open: 0.28, studio: 0.32, bedsit: 0.3, bedroom: 0.33, child: 0.33, kitchen: 0.36, dining: 0.3, study: 0.3, utility: 0.35, cellar: 0.16, store: 0.22, landing: 0.1, entry: 0.12, bath: 0.42, lobby: 0.1, residents: 0.18, washing: 0.3, lockers: 0.4, plant: 0.2, cycles: 0.4, ...SHOPS_FULL, ...OFFICE_FULL, ...SCHOOL_FULL, ...HOTEL_FULL, ...MALL_FULL, ...WORKS_FULL, ...TERMINAL_FULL };
+const FULL: Partial<Record<Role, number>> = { living: 0.3, open: 0.28, studio: 0.32, bedsit: 0.3, bedroom: 0.33, child: 0.33, kitchen: 0.36, dining: 0.3, study: 0.3, utility: 0.35, cellar: 0.16, store: 0.22, landing: 0.1, entry: 0.12, bath: 0.42, lobby: 0.1, residents: 0.18, washing: 0.3, lockers: 0.4, plant: 0.2, cycles: 0.4, ...SHOPS_FULL, ...OFFICE_FULL, ...SCHOOL_FULL, ...HOTEL_FULL, ...MALL_FULL, ...WORKS_FULL, ...TERMINAL_FULL, ...PUBLIC_FULL, ...SMALL_FULL };
 
 /** From this many square metres on there is space for one thing more. */
 const ROOMY: Partial<Record<Role, number>> = { living: 21, open: 27, studio: 27, bedroom: 16, child: 13, dining: 17, study: 14, store: 22 };
 
 /** Halls with islands of things all over them, for as long as there is not enough. */
-const SPREADS: ReadonlySet<Role> = new Set<Role>(['hotel-lobby', 'restaurant-hall', 'function', 'lounge', 'breakfast', 'library', 'office-lobby', 'food-court', 'department']);
+const SPREADS: ReadonlySet<Role> = new Set<Role>(['hotel-lobby', 'restaurant-hall', 'function', 'lounge', 'breakfast', 'library', 'office-lobby', 'food-court', 'department', 'foyer', 'community-hall', 'shelter']);
 
 class RoomJob {
   readonly fit: Fit;

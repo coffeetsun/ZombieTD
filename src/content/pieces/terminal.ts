@@ -28,7 +28,7 @@ export const TERMINAL_PIECES = {
   'bay-lines': piece('decor', 2.5, 5, 0.012, 'own', PAINT, { flat: true }),
   'figure-floor': piece('decor', 0.26, 0.46, 0.014, 'own', Array.from({ length: 10 }, () => 'paint 2'), { flat: true }),
   'arrow-lane': piece('decor', 0.8, 2.4, 0.012, 'own', PAINT, { flat: true }),
-  'column-deck': piece('wall', 0.5, 0.5, 2.7, 'own', ['yellow 1', 'blue 1', 'red 1']),
+  'column-deck': piece('wall', 0.4, 0.5, 2.7, 'own', ['yellow 1', 'blue 1', 'red 1']),
   'lamp-tube': piece('light', 1.5, 0.16, 0.1, 'own', ['metal 3', 'paint 2'], { hangs: 2.55, hung: true }),
   'booth-park': piece('decor', 1.8, 1.5, 2.3, 'own', ['blue 1', 'green 1', 'tile 2']),
   'barrier-up': piece('decor', 0.34, 0.34, 2.6, 'own', ['yellow 1', 'warmLight 0']),

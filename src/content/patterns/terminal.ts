@@ -26,9 +26,11 @@ const HALL: readonly Pattern[] = [
   { name: 'something for the way', groups: [g('blank', ...machines(4)), maybe('middle', single('kiosk-sweets'), single('kiosk-juice')), maybe('middle', board), maybe('blank', one('map-lines')), maybe('wall', ...run('lockers-coin', 3)), maybe('middle', single('clock-hall')), maybe('corner', one('bin-twin'))] },
 ];
 const PAID: readonly Pattern[] = [
+  { name: 'something to eat on the way', groups: [maybe('middle', single('kiosk-juice'), single('kiosk-sweets')), maybe('middle', single('board-platform')), maybe('blank', one('map-lines')), maybe('blank', ...run('drinks-machine', 2)), maybe('wall', one('bench-station')), maybe('corner', one('bin-twin'))] },
   { name: 'down to the trains', groups: [maybe('middle', single('stairs-closed')), maybe('middle', single('board-platform')), maybe('blank', one('map-lines')), maybe('blank', ...run('drinks-machine', 2)), maybe('wall', one('bench-station')), maybe('corner', one('bin-twin'))] },
-  { name: 'two ways down', groups: [maybe('middle', single('stairs-closed')), maybe('middle', single('stairs-closed')), maybe('middle', single('board-platform')), maybe('wall', one('bench-station')), maybe('blank', one('map-lines')), maybe('corner', one('extinguisher'))] },
-  { name: 'waiting for the last one', groups: [maybe('middle', single('stairs-closed')), maybe('wall', one('bench-station')), maybe('wall', one('bench-station')), maybe('middle', single('clock-hall')), maybe('blank', one('snacks-machine')), maybe('blank', one('map-lines')), maybe('corner', one('bin-twin'))] },
+  { name: 'two ways down', groups: [maybe('middle', single('stairs-closed')), maybe('middle', single('board-platform')), maybe('middle', single('map-stand')), maybe('wall', one('bench-station')), maybe('blank', one('map-lines')), maybe('corner', one('extinguisher'))] },
+  { name: 'a clock over it all', groups: [maybe('middle', single('clock-hall')), maybe('middle', single('planter-round')), maybe('blank', one('snacks-machine')), maybe('blank', one('map-lines')), maybe('wall', one('bench-station')), maybe('corner', one('bin-twin'))] },
+  { name: 'waiting for the last one', groups: [maybe('wall', one('bench-station')), maybe('wall', one('bench-station')), maybe('middle', single('clock-hall')), maybe('blank', one('snacks-machine')), maybe('blank', one('map-lines')), maybe('corner', one('bin-twin'))] },
 ];
 /** So many bays along the glass, each with a post before it. */
 const BAYS = Array.from({ length: 4 }, () => maybe('glass', one('post-bay')));
@@ -73,7 +75,7 @@ export const TERMINAL_PATTERNS: Lists<readonly Pattern[]> = {
   ],
   deck: [
     { name: 'half empty', groups: [maybe('blank', one('extinguisher')), maybe('blank', one('pipes')), maybe('blank', one('mirror-dome')), maybe('blank', one('board-safety'))] },
-    { name: 'someone sweeps here', groups: [maybe('blank', one('extinguisher')), maybe('blank', one('mirror-dome')), maybe('blank', one('pipes')), maybe('corner', one('cones'))] },
+    { name: 'someone sweeps here', groups: [maybe('blank', one('extinguisher')), maybe('blank', one('mirror-dome')), maybe('blank', one('pipes')), maybe('blank', one('board-safety'))] },
     { name: 'dripping pipes', groups: [maybe('blank', one('pipes')), maybe('blank', one('pipes')), maybe('blank', one('extinguisher')), maybe('blank', one('post-charge'))] },
   ],
   'deck-lobby': [
@@ -89,7 +91,7 @@ export const TERMINAL_PATTERNS: Lists<readonly Pattern[]> = {
 };
 
 export const TERMINAL_NEEDS: Lists<readonly (readonly PieceId[])[]> = {
-  'station-hall': [['machine-ticket', 'machine-topup']], 'metro-hall': [['machine-ticket', 'machine-topup']], 'ticket-office': [['counter-tickets', 'desk-high', 'desk-front']], 'waiting-room': [['bench-station', 'chair-metal']],
+  'station-hall': [['machine-ticket', 'machine-topup']], 'metro-hall': [['machine-ticket', 'machine-topup']], 'ticket-office': [['counter-tickets', 'desk-high', 'desk-front', 'counter-plain']], 'waiting-room': [['bench-station', 'chair-metal']],
   'lost-property': [['shelf-lost', 'boxes']], 'control-room': [['desk-control', 'desk-office', 'desk']], 'deck-lobby': [['machine-pay']],
 };
 export const TERMINAL_EXTRAS: Lists<readonly PieceId[]> = {

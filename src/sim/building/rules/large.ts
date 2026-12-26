@@ -1,4 +1,4 @@
-import type { HallUse } from '../../../content/wings.ts';
+import type { HallUse, WingUse } from '../../../content/wings.ts';
 import { sizeOf } from '../../../core/planar.ts';
 import { inCorners } from '../../../core/poly.ts';
 import type { Steps } from '../../../core/steps.ts';
@@ -9,7 +9,7 @@ import type { Storey } from '../storeys.ts';
 
 /** A hall that nobody comes into from the street: it lies in a corner of the floor, with the corridors around it. */
 export interface LargeWish {
-  use: HallUse;
+  use: HallUse | WingUse;
   /** Square metres. */
   size: readonly [least: number, most: number];
   /** Metres across at least. */

@@ -40,6 +40,12 @@ const MISC: Named<SortOf<'misc'>> = [
 ];
 const read = <S extends Sort>(list: Named<S>, name: string | null): S | null => (name === null ? null : (list.find(([, words]) => words.test(name))?.[0] ?? null));
 
+/** What a civic building's name says that it is more exactly. */
+export function namedAs(name: string | null): 'court' | 'police' | null {
+  if (name === null) return null;
+  return /court(house)?\b|\u6cd5\u9662|\u88c1\u5224\u6240/i.test(name) ? 'court' : /police|\u8b66|\u4ea4\u756a|\u516c\u5b89/i.test(name) ? 'police' : null;
+}
+
 /** Square metres: a station up to this size only leads down to a train. */
 const METRO_TO = 600;
 /** Metres around a small building within which houses say what it is for. */

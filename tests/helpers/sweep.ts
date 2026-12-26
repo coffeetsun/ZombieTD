@@ -37,7 +37,7 @@ export const SAMPLES: Record<Landmark, Sampled> = {
 };
 
 /** Rules that give every end of a room a door. */
-const OPENED: ReadonlySet<string> = new Set(['offices', 'school', 'hotel', 'mall']);
+const OPENED: ReadonlySet<string> = new Set(['offices', 'school', 'hotel', 'mall', 'works', 'terminal', 'decks', 'publics']);
 /** Square metres. */
 const [VAST, HUGE] = [2500, 10_000];
 
