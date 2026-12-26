@@ -141,7 +141,7 @@ Addresses for looking: `?shot=1&yaw=&pitch=&distance=&quality=high|medium|low&ui
 
 **Searching** (`src/game/things.ts`): what a tap means is found by `point.ts` (the first piece along the line of sight that somebody can search, unless a wall, a stair or a large thing that is drawn stands before it), where one stands for it by `reach.ts`; then going, searching with the ring, open. `src/ui/thingsPanel.ts` is both the panel and the bag screen. What lies about is one mesh of small pictures (`src/render/lying.ts`), kept by floor in the save, outside under `street`, on bridges under `deck`.
 
-**Pictures of things** are drawn by code in 48 by 48 (`src/art/things/`), and a drawn one from the image agent takes its place when `src/art/things/drawn.ts` names it. Only the packer writes that file and the sheets beside it.
+**Pictures of things** are drawn by code in 48 by 48 (`src/art/things/`), and the drawn one from the image agent takes its place when `src/art/things/drawn.ts` names it: all 349 do since 26 Dec 2026. Only the packer writes that file and the sheets beside it, and it needs all raw pictures at once. A new thing has its plain picture until one is drawn.
 
 **Play is kept while it goes on** (`src/game/keeper.ts`): every 60 s of it, when a floor is stepped onto for the first time, and when the page is hidden or goes. One write at a time. In storage a save's place lies apart from it (`PLACES` in `src/game/saves.ts`), because it is large and never changes; nobody outside that file sees this. A tab has a save to itself (`src/game/holds.ts`, the browser's locks) and hands it over when another asks; a write never goes over one that this tab has not seen.
 

@@ -1,4 +1,4 @@
-/** The files that `scripts/things-pack.ts` made. There are none until the owner's image agent has drawn some. */
+/** The files that `scripts/things-pack.ts` made. Without them every thing has its plain picture. */
 const FILES: Readonly<Record<string, string>> = import.meta.glob('./drawn/*.webp', { eager: true, query: '?url', import: 'default' });
 /** The address of a sheet: `sheet-0`, or `marks` for the small ones. */
 export const fileOf = (name: string): string | undefined => FILES[`./drawn/${name}.webp`];

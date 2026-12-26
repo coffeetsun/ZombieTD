@@ -55,7 +55,7 @@ export async function packThings(from: string, to: string, list: string): Promis
       await write(`sheet-${sheet}.webp`, SHEET, SHEET, parts, 82);
     }
     const marks = await Promise.all(there.map(async (id, n) => ({ input: await sharp(cut.get(id)).resize(MARK, MARK).png().toBuffer(), left: (n % MARKS_ACROSS) * MARK, top: Math.floor(n / MARKS_ACROSS) * MARK })));
-    await write('marks.webp', MARKS_ACROSS * MARK, Math.ceil(there.length / MARKS_ACROSS) * MARK, marks, 88);
+    await write('marks.webp', MARKS_ACROSS * MARK, Math.ceil(there.length / MARKS_ACROSS) * MARK, marks, 76);
   }
   const lines = there.map((id) => `  '${id}': [${(drawn[id] as readonly number[]).join(', ')}],\n`).join('');
   writeFileSync(list, `import type { ThingId } from '../../content/things.ts';

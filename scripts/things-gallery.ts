@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import sharp from 'sharp';
+import { PICTURE } from '../src/art/things/atlas.ts';
+import { DRAWN } from '../src/art/things/drawn.ts';
 import { drawThing, SKETCH } from '../src/art/things/picture.ts';
 import { pieceName } from '../src/content/strings/pieces.ts';
 import { THING_WORDS } from '../src/content/strings/things.ts';
@@ -33,6 +35,13 @@ const run = (...args: string[]): void => void execFileSync(process.execPath, arg
 run('scripts/things-sheet.ts', 'out');
 run('scripts/people-sheet.ts', 'out');
 
+/** The picture of a thing, small: the drawn one where there is one. */
+async function pictureOf(id: ThingId): Promise<string> {
+  const at = DRAWN[id];
+  if (!at) return `data:image/png;base64,${(await sharp(Buffer.from(drawThing(id).buffer), { raw: { width: SKETCH, height: SKETCH, channels: 4 } }).png().toBuffer()).toString('base64')}`;
+  return inPage(await sharp(`src/art/things/drawn/sheet-${at[0]}.webp`).extract({ left: at[1], top: at[2], width: PICTURE, height: PICTURE }).resize(64, 64).png().toBuffer());
+}
+
 /** What lies on some of a supermarket's shelves, each kind of piece in turn. */
 async function shelves(): Promise<string> {
   const building = placeOf('levittown').buildings.findIndex((b) => b.kind === 'supermarket');
@@ -45,11 +54,11 @@ async function shelves(): Promise<string> {
     const list = contentsOf(c, 1);
     if (had >= 3 || list.length === 0) continue;
     seen.set(c.piece, had + 1);
-    for (const { id } of list) if (!pictures.has(id)) pictures.set(id, `data:image/png;base64,${(await sharp(Buffer.from(drawThing(id).buffer), { raw: { width: SKETCH, height: SKETCH, channels: 4 } }).png().toBuffer()).toString('base64')}`);
+    for (const { id } of list) if (!pictures.has(id)) pictures.set(id, await pictureOf(id));
     rows.push(`<tr><th>${pieceName(c.piece)}<td>${list.map((s) => `<span><i class="${s.id}"></i>${THING_WORDS[s.id][0]}${s.n > 1 ? ` ${s.n}` : ''}</span>`).join('')}</tr>`);
   }
   const styles = [...pictures].map(([id, url]) => `i.${id}{background-image:url(${url})}`).join('\n');
-  return `<style>table{border-collapse:collapse;width:100%}th{text-align:left;font-weight:normal;color:#9b9a94;white-space:nowrap;vertical-align:top;padding:10px 16px 0 0}td span{display:inline-block;margin:2px 14px 2px 0;white-space:nowrap}i{display:inline-block;width:32px;height:32px;vertical-align:middle;margin-right:4px;background-size:100% 100%;image-rendering:pixelated}h2{font-size:18px;margin:40px 0 12px}
+  return `<style>table{border-collapse:collapse;width:100%}th{text-align:left;font-weight:normal;color:#9b9a94;white-space:nowrap;vertical-align:top;padding:10px 16px 0 0}td span{display:inline-block;margin:2px 14px 2px 0;white-space:nowrap}i{display:inline-block;width:32px;height:32px;vertical-align:middle;margin-right:4px;background-size:100% 100%}h2{font-size:18px;margin:40px 0 12px}
 ${styles}</style><table>${rows.join('\n')}</table>`;
 }
 

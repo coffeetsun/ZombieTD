@@ -51,12 +51,12 @@ export function cutOut(rgb: ArrayLike<number>, size: number): Cut | { wrong: str
     const edge = (deep[i] as number) <= EDGE;
     const solid = edge ? Math.min(1, (off(i) - NOTHING) / (WHOLE - NOTHING) + 0.05) : 1;
     const own = [0, 1, 2].map((k) => Math.max(0, Math.min(255, (of(i, k) - (back[k] as number) * (1 - solid)) / solid)));
-    if (edge) {
-      // What is still more magenta than the line around a thing can be is taken out of red and blue alike.
-      const over = Math.max(0, Math.min(own[0] as number, own[2] as number) - (own[1] as number) - 24);
-      own[0] = (own[0] as number) - over;
-      own[2] = (own[2] as number) - over;
-    }
+    // What is still more magenta than anything of its own can be is taken out of red and blue alike: along the edge all of it, and further in
+    // where it shines through glass or foil, which has as much blue as red. What is pink by itself has more red.
+    const [red, green, blue] = own as [number, number, number];
+    const over = Math.max(0, Math.min(red, blue) - green - 6) * (edge ? 1 : Math.max(0, Math.min(1, (blue - red + 40) / 25)));
+    own[0] = red - over;
+    own[2] = blue - over;
     rgba.set([own[0] as number, own[1] as number, own[2] as number, Math.round(solid * 255)], i * 4);
     if (solid * 255 < THERE) continue;
     const [x, y] = [i % size, Math.floor(i / size)];

@@ -51,6 +51,17 @@ describe('cutting a thing from its magenta', () => {
     }
   });
 
+  test('magenta that shines through glass is taken out, and what is pink by itself stays', () => {
+    const pane: Paint = (x, y) => (Math.abs(x - 512) > 300 || Math.abs(y - 512) > 300 ? null : x < 400 ? [224, 178, 226, 1] : x < 600 ? [200, 140, 138, 1] : x < 700 ? [214, 96, 140, 1] : [40, 50, 90, 1]);
+    const glass = cutOut(drawnOn(pane), SIZE);
+    if ('wrong' in glass) throw new Error(glass.wrong);
+    const of = (x: number): [number, number, number] => [...glass.rgba.subarray((512 * SIZE + x) * 4, (512 * SIZE + x) * 4 + 3)] as [number, number, number];
+    const [r, g, b] = of(300);
+    expect(Math.min(r, b) - g).toBeLessThan(12);
+    expect(g).toBeGreaterThan(170);
+    for (const [x, own] of [[500, [200, 140, 138]], [650, [214, 96, 140]], [750, [40, 50, 90]]] as const) of(x).forEach((v, k) => expect(Math.abs(v - (own[k] as number)), `${x}`).toBeLessThan(4));
+  });
+
   test('a picture that breaks the brief is told apart', () => {
     expect(cutOut(drawnOn(() => null), SIZE)).toEqual({ wrong: 'nothing on it' });
     expect(cutOut(drawnOn((x) => (x > 400 && x < 600 ? [50, 60, 70, 1] : null)), SIZE)).toEqual({ wrong: 'goes over the edge' });
