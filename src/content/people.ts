@@ -50,7 +50,7 @@ export const CROWDS: Readonly<Record<Else, readonly Group[]>> = {
   shop: [staff(90, [0.5, 0.8, 1, 1]), group('customer', 60, OPENS)],
   food: [staff(70, [0.6, 0.8, 1, 1]), group('customer', 40, [0.5, 0.4, 0.4, 0.7])],
   supermarket: [staff(120, ALL), group('customer', 55, [0.4, 0.6, 0.9, 1])],
-  mall: [staff(190, [0.6, 0.85, 1, 1]), group('customer', 95, [0.2, 0.4, 1, 1])],
+  mall: [staff(150, [0.6, 0.85, 1, 1]), group('customer', 62, [0.2, 0.45, 1, 1])],
   hospital: [group('nurse', 70), group('patient', 60), group('visitor', 220, [0.4, 0.8, 1, 1])],
   office: [group('worker', 34, WORKS), staff(900, ALL)],
   police_fire: [group('officer', 60), group('visitor', 400, [0.4, 1, 1, 1])],

@@ -1,0 +1,33 @@
+import type { Story } from '../../content/outbreak.ts';
+import { createRng } from '../../core/rng.ts';
+import type { Spread } from './spread.ts';
+
+/** From these shares of its people on a building is a place where many died, or one that they ran from; and how few people make no story. */
+const [MANY, RAN, FEW] = [0.24, 0.35, 6];
+
+/**
+ * What it did to a building, worked out from what became of its people. Doors that stand open and what lies about
+ * follow from it. A building where people live has a story for each home (`homeStory`).
+ */
+export function storyOf(spread: Spread, building: number): Story {
+  const lot = spread.census.lots[building];
+  if (!lot || spread.minute <= spread.began) return 'none';
+  const people = lot.grown + lot.children;
+  const [turned, bitten, died, left] = [spread.turned, spread.bitten, spread.died, spread.left].map((list) => list[building] as number) as [number, number, number, number];
+  if (people < FEW) return turned > 0 ? 'turned' : left + died > 0 ? 'hurry' : 'none';
+  if ((turned + bitten + died) / people >= MANY) return 'died';
+  if (turned > 0) return 'turned';
+  return left / people >= RAN ? (died + bitten > 0 ? 'hurry' : 'early') : 'none';
+}
+
+/** What happened in one home. `turned` says whether somebody who turned is in it: that is the crowd's to know (`personsOn`). */
+export function homeStory(spread: Spread, building: number, floor: number, home: number, turned: boolean): Story {
+  if (turned) return 'turned';
+  const lot = spread.census.lots[building];
+  if (!lot || spread.minute <= spread.began) return 'none';
+  const live = Math.max(1, lot.live.grown);
+  const luck = createRng(spread.seed).fork('home story', spread.place.buildings[building]?.id ?? '', floor, home).next();
+  // Those that left since, some of them with the kettle on; those still behind their door; and whoever was out and never came home.
+  const [hurry, shut] = [Math.min(0.4, ((spread.left[building] as number) / live) * 0.34), ((spread.living[building] as number) / live) * 0.9];
+  return luck < hurry ? 'hurry' : luck > 1 - shut ? 'shut' : 'early';
+}
