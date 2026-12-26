@@ -144,7 +144,8 @@ test('a gap as wide as a person is a way for whoever places things only where it
 test('there are chairs around every table that people meet at', () => {
   let [tables, bare] = [0, 0];
   for (const seed of [1, 2, 3]) {
-    const f = office(WIDE, 9, seed);
+    // With no cars below it: a ramp moves its stairs by a metre, and that makes more of the rooms narrow.
+    const f = built('office', WIDE, 9, seed);
     for (const { floor } of f.storeys.filter((s) => s.floor > 0)) {
       const a = fullOn(f, floor, seed);
       for (const r of all(a.plan, 'boardroom', 'meeting')) {

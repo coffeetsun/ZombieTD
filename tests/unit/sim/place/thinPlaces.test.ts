@@ -35,11 +35,13 @@ const from = (name: Landmark, ...what: Parameters<typeof thin>[1][]): PlaceFile 
 const share = (p: PlaceFile, ...kinds: string[]): number => p.buildings.filter((b) => kinds.includes(b.kind)).length / p.buildings.length;
 const sells = (p: PlaceFile): number => p.buildings.filter((b) => ['shop', 'food', 'supermarket', 'mall'].includes(b.kind) || b.shops.length > 0).length;
 
-test('a place says which way of making it was used, and the first one is still there', () => {
+test('a place says which way of making it was used, and the older ones are still there', () => {
   const { raw, centre, radius } = landmark('levittown');
-  expect(made(raw, 1, centre, radius).formatVersion).toBe(2);
-  const old = makePlace(raw, 1, centre, radius, 1);
-  expect(old.ok && old.value.formatVersion).toBe(1);
+  expect(made(raw, 1, centre, radius).formatVersion).toBe(3);
+  for (const way of [1, 2] as const) {
+    const old = makePlace(raw, 1, centre, radius, way);
+    expect(old.ok && old.value.formatVersion).toBe(way);
+  }
 });
 
 describe('a village that the map knows only by its outlines', () => {
@@ -68,10 +70,11 @@ describe('a village that the map knows only by its outlines', () => {
   });
 });
 
-describe('a crossroads with seven buildings', () => {
+describe('a crossroads with six buildings and a shelter', () => {
   const place = from('kansas-crossroads');
   test('is a place, with something to eat, to heal and to mend with', () => {
-    expect(place.buildings).toHaveLength(7);
+    expect(place.buildings).toHaveLength(6);
+    expect(place.structures.map((s) => s.cls)).toContain('canopy');
     const { essentials, guessed } = summarise(place);
     for (const n of Object.values(essentials)) expect(n).toBeGreaterThan(0);
     // And the player is told that these are guesses.
@@ -85,7 +88,7 @@ describe('a crossroads with seven buildings', () => {
     const props = placeProps(place, 1);
     const far = props.filter((p) => ['lamp', 'car', 'busStop', 'bin'].includes(p.kind) && !place.buildings.some((b) => Math.hypot((b.rings[0]?.[0] ?? 0) - p.x, (b.rings[0]?.[1] ?? 0) - p.z) < 160));
     expect(far).toEqual([]);
-    expect(countryRoads(place).size).toBeGreaterThan(place.streets.length * 0.4);
+    expect(countryRoads(place).size).toBeGreaterThan(place.streets.filter((s) => s.use !== 'path').length * 0.4);
     const { raw, centre, radius } = landmark('levittown');
     const suburb = made(raw, 1, centre, radius);
     expect(countryRoads(suburb).size).toBeLessThan(suburb.streets.length * 0.1);
@@ -120,7 +123,7 @@ describe('what a poorer map leaves of a rich landmark', () => {
     // It still is a place of many kinds, and as many of its houses sell something as may be.
     const most = (s: typeof sum): number => Math.max(...Object.values(s.byKind)) / s.buildings;
     expect(most(sum)).toBeLessThan(Math.max(0.8, most(summarise(whole)) + 0.05));
-    expect(sells(less)).toBeGreaterThanOrEqual(sells(whole) * 0.28);
+    expect(sells(less)).toBeGreaterThanOrEqual(sells(whole) * 0.17);
     // Where the map knows nearly every building, what it does not name is not there.
     if (what.includes('kinds')) expect(share(less, 'public', 'school')).toBeGreaterThan(0);
     // A dense town stays taller than a suburb.

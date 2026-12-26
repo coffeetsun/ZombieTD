@@ -237,7 +237,8 @@ test('a road cut by the tile loses marks that fit only a stretch of it', async (
   const cut = (y: number, between: [number, number]): TileFeature =>
     line([[3900, y], [5000, y]], { subtype: 'road', class: 'primary', road_flags: JSON.stringify([{ values: ['is_tunnel'], between }]) });
   const raw = await features({ transportation: { segment: [cut(2000, [0, 0.1]), cut(2010, [0.2, 0.6]), cut(2020, [0.05, 1])] } }, EDGE);
-  expect(raw.roads.map((r) => r.level)).toEqual(['ground', 'unknown', 'tunnel']);
+  // Nobody knows of the second one, and no bridge is mapped on it.
+  expect(raw.roads.map((r) => r.level)).toEqual(['ground', 'ground', 'tunnel']);
 });
 
 test('a row of trees becomes trees, and a river line becomes water with a width', async () => {

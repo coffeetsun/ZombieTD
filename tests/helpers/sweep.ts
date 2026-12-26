@@ -1,3 +1,4 @@
+import { pieceOf, stops } from '../../src/content/furniture.ts';
 import { HOME_ROOMS } from '../../src/content/homes.ts';
 import { HALL_USES, wingRoom } from '../../src/content/wings.ts';
 import type { FloorPlan } from '../../src/sim/building/plan.ts';
@@ -5,6 +6,7 @@ import { runAll } from '../../src/core/steps.ts';
 import { furnishing } from '../../src/sim/building/furnish.ts';
 import { isOpen } from '../../src/sim/building/ground.ts';
 import { pairsOf, type Unit, unitsOn } from './sameness.ts';
+import { alongRamp, RAMP, RAMP_FLOOR } from '../../src/sim/building/ramp.ts';
 import { planFloor } from '../../src/sim/building/rules/index.ts';
 import type { Building } from '../../src/sim/place/shape.ts';
 import { addBlock, type Blocks, inWords, noBlocks, shareOut } from './blocks.ts';
@@ -18,7 +20,7 @@ import { placeOf } from './places.ts';
 import { shopsOf } from './shops.ts';
 
 /** A room that its rule gave a purpose is never bare. */
-const isPurpose = (use: string): boolean => wingRoom(use) !== undefined || (HALL_USES as readonly string[]).includes(use);
+const isPurpose = (use: string): boolean => use !== 'ramp' && wingRoom(use) !== undefined || (HALL_USES as readonly string[]).includes(use);
 
 /**
  * Every floor of a landmark is looked at by up to four checks: that it can be walked, that its homes or its shops are
@@ -45,6 +47,7 @@ export const SAMPLES: Record<Landmark, Sampled> = {
   lalibela: { homes: [6, 0], others: [2, 0] },
   'kansas-crossroads': { homes: [1, 0], others: [1, 0] },
   'toa-payoh': { homes: [8, 0], others: [6, 0], blocks: 12 },
+  'jurong-east': { homes: [8, 0], others: [5, 0], blocks: 12 },
 };
 
 /** Rules that give every end of a room a door. */
@@ -68,6 +71,8 @@ export interface Swept {
   /** Rooms with an end that nobody can walk to, large rooms with nothing in them, and floors of schools above the ground with a stair that is only found through a room. */
   halves: string[];
   empty: string[];
+  /** Decks right below ground that no car could get to, and what stands in the way of those that come down. */
+  decks: string[];
   /** Rooms of one kind that are too much alike, on one floor or on floors beside each other. */
   alike: string[];
   schools: string[];
@@ -117,7 +122,7 @@ export function sweep(name: Landmark, group: Group, part = 0, parts = 1): Swept 
   // All houses are in one group, and in its first part: what is asked of them is asked of all of them together.
   const isHouse = (i: number): boolean => buildings[i]?.kind === 'house';
   const groupOf = (i: number): Group => (furnish.has(i) || block.has(i) || (isHouse(i) && SAMPLES[name].homes) ? (isHome(buildings[i] as Building) ? 'homes' : 'others') : 'rest');
-  const out: Swept = { walked: noFloors(), furnished: noFurniture(), blocks: noBlocks(), houses: { count: 0, awkward: [] }, stores: [], open: { count: 0, shut: [], lived: [] }, halves: [], empty: [], alike: [], schools: [], malls: { shops: 0, away: [], floors: 0, apart: [] } };
+  const out: Swept = { walked: noFloors(), furnished: noFurniture(), blocks: noBlocks(), houses: { count: 0, awkward: [] }, stores: [], open: { count: 0, shut: [], lived: [] }, halves: [], empty: [], decks: [], alike: [], schools: [], malls: { shops: 0, away: [], floors: 0, apart: [] } };
   const { kinds } = SAMPLES[name];
   const own = buildings.flatMap((b, i) => (groupOf(i) === group && (!kinds || kinds.includes(b.kind)) ? [i] : []));
   const [houses, larger] = [true, false].map((is) => own.filter((i) => isHouse(i) === is)) as [number[], number[]];
@@ -155,11 +160,18 @@ export function sweep(name: Landmark, group: Group, part = 0, parts = 1): Swept 
       const at = `${i}/${s.floor}`;
       if (plan.rule === 'school' && s.floor > 0 && !oneWay(plan)) out.schools.push(at);
       if (OPENED.has(plan.rule)) out.halves.push(...halves.map((id) => `${at}: ${plan.rooms[id]?.use} ${id}`));
+      if (s.floor === RAMP_FLOOR && plan.rooms.some((r) => r.use === 'deck') !== plan.rooms.some((r) => r.use === 'ramp')) out.decks.push(`${at}: a deck and no ramp, or a ramp and no deck`);
       if (fill) addFurnished(out.furnished, plan, frame, i, () => {
         const full = runAll(furnishing(plan, frame, 1));
         const units = unitsOn(plan, frame, 1, full.placed);
         for (const { role, sameness, a, b } of pairsOf([...units, ...under])) if (sameness > ALIKE && (a.floor === plan.floor || b.floor === plan.floor)) out.alike.push(`${role}: ${i}/${a.floor}/${a.room} and ${b.floor}/${b.room} by ${sameness.toFixed(2)}`);
         under = units;
+        // Whoever comes down has the lane and a car's length before it to themselves.
+        const { ramp } = frame;
+        if (ramp && s.floor === RAMP_FLOOR) for (const p of full.placed) {
+          const [u, v] = alongRamp(ramp, p.x, p.z);
+          if (u > 0 && u < RAMP.run + 4 && Math.abs(v) < 1.6 && stops(pieceOf(p.piece), p.y)) out.decks.push(`${at}: ${p.piece} in the way of the ramp`);
+        }
         // Most of a landing is its stair.
         for (const r of plan.rooms) if (r.area > (r.use === 'landing' ? 20 : 14) && (full.patterns.has(r.id) || isPurpose(r.use)) && !full.placed.some((p) => p.room === r.id)) out.empty.push(`${at}: ${r.use} of ${r.area.toFixed(0)} m²`);
         return full;

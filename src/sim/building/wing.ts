@@ -94,8 +94,8 @@ export function wingOn(plan: FloorPlan, frame: Frame, seed: number): WingOn | nu
   if (!house) return null;
   const clinic = house === 'hospital';
   const rooms = new Map<number, Role>();
-  // What belongs to a small practice is furnished with it.
-  const practice = plan.rooms.some((r) => isTrade(r.use) && (r.use === 'hospital' || r.use === 'police') && plan.rule !== 'bare');
+  // What belongs to a small practice is furnished with it. One that rents a unit in another house has only what is behind it.
+  const practice = (clinic || house === 'station') && plan.rooms.some((r) => isTrade(r.use) && (r.use === 'hospital' || r.use === 'police') && plan.rule !== 'bare');
   const firms = house === 'office' ? firmsOn(plan, frame, seed) : [];
   const glass = plan.rule === 'bare' && (house === 'school' || house === 'hotel' || house === 'public') ? new Set(windowsOf(frame, plan).map((g) => g.room)) : NONE;
   for (const f of firms) for (const [id, role] of f.rooms) rooms.set(id, role);

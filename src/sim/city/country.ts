@@ -34,7 +34,8 @@ export function* countrySteps(place: PlaceFile): Steps<ReadonlySet<Street>> {
   };
   for (const [n, s] of place.streets.entries()) {
     if (n % 60 === 0) yield { done: n, total };
-    if (s.cls === 'rail') continue;
+    // The lanes of a car park are in town, however wide it is.
+    if (s.cls === 'rail' || s.use === 'aisle') continue;
     let [all, near] = [0, 0];
     for (let i = 0; i + 3 < s.pts.length; i += 2) {
       const [ax, az, bx, bz] = [s.pts[i], s.pts[i + 1], s.pts[i + 2], s.pts[i + 3]] as [number, number, number, number];

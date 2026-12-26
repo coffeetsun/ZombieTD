@@ -1,5 +1,5 @@
 import { type Kind, KIND_TABLE } from '../../content/kinds.ts';
-import { buildingHint, buildingSort, groundClass, landClass, placeFacts, placeSort, streetClass, type StreetClass } from '../../content/overtureKinds.ts';
+import { areaUse, buildingHint, buildingSort, coverClass, fenceKind, groundClass, landClass, landKind, NO_BUILDING, placeFacts, placeSort, roofKind, spotKind, streetClass, type StreetClass, streetUse, streetWidth } from '../../content/overtureKinds.ts';
 import { type Sort, sortFits } from '../../content/sorts.ts';
 import { type LatLon, toLatLon, toMetres } from '../../core/geo.ts';
 import { area, centroid, clipToCircle, contains, lineInCircle, simplify } from '../../core/poly.ts';
@@ -11,16 +11,19 @@ import { type Guess, guessCivic, guessFrom, guessShops, settleParks } from './gu
 import { type Standing, standAll } from './heights.ts';
 import { settleKinds } from './kindOf.ts';
 import { createNear } from './near.ts';
+import { layParks } from './parks.ts';
+import { type Land, placedBy } from './placed.ts';
 import type { RawFeatures } from './raw.ts';
-import type { Building, Ground, Need, PlaceFile, PlacePoint, Street } from './shape.ts';
+import type { Building, Fence, Ground, MapSpot, Need, PlaceFile, PlacePoint, Street } from './shape.ts';
+import { knownByParts, layOf, sortOut, TOO_LOW, verdictOf, withoutBlades } from './standing.ts';
 
 /** The first way of making a place wanted so many. */
 const FEWEST_BUILDINGS = 30;
 /** With fewer than this the player is told that there is little here. */
 export const FEW_BUILDINGS = 30;
 /** The ways there are to make a place. A place in a save keeps the one it was made by, and is never made again. */
-export type Making = 1 | 2;
-const MAKING: Making = 2;
+export type Making = 1 | 2 | 3;
+const MAKING: Making = 3;
 /** Shops the map is less sure of than this are dropped. */
 const SURE = 0.75;
 /** Two pieces that share more than this of the smaller are two copies of one. */
@@ -30,6 +33,8 @@ const POOL = 2000;
 /** Bends smaller than this do not show, and take room in the save. */
 const FINE = 0.2;
 const HIGHEST = 900;
+/** No building has more floors below ground than this: the game has nothing to put there. */
+const DEEPEST = 2;
 /** Parts that cover this much of the ground are the whole building. */
 const MAPPED = 0.8;
 
@@ -195,6 +200,10 @@ function draftAll(raw: RawFeatures, centre: LatLon, radius: number): Draft[] {
       ownHeight: highest(all.map((b) => b.height)),
       realHeight: highest([...all.map((b) => b.height), ...parts.map((p) => p.raw.height)]),
       realFloors: wholeFloors(first.floors),
+      ...(first.byMachine && { byMachine: true }),
+      ...(first.height !== undefined && first.height < TOO_LOW && parts.length === 0 && { thin: Math.max(0.2, first.height) }),
+      below: first.below,
+      roof: roofKind(first.roof),
       shops: [],
       kind: null,
       kindFrom: 'guessed',
@@ -218,7 +227,8 @@ function solids(d: Draft, height: number, storey: number): Building['parts'] {
   const onGround = parts.filter((p) => p.base < 3).reduce((sum, p) => sum + footprint(p.rings), 0);
   if (onGround < d.area * MAPPED) {
     const raised = parts.filter((p) => p.base >= 3).map((p) => p.base);
-    const body = raised.length > 0 ? Math.min(...raised) : Math.min(height, d.ownHeight ?? Math.min(...parts.map((p) => p.height)));
+    const least = Math.min(...parts.map((p) => p.height));
+    const body = raised.length > 0 ? Math.min(...raised) : Math.min(height, d.ownHeight ?? (d.bodyFloors === undefined ? least : Math.min(least, d.bodyFloors * storey)));
     parts.unshift(...d.pieces.map((rings) => ({ rings, base: 0, height: round(body) })));
   }
   return parts;
@@ -251,11 +261,10 @@ const FILLS = 0.2;
 /** Metres that a tower rises over what it stands on. */
 const RISES = 3;
 
-/**
- * The buildings without those that the map puts into another one: a tower becomes a part of what it stands on, and a low
- * one is a room of it. Of a roof without a name over real buildings those stay.
- */
-function unstacked(drafts: Draft[]): Draft[] {
+const says = (d: Draft): boolean => d.name !== null || buildingHint(d.subtype, d.cls) !== null;
+
+/** For each outline that has others in it, which, by their places in the list. */
+function stacks(drafts: readonly Draft[]): Map<number, number[]> {
   const at = cellsOf(drafts);
   const inside = new Map<number, number[]>();
   drafts.forEach((d, i) => {
@@ -268,11 +277,24 @@ function unstacked(drafts: Draft[]): Draft[] {
     }
     if (best !== null) inside.set(best, [...(inside.get(best) ?? []), i]);
   });
+  return inside;
+}
+
+/** Puts a building into the one that it stands in: a tower becomes a part of it, and a low one is a room. */
+function putInto(outer: Draft, d: Draft): void {
+  const low = outer.ownHeight ?? outer.realHeight;
+  if (d.realHeight === undefined || low === undefined || d.realHeight < low + RISES) return;
+  outer.parts.push(...d.pieces.map((rings) => ({ rings, base: 0, height: d.realHeight, floors: undefined })));
+  outer.realHeight = Math.max(outer.realHeight ?? 0, d.realHeight);
+  outer.realFloors = undefined;
+}
+
+/** The buildings without those that the map puts into another one. Of a roof without a name over real buildings those stay. */
+function unstacked(drafts: Draft[]): Draft[] {
   const gone = new Set<number>();
-  for (const [k, list] of inside) {
+  for (const [k, list] of stacks(drafts)) {
     const outer = drafts[k] as Draft;
     const inner = list.map((i) => drafts[i] as Draft);
-    const says = (d: Draft): boolean => d.name !== null || buildingHint(d.subtype, d.cls) !== null;
     // A roof that nobody named only shelters what stands under it, however small that is.
     const shelter = outer.cls === 'roof' && outer.name === null;
     if ((!says(outer) || outer.cls === 'roof') && inner.some(says) && (shelter || inner.reduce((sum, d) => sum + d.area, 0) > outer.area * FILLS)) {
@@ -280,13 +302,8 @@ function unstacked(drafts: Draft[]): Draft[] {
       continue;
     }
     for (const i of list) {
-      const d = drafts[i] as Draft;
       gone.add(i);
-      const low = outer.ownHeight ?? outer.realHeight;
-      if (d.realHeight === undefined || low === undefined || d.realHeight < low + RISES) continue;
-      outer.parts.push(...d.pieces.map((rings) => ({ rings, base: 0, height: d.realHeight, floors: undefined })));
-      outer.realHeight = Math.max(outer.realHeight ?? 0, d.realHeight);
-      outer.realFloors = undefined;
+      putInto(outer, drafts[i] as Draft);
     }
   }
   return drafts.filter((_, i) => !gone.has(i));
@@ -321,35 +338,68 @@ function sortFrom(d: Draft, kind: Kind): Sort | null {
   return words.find((s) => s !== 'worship') ?? words[0] ?? null;
 }
 
-function streetsOf(raw: RawFeatures, centre: LatLon, radius: number): Street[] {
+function streetsOf(raw: RawFeatures, centre: LatLon, radius: number, making: Making): Street[] {
   return raw.roads.flatMap((road) => {
     const cls = streetClass(road.cls, road.subtype);
     const line = simplify(flatten(centre, road.pts, false), FINE);
+    const use = making < 3 ? null : road.bare ? ('bare' as const) : streetUse(road.use);
+    const usual = making < 3 ? null : streetWidth(road.cls, use, road.oneWay !== undefined);
     return lineInCircle(line, radius).map((pts) => ({
       pts: pts.map(round),
       cls,
-      width: round(road.width !== undefined && road.width > 0 ? Math.min(60, road.width) : WIDTH[cls]),
+      width: round(road.width !== undefined && road.width > 0 ? Math.min(60, road.width) : (usual ?? WIDTH[cls])),
       level: road.level === 'unknown' ? ('ground' as const) : road.level,
+      use,
+      oneWay: making < 3 ? 0 : (road.oneWay ?? 0),
+      tier: making < 3 || road.level !== 'bridge' ? 0 : Math.max(0, road.tier ?? 0),
     }));
   });
 }
 
+/** Small things that the map knows the spot of, and what bars a way. */
+function spotsOf(raw: RawFeatures, centre: LatLon, radius: number): MapSpot[] {
+  return (raw.things ?? []).flatMap((t) => {
+    const cls = spotKind(t.cls, t.kind);
+    const at = toMetres(centre, t);
+    return cls === null || Math.hypot(at.x, at.z) > radius ? [] : [{ x: round(at.x), z: round(at.z), cls }];
+  });
+}
+const fencesOf = (raw: RawFeatures, centre: LatLon, radius: number): Fence[] =>
+  (raw.barriers ?? []).flatMap((b) => lineInCircle(simplify(flatten(centre, b.pts, false), FINE), radius).map((pts) => ({ pts: pts.map(round), cls: fenceKind(b.cls) })));
+
+/** The ways of the map to say that something is a bridge. */
+const isBridge = (cls: string): boolean => /^(bridge|viaduct|trestle|aqueduct|movable|covered|cantilever)$/.test(cls);
+/** Areas of the map as rings in metres. */
+const areasOf = (raw: RawFeatures, centre: LatLon, wanted: (a: RawFeatures['areas'][number]) => boolean): { cls: string; rings: number[][] }[] =>
+  raw.areas.flatMap((a) => {
+    const rings = wanted(a) ? outline(centre, a.rings) : null;
+    return rings ? [{ cls: a.cls, rings }] : [];
+  });
+function landsOf(raw: RawFeatures, centre: LatLon): Land[] {
+  return areasOf(raw, centre, (a) => landKind(a.cls) !== null).map(({ cls, rings }) => ({ hint: landKind(cls) as Land['hint'], rings }));
+}
+
 /** Land and water. `onRoof` tells which pools to leave out. */
 function groundOf(raw: RawFeatures, centre: LatLon, radius: number, onRoof: (ring: readonly number[]) => boolean, making: Making): Ground[] {
-  return raw.areas.flatMap((a) => {
-    const cls = making === 1 ? groundClass(a.cls) : landClass(a.cls);
+  // What is only seen from space lies under all that somebody has drawn.
+  const areas = making < 3 ? raw.areas : raw.areas.toSorted((a, b) => Number(b.cls.startsWith('cover-')) - Number(a.cls.startsWith('cover-')));
+  return areas.flatMap((a) => {
+    const use = making < 3 ? null : areaUse(a.cls, a.kind);
+    // A car park in a building or below ground is no ground.
+    if (making > 2 && a.cls === 'parking' && use === null) return [];
+    const cls = making === 1 ? groundClass(a.cls) : making === 2 ? landClass(a.cls) : (coverClass(a.cls) ?? landClass(a.cls) ?? (use === 'site' || use === 'sand' ? 'paved' : null));
     const rings = cls === null ? null : outline(centre, a.rings);
     if (cls === null || rings === null || (cls === 'water' && onRoof(rings[0] ?? []))) return [];
     const cut = rings.map((ring) => (clipToCircle(simplify(ring, FINE), radius)[0] ?? []).map(round));
     const [outer, ...holes] = cut;
     if (outer === undefined || outer.length < 6) return [];
-    return [{ cls, rings: [outer, ...holes.filter((h) => h.length >= 6)] }];
+    return [{ cls, rings: [outer, ...holes.filter((h) => h.length >= 6)], use }];
   });
 }
 
 /** Streets, land and water alone, to choose a spot on before the rest is read. */
 export function sketchPlace(raw: RawFeatures, centre: LatLon, radius: number): Pick<PlaceFile, 'streets' | 'ground'> {
-  return { streets: streetsOf(raw, centre, radius), ground: groundOf(raw, centre, radius, () => false, MAKING) };
+  return { streets: streetsOf(raw, centre, radius, MAKING), ground: groundOf(raw, centre, radius, () => false, MAKING) };
 }
 
 /** How often a kind has a floor below ground, from so many square metres and floors on: only where there is a stair already. Those that are not here go by the rule in `src/sim/building/storeys.ts`, which every old place has. */
@@ -379,14 +429,82 @@ function putGuessed(points: PlacePoint[], drafts: readonly Draft[], streets: rea
   }
 }
 
+/** A map without what nobody drew: the land's cover as it is seen from space. */
+const mappedBy = (raw: RawFeatures): RawFeatures => ({ ...raw, areas: raw.areas.filter((a) => !a.cls.startsWith('cover-')) });
+
+/** Metres that a roof is over what stands under it, at least; how high a floor is there, about; and from which height of its own a roof has room for a house of one floor. */
+const [CLEAR, UNDER_ROOF, ROOMY] = [0.5, 4, 5.5];
+/** How high a roof on posts is over the buildings under it. Undefined when the map does not say enough for both to stand: then the buildings do. */
+function roofOver(roof: Draft, under: readonly Draft[]): number | undefined {
+  const tops = under.map((d) => d.realHeight ?? (d.realFloors === undefined ? undefined : d.realFloors * UNDER_ROOF));
+  const most = Math.max(...tops.map((t) => t ?? ROOMY - CLEAR));
+  if (roof.realHeight !== undefined) return roof.realHeight >= most + CLEAR ? roof.realHeight : undefined;
+  return tops.includes(undefined) ? undefined : most + CLEAR * 3;
+}
+
+/**
+ * Takes out what is no building, and out of what is left what is stacked. Whoever has a shop in it stays, so the points are
+ * asked first, and once more for those that are left. What stands in an outline that is no building is not lost with it.
+ */
+function standing(raw: RawFeatures, centre: LatLon, radius: number, drafts: readonly Draft[], streets: readonly Street[], seed: number): ReturnType<typeof sortOut> {
+  const all = drafts.map((d) => knownByParts(withoutBlades(d)));
+  // Of two outlines around a shop it is in the smaller: a roof over a station sells nothing.
+  pointsOf(raw, centre, radius, all.toSorted((a, b) => a.area - b.area), seed);
+  const lay = layOf(streets, groundOf(mappedBy(raw), centre, radius, () => false, 3), areasOf(raw, centre, (a) => isBridge(a.cls)).map((a) => a.rings), all);
+  const verdicts = new Map(all.map((d) => [d, verdictOf(d, lay)]));
+  const gone = new Set<number>();
+  for (const [k, list] of stacks(all)) {
+    const outer = all[k] as Draft;
+    const inner = list.map((i) => all[i] as Draft);
+    const own = verdicts.get(outer);
+    if (own && own !== 'drawn' && NO_BUILDING.has(outer.cls ?? '')) {
+      // Under a roof everything stands that is a building by itself.
+      const real = inner.filter((d) => verdicts.get(d) === null);
+      list.forEach((i) => verdicts.get(all[i] as Draft) !== null && gone.add(i));
+      if (real.length === 0) continue;
+      const top = roofOver(outer, real);
+      if (top === undefined) gone.add(k);
+      else verdicts.set(outer, { ...own, base: own.base + top - own.height, height: top });
+      if (top !== undefined) for (const d of real) if (d.realHeight === undefined && d.realFloors === undefined) d.low = true;
+      continue;
+    }
+    if (!says(outer) && inner.some(says) && inner.reduce((sum, d) => sum + d.area, 0) > outer.area * FILLS) {
+      gone.add(k);
+      continue;
+    }
+    // A tree of steel is several outlines, one in the other: what it is shows when they are put together.
+    for (const d of inner) putInto(outer, d);
+    verdicts.set(outer, verdictOf(outer, lay));
+    const now = verdicts.get(outer) ?? null;
+    const slim = now !== null && now !== 'drawn' && (now.cls === 'mast' || now.cls === 'tower');
+    list.forEach((i) => {
+      const d = all[i] as Draft;
+      const stays = verdicts.get(d) === null ? !slim || says(d) || d.shops.length > 0 : now !== 'drawn' && now?.cls === 'plinth';
+      if (now === null || !stays) gone.add(i);
+    });
+  }
+  const { buildings, structures, gone: none } = sortOut(all.filter((_, i) => !gone.has(i)), verdicts, lay);
+  for (const d of all) d.shops = [];
+  const cut = structures.map((s) => ({ ...s, base: round(s.base), height: round(s.height) }));
+  return { buildings, structures: cut, gone: none };
+}
+
+/** What of a map's outlines is no building, and what it is instead: for whoever wants to look at all of them. */
+export function takenOut(raw: RawFeatures, seed: number, centre: LatLon, radius: number): ReturnType<typeof sortOut>['gone'] {
+  return standing(raw, centre, radius, draftAll(raw, centre, radius), streetsOf(raw, centre, radius, MAKING), seed).gone;
+}
+
 /**
  * Turns loose map features into the game's own description of the place. The same input and seed always give the same
- * place. There are two ways: the first is that of all saves from before step 9 and gives the same for ever; the second
- * makes more of a map that knows little (`guess.ts`), takes apart what is stacked, and tells fields and woods from lawns.
+ * place. There are three ways: the first is that of all saves from before step 9, and it and the second give the same
+ * for ever; the second makes more of a map that knows little (`guess.ts`), takes apart what is stacked, and tells fields
+ * and woods from lawns; the third, of step 10, knows more of the map: what is no building (`standing.ts`), what the land
+ * says of a building (`placed.ts`), and what streets, ground and small things are.
  */
 export function makePlace(raw: RawFeatures, seed: number, centre: LatLon, radius: number, making: Making = MAKING): Result<PlaceFile, 'too-few-buildings'> {
   const all = draftAll(raw, centre, radius);
-  const drafts = making === 1 ? all : unstacked(all);
+  const streets = streetsOf(raw, centre, radius, making);
+  const { buildings: drafts, structures }: Pick<ReturnType<typeof sortOut>, 'buildings' | 'structures'> = making < 3 ? { buildings: making === 1 ? all : unstacked(all), structures: [] } : standing(raw, centre, radius, all, streets, seed);
   if (drafts.length < (making === 1 ? FEWEST_BUILDINGS : 1)) return err('too-few-buildings');
 
   const roofs = createNear<Draft>(200);
@@ -396,24 +514,26 @@ export function makePlace(raw: RawFeatures, seed: number, centre: LatLon, radius
     const { x, z } = centroid(ring);
     return roofs.within(x, z, 400).some((d) => d.pieces.some((piece) => contains(piece, x, z)));
   };
-  const streets = streetsOf(raw, centre, radius);
   const ground = groundOf(raw, centre, radius, onRoof, making);
-  if (making !== 1 && isFarmland(ground, drafts, radius)) ground.unshift({ cls: 'field', rings: [circle(radius)] });
+  if (making !== 1 && isFarmland(ground, drafts, radius)) ground.unshift({ cls: 'field', rings: [circle(radius)], use: null });
 
   const rng = createRng(seed);
   const points = pointsOf(raw, centre, radius, drafts, seed);
   const guess = making === 1 ? undefined : guessFrom(drafts, rng);
-  settleKinds(drafts, guess);
+  settleKinds(drafts, guess, making < 3 ? undefined : placedBy(drafts, landsOf(raw, centre), areasOf(raw, centre, (a) => a.cls === 'parking' && a.kind === 'multi-storey').map((a) => a.rings), rng));
   if (guess) {
-    settleParks(drafts, ground, rng);
+    // What is only seen from space to be green is no park.
+    settleParks(drafts, making < 3 ? ground : groundOf(mappedBy(raw), centre, radius, onRoof, making), rng);
     guessCivic(drafts, rng);
     putGuessed(points, drafts, streets, guess, rng);
   }
   giveEssentials(drafts, new Set(points.flatMap((p): Need[] => (p.building === null && p.gives !== null ? [p.gives] : []))), rng);
-  const standing = standAll(drafts, rng, guess);
+  const stands = standAll(drafts, rng, guess);
 
+  /** Floors below ground that the map knows of. */
+  const below = (d: Draft): number => (making < 3 ? 0 : Math.min(DEEPEST, Math.max(0, Math.round(d.below ?? 0))));
   const buildings = drafts.map((d, i): Building => {
-    const { height, heightFrom, floors } = standing[i] as Standing;
+    const { height, heightFrom, floors } = stands[i] as Standing;
     const kind = d.kind ?? 'misc';
     return {
       id: d.id,
@@ -422,14 +542,24 @@ export function makePlace(raw: RawFeatures, seed: number, centre: LatLon, radius
       height,
       heightFrom,
       floors,
-      basements: cellarOf(kind, d.pieces.reduce((s, p) => s + Math.abs(area(p[0] ?? [])), 0), floors.length, rng.fork('cellar', d.id).next()),
+      basements: below(d) || cellarOf(kind, d.pieces.reduce((s, p) => s + Math.abs(area(p[0] ?? [])), 0), floors.length, rng.fork('cellar', d.id).next()),
       kind,
       kindFrom: d.kindFrom,
       sort: sortFrom(d, kind),
       name: d.name,
       shops: d.shops.map((s) => s.index),
+      roof: making < 3 ? null : (d.roof ?? null),
     };
   });
+
+  const spots = making < 3 ? [] : spotsOf(raw, centre, radius);
+  if (making > 2) {
+    const laid = layParks({ streets, ground, structures, buildings, radius, stands: [...points.filter((p) => p.cls === 'tree'), ...spots] }, rng.fork('parks'));
+    streets.push(...laid.streets);
+    ground.push(...laid.ground);
+    structures.push(...laid.structures);
+    spots.push(...laid.spots);
+  }
 
   return ok({
     formatVersion: making,
@@ -440,6 +570,9 @@ export function makePlace(raw: RawFeatures, seed: number, centre: LatLon, radius
     streets,
     ground,
     points,
+    structures,
+    spots,
+    fences: making < 3 ? [] : fencesOf(raw, centre, radius),
   });
 }
 

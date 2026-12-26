@@ -142,6 +142,7 @@ export const WING_ROOMS = {
   'lost-property': room(8, 44, 2.4),
   'control-room': room(10, 54, 3),
   'deck-lobby': room(4, 60, 1.8, { open: true }),
+  ramp: room(60, 90, 4, { light: 'dark' }),
   'sweeper-store': room(8, 24, 2.6, { door: 1.8 }),
   // Places for everybody.
   vestry: room(8, 44, 2.4),

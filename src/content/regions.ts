@@ -29,3 +29,8 @@ export function regionOf({ lat, lon }: { lat: number; lon: number }): Region {
   for (const [region, ...boxes] of [...FIRST, ...BOXES]) if (boxes.some(([s, w, n, e]) => lat >= s && lat <= n && lon >= w && lon <= e)) return region;
   return 'elsewhere';
 }
+
+/** Where cars keep to the left. As coarse as the rest: Britain and Ireland, the south and east of Africa, and the lands from Pakistan to New Zealand that do, with Thailand and Indonesia. */
+const LEFT_REGIONS: ReadonlySet<Region> = new Set<Region>(['singapore', 'malaysia', 'hongkong', 'japan', 'south-asia', 'oceania']);
+const LEFT_BOXES: readonly Box[] = [[49.8, -10.8, 60.9, 1.8], [-35.5, 11.5, -8, 41], [-8, 29.3, 4.2, 42], [5.6, 97.3, 20.5, 102.1], [-11, 95, 0.9, 141]];
+export const drivesLeft = (at: { lat: number; lon: number }): boolean => LEFT_REGIONS.has(regionOf(at)) || LEFT_BOXES.some(([s, w, n, e]) => at.lat >= s && at.lat <= n && at.lon >= w && at.lon <= e);

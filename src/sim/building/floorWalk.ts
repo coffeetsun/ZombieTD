@@ -374,7 +374,7 @@ const OPEN = 25;
 
 /**
  * The spot to stand on that is nearest to another, in the same room when there is one, or without one to the middle of
- * the largest room. It is never one that is shut in by furniture.
+ * the largest room. It is never one that is shut in by furniture, nor in an end that nobody can walk to, where there is another.
  */
 export function freeIn(plan: FloorPlan, map: WalkMap, near?: { x: number; z: number }): { x: number; z: number } {
   const chart = chartOf(map);
@@ -383,11 +383,12 @@ export function freeIn(plan: FloorPlan, map: WalkMap, near?: { x: number; z: num
   const own = near && plan.rooms.filter((r) => contains([r.ring, ...r.holes], near.x, near.z));
   const largest = plan.rooms.filter((r) => r.core === null).sort((a, b) => b.area - a.area).slice(0, 1);
   let best = { x: 0, z: 0, off: Infinity };
-  for (const [rooms, clear] of [[own ?? largest, 40], [own ?? largest, 30], [plan.rooms, 40]] as const) {
+  const isMain = (i: number): boolean => i >= 0 && chart.regionAt(i, 0) === chart.largest;
+  for (const [rooms, clear, fits] of [[own ?? largest, 40, isMain], [own ?? largest, 30, isMain], [own ?? largest, 40, open], [own ?? largest, 30, open], [plan.rooms, 40, open]] as const) {
     for (const room of rooms) {
       const goal = near ?? spotIn([room.ring, ...room.holes]) ?? { x: 0, z: 0 };
       fill(map, [room.ring, ...room.holes], (i) => {
-        if ((map.clear[i] as number) < clear || !open(i)) return;
+        if ((map.clear[i] as number) < clear || !fits(i)) return;
         const [x, z] = [map.originX + ((i % map.width) + 0.5) * map.cell, map.originZ + (Math.floor(i / map.width) + 0.5) * map.cell];
         const off = Math.hypot(goal.x - x, goal.z - z);
         if (off < best.off) best = { x, z, off };

@@ -2,6 +2,7 @@ import type { Steps } from '../../core/steps.ts';
 import type { Building } from '../place/shape.ts';
 import type { Door } from './doors.ts';
 import { type Ground, groundOf } from './room.ts';
+import { offRamp, type Ramp } from './ramp.ts';
 import type { Storey } from './storeys.ts';
 
 /**
@@ -225,7 +226,7 @@ class Mason {
   readonly cores: Core[] = [];
   private readonly storeys: readonly Storey[];
   private readonly doors: readonly Door[];
-  /** Where an engine drives in and stands: spots on its middle line. */
+  /** Where an engine drives in and stands, or cars come off a ramp: spots on the middle line. */
   private readonly drives: readonly (readonly [x: number, z: number])[];
   private readonly house: boolean;
   private readonly makes: readonly Make[];
@@ -233,11 +234,11 @@ class Mason {
 
   private readonly banned: readonly Core[];
 
-  constructor(b: Building, storeys: readonly Storey[], doors: readonly Door[], banned: readonly Core[]) {
+  constructor(b: Building, storeys: readonly Storey[], doors: readonly Door[], banned: readonly Core[], ramp: Ramp | null) {
     this.banned = banned;
     this.storeys = storeys;
     this.doors = doors;
-    this.drives = b.kind === 'police_fire' ? doors.filter((d) => d.kind === 'bay').flatMap((d) => Array.from({ length: 9 }, (_, i): [number, number] => [d.x - d.nx * i * 0.8, d.z - d.nz * i * 0.8])) : [];
+    this.drives = b.kind === 'police_fire' ? doors.filter((d) => d.kind === 'bay').flatMap((d) => Array.from({ length: 9 }, (_, i): [number, number] => [d.x - d.nx * i * 0.8, d.z - d.nz * i * 0.8])) : ramp ? offRamp(ramp) : [];
     const above = storeys.filter((s) => s.floor >= 0).length;
     this.house = b.kind === 'house' && above <= HOUSE;
     const lift = above >= LIFTS_FROM;
@@ -505,4 +506,4 @@ function middleOf(spots: readonly [number, number][], taken: readonly [number, n
 }
 
 /** `banned` are stairs that turned out to stand in the way. */
-export const placeCores = (b: Building, storeys: readonly Storey[], doors: readonly Door[], banned: readonly Core[] = []): Steps<Core[]> => new Mason(b, storeys, doors, banned).run();
+export const placeCores = (b: Building, storeys: readonly Storey[], doors: readonly Door[], banned: readonly Core[] = [], ramp: Ramp | null = null): Steps<Core[]> => new Mason(b, storeys, doors, banned, ramp).run();

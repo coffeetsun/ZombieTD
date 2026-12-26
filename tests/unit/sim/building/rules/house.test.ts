@@ -65,7 +65,7 @@ test.each(['levittown', 'marina-bay-sands'] as const)('%s: its houses are cut in
 }, 60_000);
 
 test('the most awkward house of all is given up in good time, and no part of the search holds up a frame', () => {
-  const place = placeOf('marina-bay-sands');
+  const place = placeOf('marina-bay-sands', 1, 2);
   const doors = doorsOn(place, 1);
   // No hall fits it: a score of searches comes to nothing, and it is one room at last. It took 6 to 14 seconds.
   const frame = frameOf(place, 243, 1, doors) as Frame;

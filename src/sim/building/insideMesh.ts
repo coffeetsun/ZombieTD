@@ -4,7 +4,7 @@ import type { RoomLook } from '../../content/insides.ts';
 import { insideIndex, type InsideId, leavesOf, SURFACES, tileIndex } from '../../content/surfaces.ts';
 import type { Steps } from '../../core/steps.ts';
 import { BEAM, cityColumn, column, COLUMN_LONGEST, columnTint } from '../city/columns.ts';
-import { type Brush, CUT, fillArea, fillRings, FLOOR, MeshBuilder, type MeshData, SURFACE } from '../city/mesh.ts';
+import { type Brush, CUT, fillArea, fillRings, FLOOR, MeshBuilder, type MeshData, type Point, SURFACE, TILE_METRES } from '../city/mesh.ts';
 import { corners, INNER, longOf, OUTER } from './cores.ts';
 import type { Frame } from './frame.ts';
 import type { Placed } from './furnish.ts';
@@ -12,6 +12,7 @@ import { looksOf } from './household.ts';
 import { isEntrance } from './doors.ts';
 import { frontsOf, type Leaf, leafSteps, type ShopFront, shopFronts } from './leaves.ts';
 import type { FloorPlan, InnerDoor, Room, Wall } from './plan.ts';
+import { type Ramp, RAMP, RAMP_DOOR, riseAt, spotOfRamp } from './ramp.ts';
 import type { Storey } from './storeys.ts';
 import { balconyGlass, LEAST, type Line, lineOf, type Opening, outsideOn, windowsOn } from './windows.ts';
 
@@ -385,6 +386,8 @@ export function* insideSteps(plan: FloorPlan, frame: Frame, storey: Storey, kind
     if (door.outer === null && lift === undefined && !fronts.has(door)) return;
     // A door in a round front lies over two stretches of wall but moves once.
     if (door.outer !== null && leaves.some((l) => l.outer === door.outer)) return;
+    // What a ramp comes in by stands open.
+    if (door.outer === RAMP_DOOR) return;
     const y = base + FLOOR;
     if (door.outer === null && lift === undefined) {
       // It opens into the flat.
@@ -472,6 +475,7 @@ function jointsOf(walls: readonly Wall[]): [start: number, end: number][] {
 
 function floorOf(mesh: MeshBuilder, room: Room, look: RoomLook, plan: FloorPlan, frame: Frame, y: number): void {
   if (room.ring.length < 6) return;
+  if (room.use === 'ramp' && frame.ramp) return slopeOf(mesh, frame.ramp, worn(flat(look.floor), look, 0), y);
   const rings = [room.ring, ...room.holes];
   // A stair that comes up from below comes up through a hole.
   for (const { core, down } of plan.stairs) {
@@ -487,6 +491,51 @@ function floorOf(mesh: MeshBuilder, room: Room, look: RoomLook, plan: FloorPlan,
   mesh.brush = room.use === 'lift' ? flat('lift-floor') : worn(flat(look.floor), look, 0);
   mesh.flat(filled.rings, filled.triangles, y);
 }
+
+/** The floor of a ramp: level at the street, down, and level at the deck, with what it stands on. */
+function slopeOf(mesh: MeshBuilder, r: Ramp, brush: Brush, y: number): void {
+  const half = RAMP.wide / 2;
+  // The deck lies as far below the street as the floor of the ramp's room does.
+  const highAt = (u: number): number => y * (1 - riseAt(u)) + (FLOOR + HAIR) * riseAt(u);
+  const at = (u: number, v: number, high: number): Point => {
+    const [x, z] = spotOfRamp(r, u, v);
+    return [x, high, z];
+  };
+  const lift = 0.012;
+  /** A strip on it, from one place along it and across it to another. */
+  const strip = (u0: number, v0: number, u1: number, v1: number): void => {
+    const [p, q] = [highAt(u0) + lift, highAt(u1) + lift];
+    mesh.face([at(u0, v0, p), at(u1, v0, q), at(u1, v1, q), at(u0, v1, p)], [0, 1, 0], () => [0.5, 0.5]);
+  };
+  const stations = [-RAMP_YARD, 0, RAMP.head, RAMP.run - RAMP.foot, RAMP.run];
+  for (let i = 1; i < stations.length; i++) {
+    const [a, b] = [stations[i - 1] as number, stations[i] as number];
+    const [p, q] = [highAt(a), highAt(b)];
+    // A piece of the street before it, for who comes up from below.
+    mesh.brush = brush;
+    mesh.face([at(a, -half, p), at(b, -half, q), at(b, half, q), at(a, half, p)], [0, 1, 0], (_, k) => [(k === 1 || k === 2 ? b : a) / TILE_METRES, (k < 2 ? 0 : RAMP.wide) / TILE_METRES]);
+    if (a < 0 || Math.max(p, q) <= y + 1e-6) continue;
+    mesh.brush = flat('wall-block');
+    for (const way of [1, -1]) {
+      const v = (half - 0.09) * way;
+      const [nx, nz] = [-r.dz * way, r.dx * way];
+      mesh.face([at(a, v, y), at(b, v, y), at(b, v, q), at(a, v, p)], [nx, 0, nz], (c, k) => [(k === 1 || k === 2 ? b : a) / TILE_METRES, -c[1] / TILE_METRES]);
+    }
+  }
+  // Grooves that wheels hold on to, yellow along the walls, and arrows the way down.
+  const [from, to] = [RAMP.head, RAMP.run - RAMP.foot];
+  mesh.brush = flat('wall-dark');
+  for (let u = from + 0.3; u < to - 0.2; u += 0.5) strip(u, -half + 0.45, u + 0.1, half - 0.45);
+  mesh.brush = flat('wall-yellow');
+  for (const way of [1, -1]) strip(from, way * (half - 0.4), to, way * (half - 0.26));
+  for (const u of [from + 3, to - 4.4]) {
+    strip(u, -0.09, u + 1.2, 0.09);
+    const [p, q] = [highAt(u + 1.2) + lift, highAt(u + 2.1) + lift];
+    mesh.face([at(u + 1.2, -0.34, p), at(u + 2.1, 0, q), at(u + 1.2, 0.34, p)], [0, 1, 0], () => [0.5, 0.5]);
+  }
+}
+/** Metres of street that are seen before a ramp from below. */
+const RAMP_YARD = 3;
 
 function inside(ring: readonly number[], x: number, z: number): boolean {
   let odd = false;

@@ -138,7 +138,7 @@ export function lineInCircle(pts: readonly number[], r: number): number[][] {
   return pieces;
 }
 
-function distanceToStretch(x: number, z: number, ax: number, az: number, bx: number, bz: number): number {
+export function distanceToStretch(x: number, z: number, ax: number, az: number, bx: number, bz: number): number {
   const dx = bx - ax;
   const dz = bz - az;
   const length = dx * dx + dz * dz;

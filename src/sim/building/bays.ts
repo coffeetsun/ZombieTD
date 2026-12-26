@@ -67,7 +67,9 @@ export function* deckOf(plan: FloorPlan, room: Room, map: WalkMap, cores: readon
     return true;
   };
   const gap = plan.version >= GAPS_SINCE ? COLUMN_GAP : 0;
-  const wayIn = plan.doors.find((d) => d.outer !== null && d.width > BAY.wide && (d.a === room.id || d.b === room.id));
+  // Cars come in from the street, or off the ramp.
+  const isRamp = (id: number): boolean => plan.rooms[id]?.use === 'ramp';
+  const wayIn = plan.doors.find((d) => (d.outer !== null || isRamp(d.a) || isRamp(d.b)) && d.width > BAY.wide && (d.a === room.id || d.b === room.id));
   const [u0, v0, u1, v1] = g.box;
   let best: Lay = { bays: [], lanes: [], worth: 0 };
   for (const along of [true, false]) {
@@ -141,7 +143,8 @@ export function* deckOf(plan: FloorPlan, room: Room, map: WalkMap, cores: readon
   const taken = new Set<Bay>();
   // The way up lies in a row of bays, as near to a stair as there are so many side by side.
   const first = cores[0];
-  if (bays.length >= RAMP_FROM) {
+  // Where a real one comes down from the street there is no other.
+  if (bays.length >= RAMP_FROM && !plan.rooms.some((r) => r.use === 'ramp')) {
     const runs = bays.flatMap((b): Bay[][] => {
       const run = Array.from({ length: RAMP }, (_, i) => bays.find((o) => o.row === b.row && o.nth === b.nth + i));
       return run.every((o) => o !== undefined) ? [run as Bay[]] : [];

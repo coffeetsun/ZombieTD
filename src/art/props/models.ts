@@ -1,87 +1,15 @@
 import { CAR_BODIES, type PropKind, TREE_SHAPES } from '../../content/props.ts';
-import { type SurfaceId, tileIndex } from '../../content/surfaces.ts';
 import type { Colour } from '../../core/colour.ts';
 import { createRng } from '../../core/rng.ts';
-import { type Brush, MeshBuilder, type MeshData, plain, type Point, SURFACE } from '../../sim/city/mesh.ts';
+import type { MeshData, Point } from '../../sim/city/mesh.ts';
+import { PARK, PARK_MODELS } from './parkModels.ts';
 import { CAR_AT, CARD_AT, type Region, ROOF_AT, THING_AT } from './pictures.ts';
+import { Shape, type Skin } from './shape.ts';
 
 /** Models stand on the ground at their middle and face along x. z is to their right. Metres. */
 
 /** Which of a kind's models a variant uses, and how many models there are. */
-export const MODELS: Record<PropKind, number> = { lamp: 1, tree: TREE_SHAPES.length, bush: 1, car: CAR_BODIES.length, bin: 1, bench: 1, busStop: 1, bicycle: 1, hydrant: 1, bollard: 1, vending: 1, tank: 2, acUnit: 1, vent: 1, railing: 1, plant: 1, hatch: 1, skylight: 1, duct: 1 };
-
-const WHITE: Colour = [255, 255, 255];
-
-interface Skin {
-  region?: Region;
-  tint?: Colour;
-  /** Takes the colour of the one it belongs to. */
-  painted?: boolean;
-}
-
-class Shape {
-  readonly mesh = new MeshBuilder();
-  private tile: SurfaceId;
-  private cutout: boolean;
-
-  constructor(tile: SurfaceId, cutout = false) {
-    this.tile = tile;
-    this.cutout = cutout;
-  }
-
-  use(tile: SurfaceId, cutout = false): this {
-    this.tile = tile;
-    this.cutout = cutout;
-    return this;
-  }
-
-  private brush({ tint = WHITE, painted = false }: Skin): Brush {
-    return { ...plain(tileIndex(this.tile), tint), more: [painted ? 1 : 0, 0, this.cutout ? SURFACE.cutout : SURFACE.plain, 0] };
-  }
-
-  /** Four corners, beginning at the picture's top left and going round it to the right. */
-  quad(points: readonly [Point, Point, Point, Point], toward: Point, skin: Skin = {}): this {
-    const [x, y, w, h] = skin.region ?? [0, 0, 96, 96];
-    this.mesh.brush = this.brush(skin);
-    this.mesh.face(points, toward, (_, i) => [(x + (i === 1 || i === 2 ? w : 0)) / 96, (y + (i >= 2 ? h : 0)) / 96]);
-    return this;
-  }
-
-  /** Any flat shape, with its picture laid over the box around it, seen from the side. */
-  outline(points: readonly Point[], toward: Point, uv: (p: Point) => readonly [number, number], skin: Skin = {}): this {
-    this.mesh.brush = this.brush(skin);
-    this.mesh.face(points, toward, (p) => uv(p));
-    return this;
-  }
-
-  /** A box with one skin on its sides and one on its top. */
-  box([x0, y0, z0]: Point, [x1, y1, z1]: Point, sides: Skin, top: Skin = sides, under = false): this {
-    this.quad([[x0, y1, z1], [x1, y1, z1], [x1, y0, z1], [x0, y0, z1]], [0, 0, 1], sides);
-    this.quad([[x1, y1, z0], [x0, y1, z0], [x0, y0, z0], [x1, y0, z0]], [0, 0, -1], sides);
-    this.quad([[x1, y1, z1], [x1, y1, z0], [x1, y0, z0], [x1, y0, z1]], [1, 0, 0], sides);
-    this.quad([[x0, y1, z0], [x0, y1, z1], [x0, y0, z1], [x0, y0, z0]], [-1, 0, 0], sides);
-    this.quad([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], [0, 1, 0], top);
-    if (under) this.quad([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [0, -1, 0], top);
-    return this;
-  }
-
-  /** An upright round thing with so many sides, that may narrow. */
-  round(x: number, z: number, y0: number, y1: number, r0: number, r1: number, sides: number, skin: Skin, top: Skin | null = skin): this {
-    const at = (i: number, r: number, y: number): Point => [x + r * Math.cos((i * 2 * Math.PI) / sides), y, z + r * Math.sin((i * 2 * Math.PI) / sides)];
-    for (let i = 0; i < sides; i++) {
-      const a = ((i + 0.5) * 2 * Math.PI) / sides;
-      this.quad([at(i + 1, r1, y1), at(i, r1, y1), at(i, r0, y0), at(i + 1, r0, y0)], [Math.cos(a), 0, Math.sin(a)], skin);
-    }
-    if (top) this.outline(Array.from({ length: sides }, (_, i) => at(i, r1, y1)), [0, 1, 0], () => regionMiddle(top.region), top);
-    return this;
-  }
-
-  done(): MeshData {
-    return this.mesh.done();
-  }
-}
-
-const regionMiddle = ([x, y, w, h]: Region = [0, 0, 96, 96]): [number, number] => [(x + w / 2) / 96, (y + h / 2) / 96];
+export const MODELS: Record<PropKind, number> = { lamp: 1, tree: TREE_SHAPES.length, bush: 1, car: CAR_BODIES.length, bin: 1, bench: 1, busStop: 1, bicycle: 1, hydrant: 1, bollard: 1, vending: 1, tank: 2, acUnit: 1, vent: 1, railing: 1, plant: 1, hatch: 1, skylight: 1, duct: 1, taxi: 1, taxiSign: 1, barrier: 1, booth: 1, parasol: 3, lounger: 1, carport: 1, ...PARK_MODELS };
 
 const STEEL: Skin = { region: THING_AT.steel };
 const BLACK: Skin = { region: THING_AT.black };
@@ -249,7 +177,7 @@ function bush(): MeshData {
   return s.done();
 }
 
-function car(which: number): MeshData {
+function car(which: number, forHire = false): MeshData {
   const { long, wide, high, waist, hood, boot, slope, rear } = CAR_BODIES[which] as (typeof CAR_BODIES)[number];
   const s = new Shape('car');
   const [front, back, half] = [long / 2, -long / 2, wide / 2];
@@ -295,6 +223,8 @@ function car(which: number): MeshData {
     s.quad([[x, high - 0.05, z], [x2, high - 0.05, z2], crownOf[(i + 1) % 4] as Point, crownOf[i] as Point], [0, 1, 0], paint);
   });
   s.quad(crownOf as unknown as [Point, Point, Point, Point], [0, 1, 0], paint);
+  // A sign on its roof, lit, with nothing on it.
+  if (forHire) s.use('things').box([(r0 + r1) / 2 - 0.12, high, -0.3], [(r0 + r1) / 2 + 0.12, high + 0.17, 0.3], { region: THING_AT.lens }).use('car');
   // Mirrors.
   for (const side of [1, -1]) s.box([w0 - 0.28, waist, side > 0 ? half : -half - 0.14], [w0 - 0.16, waist + 0.13, side > 0 ? half + 0.14 : -half], paint);
   return s.done();
@@ -310,6 +240,23 @@ function busStop(): MeshData {
   s.quad([[-1.4, 1.85, 0.47], [-0.85, 1.85, 0.47], [-0.85, 1.05, 0.47], [-1.4, 1.05, 0.47]], [0, 0, -1], { region: THING_AT.timetable });
   s.box([1.72, 0, -0.42], [1.78, 2.9, -0.36], STEEL);
   s.box([1.72, 2.25, -0.68], [1.78, 2.95, -0.12], { region: THING_AT.busSign });
+  return s.done();
+}
+
+/** A post with the picture of a car on a yellow board. */
+function taxiSign(): MeshData {
+  const s = new Shape('things');
+  const board: Skin = { region: THING_AT.white, tint: [226, 186, 92] };
+  s.box([-0.04, 0, -0.04], [0.04, 2.75, 0.04], STEEL);
+  s.box([-0.42, 1.95, -0.05], [0.42, 2.75, 0.05], board);
+  for (const way of [1, -1]) {
+    const z = 0.055 * way;
+    const dark = (x0: number, y0: number, x1: number, y1: number): void => void s.quad([[x0, y1, z], [x1, y1, z], [x1, y0, z], [x0, y0, z]], [0, 0, way], BLACK);
+    dark(-0.32, 2.2, 0.32, 2.36);
+    dark(-0.18, 2.36, 0.18, 2.52);
+    dark(-0.08, 2.55, 0.08, 2.61);
+    for (const x of [-0.2, 0.2]) dark(x - 0.07, 2.11, x + 0.07, 2.2);
+  }
   return s.done();
 }
 
@@ -342,6 +289,71 @@ function tank(which: number): MeshData {
   return s.done();
 }
 
+/** What lets cars down to a deck: a box with its arm up, in red and white. */
+function barrier(): MeshData {
+  const s = new Shape('things');
+  const [amber, red, white]: readonly [Skin, Skin, Skin] = [{ region: THING_AT.white, tint: [226, 170, 74] }, { region: THING_AT.white, tint: [176, 58, 50] }, { region: THING_AT.white, tint: [228, 226, 220] }];
+  s.box([-0.17, 0, -0.17], [0.17, 1.02, 0.17], amber);
+  s.quad([[-0.1, 0.92, 0.175], [0.1, 0.92, 0.175], [0.1, 0.72, 0.175], [-0.1, 0.72, 0.175]], [0, 0, 1], BLACK);
+  // It leans a little, as they do when they stand open.
+  for (let i = 0; i < 6; i++) {
+    const [y0, y1] = [0.85 + i * 0.52, 0.85 + (i + 1) * 0.52];
+    const [z0, z1] = [0.21 + i * 0.05, 0.21 + (i + 1) * 0.05];
+    const skin = i % 2 === 0 ? red : white;
+    for (const way of [1, -1]) s.quad([[-0.05, y1, z1 + 0.03 * way], [0.05, y1, z1 + 0.03 * way], [0.05, y0, z0 + 0.03 * way], [-0.05, y0, z0 + 0.03 * way]], [0, 0, way], skin);
+    for (const way of [1, -1]) s.quad([[0.05 * way, y1, z1 - 0.03], [0.05 * way, y1, z1 + 0.03], [0.05 * way, y0, z0 + 0.03], [0.05 * way, y0, z0 - 0.03]], [way, 0, 0], skin);
+  }
+  return s.done();
+}
+
+/** Where somebody sat who took the money: a hut with glass on all sides. */
+function booth(): MeshData {
+  const s = new Shape('things');
+  const wall: Skin = { region: THING_AT.white, tint: [196, 200, 196] };
+  s.box([-0.7, 0, -0.7], [0.7, 1, 0.7], wall);
+  s.box([-0.66, 1, -0.66], [0.66, 2.1, 0.66], { region: THING_AT.glass, tint: [168, 196, 206] });
+  for (const x of [-0.7, 0.6]) for (const z of [-0.7, 0.6]) s.box([x, 1, z], [x + 0.1, 2.1, z + 0.1], wall);
+  s.box([-0.85, 2.1, -0.85], [0.85, 2.26, 0.85], { region: THING_AT.steel, tint: [120, 126, 132] });
+  return s.done();
+}
+
+const CANVAS_TINTS = [[226, 222, 210], [198, 104, 90], [96, 140, 160]] as const;
+/** A round roof of cloth on a pole, with a small table under it. */
+function parasol(which: number): MeshData {
+  const s = new Shape('things');
+  const cloth: Skin = { region: THING_AT.white, tint: CANVAS_TINTS[which % 3] as [number, number, number] };
+  s.round(0, 0, 0, 2.5, 0.03, 0.03, 4, STEEL, null);
+  s.round(0, 0, 2.05, 2.55, 1.35, 0.06, 8, cloth, null);
+  s.round(0, 0, 1.93, 2.05, 1.35, 1.35, 8, { region: THING_AT.white, tint: [206, 202, 190] }, null);
+  s.round(0, 0, 0.68, 0.72, 0.4, 0.4, 6, PALE);
+  return s.done();
+}
+
+/** A long chair to lie on in the sun. */
+function lounger(): MeshData {
+  const s = new Shape('things');
+  const [wood, cloth]: readonly [Skin, Skin] = [{ region: THING_AT.slats, tint: [206, 170, 126] }, { region: THING_AT.white, tint: [232, 230, 220] }];
+  s.box([-0.95, 0.1, -0.32], [0.4, 0.3, 0.32], wood, cloth);
+  s.quad([[0.98, 0.78, -0.32], [0.98, 0.78, 0.32], [0.4, 0.31, 0.32], [0.4, 0.31, -0.32]], [-0.6, 0.8, 0], cloth);
+  s.quad([[0.98, 0.76, 0.32], [0.98, 0.76, -0.32], [0.4, 0.2, -0.32], [0.4, 0.2, 0.32]], [0.6, -0.8, 0], wood);
+  return s.done();
+}
+
+/** A roof for one car that leans out from three posts beside it. */
+function carport(): MeshData {
+  const s = new Shape('things');
+  const post: Skin = { region: THING_AT.steel, tint: [150, 154, 158] };
+  const roof: Skin = { region: THING_AT.steel, tint: [176, 190, 196] };
+  for (const x of [-2.1, 0, 2.1]) {
+    s.box([x - 0.05, 0, -0.05], [x + 0.05, 2.3, 0.05], post);
+    s.quad([[x, 2.36, 0], [x, 2.52, 2.7], [x, 2.44, 2.7], [x, 2.12, 0]], [1, 0, 0], post);
+  }
+  s.quad([[-2.5, 2.38, -0.15], [2.5, 2.38, -0.15], [2.5, 2.56, 2.8], [-2.5, 2.56, 2.8]], [0, 1, 0], roof);
+  s.quad([[-2.5, 2.33, -0.15], [2.5, 2.33, -0.15], [2.5, 2.51, 2.8], [-2.5, 2.51, 2.8]], [0, -1, 0], { ...roof, tint: [120, 128, 134] });
+  for (const [z, y] of [[-0.15, 2.33], [2.8, 2.51]] as const) s.quad([[-2.5, y + 0.06, z], [2.5, y + 0.06, z], [2.5, y - 0.02, z], [-2.5, y - 0.02, z]], [0, 0, z], post);
+  return s.done();
+}
+
 function vending(): MeshData {
   const s = new Shape('things');
   const side: Skin = { region: THING_AT.white, painted: true };
@@ -362,7 +374,9 @@ function acUnit(): MeshData {
 }
 
 function make(kind: PropKind, which: number): MeshData {
-  switch (kind) {
+  const park = PARK[kind as keyof typeof PARK];
+  if (park) return park(which);
+  switch (kind as Exclude<PropKind, keyof typeof PARK>) {
     case 'lamp':
       return lamp();
     case 'tree':
@@ -371,6 +385,20 @@ function make(kind: PropKind, which: number): MeshData {
       return bush();
     case 'car':
       return car(which);
+    case 'taxi':
+      return car(0, true);
+    case 'taxiSign':
+      return taxiSign();
+    case 'barrier':
+      return barrier();
+    case 'booth':
+      return booth();
+    case 'parasol':
+      return parasol(which);
+    case 'lounger':
+      return lounger();
+    case 'carport':
+      return carport();
     case 'busStop':
       return busStop();
     case 'bench':

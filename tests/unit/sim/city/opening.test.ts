@@ -11,13 +11,13 @@ import { fullSize, placeOf } from '../../../helpers/places.ts';
 const opening = (place: PlaceFile) =>
   function* (): Steps<unknown> {
     const fresh = { ...place };
-    const { doors } = yield* propSteps(fresh, 1);
-    yield* groundSteps(fresh);
+    const { doors, cars } = yield* propSteps(fresh, 1);
+    yield* groundSteps(fresh, cars);
     yield* buildingSteps(fresh, 200, 1, doors);
     return null;
   };
 
-test.each([['shibuya-crossing', 30], ['marina-bay-sands', 30], ['full-size', 30]] as const)('%s opens without holding up a frame for long', (name, most) => {
+test.each([['shibuya-crossing', 30], ['marina-bay-sands', 30], ['sapporo-station', 30], ['jurong-east', 30], ['full-size', 30]] as const)('%s opens without holding up a frame for long', (name, most) => {
   const place = name === 'full-size' ? fullSize() : placeOf(name);
   const { ms, at, steps } = longest(opening(place), name === 'full-size' ? 2 : 3);
   console.log(`${name}: ${steps} steps, the longest ${ms.toFixed(0)} ms (${at})`);

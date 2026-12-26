@@ -26,6 +26,8 @@ export interface Draft {
   /** From the map, its parts counted too. */
   realHeight: number | undefined;
   realFloors: number | undefined;
+  /** Floors that the map gives the outline itself, whatever its parts have. */
+  bodyFloors?: number | undefined;
   /** The shops and services inside. */
   shops: { index: number; facts: PlaceFacts; sort: Sort | null }[];
   kind: Kind | null;
@@ -34,4 +36,11 @@ export interface Draft {
   sort?: Sort;
   /** It stands in a park and has one floor. */
   low?: boolean;
+  /** Nobody has said that it is a building: a machine found the outline on a picture from the air. */
+  byMachine?: boolean;
+  /** The map says that it is lower than anybody. In metres. */
+  thin?: number | undefined;
+  roof?: Building['roof'];
+  /** Floors below ground, from the map. */
+  below?: number | undefined;
 }

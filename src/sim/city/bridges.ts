@@ -1,5 +1,7 @@
+import { contains } from '../../core/poly.ts';
 import { runAll, type Steps } from '../../core/steps.ts';
 import type { PlaceFile, Street } from '../place/shape.ts';
+import { aroundOf, aroundSteps } from './around.ts';
 
 /** How high a deck stands above the ground, in metres. */
 export const DECK = 5;
@@ -68,7 +70,8 @@ export function* deckSteps(place: PlaceFile): Steps<readonly { street: Street; l
 
 function* findDecks(place: PlaceFile): Steps<{ street: Street; line: DeckLine }[]> {
   const streets = place.streets.filter((s) => s.level === 'bridge');
-  const rails = streets.filter((s) => s.cls === 'rail').map((street) => ({ street, line: points(street).map(([x, z]): [number, number, number] => [x, DECK, z]) }));
+  // Places that know more of their railways have these from `rails.ts`.
+  const rails = streets.filter((s) => s.cls === 'rail' && place.formatVersion < 3).map((street) => ({ street, line: points(street).map(([x, z]): [number, number, number] => [x, DECK, z]) }));
   const roads = streets.filter((s) => s.cls !== 'rail');
 
   const nodes = new Map<string, number>();
@@ -96,7 +99,10 @@ function* findDecks(place: PlaceFile): Steps<{ street: Street; line: DeckLine }[
     meet[a] = (meet[a] as number) + 1;
     meet[b] = (meet[b] as number) + 1;
   }
-  const far = at.map(([x, z], i) => (meet[i] === 1 && Math.hypot(x, z) < place.radius - RIM ? 0 : Infinity));
+  // One that ends on a wide deck has arrived.
+  const decks = place.structures.filter((s) => s.cls === 'deck');
+  const far = at.map(([x, z], i) => (meet[i] === 1 && Math.hypot(x, z) < place.radius - RIM && !decks.some((s) => contains(s.rings, x, z)) ? 0 : Infinity));
+  if (place.formatVersion > 2) yield* keepIndoors(place, all, at, far);
   settle(all, (s) => {
     const [a, b] = [far[s.a] as number, far[s.b] as number];
     far[s.a] = Math.min(a, b + s.long);
@@ -121,6 +127,39 @@ function* findDecks(place: PlaceFile): Steps<{ street: Street; line: DeckLine }[
     return { street, line };
   });
   return [...lines, ...rails].filter(({ line }) => line.length > 1);
+}
+
+/** Metres beyond the end of a bridge in which a wall is looked for. */
+const AT_WALL = [0, 0.8, 1.6];
+/**
+ * A footbridge that ends at a building goes into it on its upper floor, and does not come down before the wall: as long
+ * as there is another end where people get up.
+ */
+function* keepIndoors(place: PlaceFile, all: readonly Stretch[], at: readonly (readonly [number, number])[], far: number[]): Steps<void> {
+  yield* aroundSteps(place);
+  const around = aroundOf(place);
+  const piece = at.map((_, i) => i);
+  const root = (i: number): number => {
+    let r = i;
+    while (piece[r] !== r) r = piece[r] as number;
+    piece[i] = r;
+    return r;
+  };
+  const beyond = new Map<number, [number, number]>();
+  for (const { a, b, long } of all) {
+    piece[root(a)] = root(b);
+    const [ax, az, bx, bz] = [...(at[a] as [number, number]), ...(at[b] as [number, number])];
+    beyond.set(a, [(ax - bx) / long, (az - bz) / long]);
+    beyond.set(b, [(bx - ax) / long, (bz - az) / long]);
+  }
+  const ends = far.flatMap((f, i) => (f === 0 ? [i] : []));
+  const isIndoors = (i: number): boolean => {
+    const [[x, z], [dx, dz]] = [at[i] as [number, number], beyond.get(i) ?? [0, 0]];
+    return AT_WALL.some((off) => around.roofAt(x + dx * off, z + dz * off, -1, DECK) > DECK + 1.5);
+  };
+  const indoors = new Set(ends.filter(isIndoors));
+  const open = new Set(ends.filter((i) => !indoors.has(i)).map(root));
+  for (const i of indoors) if (open.has(root(i))) far[i] = Infinity;
 }
 
 /**

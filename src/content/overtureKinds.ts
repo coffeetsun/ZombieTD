@@ -1,5 +1,7 @@
 import type { Kind } from './kinds.ts';
+import type { FenceKind, AreaUse, RoofKind, SpotKind, StreetUse } from './mapped.ts';
 import type { Sort } from './sorts.ts';
+import { MONUMENTS, NAMES } from './strings/mapNames.ts';
 import type { Trade } from './trades.ts';
 
 /** Overture Maps' words, turned into the game's. Only this file and the fetcher know them. */
@@ -182,3 +184,80 @@ export const groundClass = (cls: string): GroundClass | null => GROUND.get(cls) 
 /** Land that new places tell apart from other green. */
 const COUNTRYSIDE = kinds<'field' | 'wood'>({ field: 'farmland orchard allotments', wood: 'wood forest' });
 export const landClass = (cls: string): GroundClass | 'field' | 'wood' | null => COUNTRYSIDE.get(cls) ?? groundClass(cls);
+
+/** Land whose use says something about the buildings on it, though it is not drawn. */
+const LAND_USE = new Set('residential commercial retail industrial school kindergarten university college hospital clinic religious construction brownfield greenfield garages military theme_park marina railway beach track'.split(' '));
+/** Areas of the map's infrastructure that the game reads. */
+const STRUCTURES = new Set('bridge viaduct trestle aqueduct movable covered cantilever parking platform pier bus_station helipad'.split(' '));
+/** Whether an area of the map is worth carrying home. What land is covered with, as seen from space, comes as `cover-forest` and the like. */
+export const isWanted = (cls: string): boolean => groundClass(cls) !== null || landClass(cls) !== null || LAND_USE.has(cls) || STRUCTURES.has(cls);
+/** What of the land's cover is told apart from bare ground and town. */
+export const COVERS: ReadonlySet<string> = new Set(['forest', 'grass', 'shrub', 'crop', 'wetland', 'mangrove']);
+
+/** Small things that stand where the map says, and the tag of its source that says which kind. */
+export const MAP_THINGS: Readonly<Record<string, string | null>> = {
+  bus_stop: 'shelter', bench: null, waste_basket: null, recycling: null, street_lamp: null, fire_hydrant: null, vending_machine: 'vending', bollard: null, post_box: null, toilets: null, drinking_water: null, fountain: null, artwork: 'artwork_type',
+  picnic_table: null, shelter: null, bicycle_parking: 'capacity', parking_entrance: 'parking', lift_gate: null, traffic_signals: null, information: 'information', flagpole: null,
+};
+/** The tag that says more of an area. */
+export const AREA_KINDS: Readonly<Record<string, string>> = { parking: 'parking', pitch: 'sport', platform: 'train', track: 'sport' };
+/** What bars a way along a line. */
+export const BARRIERS: ReadonlySet<string> = new Set(['fence', 'wall', 'hedge', 'retaining_wall', 'guard_rail']);
+
+/** Who draws outlines from pictures taken from the air: a shadow or a bridge may be among them. */
+const MACHINES = /google|microsoft|zenodo/i;
+export const isByMachine = (source: string | undefined): boolean => MACHINES.test(source ?? '');
+
+/** Words of the map for what has a roof or a wall and no rooms. */
+export const NO_BUILDING: ReadonlyMap<string, 'canopy' | 'deck' | 'tank'> = kinds<'canopy' | 'deck' | 'tank'>({ canopy: 'roof carport canopy shelter', deck: 'bridge_structure', tank: 'storage_tank silo digester' });
+
+/** What a small road is for. */
+const USES = kinds<StreetUse>({ aisle: 'parking_aisle', driveway: 'driveway', link: 'link', alley: 'alley', sidewalk: 'sidewalk', crossing: 'crosswalk cycle_crossing' });
+export const streetUse = (use: string | undefined): StreetUse | null => USES.get(use ?? '') ?? null;
+
+/** How wide a street is where the map does not say, in metres: with cars going both ways, and one way. By the map's own word where that says more than the class. */
+const WIDTHS: Readonly<Record<string, readonly [both: number, one: number]>> = {
+  motorway: [14, 11], trunk: [14, 11], primary: [14, 10.5], secondary: [13, 7.5], tertiary: [8, 6.5], residential: [8, 6], unclassified: [8, 6], living_street: [5, 4.5], service: [5, 4], track: [3.5, 3.5],
+};
+const USE_WIDTHS: Readonly<Partial<Record<StreetUse, readonly [both: number, one: number]>>> = { link: [8, 5.5], aisle: [6, 4.5], driveway: [3.6, 3.2], alley: [4, 3.5] };
+export const streetWidth = (cls: string, use: StreetUse | null, oneWay: boolean): number | null => ((use && USE_WIDTHS[use]) ?? WIDTHS[cls])?.[oneWay ? 1 : 0] ?? null;
+
+/** What the map says that a building's roof is like. */
+export const roofKind = (shape: string | undefined): RoofKind | null => (shape === undefined ? null : shape === 'flat' ? 'flat' : /^(gabled|hipped|half-hipped|half_hipped|gambrel|mansard|saltbox|pyramidal)$/.test(shape) ? 'pitched' : null);
+
+/** What land and water is, more closely, by the map's word and by what it says besides. */
+const AREA_USE = kinds<AreaUse>({ park: 'park recreation_ground village_green dog_park', garden: 'garden', graves: 'cemetery grave_yard', playground: 'playground', platform: 'platform', plaza: 'plaza pedestrian', sand: 'beach', site: 'construction brownfield greenfield' });
+const SPORTS: readonly (readonly [RegExp, AreaUse])[] = [[/tennis|padel|pickleball|badminton/, 'tennis'], [/basketball|netball|volleyball|futsal|handball/, 'basketball'], [/baseball|softball|cricket/, 'baseball'], [/soccer|football|rugby|hockey|multi/, 'football']];
+export function areaUse(cls: string, kind: string | undefined): AreaUse | null {
+  if (cls === 'pitch') return SPORTS.find(([sport]) => sport.test(kind ?? ''))?.[1] ?? 'pitch';
+  if (cls === 'water') return kind === 'swimming_pool' ? 'pool' : kind === 'fountain' || kind === 'reflecting_pool' ? 'fountain' : null;
+  // One that is below ground, or a building of its own, is not a yard with cars on it.
+  if (cls === 'parking') return kind === undefined || /^(surface|street_side|lane|yes|layby|on_kerb|half_on_kerb)$/.test(kind) ? 'parking' : null;
+  return AREA_USE.get(cls) ?? null;
+}
+
+/** What covers the land where nobody has mapped it, by what is seen from space. */
+const COVER = kinds<'green' | 'field' | 'wood'>({ wood: 'cover-forest cover-mangrove', green: 'cover-grass cover-shrub cover-wetland', field: 'cover-crop' });
+export const coverClass = (cls: string): 'green' | 'field' | 'wood' | null => COVER.get(cls) ?? null;
+
+/** What a building that nobody says anything of is likely to be, by the use of the land it stands on. */
+const LAND_KIND = kinds<KindHint>({ home: 'residential', trade: 'commercial', shop: 'retail', industrial: 'industrial railway', school: 'school university college kindergarten', hospital: 'hospital clinic', public: 'religious', misc: 'garages construction', police_fire: 'military' });
+export const landKind = (cls: string): KindHint | null => LAND_KIND.get(cls) ?? null;
+
+/** What a building is by its name, for one of which the map says nothing else. */
+export function nameHint(name: string | null): { hint: KindHint; sort?: Sort } | null {
+  const found = name === null ? undefined : NAMES.find(([words]) => words.test(name));
+  return found ? { hint: found[1], ...(found[2] && { sort: found[2] }) } : null;
+}
+
+/** What stands high and has nobody in it, by its name. */
+export const isMonument = (name: string | null): boolean => name !== null && MONUMENTS.test(name);
+
+/** The map's small things, in the game's words. */
+const SPOT = kinds<SpotKind>({ busStop: 'bus_stop', bench: 'bench', bin: 'waste_basket recycling', lamp: 'street_lamp', hydrant: 'fire_hydrant', vending: 'vending_machine', bollard: 'bollard', fountain: 'fountain', statue: 'artwork', tap: 'drinking_water', toilets: 'toilets', table: 'picnic_table', shelter: 'shelter', bikes: 'bicycle_parking', barrier: 'lift_gate', signals: 'traffic_signals', board: 'information' });
+export function spotKind(cls: string, kind: string | undefined): SpotKind | null {
+  if (cls === 'parking_entrance') return kind === 'multi-storey' || kind === 'rooftop' || kind === 'surface' ? 'carsUp' : 'carsBelow';
+  if (cls === 'artwork') return kind === undefined || /sculpture|statue|installation|bust|stone/.test(kind) ? 'statue' : null;
+  return SPOT.get(cls) ?? null;
+}
+export const fenceKind = (cls: string): FenceKind => (cls === 'hedge' ? 'hedge' : cls === 'wall' || cls === 'retaining_wall' ? 'wall' : 'fence');

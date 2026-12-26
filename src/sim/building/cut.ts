@@ -490,7 +490,7 @@ function connected(make: Doors, from: number, reached: ReadonlySet<number>): boo
 }
 
 /** The spot of the outer walls that is nearest: a door may stand a few centimetres off after parts were joined. */
-function ontoWall(walls: readonly Wall[], x: number, z: number): { x: number; z: number } {
+export function ontoWall(walls: readonly Wall[], x: number, z: number): { x: number; z: number } {
   let best = { x, z, off: 0.5 };
   for (const w of walls) {
     if (!w.outer) continue;

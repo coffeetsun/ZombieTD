@@ -24,7 +24,7 @@ test.each(LARGE)('%s %i, floor %i, is cut and furnished in short steps', (landma
 }, 120_000);
 
 test('things stand around somebody long before all of a large hall is done', () => {
-  const frame = frameIn('marina-bay-sands', 174);
+  const frame = frameIn('marina-bay-sands', '961112fa-b963-481b-81aa-ba01ab73da13');
   if (!frame) throw new Error('no frame');
   const plan = runAll(planSteps(frame, 0, 1)) as FloorPlan;
   const door = frame.doors[0] as (typeof frame.doors)[number];

@@ -5,6 +5,7 @@ import { fillAll, partOf, runAll, type Steps } from '../../core/steps.ts';
 import { type Around, aroundOf, aroundSteps } from '../city/around.ts';
 import { BAY, baysAround } from '../city/facades.ts';
 import { chartSteps } from '../city/chart.ts';
+import { isRoad } from '../city/junctions.ts';
 import { seenIn } from '../city/columns.ts';
 import { type Regions, regionsOf } from '../city/regions.ts';
 import { solidsOf } from '../city/solids.ts';
@@ -13,8 +14,9 @@ import type { Building, PlaceFile } from '../place/shape.ts';
 import { stationOf } from '../place/trade.ts';
 import { groundWalls, HEADROOM, spotAlong, type Wall } from './edges.ts';
 import { groundUse, isOpen, openSteps } from './ground.ts';
+import { alongRamp, fitsRamp, RAMP } from './ramp.ts';
 import { groundOf } from './room.ts';
-import { shapesOnGround } from './storeys.ts';
+import { basementsOf, shapesOnGround } from './storeys.ts';
 
 /**
  * Where the doors of every building are. The insides are made from these, so a door that moved would open into a wall.
@@ -22,10 +24,11 @@ import { shapesOnGround } from './storeys.ts';
  * the same for ever. 2 puts more doors after those of 1: a bay where fire engines and cars go in, and a door for each
  * piece of a building that has none. 3 gives malls, stations and supermarkets a few wide ways in, in place of a door
  * for every shop inside, and opens the ground floor of some blocks of flats between columns (`ground.ts`), where the walk
- * map is open as well. A later change is a new version.
+ * map is open as well. 4 adds, after all of those, a way down for cars where there is a parking deck below (`ramp.ts`).
+ * A later change is a new version.
  */
-export type DoorsRule = 1 | 2 | 3;
-export const DOORS_RULE: DoorsRule = 3;
+export type DoorsRule = 1 | 2 | 3 | 4;
+export const DOORS_RULE: DoorsRule = 4;
 
 export interface Door {
   /** Index into the place's buildings. */
@@ -37,8 +40,8 @@ export interface Door {
   nx: number;
   nz: number;
   width: number;
-  /** `open` is no door at all but a gap between two columns. */
-  kind: 'main' | 'shop' | 'back' | 'bay' | 'open';
+  /** `open` is no door at all but a gap between two columns, and `ramp` one for cars, with a lane behind it that goes down. */
+  kind: 'main' | 'shop' | 'back' | 'bay' | 'open' | 'ramp';
   /** Index into the place's points, for the door of a shop. */
   shop: number | null;
 }
@@ -87,6 +90,14 @@ const [SHOP_HALF, CORNER_ROOM] = [4.6, 7.2];
 const [WITH_ROOM, ROOM_WALL] = [0.35, 20];
 /** Fewer gaps than this are no open ground floor. */
 const FEW_GAPS = 4;
+
+/** Square metres of the ground floor from which there may be cars below it, as `rules/below.ts` has it, and metres to the road that they come from. */
+export const DECK_FROM: Readonly<Partial<Record<Kind, number>>> = { office: 900, hotel: 900, mall: 900, flats: 2500 };
+export const RAMP_REACH = 17;
+/** Metres from a corner to the middle of a ramp that leave a room there. */
+const RAMP_CORNER = 9;
+/** The map's spot for one is no further from it than this. */
+const KNOWN_WAY = 25;
 
 /** Whether a door is one of the wide ways in, whose glass slides. A bay for lorries is as wide. */
 export const isEntrance = ({ kind, width }: Pick<Door, 'kind' | 'width'>): boolean => kind === 'main' && width > 2;
@@ -229,7 +240,65 @@ class Doorman {
       yield* this.bay((n) => !faces[n]);
     }
     if (rule > 1) yield* this.second(seed, faces, size, rule);
+    if (rule > 3) yield* this.ramp(main, seed, faces);
     return this.doors;
+  }
+
+  /**
+   * What the fourth version adds: a way down for cars to a deck below the ground floor, where a road goes past the wall
+   * and there is room for it inside. The map may know where it is. It comes last, and moves no door.
+   */
+  private *ramp(main: Found, seed: number, faces: readonly boolean[]): Steps<void> {
+    const { b, walls, place, around } = this;
+    if (basementsOf(b, seed) === 0) return;
+    const shapes = yield* shapesOnGround(b);
+    yield STOP;
+    const size = Math.max(0, ...shapes.map((s) => groundOf(s).size));
+    if (size < (DECK_FROM[b.kind] ?? Infinity)) return;
+    const known = place.spots.filter((s) => s.cls === 'carsBelow');
+    const front = spotAlong(walls[main.wall] as Wall, main.along);
+    let best: { found: Found; worth: number } | null = null;
+    for (const [wall, w] of walls.entries()) {
+      if (w.long < RAMP.wide + 6.8 || !this.open(wall)) continue;
+      const anchor = this.on[wall]?.[0];
+      const start = anchor ? ((anchor.along % BAY) + BAY) % BAY : w.long / 2 - Math.floor(w.long / 2 / BAY) * BAY;
+      for (let along = start; along < w.long; along += BAY) {
+        yield* this.rest(1);
+        if (along < RAMP.wide / 2 + 3.2 || along > w.long - RAMP.wide / 2 - 3.2 || !this.fits(wall, along, BAY, FROM_CORNER, true)) continue;
+        const spot = spotAlong(w, along);
+        const road = around.streetNear(spot.x + spot.nx, spot.z + spot.nz, RAMP_REACH, isRoad);
+        if (!road || !fitsRamp(shapes, spot)) continue;
+        const long = Math.hypot(road.x - spot.x, road.z - spot.z);
+        const ahead = ((road.x - spot.x) * spot.nx + (road.z - spot.z) * spot.nz) / long;
+        // Cars go straight in, over nothing but pavement.
+        if (road.off > 0 && (ahead < 0.94 || !this.isPavement(spot, road.off))) continue;
+        // Nobody else's door opens into the lane, or right beside it.
+        const lane = { x: spot.x, z: spot.z, dx: -spot.nx, dz: -spot.nz };
+        if (this.doors.some((d) => {
+          const [u, v] = alongRamp(lane, d.x - d.nx * 1.2, d.z - d.nz * 1.2);
+          return u > -2 && u < RAMP.run && Math.abs(v) < RAMP.wide / 2 + d.width / 2 + 0.6;
+        })) continue;
+        const mapped = Math.min(40, ...known.map((s) => Math.hypot(s.x - spot.x, s.z - spot.z)));
+        // Where the map says, else away from where people come in and from the largest street, and not where a corner is left
+        // over beside it that is too narrow for a room.
+        const worth = (40 - mapped) * 2 + Math.min(30, Math.hypot(front.x - spot.x, front.z - spot.z)) * 0.6 - (faces[wall] ? 0 : 4) - (road.street.cls === 'main' ? 9 : 0) - road.off * 0.5 - (Math.min(along, w.long - along) < RAMP_CORNER ? 14 : 0);
+        if (best === null || worth > best.worth) best = { found: { wall, along }, worth };
+      }
+    }
+    if (!best) return;
+    // Half of the malls have shops below, but for those of which the map knows the way down.
+    const { x, z } = spotAlong(walls[best.found.wall] as Wall, best.found.along);
+    if (b.kind === 'mall' && !known.some((s) => Math.hypot(s.x - x, s.z - z) < KNOWN_WAY) && createRng(seed).fork('deck', b.id).next() < 0.5) return;
+    this.put('ramp', best.found, BAY);
+  }
+
+  /** Whether nothing stands between a wall and a road so far before it. */
+  private isPavement({ x, z, nx, nz }: { x: number; z: number; nx: number; nz: number }, off: number): boolean {
+    for (let u = 0.6; u < off; u += 0.8) for (const v of [-1.6, 0, 1.6]) {
+      const [px, pz] = [x + nx * u - nz * v, z + nz * u + nx * v];
+      if (this.around.roofAt(px, pz, -1, HEADROOM) > 0 || (this.map.blocked[indexAt(this.map, px, pz)] ?? 1) !== 0) return false;
+    }
+    return true;
   }
 
   /**

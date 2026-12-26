@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Steps } from '../../core/steps.ts';
 import type { Door } from '../../sim/building/doors.ts';
 import { type BuildingRange, buildingSteps, type Chunk } from '../../sim/city/buildings.ts';
+import type { CarPlan } from '../../sim/city/cars.ts';
 import { type GroundMeshes, groundSteps } from '../../sim/city/ground.ts';
 import type { MeshData } from '../../sim/city/mesh.ts';
 import type { PlaceFile } from '../../sim/place/shape.ts';
@@ -12,7 +13,7 @@ import { FRAMES, type Pace, spread } from '../spread.ts';
 import { Rain } from '../weather.ts';
 import { Cutaway } from './cutaway.ts';
 import type { Prop } from '../../sim/city/props.ts';
-import { PropField } from './props.ts';
+import { PropField, shadowReach } from './props.ts';
 import { Signs } from './signs.ts';
 import { fewerCorners } from '../../core/poly.ts';
 import { bridgeMaterial, buildingMaterial, createLight, footMaterial, groundMaterial, landTexture, type Light, OPEN, spillMaterial, WITHOUT, type Without } from './material.ts';
@@ -55,6 +56,8 @@ const LOWEST_SUN = (8 * Math.PI) / 180;
 const SHADOW_MAP = 2048;
 /** What is around a basement. */
 const EARTH = '#171310';
+/** Metres from the person to a block from which on its balconies throw no shadows of their own: a tower has thousands of edges, and from there they are a few pixels. */
+const TRIM_SHADOWS = 45;
 /** The light of lamps in rooms by night. */
 const LAMP = new THREE.Color(0.5, 0.42, 0.33);
 
@@ -63,16 +66,16 @@ export async function buildCity(
   place: PlaceFile,
   quality: Quality,
   onProgress: (done: number, total: number) => void,
-  { seed = 1, pace = FRAMES, props = [], doors = [] }: { seed?: number; pace?: Pace; props?: readonly Prop[]; doors?: readonly Door[] } = {},
+  { seed = 1, pace = FRAMES, props = [], doors = [], cars }: { seed?: number; pace?: Pace; props?: readonly Prop[]; doors?: readonly Door[]; cars?: CarPlan } = {},
 ): Promise<City> {
-  const { ground, chunks } = await spread(citySteps(place, seed, doors), onProgress, pace);
+  const { ground, chunks } = await spread(citySteps(place, seed, doors, cars), onProgress, pace);
   return new BuiltCity(scene, place, quality, ground, chunks, props, new Set(doors.flatMap((d) => (d.kind === 'open' ? [d.building] : []))));
 }
 
 /** The ground first, then the buildings, counted as one piece of work. */
-function* citySteps(place: PlaceFile, seed: number, doors: readonly Door[]): Steps<{ ground: GroundMeshes; chunks: Chunk[] }> {
+function* citySteps(place: PlaceFile, seed: number, doors: readonly Door[], cars?: CarPlan): Steps<{ ground: GroundMeshes; chunks: Chunk[] }> {
   const total = place.ground.length + place.streets.length + place.buildings.length;
-  const ground = yield* counted(groundSteps(place), 0, total);
+  const ground = yield* counted(groundSteps(place, cars), 0, total);
   const { chunks } = yield* counted(buildingSteps(place, CHUNK, seed, doors), total - place.buildings.length, total);
   yield { done: Math.max(1, total), total: Math.max(1, total) };
   return { ground, chunks };
@@ -160,8 +163,8 @@ class BuiltCity implements City {
     this.addGround(place.radius, ground);
 
     this.cutaway = new Cutaway(place, chunks.flatMap((c) => c.ranges), open);
-    const walls = (this.walls = buildingMaterial(place.radius, this.light, this.cutaway.texture));
-    this.holed = buildingMaterial(place.radius, this.light, this.cutaway.texture, this.open);
+    const walls = (this.walls = buildingMaterial(place.radius, this.light, this.cutaway.texture, this.person));
+    this.holed = buildingMaterial(place.radius, this.light, this.cutaway.texture, this.person, this.open);
     chunks.forEach((c, n) => c.ranges.forEach((r) => this.chunkOf.set(r.building, n)));
     const feet = footMaterial();
     const shine = spillMaterial(this.light);
@@ -367,7 +370,9 @@ class BuiltCity implements City {
       const off = Math.hypot(Math.max(box[0] - x, 0, x - box[2]), Math.max(box[1] - z, 0, z - box[3]));
       mesh.visible = off < draw + away;
       for (const strip of flat) strip.visible = off < near * 1.5 && away < near * 1.5;
-      if (trim) trim.visible = off < near - away * 0.4 && away < near * 0.85;
+      if (!trim) continue;
+      trim.visible = off < near - away * 0.4 && away < near * 0.85;
+      trim.castShadow = off < TRIM_SHADOWS;
     }
     this.field.update(x, z, away);
     this.signs.update(x, z, away);
@@ -376,7 +381,7 @@ class BuiltCity implements City {
 
   /** The shadows cover what is looked at closely. Further out they cover more, and are coarser. */
   private placeSun(x: number, z: number, away: number): void {
-    const half = Math.min(700, Math.max(45, away * 1.6));
+    const half = shadowReach(away);
     const { shadow } = this.sun;
     const box = shadow.camera;
     // A little at a time, or the edges of shadows would crawl with every step and zoom.

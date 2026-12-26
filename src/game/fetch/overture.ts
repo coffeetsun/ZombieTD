@@ -1,11 +1,13 @@
 import { VectorTile, type VectorTileFeature } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { PMTiles, type RangeResponse, type Source } from 'pmtiles';
-import { groundClass, placeFacts } from '../../content/overtureKinds.ts';
+import { AREA_KINDS, BARRIERS, COVERS, isByMachine, isWanted, MAP_THINGS, placeFacts } from '../../content/overtureKinds.ts';
 import { type LatLon, type TileAt, tilesCovering, tileToLatLon, toMetres } from '../../core/geo.ts';
 import { err, ok, type Result } from '../../core/result.ts';
 import type { RawFeatures } from '../../sim/place/raw.ts';
 import { type Fetcher, type FetchFailure, type FetchOptions, type Theme, THEMES } from '../../sim/place/source.ts';
+import { locate, partOfLine } from './locate.ts';
+import { type BridgeLine, type ReadRoad, settleLevels } from './settle.ts';
 import { clipLine, clipPolygon, isInside, isWhole, linesOf, polygonsOf, type Pt, ribbon, spaced, stretch } from './tileGeometry.ts';
 
 /** Reads one neighbourhood out of Overture Maps' public tiles, by ranged requests. */
@@ -25,7 +27,7 @@ class Offline extends Error {}
 
 type LonLat = [number, number];
 type RawBuilding = RawFeatures['buildings'][number];
-type RawRoad = RawFeatures['roads'][number];
+type RawRoad = ReadRoad;
 
 /** Newest first. */
 async function releases(fetcher: Fetcher): Promise<string[]> {
@@ -96,7 +98,30 @@ class Tile {
 
 const numberOf = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 const textOf = (v: unknown): string | undefined => (typeof v === 'string' && v !== '' ? v : undefined);
-const isBelow = (f: VectorTileFeature): boolean => (numberOf(f.properties.level) ?? 0) < 0;
+const levelOf = (f: VectorTileFeature): number => numberOf(f.properties.level) ?? 0;
+const isBelow = (f: VectorTileFeature): boolean => levelOf(f) < 0;
+/** What the map's own source says of a thing, tag by tag. */
+function tagsOf(f: VectorTileFeature): Record<string, unknown> {
+  try {
+    const tags: unknown = JSON.parse(String(f.properties.source_tags ?? '{}'));
+    return typeof tags === 'object' && tags !== null ? (tags as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+/** Classes of which a level below 0 is believed without more. */
+const MAY_BE_BURIED = new Set(['', 'train_station', 'transportation', 'roof', 'shelter', 'parking', 'service', 'bunker']);
+/**
+ * Whether a building lies below ground. Its level alone does not say so: that is only which of the things over each
+ * other it is, and towers and stations have one below 0 because a way goes over a part of them.
+ */
+function isBuried(f: VectorTileFeature): boolean {
+  const { is_underground, num_floors, height, class: cls, subtype } = f.properties;
+  if (is_underground === true) return true;
+  if (!isBelow(f)) return false;
+  const word = textOf(cls) ?? textOf(subtype) ?? '';
+  return MAY_BE_BURIED.has(word) && (word === 'roof' || word === 'shelter' || (numberOf(num_floors) ?? 0) < 2) && (numberOf(height) ?? 0) < 6;
+}
 const POINT = 1;
 const LINE = 2;
 const POLYGON = 3;
@@ -111,7 +136,7 @@ function buildingsIn(tiles: readonly Tile[]): RawBuilding[] {
     for (const tile of tiles) {
       for (const f of tile.features(layer)) {
         const p = f.properties;
-        if (f.type !== POLYGON || p.is_underground === true || isBelow(f)) continue;
+        if (f.type !== POLYGON || isBuried(f)) continue;
         const id = String(p.id);
         const before = found.get(id);
         if (before?.whole) continue;
@@ -129,6 +154,10 @@ function buildingsIn(tiles: readonly Tile[]): RawBuilding[] {
             name: textOf(p['@name']),
             partOf: layer === 'building_part' ? String(p.building_id) : undefined,
             cutByTile: !whole,
+            ...(isByMachine(textOf(p['@geometry_source'])) && p.class === undefined && p.subtype === undefined && { byMachine: true }),
+            ...(levelOf(f) !== 0 && { tier: levelOf(f) }),
+            ...(textOf(p.roof_shape) && { roof: textOf(p.roof_shape) }),
+            ...((numberOf(p.num_floors_underground) ?? 0) > 0 && { below: numberOf(p.num_floors_underground) }),
           }),
         );
         found.set(id, { whole, pieces: whole ? pieces : [...(before?.pieces ?? []), ...pieces] });
@@ -143,107 +172,221 @@ interface Rule {
   value?: unknown;
   values?: string[];
   between?: [number, number];
+  access_type?: string;
+  when?: { heading?: string; mode?: string[]; using?: string[]; recognized?: string[]; vehicle?: unknown };
 }
 
 function rulesOf(text: unknown): Rule[] {
   if (typeof text !== 'string') return [];
   try {
     const rules: unknown = JSON.parse(text);
-    return Array.isArray(rules) ? rules.map((r: Rule) => (Array.isArray(r.between) ? r : { value: r.value, ...(r.values && { values: r.values }) })) : [];
+    return Array.isArray(rules) ? rules.map((r: Rule) => (Array.isArray(r.between) ? r : { ...r, between: undefined }) as Rule) : [];
   } catch {
     return [];
   }
 }
 
 type Level = RawRoad['level'] | 'hidden';
+type Holds = (rule: Rule) => boolean;
 
 /** What a road is where these marks hold. Indoor, unfinished and buried ways are not shown, but a tunnel has mouths. */
-function levelFrom(holds: (rule: Rule) => boolean, flags: readonly Rule[], levels: readonly Rule[]): Level {
+function levelFrom(holds: Holds, flags: readonly Rule[], levels: readonly Rule[]): Level {
   const is = (word: string): boolean => flags.some((r) => r.values?.includes(word) && holds(r));
   if (is('is_indoor') || is('is_under_construction')) return 'hidden';
   if (is('is_tunnel')) return 'tunnel';
-  if (levels.some((r) => typeof r.value === 'number' && r.value < 0 && holds(r))) return 'hidden';
+  // Rails that lie below everything are in a cutting or under the ground, and a bridge is a bridge however low the map puts it.
+  if (!is('is_bridge') && levels.some((r) => typeof r.value === 'number' && r.value < 0 && holds(r))) return 'hidden';
   return is('is_bridge') ? 'bridge' : 'ground';
+}
+
+/** Which way cars go, where only one is allowed to all of them. */
+function oneWayFrom(holds: Holds, access: readonly Rule[]): 1 | -1 | undefined {
+  const barred = access.find((r) => r.access_type === 'denied' && r.when?.heading && !r.when.mode && !r.when.using && !r.when.vehicle && holds(r));
+  return barred ? (barred.when?.heading === 'backward' ? 1 : -1) : undefined;
 }
 
 /** The share of a road above which a mark, or the lack of one, is taken to hold for all of it. */
 const MOST = 0.75;
+/** A railway on a viaduct does not come down and go up again within so many metres: what the map calls a tunnel there is a stretch that is built over. */
+const BUILT_OVER = 150;
+
+/** What a tile holds of a road or railway, and which fractions of the whole that is, or null while nobody can tell. All of it may reach over the tile's edge. */
+interface Piece {
+  tile: Tile;
+  line: Pt[];
+  extent: number;
+  between: [number, number] | null;
+}
 
 function roadsIn(tiles: readonly Tile[]): RawRoad[] {
   const roads: RawRoad[] = [];
+  /** Where roads touch each other, on one plane for all tiles. */
+  const joints = new Map<string, Pt>();
+  const worldOf = ({ at }: Tile, extent: number, [x, y]: Pt): Pt => [at.x * extent + x, at.y * extent + y];
+  const segments = new Map<string, { f: VectorTileFeature; pieces: Piece[] }>();
+  let nameless = 0;
   for (const tile of tiles) {
+    for (const f of tile.features('connector')) {
+      const [spot] = linesOf(f)[0] ?? [];
+      if (spot) joints.set(String(f.properties.id), worldOf(tile, f.extent, spot));
+    }
     for (const f of tile.features('segment')) {
-      const p = f.properties;
-      if (f.type !== LINE || p.subtype === 'water') continue;
-      const flags = [...rulesOf(p.road_flags), ...rulesOf(p.rail_flags)];
-      const levels = rulesOf(p.level_rules);
-      const width = numberOf(rulesOf(p.width_rules).find((r) => !r.between)?.value);
-      const add = (line: Pt[], level: Level): void => {
-        if (level === 'hidden' || (p.class === 'subway' && level !== 'bridge')) return;
-        for (const piece of clipLine(line, f.extent)) {
-          roads.push({ pts: tile.lonLat(piece, f.extent), cls: String(p.class), subtype: textOf(p.subtype), width, level });
+      if (f.type !== LINE || f.properties.subtype === 'water') continue;
+      const id = String(f.properties.id ?? `? ${nameless++}`);
+      const own = segments.get(id) ?? { f, pieces: [] };
+      segments.set(id, own);
+      const [only, ...more] = linesOf(f);
+      if (only && more.length === 0 && isWhole(f)) own.pieces.push({ tile, line: only, extent: f.extent, between: [0, 1] });
+      else for (const line of linesOf(f)) for (const piece of clipLine(line, f.extent)) own.pieces.push({ tile, line: piece, extent: f.extent, between: null });
+    }
+  }
+  for (const { f, pieces } of segments.values()) {
+    const p = f.properties;
+    const flags = [...rulesOf(p.road_flags), ...rulesOf(p.rail_flags)];
+    const levels = rulesOf(p.level_rules);
+    const uses = rulesOf(p.subclass_rules);
+    const access = rulesOf(p.access_restrictions);
+    const width = numberOf(rulesOf(p.width_rules).find((r) => !r.between)?.value);
+    const partial = [...flags, ...levels, ...uses].filter((r) => r.between);
+    const isRail = p.subtype === 'rail';
+    const add = ({ tile, extent }: Piece, line: Pt[], level: Level, holds: Holds, mostly?: 'tunnel'): void => {
+      const mine = flags.filter(holds);
+      const gone = mine.some((r) => r.values?.includes('is_abandoned'));
+      // A railway below ground is a tunnel whether or not the map says so; one that nobody knows the height of is asked about later.
+      if (level === 'hidden' || (p.class === 'subway' && level !== 'bridge' && level !== 'unknown') || (gone && level !== 'bridge')) return;
+      const tier = numberOf(levels.find((r) => holds(r) && numberOf(r.value) !== undefined)?.value);
+      const use = textOf(uses.find(holds)?.value) ?? (uses.length === 0 ? textOf(p.subclass) : undefined) ?? (mine.some((r) => r.values?.includes('is_link')) ? 'link' : undefined);
+      const oneWay = isRail ? undefined : oneWayFrom(holds, access);
+      for (const part of clipLine(line, extent)) roads.push({ pts: tile.lonLat(part, extent), cls: String(p.class), subtype: textOf(p.subtype), width, level, ...(tier && { tier }), ...(use && { use }), ...(oneWay && { oneWay }), ...(gone && { bare: true }), ...(mostly && { mostly }) });
+    };
+    if (partial.length === 0) {
+      for (const piece of pieces) add(piece, piece.line, levelFrom(() => true, flags, levels), () => true);
+      continue;
+    }
+    const unknown = pieces.filter((q) => !q.between);
+    if (unknown.length > 0) {
+      const world = (q: Piece): Pt[] => q.line.map((pt) => worldOf(q.tile, q.extent, pt));
+      const whole = pieces.find((q) => q.between);
+      // Which part of the road a piece is follows from where other roads touch it: the map says how far along those are.
+      const spots = connectorsOf(p.connectors).flatMap(({ id, at }) => {
+        const spot = joints.get(id);
+        return spot ? [{ at, spot }] : [];
+      });
+      const found = whole ? unknown.map((q) => partOfLine(world(whole), world(q))) : locate(unknown.map(world), spots);
+      unknown.forEach((q, i) => (q.between = found[i] ?? null));
+    }
+    for (const piece of pieces) {
+      if (piece.between) {
+        const [from, to] = piece.between;
+        const long = lengthOf(piece.line) * piece.tile.metre * (4096 / piece.extent);
+        const holdsAt = (at: number): Holds => (r) => !r.between || (r.between[0] <= at && at <= r.between[1]);
+        const cuts = [...new Set([0, 1, ...partial.flatMap((r) => r.between ?? []).map((at) => (at - from) / (to - from)).filter((t) => t > 0 && t < 1)])].sort((a, b) => a - b);
+        const stretches = cuts.slice(1).map((end, i) => {
+          const begin = cuts[i] as number;
+          const holds = holdsAt(from + ((begin + end) / 2) * (to - from));
+          return { begin, end, holds, level: levelFrom(holds, flags, levels) };
+        });
+        if (isRail) {
+          for (let i = 0; i < stretches.length; i++) {
+            if (stretches[i]?.level !== 'bridge') continue;
+            const next = stretches.findIndex((o, k) => k > i && o.level === 'bridge');
+            if (next < 0 || ((stretches[next] as (typeof stretches)[number]).begin - (stretches[i] as (typeof stretches)[number]).end) * long > BUILT_OVER) continue;
+            for (const o of stretches.slice(i + 1, next)) o.level = 'bridge';
+          }
         }
-      };
-      const lines = linesOf(f);
-      const partial = [...flags, ...levels].filter((r) => r.between);
-      const [only] = lines;
-      if (partial.length === 0) {
-        const level = levelFrom(() => true, flags, levels);
-        for (const line of lines) add(line, level);
-      } else if (lines.length === 1 && only !== undefined && isWhole(f)) {
-        const cuts = [...new Set([0, 1, ...partial.flatMap((r) => r.between ?? [])])].sort((a, b) => a - b);
-        for (let i = 1; i < cuts.length; i++) {
-          const [from, to] = [cuts[i - 1] as number, cuts[i] as number];
-          const middle = (from + to) / 2;
-          add(stretch(only, from, to), levelFrom((r) => !r.between || (r.between[0] <= middle && middle <= r.between[1]), flags, levels));
-        }
+        for (const { begin, end, holds, level } of stretches) add(piece, begin === 0 && end === 1 ? piece.line : stretch(piece.line, begin, end), level, holds);
       } else {
-        // This tile holds a piece of the road, and cannot tell which. Marks for nearly all of it hold; for a good part, nobody knows.
+        // This tile holds a piece of the road, and nobody can tell which. Marks for nearly all of it hold; for a good part, nobody knows.
         const long = (r: Rule): number => (r.between ? r.between[1] - r.between[0] : 1);
-        const level = levelFrom((r) => long(r) >= MOST, flags, levels);
+        const share = (r: Rule): number => flags.filter((o) => o.values?.join() === r.values?.join()).reduce((sum, o) => sum + long(o), 0);
+        const holds: Holds = (r) => (r.values ? share(r) : long(r)) >= MOST;
+        const level = levelFrom(holds, flags, levels);
         const unsure = level === 'ground' && partial.reduce((sum, r) => sum + long(r), 0) > 1 - MOST;
-        for (const line of lines) add(line, unsure ? 'unknown' : level);
+        const part = (word: string): number => flags.filter((r) => r.values?.includes(word)).reduce((sum, r) => sum + long(r), 0);
+        const mostly = unsure && part('is_tunnel') > Math.max(0.25, 1 - part('is_tunnel') - part('is_bridge')) ? 'tunnel' : undefined;
+        add(piece, piece.line, unsure ? 'unknown' : level, holds, mostly);
       }
     }
   }
   return roads;
 }
 
+const lengthOf = (line: readonly Pt[]): number => line.slice(1).reduce((sum, [x, y], i) => sum + Math.hypot(x - (line[i] as Pt)[0], y - (line[i] as Pt)[1]), 0);
+
+/** Where other roads touch this one, as fractions of its length. */
+function connectorsOf(text: unknown): { id: string; at: number }[] {
+  if (typeof text !== 'string') return [];
+  try {
+    const list: unknown = JSON.parse(text);
+    return Array.isArray(list) ? list.flatMap((c: { connector_id?: unknown; at?: unknown }) => (typeof c.at === 'number' ? [{ id: String(c.connector_id), at: c.at }] : [])) : [];
+  } catch {
+    return [];
+  }
+}
+
 /** Metres, for rivers mapped as a line. Smaller ditches are left out. */
 const RIVERS: Record<string, number> = { river: 10, canal: 7, stream: 2.5 };
 const TREES_APART = 8;
 
-function landIn(tiles: readonly Tile[]): { areas: RawFeatures['areas']; trees: RawFeatures['points'] } {
-  const areas: RawFeatures['areas'] = [];
-  const trees: RawFeatures['points'] = [];
+interface Land {
+  areas: RawFeatures['areas'];
+  trees: RawFeatures['points'];
+  things: NonNullable<RawFeatures['things']>;
+  barriers: NonNullable<RawFeatures['barriers']>;
+  bridges: BridgeLine[];
+}
+
+/** Metres that the platform of a tram is wide where it is mapped as a line. */
+const PLATFORM = 3;
+
+function landIn(tiles: readonly Tile[]): Land {
+  const out: Land = { areas: [], trees: [], things: [], barriers: [], bridges: [] };
   for (const tile of tiles) {
-    const addArea = (rings: Pt[][], extent: number, cls: string): void => {
+    const addArea = (rings: Pt[][], extent: number, cls: string, more: { kind?: string | undefined; tier?: number } = {}): void => {
       const cut = clipPolygon(rings, extent);
-      if (cut !== null) areas.push({ rings: cut.map((ring) => tile.lonLat(ring, extent)), cls });
+      if (cut !== null) out.areas.push({ rings: cut.map((ring) => tile.lonLat(ring, extent)), cls, ...(more.kind && { kind: more.kind }), ...(more.tier && { tier: more.tier }) });
     };
+    // What the land is covered with is known to ten metres, and lies under all that somebody has mapped.
+    for (const f of tile.features('land_cover')) {
+      const cover = String(f.properties.subtype);
+      if (f.type === POLYGON && COVERS.has(cover)) for (const rings of polygonsOf(f)) addArea(rings, f.extent, `cover-${cover}`);
+    }
     for (const layer of ['land', 'land_use', 'infrastructure', 'water']) {
       for (const f of tile.features(layer)) {
-        if (isBelow(f)) continue;
         const cls = String(f.properties.class);
+        const thing = layer === 'infrastructure' && f.type === POINT ? MAP_THINGS[cls] : undefined;
+        if (isBelow(f)) continue;
+        const kindBy = (tag: string | null | undefined): string | undefined => (tag ? textOf(tagsOf(f)[tag]) : undefined);
+        if (thing !== undefined) {
+          const [spot] = linesOf(f)[0] ?? [];
+          const [at] = spot && isInside(spot, f.extent) ? tile.lonLat([spot], f.extent) : [];
+          const kind = kindBy(thing);
+          if (at) out.things.push({ lon: at[0], lat: at[1], cls, ...(kind && { kind }) });
+          continue;
+        }
         if (f.type === POLYGON) {
-          if (layer === 'water') for (const rings of polygonsOf(f)) addArea(rings, f.extent, 'water');
-          else if (groundClass(cls) !== null) for (const rings of polygonsOf(f)) addArea(rings, f.extent, cls);
+          if (layer === 'water') for (const rings of polygonsOf(f)) addArea(rings, f.extent, 'water', { kind: cls === 'water' ? undefined : cls });
+          else if (isWanted(cls)) for (const rings of polygonsOf(f)) addArea(rings, f.extent, cls, { kind: kindBy(AREA_KINDS[cls]), tier: levelOf(f) });
           continue;
         }
         const river = layer === 'water' ? RIVERS[cls] : undefined;
         const isTree = layer === 'land' && ((f.type === POINT && cls === 'tree') || (f.type === LINE && cls === 'tree_row'));
-        for (const line of river === undefined && !isTree ? [] : linesOf(f)) {
+        for (const line of linesOf(f)) {
           if (river !== undefined && f.type === LINE) {
             for (const ring of ribbon(line, river / tile.metre)) addArea([ring], f.extent, 'water');
           } else if (isTree) {
             const spots = f.type === POINT ? line : spaced(line, TREES_APART / tile.metre);
-            for (const [lon, lat] of tile.lonLat(spots.filter((s) => isInside(s, f.extent)), f.extent)) trees.push({ lon, lat, cls: 'tree' });
+            for (const [lon, lat] of tile.lonLat(spots.filter((s) => isInside(s, f.extent)), f.extent)) out.trees.push({ lon, lat, cls: 'tree' });
+          } else if (layer === 'infrastructure' && f.type === LINE) {
+            if (cls === 'platform') for (const ring of ribbon(line, PLATFORM / tile.metre)) addArea([ring], f.extent, cls, { tier: levelOf(f) });
+            else if (f.properties.subtype === 'bridge') for (const piece of clipLine(line, f.extent)) out.bridges.push({ pts: tile.lonLat(piece, f.extent), tier: levelOf(f) });
+            else if (BARRIERS.has(cls)) for (const piece of clipLine(line, f.extent)) out.barriers.push({ pts: tile.lonLat(piece, f.extent), cls });
           }
         }
       }
     }
   }
-  return { areas, trees };
+  return out;
 }
 
 function shopsIn(tiles: readonly Tile[]): RawFeatures['points'] {
@@ -286,8 +429,8 @@ function addTheme(theme: Theme, tiles: readonly Tile[], so: Partial<RawFeatures>
   }
   if (theme === 'transportation') return { ...so, roads: roadsIn(tiles).filter((r) => near(r.pts)) };
   if (theme === 'base') {
-    const { areas, trees } = landIn(tiles);
-    return { ...so, areas: areas.filter((a) => near(a.rings[0] ?? [])), points: trees.filter(nearPoint) };
+    const { areas, trees, things, barriers, bridges } = landIn(tiles);
+    return { ...so, ...(so.roads && { roads: settleLevels(so.roads, bridges, centre) }), areas: areas.filter((a) => near(a.rings[0] ?? [])), points: trees.filter(nearPoint), things: things.filter(nearPoint), barriers: barriers.filter((b) => near(b.pts)) };
   }
   return { ...so, points: [...(so.points ?? []), ...shopsIn(tiles).filter(nearPoint)] };
 }

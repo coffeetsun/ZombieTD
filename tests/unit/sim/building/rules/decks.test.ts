@@ -82,7 +82,7 @@ test('bays have numbers that nobody has twice', () => {
 });
 
 test('whoever drives in passes a booth, and the way in is on a lane', () => {
-  const frame = frameIn('marina-bay-sands', 70) as Frame;
+  const frame = frameIn('marina-bay-sands', '77a197a7-becc-48db-bd3b-2553ac7ec927') as Frame;
   const full = fullOn(frame, 0);
   sound(full, frame);
   const bay = frame.doors.find((d) => d.kind === 'bay');

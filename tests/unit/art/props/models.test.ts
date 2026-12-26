@@ -5,6 +5,9 @@ import { vertices } from '../../../helpers/mesh.ts';
 
 const sizeOf = (points: readonly (readonly number[])[], k: number): number => Math.max(...points.map((p) => p[k] ?? 0)) - Math.min(...points.map((p) => p[k] ?? 0));
 
+/** Of these a dozen are drawn at most. */
+const FEW: ReadonlySet<string> = new Set(['busStop', 'slide', 'climber', 'fountain']);
+
 test('every model stands on the ground, is sound and is light enough to be drawn hundreds of times', () => {
   for (const kind of PROP_KINDS) {
     for (const mesh of modelsOf(kind)) {
@@ -12,7 +15,7 @@ test('every model stands on the ground, is sound and is light enough to be drawn
       expect(Math.min(...all.map((p) => p[1])), kind).toBeGreaterThanOrEqual(-0.16);
       expect(Math.min(...all.map((p) => p[1])), kind).toBeLessThan(0.13);
       expect([...mesh.positions, ...mesh.normals, ...mesh.uvs].every(Number.isFinite), kind).toBe(true);
-      expect(mesh.indexes.length / 3, kind).toBeLessThanOrEqual(kind === 'busStop' ? 130 : 100);
+      expect(mesh.indexes.length / 3, kind).toBeLessThanOrEqual(FEW.has(kind) ? 145 : 100);
       for (const v of mesh.uvs) expect(v >= -0.001 && v <= 1.001, kind).toBe(true);
     }
   }

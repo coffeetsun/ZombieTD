@@ -30,7 +30,8 @@ export function* below(frame: Frame, storey: Storey, rng: Rng, whole: Rng): Step
   const plant = (share: number, least: number, most: number): Side => ({ rooms: [['boiler-room', Math.min(most, Math.max(least, area * share))]], near: 'far' });
   // Where the map has shops below there are shops, and else by luck; every floor under those is for cars.
   const shops = frame.kind === 'mall' && floor === -1 && ((frame.tenants.floors.get(floor)?.length ?? 0) > 0 || whole.fork('below').next() < 0.5);
-  const cars = frame.kind === 'parking' || (area > CARS_FROM && DRIVEN_TO.has(frame.kind) && !shops) || (area > CARS_UNDER_FLATS && frame.kind === 'flats');
+  // Since step 10 there is a deck only where cars have a way down to it.
+  const cars = frame.kind === 'parking' || frame.ramp ? true : frame.ramp === null ? false : (area > CARS_FROM && DRIVEN_TO.has(frame.kind) && !shops) || (area > CARS_UNDER_FLATS && frame.kind === 'flats');
   if (cars) return yield* decks(frame, storey, rng, whole, RULE, [plant(0.03, 14, 80), { rooms: [['stock', Math.min(40, area * 0.02)]], near: 'far' }]);
   if (own) return yield* own(frame, storey, rng, whole);
   return yield* hallFloor(frame, storey, { rule: RULE, ...programmeOf(frame, area, plant), let: new Set() }, whole.fork('sides', floor));

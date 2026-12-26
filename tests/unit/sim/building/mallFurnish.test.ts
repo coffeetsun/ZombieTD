@@ -45,7 +45,7 @@ describe.each(Object.entries(HOUSES))('%s', (_, [ring, floors, seeds]) => {
 });
 
 test('a food court is furnished on a floor with a practice as well', () => {
-  const f = frameIn('shibuya-crossing', 66) as Frame;
+  const f = frameIn('shibuya-crossing', '6e6ecba1-6019-4310-beea-21226ded85a0') as Frame;
   const both = f.storeys.map(({ floor }) => planOn(f, floor, 1)).filter((p) => all(p, 'food-court').length > 0 && all(p, 'hospital').length > 0);
   expect(both.length).toBeGreaterThan(0);
   for (const plan of both) {

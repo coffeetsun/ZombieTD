@@ -57,7 +57,7 @@ describe('trees', () => {
 
 describe('parked cars', () => {
   test('some have their lights on, the same ones each time, and most have not', () => {
-    const cars = propsOf('shibuya-crossing').filter((p) => p.kind === 'car');
+    const cars = propsOf('levittown').filter((p) => p.kind === 'car');
     const lit = cars.filter(hasLights);
     expect(cars.length).toBeGreaterThan(80);
     expect(lit.length / cars.length).toBeGreaterThan(0.04);

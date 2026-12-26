@@ -56,7 +56,7 @@ describe.each(LANDMARKS)('%s', (name) => {
     for (const d of doors) if (there.has(d.building) && d.kind !== 'open') expect(bays.some((b) => near(b, d)), `${d.kind} of ${d.building} at ${d.x}, ${d.z}`).toBe(true);
     for (const b of bays) {
       expect(doors.some((d) => near(b, d)), `${b.tile} on ${b.building} at ${b.x}, ${b.z}`).toBe(true);
-      expect(b.tile).toMatch(/door|shut|single/);
+      expect(b.tile).toMatch(/door|shut|single|ramp-gate/);
     }
   });
 

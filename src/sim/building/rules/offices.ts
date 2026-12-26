@@ -1,6 +1,6 @@
 import { FIRMS, firmOfRoom, type FirmType, TURNS } from '../../../content/firms.ts';
 import { OFFICE_FLOORS } from '../../../content/wings.ts';
-import { type Seg, segsOf, sizeOf } from '../../../core/planar.ts';
+import { type Seg, segsOf, type Shape, sizeOf } from '../../../core/planar.ts';
 import type { Rng } from '../../../core/rng.ts';
 import type { Steps } from '../../../core/steps.ts';
 import { at } from '../cores.ts';
@@ -30,6 +30,16 @@ const [LEAST, STORE] = [20, 36];
 const LANDING_TO = 520;
 /** Square metres for each firm of a floor. */
 const EACH = 340;
+
+/** Square metres up to which a tower beside a larger one has space for its stair and nobody else. */
+const SHAFT = 110;
+
+/** The same floor where that cannot be walked: a tower as narrow as its stair is all landing. Null where there is none. */
+export function* plainOffices(frame: Frame, storey: Storey, whole: Rng): Steps<FloorPlan | null> {
+  const isShaft = (s: Shape): boolean => sizeOf(s) <= SHAFT;
+  if (storey.floor <= 0 || storey.shapes.every(isShaft) || !storey.shapes.some(isShaft)) return null;
+  return yield* above(frame, storey, whole, new Set(), isShaft);
+}
 
 /** Offices: a lobby on the ground floor, and floors of different firms over it. */
 export function* offices(frame: Frame, storey: Storey, _: Rng, whole: Rng): Steps<FloorPlan> {
@@ -62,8 +72,8 @@ function firmsOf(frame: Frame, storey: Storey, whole: Rng, count: number, size: 
 
 const isLanding = (r: Room | undefined): boolean => r?.use === 'corridor' || r?.use === 'core';
 
-/** `open` are firms that nothing is cut off from. */
-function* above(frame: Frame, storey: Storey, whole: Rng, open: ReadonlySet<number> = new Set()): Steps<FloorPlan> {
+/** `open` are firms that nothing is cut off from, `isLobby` says which pieces of the floor nobody lets. */
+function* above(frame: Frame, storey: Storey, whole: Rng, open: ReadonlySet<number> = new Set(), isLobby: (s: Shape) => boolean = () => false): Steps<FloorPlan> {
   const rng = whole.fork('floor', storey.floor);
   const cores = coresOn(frame, storey.floor);
   const panes = panesFor({ ...frame, storeys: [storey] }, storey);
@@ -79,6 +89,10 @@ function* above(frame: Frame, storey: Storey, whole: Rng, open: ReadonlySet<numb
   const shapes = [...storey.shapes].sort((a, b) => sizeOf(b) - sizeOf(a));
   for (const [n, shape] of shapes.entries()) {
     const g = groundOf(shape);
+    if (isLobby(shape)) {
+      ways.push({ ground: g, at: () => true });
+      continue;
+    }
     const own = cores.filter((c) => g.has(...at(c, c.land / 2, 0)));
     const wanted = Math.max(1, Math.round((Math.max(count, tenants.length + 1) * g.size) / storey.area));
     const cut = yield* divide(shape, own, wanted, rng.fork('divide', n), { from: wanted === 1 && own.length === 1 ? LANDING_TO : undefined, most: 14 });
@@ -151,7 +165,7 @@ function* above(frame: Frame, storey: Storey, whole: Rng, open: ReadonlySet<numb
     const i = parts.findIndex((p) => p.ground.has(x, z));
     return i < 0 || open.has(i) ? [] : [i];
   });
-  return shut.length > 0 ? yield* above(frame, storey, whole, new Set([...open, ...shut])) : plan;
+  return shut.length > 0 ? yield* above(frame, storey, whole, new Set([...open, ...shut]), isLobby) : plan;
 }
 
 const partOf = ({ plot, rects }: Suite, index: number): Part => ({

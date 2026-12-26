@@ -141,7 +141,7 @@ test('bathrooms are mostly shut, other doors stand as somebody left them, and li
 
 test('no leaf is in the way of anything on a floor of each landmark', () => {
   for (const [name, building, floor] of [['shibuya-crossing', 194, 1], ['sapporo-station', 18, 2], ['levittown', 15, 0]] as const) {
-    const place = placeOf(name);
+    const place = placeOf(name, 1, 2);
     const frame = frameOf(place, building, 1, doorsOn(place, 1)) as Frame;
     const { plan, placed, leaves } = full(frame, floor, 1);
     expect(leaves.length).toBeGreaterThan(name === 'levittown' ? 1 : 20);
@@ -151,7 +151,7 @@ test('no leaf is in the way of anything on a floor of each landmark', () => {
 
 test('nobody’s front door meets another, on real floors with other seeds', () => {
   for (const [name, building, floor, seed] of [['bowdoin-square', 80, 2, 2], ['sapporo-station', 18, 2, 3], ['shibuya-crossing', 194, 1, 2], ['shibuya-crossing', 9, 2, 3]] as const) {
-    const place = placeOf(name, seed);
+    const place = placeOf(name, seed, 2);
     const frame = frameOf(place, building, seed, doorsOn(place, seed)) as Frame;
     const { plan, placed } = full(frame, floor, seed);
     expect(drawnFlaws(plan, frame, seed, placed), `${name} ${building}/${floor}`).toEqual([]);
@@ -161,7 +161,7 @@ test('nobody’s front door meets another, on real floors with other seeds', () 
 test('a flat over a shop has a front door', () => {
   let homes = 0;
   for (const [building, floor] of [[45, 2], [57, 1]] as const) {
-    const place = placeOf('shibuya-crossing', 3);
+    const place = placeOf('shibuya-crossing', 3, 2);
     const frame = frameOf(place, building, 3, doorsOn(place, 3)) as Frame;
     const { plan, placed } = full(frame, floor, 3);
     const storey = frame.storeys.find((s) => s.floor === floor) as Frame['storeys'][number];

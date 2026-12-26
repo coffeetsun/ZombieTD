@@ -1,0 +1,101 @@
+{
+ "bowdoin-square, way 1": "ec09e6e77e53",
+ "bowdoin-square, way 2": "b53fa127bc3e",
+ "digbeth, way 1": "104ab4ed6d56",
+ "digbeth, way 1, doors 2": {
+  "doors": "a6edcc516473",
+  "props": "9df83f6daa63",
+  "walk": "ce0a63782629",
+  "ground": "747633bfdfbc",
+  "land": "0fa0ea0f3be9",
+  "buildings": "ce990655a0b3",
+  "signs": "da10c4eef1ec",
+  "howMany": 4160
+ },
+ "digbeth, way 2": "e40b99b6b1e8",
+ "harvard-yard, way 1": "9827cc986664",
+ "harvard-yard, way 2": "7fc167315eb7",
+ "kansas-crossroads, way 2": "a3e567c7b156",
+ "lalibela, way 1": "09a25d7d923a",
+ "lalibela, way 2": "d2627f1c3840",
+ "lalibela, way 2, doors 3": {
+  "doors": "55c4e0ebeddc",
+  "props": "981198bb8682",
+  "walk": "4d4ec2d97686",
+  "ground": "c88d4df7c8e3",
+  "land": "0564a61ccd1f",
+  "buildings": "fee519a57878",
+  "signs": "78eaf459353c",
+  "howMany": 2458
+ },
+ "levittown, way 1": "646132b3a359",
+ "levittown, way 2": "666699981e83",
+ "levittown, way 2, doors 3": {
+  "doors": "ccce49f1db3d",
+  "props": "85d157950bae",
+  "walk": "e138df9e35a4",
+  "ground": "de2c4938d6e0",
+  "land": "81b8b42759ba",
+  "buildings": "fce35f84ec23",
+  "signs": "1ba9ab407860",
+  "howMany": 2808
+ },
+ "marina-bay-sands, way 1": "16bd3193a232",
+ "marina-bay-sands, way 2": "efdc29c0b851",
+ "sapporo-station, way 1": "f3d4a3cc02fc",
+ "sapporo-station, way 2": "fc7e6ef0191e",
+ "sapporo-station, way 2, doors 3": {
+  "doors": "0769ce933003",
+  "props": "c2adce71b9e2",
+  "walk": "d6410ae4e388",
+  "ground": "fb5e67b2b21c",
+  "land": "430df6b09da3",
+  "buildings": "df9ae119e0dd",
+  "signs": "d558170ed789",
+  "howMany": 4774
+ },
+ "shibuya-crossing, way 1": "ef97a3abde1f",
+ "shibuya-crossing, way 1, doors 1": {
+  "doors": "f1b7c4706d8b",
+  "props": "72d943c624ee",
+  "walk": "130e4e8b7082",
+  "ground": "bc96278efaaa",
+  "land": "256141855475",
+  "buildings": "e88535b96fa4",
+  "signs": "4597d28d5d25",
+  "howMany": 5438
+ },
+ "shibuya-crossing, way 2": "381db6a9128e",
+ "shibuya-crossing, way 2, doors 3": {
+  "doors": "6443228908bc",
+  "props": "8e4d18f2e89c",
+  "walk": "82a3873393db",
+  "ground": "bc96278efaaa",
+  "land": "45f00b30ffbe",
+  "buildings": "d4af21f20af1",
+  "signs": "96275aaa08cc",
+  "howMany": 5241
+ },
+ "toa-payoh, way 1": "9e34878fce75",
+ "toa-payoh, way 1, doors 2": {
+  "doors": "faf07555b11e",
+  "props": "38c3692c8f28",
+  "walk": "120a118fc1d6",
+  "ground": "0e99250418c4",
+  "land": "4e84d6a0a29d",
+  "buildings": "54e06b2fb7a4",
+  "signs": "b27768f36ccf",
+  "howMany": 3322
+ },
+ "toa-payoh, way 2": "7c7cb70fd537",
+ "toa-payoh, way 2, doors 3": {
+  "doors": "d3cd85df4af7",
+  "props": "cd5afd0035b5",
+  "walk": "b35eb7e6a21d",
+  "ground": "be6d238282a0",
+  "land": "0e297069f8c6",
+  "buildings": "b470accc7e57",
+  "signs": "80d24fee34c3",
+  "howMany": 3903
+ }
+}

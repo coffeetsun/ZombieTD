@@ -1,6 +1,11 @@
 /** What stands in the streets and on the roofs. */
-export const PROP_KINDS = ['lamp', 'tree', 'bush', 'car', 'bin', 'bench', 'busStop', 'bicycle', 'hydrant', 'bollard', 'vending', 'tank', 'acUnit', 'vent', 'railing', 'plant', 'hatch', 'skylight', 'duct'] as const;
+export const PROP_KINDS = ['lamp', 'tree', 'bush', 'car', 'bin', 'bench', 'busStop', 'bicycle', 'hydrant', 'bollard', 'vending', 'tank', 'acUnit', 'vent', 'railing', 'plant', 'hatch', 'skylight', 'duct', 'flowers', 'swing', 'slide', 'climber', 'seesaw', 'spring', 'bars', 'stepper', 'table', 'parkLamp', 'goal', 'hoop', 'net', 'fountain', 'statue', 'grave', 'hedge', 'stoneWall', 'tap', 'taxi', 'taxiSign', 'barrier', 'booth', 'parasol', 'lounger', 'carport'] as const;
 export type PropKind = (typeof PROP_KINDS)[number];
+
+/** Half of how long and wide those things are that are no round spot, in metres. Whoever stands on the ground goes around that box. */
+export const BOXES: Readonly<Partial<Record<PropKind, readonly [halfLong: number, halfWide: number]>>> = {
+  swing: [1.7, 0.7], slide: [1.7, 0.45], climber: [1.5, 1.5], seesaw: [1.4, 0.25], bars: [1.3, 0.12], stepper: [0.6, 0.4], table: [0.9, 0.8], goal: [1.5, 0.5], net: [6.2, 0.06], statue: [0.6, 0.6], grave: [0.35, 0.12], hedge: [1, 0.35], stoneWall: [1, 0.15], flowers: [0.6, 0.35], booth: [0.75, 0.75], carport: [2.2, 0.06],
+};
 
 /** Shapes of trees. A tree's variant is the place of its shape in this list, and as many again for a small one. Add at the end. */
 export const TREE_SHAPES = ['round', 'needle', 'broad', 'column', 'spreading', 'twin', 'palm'] as const;

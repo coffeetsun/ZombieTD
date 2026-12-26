@@ -7,7 +7,7 @@ const [PER_WAY, AT_LEAST] = [180, 1.5];
 /** Somebody who stands this long at a stretch, in seconds, is stopped by something. The largest floors need nearly so long to be made. */
 const STUCK = 25;
 
-for (const name of [...LANDMARKS, 'lalibela', 'toa-payoh'] as readonly Landmark[]) {
+for (const name of [...LANDMARKS, 'lalibela', 'toa-payoh', 'jurong-east'] as readonly Landmark[]) {
   test(`${name}: in and out of twenty buildings by the real way`, async ({ page }) => {
     test.setTimeout(900_000);
     const trips = tripsIn(name);

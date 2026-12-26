@@ -144,14 +144,20 @@ export class Filling {
       const off = new Set(cut);
       // What shuts them is in the first of them that one comes to, or right before it: first goes what stands there by itself, then the glass at the ends of its gates, then its ranks and gates as well.
       const first = new Set(plan.doors.flatMap((d) => (d.outer !== null ? (off.has(d.a) ? [d.a] : []) : off.has(d.a) !== off.has(d.b) ? [off.has(d.a) ? d.a : d.b] : [])));
-      const near = new Set(tries < 3 && first.size > 0 ? first : tries < 4 ? cut : plan.doors.flatMap((d) => (off.has(d.a) || off.has(d.b) ? [d.a, d.b] : [])));
-      out.placed = tries > 4 ? [] : out.placed.filter((p) => !near.has(p.room) || (tries < 2 && laid.has(p) && (tries === 0 || pieceOf(p.piece).is !== 'wall')));
+      const doors = plan.doors.filter((d) => off.has(d.a) || off.has(d.b));
+      const near = new Set(tries < 3 && first.size > 0 ? first : tries < 4 ? cut : doors.flatMap((d) => [d.a, d.b]));
+      // It was not in them, so they have it back, and the hall in front of them loses what is near their doors before all of it is emptied.
+      if (tries === 4) out.placed = this.placed.filter((p) => !doors.some((d) => (d.a === p.room || d.b === p.room) && Math.hypot(d.x - p.x, d.z - p.z) < (off.has(p.room) ? INSIDE_DOORS : BEFORE_DOORS)));
+      else out.placed = tries > 5 ? [] : out.placed.filter((p) => !near.has(p.room) || (tries < 2 && laid.has(p) && (tries === 0 || pieceOf(p.piece).is !== 'wall')));
       yield STOP;
       out.map = walkAround(this.bare, out.placed.flatMap((p) => (stops(pieceOf(p.piece), p.y) ? [quadOf(p, pieceOf(p.piece))] : [])));
       yield STOP;
     }
   }
 }
+
+/** Metres before the doors of rooms that cannot be reached, and behind them, within which things are taken away first. */
+const [BEFORE_DOORS, INSIDE_DOORS] = [9, 1.5];
 
 const offOf = ({ box: [x0, z0, x1, z1] }: Work, x: number, z: number): number => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
 

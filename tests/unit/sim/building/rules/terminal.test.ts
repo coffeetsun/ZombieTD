@@ -24,8 +24,8 @@ const only = (plan: FloorPlan, use: string): Room => {
   return room;
 };
 /** Gates and fences across a way from the hall into what lies beyond, for every such way. */
-function gatesAcross({ plan, placed }: Full, hall: string, glass = true): void {
-  const ways = plan.doors.filter((d) => d.outer === null && [d.a, d.b].some((r) => plan.rooms[r]?.use === hall) && [d.a, d.b].some((r) => plan.rooms[r]?.use === 'paid-hall'));
+function gatesAcross({ plan, placed }: Full, hall: string, glass = true, least = 0): void {
+  const ways = plan.doors.filter((d) => d.outer === null && d.width > least && [d.a, d.b].some((r) => plan.rooms[r]?.use === hall) && [d.a, d.b].some((r) => plan.rooms[r]?.use === 'paid-hall'));
   expect(ways.length).toBeGreaterThan(0);
   for (const d of ways) {
     const off = placed.filter((p) => p.piece === 'gate-ticket').flatMap((p) => {
@@ -87,17 +87,19 @@ test('small stations have what fits: a way into the ground, a hall with bays, a 
 });
 
 test('shops of a station are who the map says, and stand before the gates or behind them', () => {
-  for (const nth of [44, 239]) {
-    const frame = frameIn('shibuya-crossing', nth) as Frame;
+  const [neck, narrow] = ['4bde4bdb-06f2-424c-bf26-beba7c3197a1', '3c3460b5-e59a-4084-b6d0-032094cc1b51'];
+  for (const id of [neck, narrow]) {
+    const frame = frameIn('shibuya-crossing', id) as Frame;
     const full = fullOn(frame, 0);
     // The first one ends in a neck of four metres with a stair in it: nobody gets behind that.
-    sound(full, frame, nth === 44 ? 20 : 6);
-    gatesAcross(full, 'station-hall', false);
+    sound(full, frame, id === neck ? 20 : 6);
+    // Nor are there gates at the narrow door in that neck: nobody could pass them.
+    gatesAcross(full, 'station-hall', false, id === neck ? 1 : 0);
     // They have no door to the street, and stand open to the hall.
     expect(frame.tenants.doors.size).toBe(0);
     const trades = (frame.tenants.floors.get(0) ?? []).map((t) => t.trade);
     // The second is seven metres wide and has room for three.
-    const count = nth === 239 ? 3 : trades.length;
+    const count = id === narrow ? 3 : trades.length;
     expect(trades.length).toBeGreaterThan(2);
     expect(trades.filter((t) => full.plan.rooms.some((r) => r.use === t)).length).toBeGreaterThan(count * 0.75);
     expect(full.plan.rooms.filter((r) => trades.includes(r.use as (typeof trades)[number])).length).toBeGreaterThan(count * 0.75);
@@ -105,7 +107,7 @@ test('shops of a station are who the map says, and stand before the gates or beh
 });
 
 test('over the hall of a large station are shops along concourses, and the points of the map that have no door', () => {
-  const frame = frameIn('shibuya-crossing', 252) as Frame;
+  const frame = frameIn('shibuya-crossing', '3458f359-af55-4257-886b-ee3f829c1542') as Frame;
   const up = fullOn(frame, 1);
   expect(up.plan.rule).toBe('mall');
   expect(planFlaws(up.plan, frame)).toEqual([]);

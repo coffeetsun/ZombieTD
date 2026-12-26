@@ -1,16 +1,27 @@
-import { CAR_BODIES, CAR_COLOURS, type PropKind, TREE_SHAPES } from '../../content/props.ts';
-import { area, centroid, contains, distanceToRing } from '../../core/poly.ts';
+import { BOXES, CAR_BODIES, CAR_COLOURS, type PropKind, TREE_SHAPES } from '../../content/props.ts';
+import { area, centroid, contains, distanceToRing, distanceToStretch } from '../../core/poly.ts';
+import { BEGINS, carports, fullness } from '../../content/parking.ts';
+import { regionOf } from '../../content/regions.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
 import { copyAll, partOf, runAll, type Steps } from '../../core/steps.ts';
 import { type Door, DOORS_RULE, type DoorsRule, doorSteps, outsideOf } from '../building/doors.ts';
-import type { Building, PlaceFile, Street } from '../place/shape.ts';
+import type { Building, Ground, PlaceFile, Street } from '../place/shape.ts';
 import { type Around, aroundOf, aroundSteps } from './around.ts';
+import { deckLines } from './bridges.ts';
+import { type CarPlan, carSteps } from './cars.ts';
 import { crossingSteps, KERB, PAVEMENT_WIDTH } from './ground.ts';
+import { isForSomething } from './groundUses.ts';
+import { isPark, parkThings } from './parkThings.ts';
 import { isRoad, junctionSteps } from './junctions.ts';
 import { landSteps } from './landUse.ts';
 import { type Chart, chartSteps, PASSES } from './chart.ts';
 import { netSteps } from './path.ts';
+import { railsOf, TRACK_HALF } from './rails.ts';
 import { solidsOf } from './solids.ts';
+import type { DropOff } from './dropOffs.ts';
+import { boxOf as boxAround } from './structures.ts';
+import { pitchedOf } from './buildings.ts';
+import { isOnTerrace, onTerrace, type Terrace, terraceOf } from './terrace.ts';
 import { stairSpot } from './trim.ts';
 import { countryRoads, countrySteps } from './country.ts';
 import { openSteps } from '../building/ground.ts';
@@ -42,6 +53,8 @@ const LAMP_EVERY = { main: 30, street: 35 } as const;
 const LAMP_OFF = 0.4;
 const TREE_AREA = 60;
 const TREES = 400;
+/** Trees in all parks together. */
+const PARK_TREES = 1500;
 /** The same in a wood. */
 const [WOOD_AREA, WOOD_TREES] = [30, 900];
 const FROM_EDGE = 2;
@@ -82,8 +95,12 @@ export function footprintOf({ kind, x, z, turn, blocks }: Prop): [number, number
   return [[0, 0], [hl, hw], [hl, -hw], [-hl, hw], [-hl, -hw], [hl, 0], [-hl, 0]].map(([u, v]) => [x + (u as number) * c - (v as number) * s, z + (u as number) * s + (v as number) * c]);
 }
 
-const halfOf = (kind: PropKind, blocks: number): [number, number] => {
-  if (kind === 'car') return [CAR.long / 2, CAR.wide / 2];
+const isCar = ({ kind }: { kind: PropKind }): boolean => kind === 'car' || kind === 'taxi';
+
+const halfOf = (kind: PropKind, blocks: number): readonly [number, number] => {
+  const own = BOXES[kind];
+  if (own) return own;
+  if (isCar({ kind })) return [CAR.long / 2, CAR.wide / 2];
   if (kind === 'railing') return [RAILING / 2, 0.04];
   if (kind === 'busStop') return [1.5, 0.6];
   if (kind === 'bench' || kind === 'bicycle') return [0.8, 0.25];
@@ -93,7 +110,7 @@ const halfOf = (kind: PropKind, blocks: number): [number, number] => {
 
 const blockOf = (p: Prop): Block => {
   const { x, z, turn } = p;
-  if (p.kind === 'car' || p.kind === 'railing' || p.kind === 'busStop' || p.kind === 'vending') {
+  if (isCar(p) || p.kind === 'railing' || p.kind === 'busStop' || p.kind === 'vending' || BOXES[p.kind]) {
     const [halfLong, halfWide] = halfOf(p.kind, p.blocks);
     return { x, z, turn, halfLong, halfWide, round: 0 };
   }
@@ -104,26 +121,36 @@ const blockOf = (p: Prop): Block => {
 const DOORWAY = 1.5;
 
 /** The doors, everything that stands about, and the map of where a person can walk with all of it there. */
-export function* propSteps(place: PlaceFile, seed: number, rule: DoorsRule = DOORS_RULE): Steps<{ props: Prop[]; map: WalkMap; doors: Door[] }> {
+export interface Furnished {
+  props: Prop[];
+  map: WalkMap;
+  doors: Door[];
+  /** Where cars may stand, for whoever paints it. */
+  cars: CarPlan;
+}
+
+/** `hour` is when the cars were left. */
+export function* propSteps(place: PlaceFile, seed: number, rule: DoorsRule = DOORS_RULE, hour = BEGINS): Steps<Furnished> {
   const map = yield* walkSteps(place, yield* openSteps(place, seed, rule));
   const doors = yield* doorSteps(place, seed, map, rule);
   const total = place.streets.length + place.buildings.length;
   yield { done: 0, total };
   yield* partOf(aroundSteps(place), { done: 0, total });
   yield* partOf(countrySteps(place), { done: 0, total });
-  const maker = new Maker(place, seed, { done: total, total });
+  const cars = yield* partOf(carSteps(place, doors), { done: 0, total });
+  const maker = new Maker(place, seed, { done: total, total }, cars, hour);
   yield* maker.doorsAt(doors);
-  for (const make of [maker.stops, maker.lamps, maker.cars, maker.treesOnMap, maker.streetTrees, maker.greens, maker.lawns, maker.pavements, maker.banks, maker.roofs]) {
+  for (const make of [maker.stops, maker.parks, maker.lamps, maker.cars, maker.treesOnMap, maker.streetTrees, maker.greens, maker.lawns, maker.pavements, maker.banks, maker.roofs]) {
     yield* make.call(maker);
     yield { done: total, total };
   }
   const props = yield* keepOpen(map, maker.props, doors, total);
   // Whoever looks for a way needs it, and it takes too long to be made in the middle of play.
   yield* partOf(netSteps(map), { done: total, total });
-  return { props, map, doors };
+  return { props, map, doors, cars };
 }
 
-export const propsAndMap = (place: PlaceFile, seed: number, rule: DoorsRule = DOORS_RULE): { props: Prop[]; map: WalkMap; doors: Door[] } => runAll(propSteps(place, seed, rule));
+export const propsAndMap = (place: PlaceFile, seed: number, rule: DoorsRule = DOORS_RULE, hour = BEGINS): Furnished => runAll(propSteps(place, seed, rule, hour));
 
 export const placeProps = (place: PlaceFile, seed: number): Prop[] => propsAndMap(place, seed).props;
 
@@ -153,9 +180,12 @@ class Maker {
   private readonly around: Around;
   private readonly rng: Rng;
   private readonly roads: { s: Street; i: number }[];
-  private readonly water: { rings: number[][]; box: readonly [number, number, number, number] }[];
+  private readonly water: { rings: number[][]; box: readonly [number, number, number, number]; pond: boolean }[];
   /** Things already there, by squares of 4 m. */
   private readonly taken = new Map<string, Prop[]>();
+
+  /** Grounds of a park that are for something. */
+  private readonly laidOut: { rings: number[][]; box: readonly [number, number, number, number] }[];
 
   /** Doors by squares of 4 m, each in all the squares its doorway may touch. */
   private readonly doorways = new Map<string, Door[]>();
@@ -164,7 +194,11 @@ class Maker {
   private readonly now: { done: number; total: number };
   private count = 0;
 
-  constructor(place: PlaceFile, seed: number, now: { done: number; total: number }) {
+  private readonly plan: CarPlan;
+  private readonly hour: number;
+
+  constructor(place: PlaceFile, seed: number, now: { done: number; total: number }, plan: CarPlan, hour: number) {
+    [this.plan, this.hour] = [plan, hour];
     this.now = now;
     this.place = place;
     this.seed = seed;
@@ -173,7 +207,10 @@ class Maker {
     // Along a road through open country nothing stands and nobody parks.
     const country = countryRoads(place);
     this.roads = place.streets.flatMap((s, i) => (isRoad(s) && !country.has(s) ? [{ s, i }] : []));
-    this.water = place.ground.filter((g) => g.cls === 'water').map((g) => ({ rings: g.rings, box: boxOf(g.rings[0] ?? []) }));
+    if (place.formatVersion >= 3) this.layOver();
+    this.laidOut = place.ground.filter((g) => isForSomething(g) || g.use === 'plaza' || g.use === 'graves' || g.use === 'pond').map(({ rings }) => ({ rings, box: boxAround(rings[0] ?? []) }));
+    this.overhead = place.structures.map((s) => ({ rings: s.rings, box: boxAround(s.rings[0] ?? []) }));
+    this.water = place.ground.filter((g) => g.cls === 'water').map((g) => ({ rings: g.rings, box: boxOf(g.rings[0] ?? []), pond: g.use === 'pond' }));
   }
 
   /** Nothing is put in front of these. */
@@ -194,6 +231,35 @@ class Maker {
     if (++this.count % every === 0) yield this.now;
   }
 
+  /** The roofs and decks that people walk under: nothing tall grows through one. */
+  private readonly overhead: { rings: number[][]; box: readonly [number, number, number, number] }[];
+
+  private isCovered(x: number, z: number, room: number): boolean {
+    return this.overhead.some(({ rings, box }) => x > box[0] - room && x < box[2] + room && z > box[1] - room && z < box[3] + room && (contains(rings, x, z) || (rings[0] !== undefined && distanceToRing(rings[0], x, z) < room)));
+  }
+
+  /** Stretches of viaducts and bridges, by squares of 16 m. */
+  private readonly over = new Map<string, { ax: number; az: number; bx: number; bz: number; half: number }[]>();
+
+  private layOver(): void {
+    const lines = [...railsOf(this.place).map(({ line }) => ({ line, half: TRACK_HALF })), ...deckLines(this.place).map(({ line, street }) => ({ line, half: street.width / 2 }))];
+    for (const { line, half } of lines) {
+      line.slice(1).forEach(([bx, by, bz], i) => {
+        const [ax, ay, az] = line[i] as (typeof line)[number];
+        if (Math.max(ay, by) < 0.3) return;
+        for (let cx = Math.floor((Math.min(ax, bx) - half - 3) / 16); cx <= Math.floor((Math.max(ax, bx) + half + 3) / 16); cx++) for (let cz = Math.floor((Math.min(az, bz) - half - 3) / 16); cz <= Math.floor((Math.max(az, bz) + half + 3) / 16); cz++) {
+          const list = this.over.get(`${cx},${cz}`);
+          if (list) list.push({ ax, az, bx, bz, half });
+          else this.over.set(`${cx},${cz}`, [{ ax, az, bx, bz, half }]);
+        }
+      });
+    }
+  }
+
+  private isUnderWay(x: number, z: number, room: number): boolean {
+    return (this.over.get(`${Math.floor(x / 16)},${Math.floor(z / 16)}`) ?? []).some(({ ax, az, bx, bz, half }) => distanceToStretch(x, z, ax, az, bx, bz) < half + room);
+  }
+
   private wet(x: number, z: number): boolean {
     return this.water.some(({ rings, box }) => x > box[0] && x < box[2] && z > box[1] && z < box[3] && contains(rings, x, z));
   }
@@ -206,9 +272,15 @@ class Maker {
     });
   }
 
-  /** Whether a thing may stand there. `own` is the road a car is parked on. */
-  private fits(p: Prop, own?: Street): boolean {
+  /** Whether a thing may stand there. `own` is the road a car is parked on. Of bays it is known that no two lie in each other. */
+  private fits(p: Prop, own?: Street, inBay = false): boolean {
     if (Math.hypot(p.x, p.z) > this.place.radius - 1) return false;
+    if (!inBay && this.isDriven(p.x, p.z)) return false;
+    if (p.kind === 'tree' || p.kind === 'lamp') {
+      const room = p.kind === 'tree' ? 2.2 : 0.6;
+      if (this.overhead.length > 0 && this.isCovered(p.x, p.z, room)) return false;
+      if (this.isUnderWay(p.x, p.z, room)) return false;
+    }
     for (const [x, z] of footprintOf(p)) {
       if (this.inDoorway(x, z)) return false;
       if (this.around.roofAt(x, z, -1, 3) > 0) return false;
@@ -217,14 +289,15 @@ class Maker {
       if (road && road.off < (own ? 0.8 : 0.02)) return false;
       const rail = this.around.streetNear(x, z, 0.5, (s) => s.cls === 'rail');
       if (rail) return false;
+      if (p.blocks > 0 && this.around.streetNear(x, z, -0.1, (s) => s.use === 'path')) return false;
     }
-    const reach = p.kind === 'car' ? 2.6 : p.kind === 'busStop' ? 1.9 : Math.max(p.blocks, 0.35) + 0.35;
+    const reach = isCar(p) ? 2.6 : p.kind === 'busStop' ? 1.9 : Math.max(p.blocks, 0.35) + 0.35;
     const [cx, cz] = [Math.floor(p.x / 4), Math.floor(p.z / 4)];
     for (let i = -2; i <= 2; i++) {
       for (let j = -2; j <= 2; j++) {
         for (const o of this.taken.get(`${cx + i},${cz + j}`) ?? []) {
-          if (p.kind === 'railing' && o.kind === 'railing') continue;
-          const room = o.kind === 'car' && p.kind === 'car' ? 4.9 : o.kind === 'car' ? 2.6 : o.kind === 'busStop' ? 1.9 : Math.max(o.blocks, 0.35);
+          if ((p.kind === 'railing' && o.kind === 'railing') || (inBay && isCar(o))) continue;
+          const room = o.kind === 'car' && p.kind === 'car' ? 4.9 : isCar(o) ? 2.6 : o.kind === 'busStop' ? 1.9 : Math.max(o.blocks, 0.35);
           if (Math.hypot(o.x - p.x, o.z - p.z) < reach + (p.kind === 'car' && o.kind === 'car' ? 0 : room) && !(p.kind === 'car' && o.kind === 'car' && sideBySide(p, o))) return false;
         }
       }
@@ -270,7 +343,13 @@ class Maker {
     }
   }
 
+  *parks(): Steps<void> {
+    const { place, around, now } = this;
+    yield* parkThings({ place, around, now, rng: this.rng.fork('parks'), put: (p) => this.put(p), keep: (p) => this.keep(p) });
+  }
+
   *stops(): Steps<void> {
+    if (yield* this.mappedStops()) return;
     let left = BUS_STOP_EVERY / 3;
     for (const { s } of this.roads) {
       yield* this.pause(1);
@@ -286,7 +365,24 @@ class Maker {
     }
   }
 
+  /** Where the map has bus stops they are the only ones: at the kerb of the road beside them. */
+  private *mappedStops(): Steps<boolean> {
+    const spots = this.place.spots.filter((s) => s.cls === 'busStop');
+    for (const { x, z } of spots) {
+      yield* this.pause(4);
+      const road = this.around.streetNear(x, z, 12, isRoad);
+      if (!road) continue;
+      const { street, dx, dz } = road;
+      const side = (x - road.x) * -dz + (z - road.z) * dx > 0 ? 1 : -1;
+      const off = (street.width / 2 + 1.15) * side;
+      // A few steps along, if something is in the way.
+      for (const go of [0, 2, -2, 4, -4]) if (this.put({ kind: 'busStop', x: road.x - dz * off + dx * go, z: road.z + dx * off + dz * go, y: 0, turn: Math.atan2(dz * side, dx * side), variant: 0, blocks: 0.6 })) break;
+    }
+    return spots.length > 0;
+  }
+
   *cars(): Steps<void> {
+    if (this.place.formatVersion > 2) return yield* this.parked();
     const busy = new Spots((yield* partOf(junctionSteps(this.place), this.now)).filter((j) => j.arms.length > 2), FROM_JUNCTION);
     const crossings = new Spots(yield* partOf(crossingSteps(this.place), this.now), FROM_CROSSING);
     yield this.now;
@@ -312,7 +408,98 @@ class Maker {
     }
   }
 
+  /** Whether cars go over that spot: drives, and the bays before large doors. */
+  private isDriven(x: number, z: number): boolean {
+    return this.plan.drives.some(({ pts, width }) => Math.abs((pts[0] as number) - x) < 40 && Math.abs((pts[1] as number) - z) < 40 && distanceToStretch(x, z, pts[0] as number, pts[1] as number, pts[2] as number, pts[3] as number) < width / 2 + 0.2)
+      || this.plan.dropOffs.some((d) => {
+        const [u, v] = [(x - d.x) * d.dx + (z - d.z) * d.dz, (x - d.x) * d.nx + (z - d.z) * d.nz];
+        return Math.abs(u) < d.long / 2 && v > -0.5 && v < d.deep + 0.15;
+      });
+  }
+
+  /** Whether that is a lawn, and no path, bed, court or square. Before step 10 nobody asked. */
+  private isLawn(x: number, z: number): boolean {
+    if (this.place.formatVersion < 3) return true;
+    return !this.around.streetNear(x, z, 0.55, (s) => !isRoad(s) && s.cls !== 'rail') && !this.laidOut.some(({ rings, box }) => x > box[0] - 1 && x < box[2] + 1 && z > box[1] - 1 && z < box[3] + 1 && (contains(rings, x, z) || distanceToRing(rings[0] as number[], x, z) < 0.6));
+  }
+
+  /** Cars in their bays, before large doors and on the drives of houses, as many as the hour and the place ask for. */
+  private *parked(): Steps<void> {
+    const { dropOffs, islands, bays, drives } = this.plan;
+    for (const d of dropOffs) {
+      yield this.now;
+      this.dropOff(d);
+    }
+    const roofed = carports(regionOf(this.place.centre));
+    for (const { pts, width, kind, wall } of drives) {
+      if (kind === 'ramp') this.atRamp(pts, width);
+      // Beside some houses the drive has a roof, on posts between it and the wall.
+      if (wall === undefined || this.rng.fork('carport', Math.round((pts[0] as number) * 10), Math.round((pts[1] as number) * 10)).next() > roofed) continue;
+      const [x, z, tx, tz] = [pts[2], pts[3], pts[0], pts[1]] as [number, number, number, number];
+      const long = Math.hypot(tx - x, tz - z) || 1;
+      const [ox, oz] = [(tx - x) / long, (tz - z) / long];
+      const off = width / 2 + 0.08;
+      const [px, pz] = [x + ox * 3.9 - oz * off * wall, z + oz * 3.9 + ox * off * wall];
+      const p: Prop = { kind: 'carport', x: px, z: pz, y: 0, turn: Math.atan2(oz, ox) + (wall > 0 ? Math.PI : 0), variant: 0, blocks: 0.06 };
+      if (this.fits(p, undefined, true)) this.keep(p);
+    }
+    for (const { x, z, turn, lamp } of islands) {
+      yield* this.pause(10);
+      if (lamp) this.put({ kind: 'lamp', x, z, y: 0, turn, variant: 0, blocks: 0.15 });
+      else this.put({ kind: 'tree', x, z, y: 0, turn, variant: this.shapeOf(0, this.rng.fork('island').next()) + TREE_SHAPES.length, blocks: 0.3 });
+    }
+    for (const { x, z, turn, kind, who, near, street } of bays) {
+      yield* this.pause(20);
+      const luck = this.rng.fork('bay', Math.round(x * 10), Math.round(z * 10));
+      const [draw, variant, lean, tilt, back] = [luck.next(), luck.int(0, CAR_BODIES.length * CAR_COLOURS.length - 1), luck.next(), luck.next(), luck.next()];
+      // The best places go first, and at the kerb a few stand always.
+      const share = fullness(who, this.hour) * (kind === 'lot' ? 0.45 + 0.75 * near : kind === 'kerb' ? 0.9 : kind === 'load' ? 1.3 : 1);
+      if (draw >= share) continue;
+      // One in many was left in a hurry.
+      const crooked = tilt > 0.985 ? (lean < 0.5 ? 0.14 : -0.14) : (tilt - 0.5) * 0.04;
+      const [c, s] = [Math.cos(turn), Math.sin(turn)];
+      const [u, v] = kind === 'lot' ? [(lean - 0.5) * 0.4, (back - 0.5) * 0.2] : [(lean - 0.5) * 0.7, (back - 0.5) * 0.08 - Math.max(0, Math.abs(crooked) - 0.03) * 3];
+      const p: Prop = { kind: 'car', x: x + u * c - v * s, z: z + u * s + v * c, y: 0, turn: turn + crooked + (kind !== 'kerb' && kind !== 'load' && luck.next() < 0.25 ? Math.PI : 0), variant, blocks: CAR.wide / 2 };
+      if (this.fits(p, street === null ? undefined : this.place.streets[street], true)) this.keep(p);
+    }
+  }
+
+  /** Before the way down to a deck: a barrier with its arm up, and a booth across from it where there is room. */
+  private atRamp(pts: readonly number[], width: number): void {
+    const [x, z] = [pts[2] as number, pts[3] as number];
+    const long = Math.hypot((pts[0] as number) - x, (pts[1] as number) - z) || 1;
+    const [nx, nz] = [((pts[0] as number) - x) / long, ((pts[1] as number) - z) / long];
+    const at = (u: number, v: number): { x: number; z: number; y: number } => ({ x: x + nx * u - nz * v, z: z + nz * u + nx * v, y: 0 });
+    const luck = this.rng.fork('ramp', Math.round(x), Math.round(z));
+    const one = luck.next() < 0.5 ? 1 : -1;
+    for (const side of [one, -one]) {
+      if (![1.1, 1.7, 0.7].some((u) => this.put({ kind: 'barrier', ...at(u, side * (width / 2 + 0.4)), turn: Math.atan2(nz, nx), variant: 0, blocks: 0.2 }))) continue;
+      for (const u of [1.6, 2.4, 1.1]) if (this.put({ kind: 'booth', ...at(u, -side * (width / 2 + 1)), turn: Math.atan2(nz, nx), variant: 0, blocks: 0.75 })) return;
+      return;
+    }
+  }
+
+  /** What stands before a large door: a sign for taxis, whoever waits, posts that keep cars off the pavement, and rails for a queue. */
+  private dropOff({ x, z, dx, dz, nx, nz, long, deep, door, taxi, queue, far, kind }: DropOff): void {
+    const at = (u: number, v: number): { x: number; z: number; y: number } => ({ x: x + dx * u + nx * v, z: z + dz * u + nz * v, y: 0 });
+    const turn = Math.atan2(dz, dx);
+    const flat = long / 2 - deep * 1.3;
+    const u0 = (door.x - x) * dx + (door.z - z) * dz;
+    const edge = Math.max(deep, 0) + 0.4;
+    for (let u = -flat + 0.8; u <= flat - 0.8; u += 1.7) if (Math.abs(u - u0) > door.width / 2 + 0.8) this.put({ kind: 'bollard', ...at(u, edge), turn, variant: 0, blocks: 0.1 });
+    if (taxi) this.put({ kind: 'taxiSign', ...at(-flat - 0.2, edge), turn, variant: 0, blocks: 0.12 });
+    if (queue && far > deep + 2.4) for (const row of [0.95, 1.95]) for (const k of [0, 1]) this.put({ kind: 'railing', ...at(-flat + 1.4 + k * 2, edge + row), turn, variant: 0, blocks: 0.05 });
+    const luck = this.rng.fork('drop-off', Math.round(x), Math.round(z));
+    const waiting = Math.round(luck.next() * 2.4 * fullness(kind, this.hour));
+    for (let k = 0; k < waiting && deep > 0; k++) {
+      const p: Prop = { kind: taxi && luck.next() < 0.7 ? 'taxi' : 'car', ...at(-flat + 2.6 + k * 5.6, deep - 1.25), turn, variant: luck.int(0, CAR_BODIES.length * CAR_COLOURS.length - 1), blocks: CAR.wide / 2 };
+      // The bay is known to be free, and the posts beside it are out of its way.
+      if (k * 5.6 + 4.8 < flat * 2) this.keep(p);
+    }
+  }
+
   private tree(x: number, z: number, luck: Rng, small = false): boolean {
+    if (!this.isLawn(x, z)) return false;
     const turn = luck.next() * Math.PI * 2;
     const shape = this.shapeOf(luck.int(0, 2), this.rng.fork('shape', Math.round(x * 10), Math.round(z * 10)).next());
     return this.put({ kind: 'tree', x, z, y: 0, turn, variant: shape + (small || luck.next() < 0.4 ? TREE_SHAPES.length : 0), blocks: 0.3 });
@@ -363,6 +550,11 @@ class Maker {
       const outer = g.rings[0];
       const isWood = g.cls === 'wood';
       if ((g.cls !== 'green' && !isWood) || !outer || (isWood ? woods : left) <= 0) continue;
+      if (isForSomething(g) || g.use === 'graves') continue;
+      if (this.place.formatVersion > 2 && isPark(g)) {
+        yield* this.groves(g, i);
+        continue;
+      }
       const luck = this.rng.fork('green', i);
       const box = boxOf(outer);
       const wanted = Math.min(isWood ? woods : left, Math.floor(Math.abs(area(outer)) / (isWood ? WOOD_AREA : TREE_AREA)));
@@ -380,6 +572,57 @@ class Maker {
       }
       if (isWood) woods -= got;
       else left -= got;
+    }
+  }
+
+  private planted = 0;
+
+  /** The trees of a park: in groves of one or two kinds with shrubs under them, open lawns between, and rows of shrubs along its edge. */
+  private *groves(g: Ground, n: number): Steps<void> {
+    const outer = g.rings[0] as number[];
+    const luck = this.rng.fork('groves', n);
+    const size = Math.abs(area(outer));
+    const box = boxOf(outer);
+    // How far it is from grove to grove, by the size of the park.
+    const wave = Math.max(7, Math.min(26, Math.sqrt(size) * 0.16));
+    const [a, b, c] = [luck.next() * 6.28, luck.next() * 6.28, luck.next() * 6.28];
+    const wanted = Math.min(PARK_TREES - this.planted, Math.floor(size / (size > 60_000 ? 190 : size > 6000 ? 75 : 42)));
+    let got = 0;
+    for (let k = 0; k < wanted * 4 && got < wanted; k++) {
+      yield* this.pause(40);
+      const [x, z] = [box[0] + (box[2] - box[0]) * luck.next(), box[1] + (box[3] - box[1]) * luck.next()];
+      const [draw, small, kind] = [luck.next(), luck.next(), luck.next()];
+      const thick = Math.sin(x / wave + a) + Math.sin(z / wave + b) + 0.7 * Math.sin((x + z) / (wave * 1.7) + c);
+      if (thick < 0.1 && draw < 0.9) continue;
+      if (!contains(g.rings, x, z) || g.rings.some((ring) => distanceToRing(ring, x, z) < 1.3) || !this.isLawn(x, z)) continue;
+      if (kind < 0.26) {
+        for (let m = 0; m < 3; m++) this.put({ kind: 'bush', x: x + m * 0.95, z: z + ((m * 7) % 3) * 0.5, y: 0, turn: draw * 6 + m, variant: m, blocks: 0.45 });
+        continue;
+      }
+      // Trees that stand together are alike.
+      const grove = this.rng.fork('grove', n, Math.floor(x / (wave * 2.4)), Math.floor(z / (wave * 2.4)));
+      const [first, second] = [this.shapeOf(grove.int(0, 2), grove.next()), this.shapeOf(grove.int(0, 2), grove.next())];
+      if (this.put({ kind: 'tree', x, z, y: 0, turn: draw * 6.28, variant: (kind < 0.8 ? first : second) + (small < 0.45 ? TREE_SHAPES.length : 0), blocks: 0.3 })) got++;
+    }
+    this.planted += got;
+    // Along the edge, in rows with gaps.
+    for (let i = 0, on = 0; i < outer.length; i += 2) {
+      const k = (i + 2) % outer.length;
+      const [ax, az, bx, bz] = [outer[i], outer[i + 1], outer[k], outer[k + 1]] as [number, number, number, number];
+      const long = Math.hypot(bx - ax, bz - az);
+      const way = area(outer) > 0 ? -1 : 1;
+      const [nx, nz] = [((bz - az) / (long || 1)) * way, (-(bx - ax) / (long || 1)) * way];
+      for (let t = 0.6; t < long; t += 1.15) {
+        yield* this.pause(40);
+        if (on-- <= 0) on = luck.next() < 0.5 ? luck.int(6, 16) : -luck.int(5, 14);
+        if (on < 0) {
+          t += -on * 1.15;
+          on = 0;
+          continue;
+        }
+        const [x, z] = [ax + ((bx - ax) * t) / long + nx * 0.9, az + ((bz - az) * t) / long + nz * 0.9];
+        if (contains(g.rings, x, z) && this.isLawn(x, z) && !this.around.streetNear(x, z, 1.2, (s) => !isRoad(s))) this.put({ kind: 'bush', x, z, y: 0, turn: luck.next() * 6, variant: luck.int(0, 2), blocks: 0.45 });
+      }
     }
   }
 
@@ -481,7 +724,7 @@ class Maker {
   /** Railings where a street or a path runs along the water. */
   *banks(): Steps<void> {
     let left = RAILINGS;
-    for (const { rings } of this.water) {
+    for (const { rings } of this.water.filter((w) => !w.pond)) {
       for (const [r, ring] of rings.entries()) {
         const way = (area(ring) > 0 ? 1 : -1) * (r === 0 ? 1 : -1);
         for (let k = 0; k < ring.length && left > 0; k += 2) {
@@ -513,6 +756,7 @@ class Maker {
       yield* this.pause(10);
       const solids = solidsOf(b);
       const top = solids.reduce((a, c) => (c.height > a.height ? c : a));
+      if (pitchedOf(b, solids).length > 0) continue;
       const ring = top.rings[0] ?? [];
       const size = Math.abs(area(ring));
       if (size < 100 || top.height < 5) continue;
@@ -521,6 +765,8 @@ class Maker {
       const box = boxOf(ring);
       const here: { x: number; z: number; r: number }[] = stairs ? [{ x: stairs.x, z: stairs.z, r: 2.6 }] : [];
       const wanted = Math.min(14, 2 + Math.floor(size / 90));
+      const terrace = this.place.formatVersion < 3 ? null : terraceOf(b, top.rings, top.height, this.seed);
+      if (terrace) this.furnishRoof(terrace, top.height, building, luck.fork('terrace'));
       const middle = centroid(ring);
       const turn = lie(ring);
       for (let n = 0, tries = 0; n < wanted && tries < wanted * 6; tries++) {
@@ -529,6 +775,7 @@ class Maker {
         const pull = kind === 'tank' ? 0.5 : 0;
         const x = (box[0] + (box[2] - box[0]) * luck.next()) * (1 - pull) + middle.x * pull;
         const z = (box[1] + (box[3] - box[1]) * luck.next()) * (1 - pull) + middle.z * pull;
+        if (terrace && isOnTerrace(terrace, x, z, r + 0.3)) continue;
         if (!contains(top.rings, x, z) || top.rings.some((e) => distanceToRing(e, x, z) < r + 0.5) || here.some((h) => Math.hypot(h.x - x, h.z - z) < h.r + r + 0.3)) continue;
         here.push({ x, z, r });
         this.props.push({ kind, x, z, y: top.height, turn: turn + (luck.next() < 0.5 ? Math.PI / 2 : 0), variant: luck.int(0, 2), blocks: 0, building });
@@ -551,6 +798,28 @@ class Maker {
     }
   }
 
+  /** Parasols, long chairs and bushes on the boards, around the pool where there is one. */
+  private furnishRoof(o: Terrace, y: number, building: number, luck: Rng): void {
+    const put = (kind: PropKind, u: number, v: number, turn: number, variant = 0): void => {
+      const [x, z] = onTerrace(o, u, v);
+      this.props.push({ kind, x, z, y: y + 0.16, turn: o.turn + turn, variant, blocks: 0, building });
+    };
+    const [h, w] = [o.long / 2, o.wide / 2];
+    const cloth = luck.int(0, 2);
+    // Where the pool leaves room, or all over the boards.
+    const spots: [number, number][] = [];
+    if (o.pool) {
+      for (let u = -h + 1.6; u < h - 5; u += 2.6) spots.push([u, w - 1.7]);
+      for (let v = -w + 1.6; v < w - 2.6; v += 2.7) spots.push([h - 2.1, v]);
+    } else for (let u = -h + 1.6; u < h - 0.9; u += 2.8) for (let v = -w + 1.6; v < w - 0.9; v += 2.8) spots.push([u, v]);
+    for (const [u, v] of spots) {
+      const draw = luck.next();
+      if (draw < 0.42) put('parasol', u, v, 0, cloth);
+      else if (draw < 0.82) for (const side of [-0.45, 0.45]) put('lounger', u + side, v, -Math.PI / 2);
+      else if (draw < 0.92) put('bush', u, v, draw * 40);
+    }
+  }
+
   /** What a large flat roof has besides: plant in rows with ducts between them, hatches, skylights over halls, and a railing where people go up. */
   private plant(b: Building, building: number, roof: Solid, n: number, over: readonly Solid[], taken: readonly Taken[]): void {
     const ring = roof.rings[0] ?? [];
@@ -562,9 +831,11 @@ class Maker {
     const turn = lie(ring);
     const [c, s] = [Math.cos(turn), Math.sin(turn)];
     const box = boxOf(ring);
+    const terrace = this.place.formatVersion < 3 || over.length > 0 ? null : terraceOf(b, roof.rings, roof.height, this.seed);
     const covered = (x: number, z: number, r: number): boolean => over.some((o) => contains(o.rings, x, z) || o.rings.some((e) => distanceToRing(e, x, z) < r));
     const put = (kind: PropKind, x: number, z: number, r: number, way = turn): boolean => {
       if (here.some((h) => Math.hypot(h.x - x, h.z - z) < h.r + r)) return false;
+      if (terrace && isOnTerrace(terrace, x, z, r + 0.3)) return false;
       if (!contains(roof.rings, x, z) || roof.rings.some((e) => distanceToRing(e, x, z) < r + 0.7) || covered(x, z, r + 0.4)) return false;
       here.push({ x, z, r });
       this.props.push({ kind, x, z, y: roof.height, turn: way, variant: 0, blocks: 0, building });
@@ -710,7 +981,7 @@ function* keepOpen(map: WalkMap, all: readonly Prop[], doors: readonly Door[], t
     if (shut.size === 0 && barred.length === 0) return props;
     const guilty = (p: Prop): boolean => {
       if (p.blocks === 0 || p.y !== 0) return false;
-      const reach = p.kind === 'car' ? 3.4 : 1.6 + p.blocks;
+      const reach = isCar(p) ? 3.4 : 1.6 + p.blocks;
       if (barred.some((d) => Math.hypot(d.x - p.x, d.z - p.z) < reach)) return true;
       const [c0, c1] = [p.x - reach, p.x + reach].map((x) => Math.floor((x - map.originX) / map.cell)) as [number, number];
       const [r0, r1] = [p.z - reach, p.z + reach].map((z) => Math.floor((z - map.originZ) / map.cell)) as [number, number];

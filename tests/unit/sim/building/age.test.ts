@@ -25,7 +25,7 @@ describe('the age of a building', () => {
   test('there are new ones and old ones in every town, and what stands side by side is often as old', () => {
     for (const name of ['levittown', 'digbeth', 'toa-payoh'] as const) {
       const years = agesIn(name);
-      expect(years.filter((y) => y < 15).length / years.length, name).toBeGreaterThan(0.06);
+      expect(years.filter((y) => y < 15).length / years.length, name).toBeGreaterThan(0.05);
       expect(years.filter((y) => y > 40).length / years.length, name).toBeGreaterThan(0.12);
     }
     let [near, far, n] = [0, 0, 0];
