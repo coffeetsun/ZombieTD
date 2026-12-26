@@ -14,3 +14,9 @@ Model behaviour that made the work hard:
 - m/beard-05 (goatee with moustache, cheeks bare) added short scalp
   hair on the first try despite the bald-head instruction; that try
   was rejected and the second try passed.
+
+Second batch (more-brief): all 110 files were made; none were skipped.
+- f/: wear 10, ornament 8, makeup 8, mark 14, dead-eyes 6,
+  dead-mouth 6, dead-wound 10, dead-skin 4 (66)
+- m/: wear 6, ornament 2, mark 10, dead-eyes 6, dead-mouth 6,
+  dead-wound 10, dead-skin 4 (44)
