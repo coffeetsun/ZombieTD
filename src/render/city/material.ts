@@ -161,7 +161,9 @@ const WIDE_DOORS = STYLES.filter(hasWideDoor).map((style) => `layer == ${tileInd
 const HOLES = `if (vOpen > 0.5) {
     float up = 96.0 - f * 32.0;
     bool wide = layer == ${tileIndex('front-glass-shut')} || layer == ${tileIndex('door-double')} || (${WIDE_DOORS});
-    if (layer == ${tileIndex('door-bay')}) { if (x >= 5.0 && x < 91.0 && up >= 7.0) discard; }
+    // The gate of a ramp has no leaf: its picture is the way down.
+    if (layer == ${tileIndex('ramp-gate')}) {}
+    else if (layer == ${tileIndex('door-bay')}) { if (x >= 5.0 && x < 91.0 && up >= 7.0) discard; }
     else if (up >= 29.0 && x >= (wide ? 19.0 : 34.0) && x < (wide ? 77.0 : 63.0)) discard;
   }`;
 
