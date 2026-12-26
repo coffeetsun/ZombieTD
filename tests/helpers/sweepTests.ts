@@ -62,6 +62,14 @@ export function sweepTests(name: Landmark, group: 'homes' | 'others' | 'rest', p
       expect(new Set(lack.map((l) => l.replace(/floor -?\d+, /, ''))).size, lack.join('\n')).toBeLessThan(Math.max(2, rooms * 0.025));
     }, 240_000);
 
+    if (group !== 'rest' && SAMPLES[name][group]) test('everything that holds something can be searched', () => {
+      const { containers, wrong, shut } = all().contents;
+      expect(containers).toBeGreaterThan(0);
+      expect(wrong).toEqual([]);
+      // A coat behind a door that has no floor before it, a shelf over a bed in a corner.
+      expect(shut.length, shut.join('\n')).toBeLessThanOrEqual(Math.max(2, containers * 0.003));
+    }, 240_000);
+
     const most = AWKWARD[name];
     if (group === 'homes' && part === 0 && most !== undefined) test('its houses are houses', () => {
       const { count, awkward } = all().houses;
