@@ -47,6 +47,25 @@ export const BLOCK_MODELS: Record<keyof typeof BLOCK_PIECES, Build> = {
     for (const z of [-0.35, 0.35]) s.box(-d / 2, 0, w * z - 0.02, d / 2, h, w * z + 0.02, { all: 'iron' });
     return s.round(-d / 2 + 0.1, 0, 0.16, 0.36, 0.07, 0.07, 6, 'red');
   },
+  'table-chess': (s, w, _, h) => {
+    // A stone table on one foot, and four stools that nobody carries away.
+    s.round(0, 0, 0, 0.06, 0.24, 0.22, 10, 'concrete').round(0, 0, 0.06, h - 0.07, 0.13, 0.13, 10, 'concrete', null).round(0, 0, h - 0.07, h, 0.44, 0.46, 14, 'terrazzo', 'terrazzo');
+    s.box(-0.24, h, -0.24, 0.24, h + 0.006, 0.24, { all: 'terrazzo', top: 'chessboard' });
+    for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const off = w / 2 - 0.19;
+      s.round(x * off, z * off, 0, 0.38, 0.12, 0.12, 9, 'concrete', null).round(x * off, z * off, 0.38, 0.45, 0.18, 0.19, 10, 'terrazzo', 'terrazzo');
+    }
+    return s;
+  },
+  'bench-block': (s, w, d, h) => {
+    for (const z of [-1, 1]) s.box(-d / 2 + 0.05, 0, z * (w / 2 - 0.24) - 0.12, d / 2 - 0.05, h - 0.09, z * (w / 2 - 0.24) + 0.12, { all: 'concrete', top: null });
+    return s.box(-d / 2, h - 0.09, -w / 2, d / 2, h, w / 2, { all: 'terrazzo', under: 'terrazzo' });
+  },
+  'board-block': (s, w, d, h) => {
+    for (const z of [-1, 1]) s.box(-0.03, 0, z * (w / 2 - 0.05) - 0.03, 0.03, h, z * (w / 2 - 0.05) + 0.03, { all: 'steel' });
+    return s.box(-d / 2 + 0.03, 0.75, -w / 2 + 0.1, d / 2 - 0.03, h - 0.08, w / 2 - 0.1, { all: 'paint', front: 'board-block', back: 'board-block' }).box(-d / 2, h - 0.08, -w / 2, d / 2, h, w / 2, { all: 'paint' });
+  },
+  'column-block': (s, w, d, h) => s.box(-d / 2, 0, -w / 2, d / 2, 0.14, w / 2, { all: 'concrete', top: null }).box(-d / 2, 0.14, -w / 2, d / 2, h, w / 2, { all: 'paint' }),
   'bin-large': (s, w, d, h) => {
     s.box(-d / 2 + 0.06, 0.12, -w / 2 + 0.05, d / 2 - 0.05, h - 0.14, w / 2 - 0.05, { all: 'paint', front: 'bin-front', top: null });
     s.quad([-d / 2, h, w / 2], [-d / 2, h, -w / 2], [d / 2, h - 0.14, -w / 2], [d / 2, h - 0.14, w / 2], 'paint').box(-d / 2, h - 0.16, -w / 2, d / 2, h - 0.12, w / 2, { all: 'paint', top: null });

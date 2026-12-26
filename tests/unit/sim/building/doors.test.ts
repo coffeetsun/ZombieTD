@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { allDoors, type Door, doorsOf, outsideOf } from '../../../../src/sim/building/doors.ts';
+import { allDoors, type Door, DOORS_RULE, doorsOf, outsideOf } from '../../../../src/sim/building/doors.ts';
+import { openBlocks } from '../../../../src/sim/building/ground.ts';
 import { groundWalls } from '../../../../src/sim/building/edges.ts';
 import { regionsOf } from '../../../../src/sim/city/regions.ts';
 import { buildWalkMap, isFree, type WalkMap } from '../../../../src/sim/city/walk.ts';
@@ -9,8 +10,10 @@ import { fullSize, placeOf, solid, square, street, town } from '../../../helpers
 import { doorsOn } from '../../../helpers/city.ts';
 import { propsAndMap } from '../../../../src/sim/city/props.ts';
 
+/** The walk map that newest cities are made on. */
+const openMap = (place: PlaceFile, seed = 1): WalkMap => buildWalkMap(place, openBlocks(place, seed, DOORS_RULE));
 const make = (place: PlaceFile, seed = 1): { doors: Door[]; map: WalkMap } => {
-  const map = buildWalkMap(place);
+  const map = openMap(place, seed);
   return { doors: allDoors(place, seed, map), map };
 };
 const shop = (x: number, z: number, building: number): PlacePoint => ({ x, z, cls: 'shop', kind: 'shop', gives: null, trade: null, name: null, building });
@@ -95,7 +98,7 @@ test('walled in on three sides, the door is on the fourth', () => {
 
 test('walled in on all four, there is a door and a way is opened from it', () => {
   const place = box('nswe', 2);
-  const bare = buildWalkMap(place);
+  const bare = openMap(place);
   const { doors, map } = make(place);
   const d = doors.find((o) => o.building === 0) as Door;
   const out = outsideOf(d);
@@ -128,13 +131,13 @@ test('doors do not depend on the order of things', () => {
   const last = place.buildings.at(-1)?.rings[0] as number[];
   const far = (d: Door): boolean => d.building < fewer.buildings.length && Math.hypot(d.x - (last[0] as number), d.z - (last[1] as number)) > 60;
   expect(make(fewer, 5).doors.filter(far)).toEqual(doors.filter(far));
-  const map = buildWalkMap(place);
+  const map = openMap(place);
   expect(doorsOf(place, 7, 5, map)).toEqual(doors.filter((d) => d.building === 7));
 });
 
 describe.each(LANDMARKS)('the doors of %s', (name) => {
   const place = placeOf(name);
-  const bare = buildWalkMap(place);
+  const bare = openMap(place);
   const { doors, map } = make(place);
   const { inLargest } = regionsOf(map);
   const by = place.buildings.map((_, i) => doors.filter((d) => d.building === i));
@@ -145,7 +148,7 @@ describe.each(LANDMARKS)('the doors of %s', (name) => {
       const kind = place.buildings[i]?.kind ?? '';
       expect(list.length, `building ${i}`).toBeGreaterThan(0);
       // One, and one more for each piece of it that stands apart.
-      expect(list.filter((d) => d.kind === 'main').length, `building ${i}`).toBeGreaterThan(0);
+      expect(list.filter((d) => d.kind === 'main' || d.kind === 'open').length, `building ${i}`).toBeGreaterThan(0);
       kinds.set(kind, [...(kinds.get(kind) ?? []), list.length]);
       for (const d of list) {
         const out = outsideOf(d);
@@ -163,7 +166,8 @@ describe.each(LANDMARKS)('the doors of %s', (name) => {
         const room = toCorner(place, d);
         const longest = Math.max(...groundWalls(place.buildings[d.building] as PlaceFile['buildings'][number]).map((w) => w.long));
         if (longest >= 2.4) expect(room - d.width / 2, `building ${d.building}`).toBeGreaterThan(0.3 - 1e-6);
-        for (const o of list) if (o !== d) expect(Math.hypot(o.x - d.x, o.z - d.z)).toBeGreaterThan((o.width + d.width) / 2 - (o.nx * d.nx + o.nz * d.nz < 0.9 ? 0.9 : 0));
+        // Around the corner of a column there may be another gap.
+        for (const o of list) if (o !== d && !(o.kind === 'open' && d.kind === 'open' && o.nx * d.nx + o.nz * d.nz < 0.99)) expect(Math.hypot(o.x - d.x, o.z - d.z)).toBeGreaterThan((o.width + d.width) / 2 - (o.nx * d.nx + o.nz * d.nz < 0.9 ? 0.9 : 0));
       }
     }
   });
@@ -171,7 +175,7 @@ describe.each(LANDMARKS)('the doors of %s', (name) => {
 
 test('a full-size place has its doors quickly', () => {
   const place = fullSize();
-  const map = buildWalkMap(place);
+  const map = openMap(place);
   const began = performance.now();
   const doors = allDoors(place, 1, map);
   const took = performance.now() - began;

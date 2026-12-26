@@ -1,11 +1,14 @@
+import { HOME_ROOMS } from '../../src/content/homes.ts';
 import { HALL_USES, wingRoom } from '../../src/content/wings.ts';
 import type { FloorPlan } from '../../src/sim/building/plan.ts';
 import { runAll } from '../../src/core/steps.ts';
 import { furnishing } from '../../src/sim/building/furnish.ts';
+import { isOpen } from '../../src/sim/building/ground.ts';
 import { planFloor } from '../../src/sim/building/rules/index.ts';
 import type { Building } from '../../src/sim/place/shape.ts';
 import { addBlock, type Blocks, inWords, noBlocks, shareOut } from './blocks.ts';
 import { frameIn } from './city.ts';
+import { shutOffUnder } from './grounds.ts';
 import { houseFlaws } from './houses.ts';
 import { addWalked, noFloors, sayWalked, storeFlaws, type Walked } from './floors.ts';
 import { addFurnished, type Furnishing, noFurniture, sayFurnished } from './furniture.ts';
@@ -44,7 +47,7 @@ export const SAMPLES: Record<Landmark, Sampled> = {
 };
 
 /** Rules that give every end of a room a door. */
-const OPENED: ReadonlySet<string> = new Set(['offices', 'school', 'hotel', 'mall', 'works', 'terminal', 'decks', 'publics']);
+const OPENED: ReadonlySet<string> = new Set(['offices', 'school', 'hotel', 'mall', 'works', 'terminal', 'decks', 'publics', 'under']);
 /** Square metres. */
 const [VAST, HUGE] = [2500, 10_000];
 
@@ -57,6 +60,8 @@ export interface Swept {
   houses: { count: number; awkward: string[] };
   /** Large stores without windows and stores behind stores, where none should be. */
   stores: string[];
+  /** Blocks that stand open, and what one cannot get to under them. */
+  open: { count: number; shut: string[]; lived: string[] };
   /** Rooms with an end that nobody can walk to, large rooms with nothing in them, and floors of schools above the ground with a stair that is only found through a room. */
   halves: string[];
   empty: string[];
@@ -107,7 +112,7 @@ export function sweep(name: Landmark, group: Group, part = 0, parts = 1): Swept 
   // All houses are in one group, and in its first part: what is asked of them is asked of all of them together.
   const isHouse = (i: number): boolean => buildings[i]?.kind === 'house';
   const groupOf = (i: number): Group => (furnish.has(i) || block.has(i) || (isHouse(i) && SAMPLES[name].homes) ? (isHome(buildings[i] as Building) ? 'homes' : 'others') : 'rest');
-  const out: Swept = { walked: noFloors(), furnished: noFurniture(), blocks: noBlocks(), houses: { count: 0, awkward: [] }, stores: [], halves: [], empty: [], schools: [], malls: { shops: 0, away: [], floors: 0, apart: [] } };
+  const out: Swept = { walked: noFloors(), furnished: noFurniture(), blocks: noBlocks(), houses: { count: 0, awkward: [] }, stores: [], open: { count: 0, shut: [], lived: [] }, halves: [], empty: [], schools: [], malls: { shops: 0, away: [], floors: 0, apart: [] } };
   const { kinds } = SAMPLES[name];
   const own = buildings.flatMap((b, i) => (groupOf(i) === group && (!kinds || kinds.includes(b.kind)) ? [i] : []));
   const [houses, larger] = [true, false].map((is) => own.filter((i) => isHouse(i) === is)) as [number[], number[]];
@@ -134,6 +139,11 @@ export function sweep(name: Landmark, group: Group, part = 0, parts = 1): Swept 
       const took = performance.now() - began;
       const halves = walk ? addWalked(out.walked, plan, frame, i, took) : [];
       out.stores.push(...storeFlaws(plan, frame).map((o) => `${i}/${s.floor}: ${o}`));
+      if (s.floor === 0 && isOpen(frame.ground)) {
+        out.open.count++;
+        out.open.shut.push(...shutOffUnder(plan, frame).map((o) => `${i}: ${o}`));
+        out.open.lived.push(...plan.rooms.flatMap((r) => (r.use in HOME_ROOMS ? [`${i}: ${r.use}`] : [])));
+      }
       if (plan.rule === 'mall' && s.area >= 150) addMall(out.malls, plan, `${i}/${s.floor}`);
       const at = `${i}/${s.floor}`;
       if (plan.rule === 'school' && s.floor > 0 && !oneWay(plan)) out.schools.push(at);

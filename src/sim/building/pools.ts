@@ -22,7 +22,8 @@ export interface Pools {
 const FROM = 240;
 /** Metres along the side of a square, between two lamps, and as far as one shines. */
 export const POOL_CELL = 0.25;
-const [APART, SHINES] = [6.6, 4.4];
+export const APART = 6.6;
+const SHINES = 4.4;
 /** Squares that are written between two stops. */
 const AT_ONCE = 40_000;
 

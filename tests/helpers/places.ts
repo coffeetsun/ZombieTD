@@ -46,7 +46,8 @@ export const street = (pts: number[], more: Partial<Street> = {}): Street => ({ 
 export function town(has: { buildings?: Building[]; streets?: Street[]; ground?: Ground[]; radius?: number }): PlaceFile {
   return {
     formatVersion: 1,
-    centre: { lat: 0, lon: 0 },
+    // Where no region has ways of its own.
+    centre: { lat: -80, lon: 0 },
     radius: has.radius ?? 800,
     source: { name: 'overture', release: 'test' },
     buildings: has.buildings ?? [],

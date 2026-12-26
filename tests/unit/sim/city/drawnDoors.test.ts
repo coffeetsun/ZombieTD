@@ -52,7 +52,8 @@ describe.each(LANDMARKS)('%s', (name) => {
   test('every door is drawn in the middle of a bay, and no other bay has one', () => {
     // What is too small or broken to draw has no wall to show its door on.
     const there = new Set(chunks.flatMap((c) => c.ranges.map((r) => r.building)));
-    for (const d of doors) if (there.has(d.building)) expect(bays.some((b) => near(b, d)), `${d.kind} of ${d.building} at ${d.x}, ${d.z}`).toBe(true);
+    // What stands open between columns has no door to draw.
+    for (const d of doors) if (there.has(d.building) && d.kind !== 'open') expect(bays.some((b) => near(b, d)), `${d.kind} of ${d.building} at ${d.x}, ${d.z}`).toBe(true);
     for (const b of bays) {
       expect(doors.some((d) => near(b, d)), `${b.tile} on ${b.building} at ${b.x}, ${b.z}`).toBe(true);
       expect(b.tile).toMatch(/door|shut|single/);

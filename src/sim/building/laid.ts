@@ -1,16 +1,20 @@
 import { pieceOf } from '../../content/furniture.ts';
+import { inRamp, PALETTE, type RampName } from '../../content/palette.ts';
 import type { Role } from '../../content/patterns.ts';
+import type { Colour } from '../../core/colour.ts';
 import { RANKS, type Ranks } from '../../content/ranks.ts';
 import type { Rng } from '../../core/rng.ts';
 import type { Steps } from '../../core/steps.ts';
 import type { WalkMap } from '../city/walk.ts';
-import { deckOf } from './bays.ts';
+import { deckOf, stiltsOf } from './bays.ts';
 import { INNER, OUTER } from './cores.ts';
 import { coresOn } from './cut.ts';
 import { meet, type Placed, type Quad, quadOf } from './fit.ts';
 import type { Frame } from './frame.ts';
 import type { Household } from './household.ts';
 import type { FloorPlan, Room } from './plan.ts';
+import { APART } from './pools.ts';
+import { groundOf } from './room.ts';
 import { ranksIn, VIEWS, wallsAs } from './ranks.ts';
 import type { Glass } from './windows.ts';
 
@@ -33,7 +37,9 @@ function* bestOf(list: readonly Ranks[], first: Ranks, lay: (spec: Ranks, view: 
 export function* laidIn(plan: FloorPlan, frame: Frame, room: Room, role: Role, people: Household, map: WalkMap, rng: Rng, tall: number, flats: readonly string[], glass: readonly Glass[]): Steps<Placed[]> {
   const gates = gatesBefore(plan, room, people);
   const out: Placed[] = [...panesBetween(plan, room), ...gates];
+  if (role === 'deck' && frame.ground === 'parking') return [...out, ...(yield* stiltsOf(plan, room, map, coresOn(frame, plan.floor), rng.fork('stilts')))];
   if (role === 'deck') return [...out, ...(yield* deckOf(plan, room, map, coresOn(frame, plan.floor), rng.fork('deck'), { last: !frame.storeys.some((s) => s.floor > plan.floor) }))];
+  if (role === 'void-deck') return [...out, ...columnsIn(plan, room, map, frame.pieces[0]?.brush.tint ?? [220, 215, 205])];
   const list = (RANKS[role] ?? []).filter((r) => (!r.size || (room.area >= r.size[0] && room.area <= r.size[1])) && (!r.tall || (tall >= r.tall[0] && tall < r.tall[1])));
   if (list.length === 0) return out;
   const finish = ({ is, finishes, wears }: ReturnType<typeof pieceOf>): number => {
@@ -45,6 +51,45 @@ export function* laidIn(plan: FloorPlan, frame: Frame, room: Room, role: Role, p
   // Nobody sits in the way out of the gates.
   if (role === 'cages-hall') out.push(...numbered(ranks, flats));
   out.push(...ranks.filter((p) => !gates.some((q) => Math.hypot(p.x - q.x, p.z - q.z) < 3.4)));
+  return out;
+}
+
+/** Metres that have to be free around a column under a block: at the outline there are columns enough. */
+const COLUMN_FREE = 1.25;
+/** Metres behind a gap in the outline that stay free. */
+const BEHIND_GAP = 2.4;
+
+/** Under a block: its columns in rows along the house, painted as it is, and a lamp between each four of them, where `poolsOf` has its light. */
+function columnsIn(plan: FloorPlan, room: Room, map: WalkMap, tint: Colour): Placed[] {
+  const g = groundOf([room.ring, ...room.holes]);
+  const [u0, v0, u1, v1] = g.box;
+  const clearAt = (x: number, z: number): number => {
+    const [c, r] = [Math.floor((x - map.originX) / map.cell), Math.floor((z - map.originZ) / map.cell)];
+    return c < 0 || r < 0 || c >= map.width || r >= map.height ? -1 : (map.clear[r * map.width + c] as number) / 100;
+  };
+  /** Whether nothing is within so many metres along the house and across it. */
+  const isFree = (x: number, z: number, most: number): boolean => {
+    const [u, v] = g.toOwn(x, z);
+    return [-1, -0.5, 0, 0.5, 1].every((a) => [-1, 0, 1].every((b) => {
+      const [px, pz] = g.fromOwn(u + a * most, v + b * most);
+      return g.has(px, pz) && clearAt(px, pz) > 0.1;
+    }));
+  };
+  const gaps = plan.doors.filter((d) => d.outer !== null);
+  const out: Placed[] = [];
+  const [nu, nv] = [Math.max(1, Math.round((u1 - u0) / APART)), Math.max(1, Math.round((v1 - v0) / APART))];
+  const off = (finish: string): number => {
+    const [ramp, step] = finish.split(' ') as [RampName, string];
+    return ([0, 1, 2] as const).reduce<number>((sum, i) => sum + Math.abs((PALETTE[inRamp(ramp, Number(step))]?.[i] ?? 0) - tint[i]), 0);
+  };
+  const { finishes } = pieceOf('column-block');
+  const finish = finishes.indexOf(finishes.reduce((a, b) => (off(b) < off(a) ? b : a)));
+  for (let i = 0; i <= nu * 2; i++) for (let j = 0; j <= nv * 2; j++) {
+    const [x, z] = g.fromOwn(u0 + ((u1 - u0) * i) / (nu * 2), v0 + ((v1 - v0) * j) / (nv * 2));
+    if (i % 2 === 0 && j % 2 === 0) {
+      if (isFree(x, z, COLUMN_FREE) && !gaps.some((d) => Math.hypot(d.x - x, d.z - z) < BEHIND_GAP)) out.push({ piece: 'column-block', x, z, y: 0, turn: g.turn, finish, room: room.id });
+    } else if (i % 2 === 1 && j % 2 === 1 && isFree(x, z, 0.95)) out.push({ piece: 'lamp-tube', x, z, y: pieceOf('lamp-tube').hangs ?? 2.55, turn: g.turn + Math.PI / 2, finish: 0, room: room.id });
+  }
   return out;
 }
 

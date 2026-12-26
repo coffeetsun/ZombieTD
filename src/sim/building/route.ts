@@ -45,12 +45,80 @@ const regionAt = (map: WalkMap, x: number, z: number, level: 0 | 1): number => {
   return -1;
 };
 
+/** Metres between two looks for a block over a way, and how far apart the two spots of its edge may stay. */
+const [LOOK, EDGE] = [0.25, 0.01];
+
+/**
+ * The same way over the ground, in the blocks that it goes under: those stand open, and the map of the ground knows
+ * their columns but not their stairs and tables. Each stretch below one is looked for again on the floor it has there.
+ */
+export function* underBlocks(ways: Ways, path: Path): Steps<Path> {
+  const points: Spot[] = [];
+  const put = (s: Spot): void => {
+    const last = points.at(-1);
+    if (!last || Math.hypot(last.x - s.x, last.z - s.z) > 1e-6 || !sameInside(last, s)) points.push(s);
+  };
+  const over = (s: Spot): number | null => (s.inside || s.level === 1 ? null : ways.under(s.x, s.z));
+  let [block, since, changed] = [null as number | null, null as Spot | null, false];
+  /** From where the way came under a block up to here. False where it does not go through. */
+  const through = function* (building: number, to: Spot): Steps<boolean> {
+    const from = since as Spot;
+    const house = yield* ways.houseSteps(building);
+    if (!house) return true;
+    yield* house.floorSteps(0, from);
+    const inside = { building, floor: 0, stair: null };
+    const map = house.mapOf(inside);
+    if (!map) return true;
+    const stretch = yield* findPath(map, { x: from.x, z: from.z, level: 0 }, { x: to.x, z: to.z, level: 0 });
+    for (const { x, z } of stretch.points) put({ x, z, level: 0, inside });
+    return stretch.reached;
+  };
+  for (const [i, b] of path.points.entries()) {
+    const a = path.points[i - 1];
+    if (!a) {
+      [block, since] = [over(b), b];
+      if (block === null) put(b);
+      continue;
+    }
+    const long = Math.hypot(b.x - a.x, b.z - a.z);
+    const n = b.inside || a.inside || b.level === 1 ? 1 : Math.max(1, Math.ceil(long / LOOK));
+    const spot = (t: number): Spot => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, level: b.level });
+    for (let k = 1; k <= n; k++) {
+      const here = k === n ? b : spot(k / n);
+      const now = over(here);
+      if (now === block) continue;
+      changed = true;
+      // Where it goes over the edge.
+      let [low, high] = [(k - 1) / n, k / n];
+      while ((high - low) * long > EDGE) {
+        const middle = (low + high) / 2;
+        if (over(spot(middle)) === block) low = middle;
+        else high = middle;
+      }
+      const edge = spot(block === null ? low : high);
+      if (block !== null) {
+        if (!(yield* through(block, edge))) return { ...path, points, reached: false, length: lengthOf(points) };
+      }
+      put(edge);
+      [block, since] = [now, edge];
+    }
+    if (block === null) put(b);
+  }
+  if (block !== null) {
+    changed = true;
+    if (!(yield* through(block, path.points.at(-1) as Spot))) return { ...path, points, reached: false, length: lengthOf(points) };
+  }
+  return changed ? { ...path, points: points.length > 1 ? points : path.points, length: lengthOf(points) } : path;
+}
+
+const lengthOf = (points: readonly Spot[]): number => points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - (points[i] as Spot).x, p.z - (points[i] as Spot).z), 0);
+
 /**
  * The way from anywhere to anywhere: through doors, over floors, up stairs and down them. First which doors and stairs,
- * then each stretch between them on its own map. Null when neither end is in a building: `findPath` does those.
+ * then each stretch between them on its own map.
  */
-export function* findRoute(ways: Ways, from: Spot, to: Spot): Steps<Path | null> {
-  if (!from.inside && !to.inside) return null;
+export function* findRoute(ways: Ways, from: Spot, to: Spot): Steps<Path> {
+  if (!from.inside && !to.inside) return yield* underBlocks(ways, yield* findPath(ways.outside, from, to));
   const houses: House[] = [];
   for (const s of [from, to]) {
     if (!s.inside) continue;
@@ -160,15 +228,15 @@ export function* findRoute(ways: Ways, from: Spot, to: Spot): Steps<Path | null>
     if (way.a.house) yield* way.a.house.floorSteps(way.a.floor, p);
     const map = way.a.house ? way.a.house.mapOf({ building: way.a.house.frame.building, floor: way.a.floor, stair: null }) : ways.outside;
     if (!map) return NOWHERE(from);
-    const stretch = yield* findPath(map, { x: p.x, z: p.z, level: p.level }, { x: q.x, z: q.z, level: q.level });
+    const found = yield* findPath(map, { x: p.x, z: p.z, level: p.level }, { x: q.x, z: q.z, level: q.level });
+    const stretch = way.a.house ? found : yield* underBlocks(ways, found);
     push(stretch.points.map((s): Spot => (way.a?.house ? { x: s.x, z: s.z, level: 0, inside: { building: way.a.house.frame.building, floor: way.a.floor, stair: null } } : s)));
     if (!stretch.reached) {
       reached = false;
       break;
     }
   }
-  const length = points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - (points[i] as Spot).x, p.z - (points[i] as Spot).z), 0);
-  return { points: points.length > 1 ? points : [from, from], reached, length, door: null };
+  return { points: points.length > 1 ? points : [from, from], reached, length: lengthOf(points), door: null };
 }
 
 const STOP = { done: 0, total: 1 };

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { type Box, BoxGrid } from '../../core/grid.ts';
-import { type BuildingRange, solidsOf } from '../../sim/city/buildings.ts';
+import type { BuildingRange } from '../../sim/city/buildings.ts';
+import { solidsOf, solidsOver } from '../../sim/city/solids.ts';
 import type { Building, PlaceFile } from '../../sim/place/shape.ts';
 
 interface At {
@@ -133,10 +134,11 @@ export class Cutaway {
   private readonly ranges: readonly BuildingRange[];
   private readonly grid: BoxGrid;
 
-  constructor(place: PlaceFile, ranges: readonly BuildingRange[]) {
+  /** Those that are `open` at street level hide nobody there. */
+  constructor(place: PlaceFile, ranges: readonly BuildingRange[], open: ReadonlySet<number> = new Set()) {
     this.ranges = ranges;
     this.grid = new BoxGrid(ranges.map((r) => r.box));
-    this.solids = place.buildings.map(solidsOf);
+    this.solids = place.buildings.map((b, i) => (open.has(i) ? solidsOver(b) : solidsOf(b)));
     for (const r of ranges) {
       this.tops.set(r.building, r.maxY);
       // Parapets and ridges hide people as well as walls do.

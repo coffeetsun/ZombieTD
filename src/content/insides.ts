@@ -48,6 +48,8 @@ const COMMON_LOOKS: Readonly<Record<string, RoomLook>> = {
   cycles: look('wall-plaster', 'floor-concrete'),
   washing: look('wall-tiles-blue', 'floor-tile'),
   residents: look('wall-board', 'floor-boards'),
+  'void-deck': look('wall-paint', 'floor-concrete'),
+  deck: look('wall-block', 'floor-concrete'),
 };
 
 /** What a room wears, by what it is for. Below ground everything is bare. */

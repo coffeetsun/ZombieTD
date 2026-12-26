@@ -17,4 +17,9 @@ export const BLOCK_PIECES = {
   'bins-sorted': store(1.25, 0.45, 0.95, 'own', ['metal 3', 'paint 1'], { goods: 'none' }),
   'table-tennis': piece('table', 2.74, 1.52, 0.76, 'own', ['blue 1', 'green 0'], { stand: 'any' }),
   'chairs-stacked': piece('seat', 0.5, 0.6, 1.35, 'paint', PAINTED),
+  // Under a block that stands open.
+  'table-chess': piece('table', 1.9, 1.9, 0.76, 'room', ['tile 2', 'brick 3', 'green 1', 'blue 2'], { stand: 'any' }),
+  'bench-block': piece('seat', 1.8, 0.48, 0.46, 'room', ['tile 2', 'brick 3', 'green 1', 'blue 2']),
+  'board-block': piece('decor', 1.9, 0.16, 2, 'own', ['blue 1', 'green 0', 'red 1', 'metal 2'], { stand: 'front' }),
+  'column-block': piece('wall', 0.55, 0.55, 2.98, 'room', ['plaster 3', 'tile 3', 'plaster 2', 'concrete 3']),
 } as const satisfies Record<string, Piece>;

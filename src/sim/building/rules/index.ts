@@ -4,6 +4,7 @@ import { createRng } from '../../../core/rng.ts';
 import { runAll, type Steps } from '../../../core/steps.ts';
 import { mend, reachSteps } from '../floorWalk.ts';
 import type { Frame } from '../frame.ts';
+import { isOpen } from '../ground.ts';
 import { homeOfRooms } from '../home.ts';
 import type { FloorPlan, FloorRule } from '../plan.ts';
 import { rounded } from '../stored.ts';
@@ -23,25 +24,26 @@ import { decks } from './decks.ts';
 import { publics } from './publics.ts';
 import { smalls } from './small.ts';
 import { terminal } from './terminal.ts';
+import { under } from './under.ts';
 import { works } from './works.ts';
 
 /**
  * How each kind of building is cut into rooms. A later step adds a rule to this list and names it for its kinds. A
  * floor that somebody has seen is kept in the save, so a rule may change: its version goes up then.
  */
-export const RULES: Readonly<Record<string, FloorRule>> = { bare, flats, house, shops, clinic, station, offices, school, hotel, mall, works, terminal, decks, publics, smalls };
+export const RULES: Readonly<Record<string, FloorRule>> = { bare, flats, house, shops, clinic, station, offices, school, hotel, mall, works, terminal, decks, publics, smalls, under };
 
 const RULE_OF: Partial<Record<Kind, string>> = { flats: 'flats', house: 'house', shop: 'shops', food: 'shops', supermarket: 'shops', hospital: 'clinic', police_fire: 'station', office: 'offices', school: 'school', hotel: 'hotel', mall: 'mall', industrial: 'works', station: 'terminal', parking: 'decks', public: 'publics', misc: 'smalls' };
 
 export const ruleFor = (kind: Kind): string => RULE_OF[kind] ?? 'bare';
 
 /** Where a floor of these cannot be mended the first rule cuts it. */
-const GIVES_WAY: ReadonlySet<string> = new Set(['flats', 'shops', 'clinic', 'station', 'offices', 'school', 'hotel', 'mall', 'works', 'terminal', 'decks', 'publics', 'smalls', 'below']);
+const GIVES_WAY: ReadonlySet<string> = new Set(['flats', 'shops', 'clinic', 'station', 'offices', 'school', 'hotel', 'mall', 'works', 'terminal', 'decks', 'publics', 'smalls', 'below', 'under']);
 
 /** Rules with rooms so large that one may reach around a corner or a stair, and end where nobody gets to. */
-const OPENS_HALVES: ReadonlySet<string> = new Set(['offices', 'school', 'hotel', 'mall', 'works', 'terminal', 'decks', 'publics', 'smalls', 'below']);
+const OPENS_HALVES: ReadonlySet<string> = new Set(['offices', 'school', 'hotel', 'mall', 'works', 'terminal', 'decks', 'publics', 'smalls', 'below', 'under']);
 /** What everybody walks through. */
-const WAYS: ReadonlySet<string> = new Set(['corridor', 'core', 'food-court', 'school-hall', 'office-lobby', 'hotel-lobby', 'warehouse-hall', 'factory-hall', 'garage-hall', 'depot-hall', 'barn', 'glasshouse', 'tank-hall', 'station-hall', 'paid-hall', 'metro-hall', 'bus-hall', 'ferry-hall', 'deck', 'nave', 'synagogue-hall', 'prayer-hall', 'temple-hall', 'quiet-hall', 'stacks', 'gallery', 'foyer', 'public-hall', 'community-hall', 'shed', 'garage', 'cellar-hall', 'cages-hall', 'stock-hall', 'closed-stack', 'bunker', 'shelter']);
+const WAYS: ReadonlySet<string> = new Set(['corridor', 'core', 'food-court', 'school-hall', 'office-lobby', 'hotel-lobby', 'warehouse-hall', 'factory-hall', 'garage-hall', 'depot-hall', 'barn', 'glasshouse', 'tank-hall', 'station-hall', 'paid-hall', 'metro-hall', 'bus-hall', 'ferry-hall', 'deck', 'void-deck', 'nave', 'synagogue-hall', 'prayer-hall', 'temple-hall', 'quiet-hall', 'stacks', 'gallery', 'foyer', 'public-hall', 'community-hall', 'shed', 'garage', 'cellar-hall', 'cages-hall', 'stock-hall', 'closed-stack', 'bunker', 'shelter']);
 
 /** The plan with a door to every end of a room that is shut off: from a way that everybody uses, or else from a room of the same people. A whole school is that. */
 function* halvesOpened(plan: FloorPlan, frame: Frame): Steps<FloorPlan> {
@@ -92,7 +94,7 @@ export function* openFloor(frame: Frame, storey: Storey): Steps<FloorPlan> {
 export function* planSteps(frame: Frame, floor: number, seed: number): Steps<FloorPlan | null> {
   const storey = frame.storeys.find((s) => s.floor === floor);
   // Whatever is below ground has one rule for all kinds.
-  const rule = floor < 0 && frame.rule !== 'bare' ? below : RULES[frame.rule] ?? bare;
+  const rule = floor < 0 && frame.rule !== 'bare' ? below : floor === 0 && isOpen(frame.ground) ? under : RULES[frame.rule] ?? bare;
   return storey ? yield* planWith(rule, frame, storey, seed) : null;
 }
 

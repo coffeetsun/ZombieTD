@@ -3,6 +3,7 @@ import type { Kind } from '../../content/kinds.ts';
 import type { RoomLook } from '../../content/insides.ts';
 import { insideIndex, type InsideId, leavesOf, SURFACES, tileIndex } from '../../content/surfaces.ts';
 import type { Steps } from '../../core/steps.ts';
+import { BEAM, cityColumn, column, COLUMN_LONGEST, columnTint } from '../city/columns.ts';
 import { type Brush, CUT, fillArea, fillRings, FLOOR, MeshBuilder, type MeshData, SURFACE } from '../city/mesh.ts';
 import { corners, INNER, longOf, OUTER } from './cores.ts';
 import type { Frame } from './frame.ts';
@@ -105,6 +106,8 @@ export const FOOT = 1;
 /** How far in from the face of an outer wall its glass is. */
 const GLASS = 0.12;
 const BAR = 0.05;
+/** So far the lit sides of a column stand before those that the city draws of it. */
+const SKIN = 0.015;
 /** One bar in the glass for so many metres. */
 const PANE = 1.3;
 
@@ -141,9 +144,12 @@ export function doorsOn(plan: FloorPlan, w: Wall, base: number, tall: number, sh
     const along = px * dx + pz * dz;
     if (Math.abs(px * dz - pz * dx) > (w.outer ? 0.3 : 0.05) || Math.abs(door.nx * dx + door.nz * dz) > 0.5) return [];
     const [from, to] = [Math.max(0, along - door.width / 2), Math.min(long, along + door.width / 2)];
-    return to - from < 0.05 ? [] : [{ from, to, low: base, high: base + Math.min(shops?.get(door)?.panes || (door.outer !== null && frame?.doors[door.outer] && isEntrance(frame.doors[door.outer] as Frame['doors'][number])) ? GLASS_HIGH : door.width > OPEN && door.outer === null ? tall : door.width > 1.7 && shops?.has(door) ? BAY_HIGH : door.width > 2 ? BAY_HIGH : DOOR_HIGH, tall - 0.1), kind: 'door', door }];
+    return to - from < 0.05 ? [] : [{ from, to, low: base, high: base + Math.min(isGap(door, frame) ? tall - BEAM : shops?.get(door)?.panes || (door.outer !== null && frame?.doors[door.outer] && isEntrance(frame.doors[door.outer] as Frame['doors'][number])) ? GLASS_HIGH : door.width > OPEN && door.outer === null ? tall : door.width > 1.7 && shops?.has(door) ? BAY_HIGH : door.width > 2 ? BAY_HIGH : DOOR_HIGH, tall - 0.1), kind: 'door', door }];
   });
 }
+
+/** Whether it is no door but the space between two columns of a block that stands open. */
+const isGap = ({ outer }: Pick<InnerDoor, 'outer'>, frame: Pick<Frame, 'doors'> | undefined): boolean => outer !== null && frame?.doors[outer]?.kind === 'open';
 
 /** The solid pieces of a face with openings in it: upright strips between their sides. */
 function* solidIn(from: number, to: number, low: number, high: number, openings: readonly Opening[]): Generator<[from: number, to: number, low: number, high: number]> {
@@ -176,6 +182,9 @@ export function* insideSteps(plan: FloorPlan, frame: Frame, storey: Storey, kind
   const looks = looksOf(plan, frame, seed, kind);
   // Every home has a door to the corridor or the landing, and it is shut.
   const fronts = frontsOf(plan, frame);
+  /** Its outline is columns where it has gaps. */
+  const under = plan.floor === 0 && frame.doors.some((d) => d.kind === 'open');
+  const paint = pieces[0]?.brush.tint ?? [220, 215, 205];
 
   for (const [i, room] of plan.rooms.entries()) {
     floorOf(rooms.mesh, room, looks[i] as RoomLook, plan, frame, base + FLOOR + HAIR);
@@ -257,19 +266,32 @@ export function* insideSteps(plan: FloorPlan, frame: Frame, storey: Storey, kind
       const [from, to] = [-startFace, long + endFace];
       mesh.brush = wall(own(room), base, tall);
       for (const [a, b, low, high] of solidIn(from, to, base, top, holes)) {
+        if (under && w.outer && low === base && b - a <= COLUMN_LONGEST + OUTER) continue;
         if (way > 0) mesh.wall(...p(a, off), ...p(b, off), low, high, [a, b]);
         else mesh.wall(...p(b, off), ...p(a, off), low, high, [-b, -a]);
       }
     }
     if (w.outer) street(w, line, holes, inLeft ? -1 : 1);
+    if (under && w.outer) {
+      const out = inLeft ? [-lx, -lz] as const : [lx, lz] as const;
+      const { street: face } = cityColumn(paint, [0, pieces[0]?.brush.walls[1] ?? 0, 0, base]);
+      const inner: Brush = { ...flat('wall-plaster'), tint: columnTint(paint) };
+      for (const [a, b, low] of solidIn(0, long, base, top, holes)) {
+        if (low !== base || b - a > COLUMN_LONGEST) continue;
+        // The street sees one side of it, and the lamps under the block shine on the others.
+        column(shell.mesh, p(a, 0), p(b, 0), out, base, top, face ? { street: face } : {});
+        column(mesh, p(a, 0), p(b, 0), out, base, top, { inner, top: flat('stair-side', CUT.cap) }, SKIN);
+      }
+    }
 
     for (const o of holes) {
       const lining = wall(o.kind === 'door' ? 'frame' : 'wall-plaster', base, tall);
       mesh.brush = lining;
       // Both sides of the opening, and over it. A door at the end of its wall goes on into the next one.
       const goesOn = (at: number): boolean => o.kind === 'door' && (at < 0.02 || at > long - 0.02) && w.outer;
-      if (!goesOn(o.from)) mesh.wall(...p(o.from, thin), ...p(o.from, thick), o.low, o.high, [0, thick - thin]);
-      if (!goesOn(o.to)) mesh.wall(...p(o.to, thick), ...p(o.to, thin), o.low, o.high, [0, thick - thin]);
+      const gap = o.door !== undefined && isGap(o.door, frame);
+      if (!goesOn(o.from) && !gap) mesh.wall(...p(o.from, thin), ...p(o.from, thick), o.low, o.high, [0, thick - thin]);
+      if (!goesOn(o.to) && !gap) mesh.wall(...p(o.to, thick), ...p(o.to, thin), o.low, o.high, [0, thick - thin]);
       level(o, o.high, -1, CUT.gone, 'frame');
       if (o.kind === 'air') level(o, o.low, 1, CUT.follow, 'frame');
       if (o.kind === 'glass') {
@@ -344,6 +366,7 @@ export function* insideSteps(plan: FloorPlan, frame: Frame, storey: Storey, kind
   }
 
   function moving(door: InnerDoor, high: number, w: Wall): void {
+    if (isGap(door, frame)) return;
     const own = between.get(door);
     if (own) {
       const { look, hinge, rest, into } = own;

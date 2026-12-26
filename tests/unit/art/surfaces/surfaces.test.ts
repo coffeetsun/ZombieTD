@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { drawTile, TILE } from '../../../../src/art/surfaces/index.ts';
 import { PALETTE } from '../../../../src/content/palette.ts';
-import { GROUNDS, INSIDE_FLOORS, INSIDE_WALLS, INSIDES, SURFACES, THINGS, tileIndex } from '../../../../src/content/surfaces.ts';
+import { DOOR_BOX, type DoorId, GROUNDS, INSIDE_FLOORS, INSIDE_WALLS, INSIDES, SURFACES, THINGS, tileIndex } from '../../../../src/content/surfaces.ts';
 
 const known = new Set(PALETTE.map((c) => c.join()));
 const drawn = SURFACES.map((id) => ({ id, ...drawTile(id) }));
@@ -74,7 +74,8 @@ describe.each(drawn)('$id', ({ id, size, rgba, glow }) => {
 test('the stretch of wall that a tall storey repeats holds nothing that would show twice', () => {
   // Rows 8 to 23. A sign there would hang four times over a high shop.
   for (const { id, rgba, glow } of drawn) {
-    if (([...GROUNDS, ...THINGS] as readonly string[]).includes(id)) continue;
+    // A wide door is drawn once whatever the storey is: see `doorRow`.
+    if (([...GROUNDS, ...THINGS] as readonly string[]).includes(id) || (DOOR_BOX[id as DoorId]?.top ?? 99) <= 8) continue;
     expect(glow.slice(8 * TILE, 24 * TILE).some((v) => v > 0), id).toBe(false);
     // A line all of its own at the edge of the stretch: the foot of it must look like the middle of it.
     if (/glass|mall|front|office-banded/.test(id)) continue;

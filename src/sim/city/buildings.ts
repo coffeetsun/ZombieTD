@@ -1,12 +1,13 @@
 import { type FrontId, type StyleId, type SurfaceId, tileIndex, type WallPart } from '../../content/surfaces.ts';
 import { shade } from '../../core/colour.ts';
-import { area, centroid } from '../../core/poly.ts';
+import { area, centroid, contains } from '../../core/poly.ts';
 import { createRng, hash32 } from '../../core/rng.ts';
 import { partOf, runAll, type Steps } from '../../core/steps.ts';
 import type { Building, PlaceFile } from '../place/shape.ts';
 import { type Around, aroundOf, aroundSteps } from './around.ts';
 import type { Door } from '../building/doors.ts';
 import { BAY, baysAround, doorTileOf, type Edge, frontOf, runsOf, type Storeys, storeysOf, styleOf, tintOf } from './facades.ts';
+import { BEAM, cityColumn, column, COLUMN_LONGEST, seenIn } from './columns.ts';
 import { type Brush, CUT, fillRings, FLOOR, MeshBuilder, type MeshData, plain, SURFACE, soundRings } from './mesh.ts';
 import { type Gable, gablesOf, inset } from './roofs.ts';
 import { solidsOf } from './solids.ts';
@@ -72,6 +73,8 @@ const HOUSE_HIGHEST = 13;
 const NO_DOOR = 255;
 /** The share of doors with a step. The others are level with the ground. */
 const STEPPED = 0.4;
+/** A solid that begins this high leaves room to walk under. */
+const HEADROOM = 2.5;
 
 /** What a wall looks at: a street, somebody else's wall up to some height, or neither. */
 interface Outlook {
@@ -235,6 +238,8 @@ function dress(b: Building, index: number, solids: readonly { rings: number[][];
   const roofTile: SurfaceId = luck.pick(['roof-gravel', 'roof-slab', 'roof-sheet', 'roof-slab'] as const);
   const roofTint = shade([255, 255, 255], 0.82 + 0.18 * luck.next());
   const lowest = Math.min(...solids.map((s) => s.base));
+  /** Its ground floor stands open between columns. */
+  const open = doors.some((d) => d.kind === 'open');
   const clear = (x: number, z: number): boolean => around.roofAt(x, z, index) === 0;
   /** How far its roof goes on above the top of its walls. */
   let over = 0;
@@ -259,6 +264,11 @@ function dress(b: Building, index: number, solids: readonly { rings: number[][];
         // The floor that shows when the house is cut down.
         mesh.brush = plain(tileIndex('floor'));
         mesh.flat(rings, triangles, FLOOR, 1, lie);
+      }
+      if (base === 0 && open) {
+        // A little under the floor that lies there once somebody is near.
+        mesh.brush = { ...plain(tileIndex('yard-a'), [214, 214, 214]), walls: [0, own, 0, base] };
+        mesh.flat(rings, triangles, FLOOR / 3, 1, lie);
       }
       if (base > 0) {
         mesh.brush = { ...plain(tileIndex('render'), shade(tint, 0.6)), walls: [0, own, 0, base] };
@@ -315,13 +325,14 @@ function dress(b: Building, index: number, solids: readonly { rings: number[][];
       }
       const shop = (i: number): FrontId | null => (front && looks[i]?.front && storeys.first > 0 ? front : null);
       const onWall = doorsAlong(edges, looks, base === 0 ? doors : []);
+      const under = base === 0 && open;
       edges.forEach((e, i) => {
         const look = looks[i] as (typeof looks)[number];
         const here = onWall.get(e.run) ?? [];
         const grid = baysAround(e.long, here.map((d) => d.along));
         const panes = MANY.has(b.kind) ? glazedOf(here) : NONE;
         const blankTile = part(style, 'blank');
-        const shopFront = shop(i);
+        let shopFront = under ? null : shop(i);
         // Low buildings and gaps have small windows at the back. Towers look out on every side.
         const side = part(style, look.narrow || b.height < 16 ? 'side' : 'upper');
         const wear = (from: number, to2: number, low: number, high: number, { bays, blank }: { bays: number; blank: number }, d?: (typeof here)[number]): void => {
@@ -343,6 +354,27 @@ function dress(b: Building, index: number, solids: readonly { rings: number[][];
           if (forward) mesh.wall(...p, ...q, low, high, [bays * BAY - (from - blank), bays * BAY - (to2 - blank)]);
           else mesh.wall(...q, ...p, low, high, [to2 - blank, from - blank]);
         };
+        if (under) {
+          const spot = (along: number): [number, number] => [e.ax + ((e.bx - e.ax) * (along - e.from)) / (e.to - e.from), e.az + ((e.bz - e.az) * (along - e.from)) / (e.to - e.from)];
+          const within = (along: number): boolean => {
+            const [x, z] = spot(along);
+            return solids.some((s) => s.base < HEADROOM && contains(s.rings, x + look.out[0] * 0.1, z + look.out[1] * 0.1));
+          };
+          onEdge(e, here, within, (from, to2) => column(mesh, spot(from), spot(to2), look.out, 0, storeys.first, cityColumn(tint, [0, own, 0, base])), (from, to2, d) => {
+            shopFront = d ? shop(i) : null;
+            wear(from, to2, 0, storeys.first - BEAM, grid, d);
+            shopFront = null;
+          });
+          // Above it everything is as ever, down to the edge of the floor that lies on the columns.
+          wear(e.from, e.to, storeys.first - BEAM, storeys.first, { bays: 0, blank: 0 });
+          wear(e.from, e.to, storeys.first, top, baysAround(e.long, []));
+          if (look.front && r === 0 && style === 'flats-slab') {
+            const has = balconies(trim, e, look.out, storeys, tint, clear, baysAround(e.long, []));
+            if (has) to.balconies?.push(has);
+          }
+          if (r === 0 && e.to - e.from > 2) spillLight(to.spill, e, look.out);
+          return;
+        }
         // One piece for each door, because a corner can name only one. They meet halfway between.
         const mine = here.filter((d) => d.along + BAY / 2 > e.from + 1e-6 && d.along - BAY / 2 < e.to - 1e-6);
         const split = grid.cut ? Math.min(storeys.first, top) : top;
@@ -367,6 +399,34 @@ function dress(b: Building, index: number, solids: readonly { rings: number[][];
         if (shopFront) awning(trim, e, look.out, storeys, shopFront, luck.fork('awning', e.run), clear, grid);
       });
     });
+  }
+}
+
+type OnWall = { along: number; door: Door };
+
+/**
+ * What stands at street level on one edge of a block that is open there: a column between each two gaps, and a `wall`
+ * where a longer stretch has none, piece by piece with the door that is in it. What is `hidden` in the building itself has neither.
+ */
+function onEdge(e: Edge, here: readonly OnWall[], hidden: (along: number) => boolean, column: (from: number, to: number) => void, wall: (from: number, to: number, door?: OnWall) => void): void {
+  const gaps = here.filter(({ door }) => door.kind === 'open').map(({ along, door }): [number, number] => [along - door.width / 2, along + door.width / 2]);
+  let at = 0;
+  for (const [start, end] of [...gaps, [e.long, e.long]] as [number, number][]) {
+    for (const [from, to] of Math.min(start, e.to) - Math.max(at, e.from) > 0.01 ? seenIn(Math.max(at, e.from), Math.min(start, e.to), hidden) : []) {
+      if (start - at <= COLUMN_LONGEST) column(from, to);
+      else {
+        const doors = here.filter(({ along, door }) => door.kind !== 'open' && along > from && along < to);
+        let begin = from;
+        doors.forEach((d, n) => {
+          const next = doors[n + 1];
+          const stop = next ? (d.along + next.along) / 2 : to;
+          wall(begin, stop, d);
+          begin = stop;
+        });
+        if (doors.length === 0) wall(from, to);
+      }
+    }
+    at = Math.max(at, end);
   }
 }
 

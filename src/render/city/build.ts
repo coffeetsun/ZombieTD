@@ -66,7 +66,7 @@ export async function buildCity(
   { seed = 1, pace = FRAMES, props = [], doors = [] }: { seed?: number; pace?: Pace; props?: readonly Prop[]; doors?: readonly Door[] } = {},
 ): Promise<City> {
   const { ground, chunks } = await spread(citySteps(place, seed, doors), onProgress, pace);
-  return new BuiltCity(scene, place, quality, ground, chunks, props);
+  return new BuiltCity(scene, place, quality, ground, chunks, props, new Set(doors.flatMap((d) => (d.kind === 'open' ? [d.building] : []))));
 }
 
 /** The ground first, then the buildings, counted as one piece of work. */
@@ -150,14 +150,14 @@ class BuiltCity implements City {
   private readonly person = new THREE.Vector3();
   private quality: Quality;
 
-  constructor(scene: THREE.Scene, place: PlaceFile, quality: Quality, ground: GroundMeshes, chunks: Chunk[], props: readonly Prop[]) {
+  constructor(scene: THREE.Scene, place: PlaceFile, quality: Quality, ground: GroundMeshes, chunks: Chunk[], props: readonly Prop[], open: ReadonlySet<number>) {
     this.scene = scene;
     this.quality = quality;
     this.radius = place.radius;
     this.place = place;
     this.addGround(place.radius, ground);
 
-    this.cutaway = new Cutaway(place, chunks.flatMap((c) => c.ranges));
+    this.cutaway = new Cutaway(place, chunks.flatMap((c) => c.ranges), open);
     const walls = (this.walls = buildingMaterial(place.radius, this.light, this.cutaway.texture));
     this.holed = buildingMaterial(place.radius, this.light, this.cutaway.texture, this.open);
     chunks.forEach((c, n) => c.ranges.forEach((r) => this.chunkOf.set(r.building, n)));

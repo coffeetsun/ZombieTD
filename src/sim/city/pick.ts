@@ -3,7 +3,7 @@ import { contains } from '../../core/poly.ts';
 import type { Door } from '../building/doors.ts';
 import type { PlaceFile } from '../place/shape.ts';
 import { heightAt, JOIN } from './levels.ts';
-import { solidsOf } from './solids.ts';
+import { solidsOf, solidsOver } from './solids.ts';
 import { isFree, type WalkMap } from './walk.ts';
 
 export interface At3 {
@@ -44,9 +44,10 @@ const LOOK = 0.25;
 
 /**
  * What a line from the eye through a spot meets first: a building, the deck of a bridge, or the ground. `topOf` says how
- * high a building is drawn now: one that is cut down is seen over. A line into the sky ends far off, that way.
+ * high a building is drawn now: one that is cut down is seen over, and one that is `open` at street level is seen under.
+ * A line into the sky ends far off, that way.
  */
-export function pick(place: PlaceFile, map: WalkMap, { from, to }: { from: At3; to: At3 }, topOf: (building: number) => number): Hit {
+export function pick(place: PlaceFile, map: WalkMap, { from, to }: { from: At3; to: At3 }, topOf: (building: number) => number, open: (building: number) => boolean = () => false): Hit {
   const [dx, dy, dz] = [to.x - from.x, to.y - from.y, to.z - from.z];
   const flat = Math.hypot(dx, dz) || 1e-9;
   /** In lengths of the line. */
@@ -56,7 +57,8 @@ export function pick(place: PlaceFile, map: WalkMap, { from, to }: { from: At3; 
   near = Math.min(near, most);
   for (const n of gridOf(place).along(from.x, from.z, from.x + dx * near, from.z + dz * near)) {
     const cut = topOf(n);
-    for (const { rings, base, height } of solidsOf(place.buildings[n] as PlaceFile['buildings'][number])) {
+    const b = place.buildings[n] as PlaceFile['buildings'][number];
+    for (const { rings, base, height } of open(n) ? solidsOver(b) : solidsOf(b)) {
       if (base > 0 && base >= cut) continue;
       const top = Math.min(height, cut);
       const outer = rings[0];

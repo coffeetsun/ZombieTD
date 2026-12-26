@@ -1,5 +1,5 @@
 import type { Steps } from '../core/steps.ts';
-import type { Door } from '../sim/building/doors.ts';
+import { type Door, ownGround } from '../sim/building/doors.ts';
 import { type Frame, frameSteps } from '../sim/building/frame.ts';
 import { packFloor, floorName, storedCores, unpackFloor } from '../sim/building/stored.ts';
 import type { Save } from '../sim/save/shape.ts';
@@ -13,10 +13,12 @@ import { litOf } from '../sim/building/lamps.ts';
 import { type Pools, poolsOf } from '../sim/building/pools.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import type { WalkMap } from '../sim/city/walk.ts';
-import type { PlaceFile } from '../sim/place/shape.ts';
+import type { Building, PlaceFile } from '../sim/place/shape.ts';
 
 /** Metres from a door: this near the building's frame is worked out, this near its ground floor is there, and further than this all of it is dropped. */
 const [FRAME, GROUND, GONE] = [30, 9, 40];
+/** The same for a block that stands open: one sees under it from down the street. */
+const [OPEN_FRAME, OPEN_GROUND, OPEN_GONE] = [70, 48, 80];
 /** Milliseconds of a frame that making insides may take. */
 const BUDGET = 4;
 /** The same for somebody within so many metres of a door. */
@@ -27,6 +29,8 @@ const [WAITED_FOR, BEFORE_DOOR] = [12, 2.5];
 const [ABOUT, BEHIND_DOORS] = [22, 26];
 /** The most ground floors that are there while somebody walks along a street. */
 const MOST_GROUNDS = 3;
+/** And of open ones besides. */
+const MOST_OPEN = 4;
 
 /** A floor that can be drawn. */
 export interface LiveFloor {
@@ -58,6 +62,8 @@ export interface Insides extends Ways {
   floors(): readonly LiveFloor[];
   /** Every floor that somebody has stepped onto, for the save. */
   visited(): Visited;
+  /** Whether a building stands open at street level. */
+  isOpen(building: number): boolean;
   /** How many those are. */
   steppedOn(): number;
 }
@@ -101,6 +107,8 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
   };
   const CELL = 40;
   const cells = Map.groupBy(doors, (d) => `${Math.floor(d.x / CELL)},${Math.floor(d.z / CELL)}`);
+  /** What blocks that stand open cover of the ground, with the box around each. */
+  const open = [...new Set(doors.flatMap((d) => (d.kind === 'open' ? [d.building] : [])))].map((building) => ({ building, covers: ownGround(place.buildings[building] as Building) }));
   const near = (x: number, z: number, within: number): { door: Door; off: number }[] => {
     const out: { door: Door; off: number }[] = [];
     for (let cx = Math.floor((x - within) / CELL); cx <= Math.floor((x + within) / CELL); cx++) {
@@ -169,17 +177,20 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
       if (!own) return [];
       return [own, { ...own, within: ABOUT }, ...others, ...others.map((o) => ({ ...o, within: ABOUT })), ...[own, ...others].map((o) => ({ ...o, within: WHOLE }))];
     }
-    const close = near(at.x, at.z, FRAME);
-    const grounds = [...new Set(close.filter((c) => c.off < GROUND).map((c) => c.door.building))].slice(0, MOST_GROUNDS);
+    const all = near(at.x, at.z, open.length > 0 ? OPEN_FRAME : FRAME);
+    const close = all.filter((c) => c.off < FRAME || c.door.kind === 'open');
+    const seen = (kind: boolean, within: number, most: number): number[] => [...new Set(close.filter((c) => (c.door.kind === 'open') === kind && c.off < within).map((c) => c.door.building))].slice(0, most);
+    const grounds = [...new Set([...seen(false, GROUND, MOST_GROUNDS), ...seen(true, OPEN_GROUND, MOST_OPEN)])];
     return [...grounds.map((building): Need => ({ building, floor: 0 })), ...grounds.map((building): Need => ({ building, floor: 0, within: BEHIND_DOORS })), ...[...new Set(close.map((c) => c.door.building))].map((building): Need => ({ building, floor: null }))];
   };
 
   const drop = (at: Spot, needs: readonly Need[]): void => {
     const [close, about] = [new Set<number>(), new Set<number>()];
     if (!at.inside) {
-      for (const { door, off } of near(at.x, at.z, GONE)) {
-        about.add(door.building);
-        if (off < GROUND + 3) close.add(door.building);
+      for (const { door, off } of near(at.x, at.z, open.length > 0 ? OPEN_GONE : GONE)) {
+        const isOpen = door.kind === 'open';
+        if (off < (isOpen ? OPEN_GONE : GONE)) about.add(door.building);
+        if (off < (isOpen ? OPEN_GROUND : GROUND) + 3) close.add(door.building);
       }
     }
     for (const [name, { building }] of begun) if (at.inside ? at.inside.building !== building : !about.has(building)) begun.delete(name);
@@ -249,6 +260,8 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     house: (building) => held.get(building)?.house,
     houseSteps,
     doorsNear: (x, z, within) => near(x, z, within).map((d) => d.door),
+    isOpen: (building) => open.some((o) => o.building === building),
+    under: (x, z) => open.find((o) => o.covers(x, z))?.building ?? null,
     update(at) {
       const began = now();
       // Whoever stands at a door is about to go in.

@@ -21,7 +21,7 @@ import { fitUnits, unitLeads } from './units.ts';
 import { type Draft, FLAT_NEEDS } from './judge.ts';
 
 /** 2: flats go deeper, and what is dark is rooms for everybody instead of storage. */
-export const FLATS = 2;
+export const FLATS = 3;
 
 /** Square metres. Below the first a floor is one flat; up to the second it is, when two would be too small. */
 const [ONE, MAYBE_ONE] = [90, 150];
@@ -280,10 +280,13 @@ function* schemeOf(frame: Frame, storey: Storey, cores: readonly Core[], rng: Rn
         yield STOP;
       }
       const parts: Part[] = [];
-      for (const block of blocks) parts.push(...(yield* chop(block, turn, isWay, panes, like, g.size < ONE ? 14 : LEAST - 1, rng.fork('chop', Math.round((block[0]?.[0] ?? 0) * 100), Math.round((block[0]?.[1] ?? 0) * 100)))));
+      // Under some blocks nobody lives: all that is no corridor is for everybody.
+      if (storey.floor === 0 && frame.ground === 'lobby') for (const block of blocks) parts.push(...shareOut(block, new Plot(block, turn, isWay, panes, true), rng.fork('share', Math.round(sizeOf(block)))).map((part): Part => ({ shape: part, use: 'store' })));
+      else for (const block of blocks) parts.push(...(yield* chop(block, turn, isWay, panes, like, g.size < ONE ? 14 : LEAST - 1, rng.fork('chop', Math.round((block[0]?.[0] ?? 0) * 100), Math.round((block[0]?.[1] ?? 0) * 100)))));
       const homes = parts.filter((p) => p.use === 'flat').map((p) => sizeOf(p.shape));
-      const score = homes.length === 0 ? -1 : homes.filter((s) => s >= LEAST).reduce((s, v) => s + v, 0) / free - (homes.some((s) => s < LEAST) ? 0.3 : 0);
+      const score = homes.length === 0 ? (frame.ground === 'lobby' && !single ? 0 : -1) : homes.filter((s) => s >= LEAST).reduce((s, v) => s + v, 0) / free - (homes.some((s) => s < LEAST) ? 0.3 : 0);
       if (best === null || score > best.score) best = { turn, score, parts, shared, lines: lines() };
+      if (!single && storey.floor === 0 && frame.ground === 'lobby') break;
       if (!single && homes.length > 1 && homes.every((s) => s >= LEAST) && (g.size < DEEP_FROM || score > FULL)) break;
     }
     if (!best) continue;

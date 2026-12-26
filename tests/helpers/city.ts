@@ -1,5 +1,6 @@
 import { type Frame, frameOf } from '../../src/sim/building/frame.ts';
-import { allDoors, type Door, type DoorsRule } from '../../src/sim/building/doors.ts';
+import { allDoors, type Door, DOORS_RULE, type DoorsRule } from '../../src/sim/building/doors.ts';
+import { openBlocks } from '../../src/sim/building/ground.ts';
 import { propsAndMap } from '../../src/sim/city/props.ts';
 import { buildWalkMap } from '../../src/sim/city/walk.ts';
 import type { PlaceFile } from '../../src/sim/place/shape.ts';
@@ -26,7 +27,7 @@ export const frameIn = (name: Landmark, building: number, seed = 1): Frame | nul
 export function doorsOn(place: PlaceFile, seed: number, rule?: DoorsRule): readonly Door[] {
   const own = doors.get(place) ?? new Map<string, readonly Door[]>();
   doors.set(place, own);
-  const found = own.get(`${seed} ${rule}`) ?? allDoors(place, seed, buildWalkMap(place), rule);
+  const found = own.get(`${seed} ${rule}`) ?? allDoors(place, seed, buildWalkMap(place, openBlocks(place, seed, rule ?? DOORS_RULE)), rule);
   own.set(`${seed} ${rule}`, found);
   return found;
 }

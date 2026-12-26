@@ -177,7 +177,7 @@ export const WING_ROOMS = {
 } as const satisfies Record<string, WingRoom>;
 export type WingUse = keyof typeof WING_ROOMS;
 /** The room behind the main door, and halls behind bays. */
-export const HALL_USES = ['reception', 'front-desk', 'engines', 'gear-hall', 'office-lobby', 'school-hall', 'sports-hall', 'assembly', 'canteen', 'hotel-lobby', 'restaurant-hall', 'pool-hall', 'food-court', 'warehouse-hall', 'factory-hall', 'garage-hall', 'depot-hall', 'barn', 'glasshouse', 'tank-hall', 'station-hall', 'paid-hall', 'metro-hall', 'bus-hall', 'ferry-hall', 'deck', 'nave', 'synagogue-hall', 'prayer-hall', 'temple-hall', 'shrine-room', 'quiet-hall', 'stacks', 'gallery', 'foyer', 'auditorium', 'public-hall', 'community-hall', 'shed', 'garage', 'kiosk', 'hut', 'shelter', 'plant-hut', 'boathouse', 'bunker', 'cellar-hall', 'cages-hall', 'stock-hall'] as const;
+export const HALL_USES = ['reception', 'front-desk', 'engines', 'gear-hall', 'office-lobby', 'school-hall', 'sports-hall', 'assembly', 'canteen', 'hotel-lobby', 'restaurant-hall', 'pool-hall', 'food-court', 'warehouse-hall', 'factory-hall', 'garage-hall', 'depot-hall', 'barn', 'glasshouse', 'tank-hall', 'station-hall', 'paid-hall', 'metro-hall', 'bus-hall', 'ferry-hall', 'deck', 'void-deck', 'nave', 'synagogue-hall', 'prayer-hall', 'temple-hall', 'shrine-room', 'quiet-hall', 'stacks', 'gallery', 'foyer', 'auditorium', 'public-hall', 'community-hall', 'shed', 'garage', 'kiosk', 'hut', 'shelter', 'plant-hut', 'boathouse', 'bunker', 'cellar-hall', 'cages-hall', 'stock-hall'] as const;
 export type HallUse = (typeof HALL_USES)[number];
 export const wingRoom = (use: string): WingRoom | undefined => (WING_ROOMS as Readonly<Record<string, WingRoom>>)[use];
 

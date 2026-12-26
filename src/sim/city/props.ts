@@ -12,6 +12,7 @@ import { type Chart, chartSteps, PASSES } from './chart.ts';
 import { netSteps } from './path.ts';
 import { solidsOf } from './solids.ts';
 import { stairSpot } from './trim.ts';
+import { openSteps } from '../building/ground.ts';
 import { type Block, block, isFree, type WalkMap, walkSteps } from './walk.ts';
 
 export type { PropKind } from '../../content/props.ts';
@@ -85,7 +86,7 @@ const DOORWAY = 1.5;
 
 /** The doors, everything that stands about, and the map of where a person can walk with all of it there. */
 export function* propSteps(place: PlaceFile, seed: number, rule: DoorsRule = DOORS_RULE): Steps<{ props: Prop[]; map: WalkMap; doors: Door[] }> {
-  const map = yield* walkSteps(place);
+  const map = yield* walkSteps(place, yield* openSteps(place, seed, rule));
   const doors = yield* doorSteps(place, seed, map, rule);
   const total = place.streets.length + place.buildings.length;
   yield { done: 0, total };

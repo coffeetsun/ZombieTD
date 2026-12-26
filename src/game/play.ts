@@ -99,14 +99,16 @@ export async function openWorld(
   const doorAt = doorFinder(place, doors);
   const height = (s: Spot): number => heightIn(insides, s);
   const standing = (): { x: number; z: number; y: number } => ({ x: walk.at().x, z: walk.at().z, y: height(walk.at()) });
+  /** Under a block that stands open somebody is still outdoors, as far as the camera goes. */
+  const isIndoors = ({ x, z, inside }: Spot): boolean => inside != null && !(inside.floor === 0 && !inside.stair && insides.under(x, z) === inside.building);
   /** The floor that is looked at from a spot, or null outside. */
   const floorOf = (s: Spot): number | null => (s.inside ? (insides.house(s.inside.building)?.looksAt(s) ?? s.inside.floor) : null);
   view.setOrbit({ ...view.orbit(), target: standing() });
   const time = createWorldTime(clock, seed);
   /** How far the camera was before they went in, and where it is on its way to. */
-  let [outdoors, goal, wasIn] = [null as number | null, null as number | null, walk.at().inside != null];
+  let [outdoors, goal, wasIn] = [null as number | null, null as number | null, isIndoors(walk.at())];
   const zoom = (dt: number): void => {
-    const isIn = walk.at().inside != null;
+    const isIn = isIndoors(walk.at());
     const { distance } = view.orbit();
     if (isIn !== wasIn && dt > 0) {
       if (isIn) [outdoors, goal] = distance > INDOORS ? [distance, INDOORS] : [null, null];
@@ -146,7 +148,8 @@ export async function openWorld(
     person.place(at, walk.heading(), walk.speed(), dt, view.orbit());
     const path = walk.path();
     // Only as far as it can be seen: the rest is on other floors.
-    const hidden = path?.points.findIndex((p) => floorOf(p) !== floor && !(floor === 0 && !p.inside)) ?? -1;
+    const atStreet = (p: Spot, on: number | null): boolean => !p.inside || (on === 0 && !isIndoors(p));
+    const hidden = path?.points.findIndex((p) => floorOf(p) !== floor && !((floor === 0 || floor === null) && atStreet(p, floorOf(p)))) ?? -1;
     mark.show(path ? (hidden < 0 ? path.points : path.points.slice(0, hidden)) : null, path?.reached ?? true, height);
     mark.update(dt, view.orbit().distance);
     rooms.update(insides.floors(), stage.camera.position, { ...at, inside: spot.inside && floor !== null ? { building: spot.inside.building, floor } : null }, settle ? Infinity : dt, riding !== null);
@@ -202,7 +205,7 @@ export async function openWorld(
       const [house, floor] = [here.inside && insides.house(here.inside.building), floorOf(here)];
       const meant = house && floor !== null ? pickInside(house, floor, { from: position, to }) : null;
       if (house && floor !== null && meant) return goTo(meant, house.frame.building, floor, run);
-      const hit = pick(place, map, { from: position, to }, city.topOf);
+      const hit = pick(place, map, { from: position, to }, city.topOf, insides.isOpen);
       const door = hit.building === null ? null : doorFor(doors, hit.building, hit, here);
       if (!door) return walk.send(hit, { run, found });
       const own = house?.frame.building === door.building;

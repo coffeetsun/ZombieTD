@@ -3,7 +3,7 @@ import { type Door, outsideOf } from '../sim/building/doors.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import { type DoorAt, findPath, type Path } from '../sim/city/path.ts';
 import { behindDoor, moveAbout, type Ways } from '../sim/building/house.ts';
-import { findRoute } from '../sim/building/route.ts';
+import { findRoute, underBlocks } from '../sim/building/route.ts';
 import { isFree, move, nearestFree, type WalkMap } from '../sim/city/walk.ts';
 
 /** Metres from the person's middle to their side. */
@@ -74,16 +74,16 @@ function* search(map: WalkMap, ways: Ways | undefined, from: Spot, target: Spot,
   if (ways && door && enter && !target.inside) {
     const inside = { building: door.building, floor: 0, stair: null };
     const route = yield* findRoute(ways, from, { ...behindDoor(door, INDOORS), level: 0, inside });
-    if (route?.reached) return route;
+    if (route.reached) return route;
     // A shop may be hardly deeper than its door.
-    const near = yield* findRoute(ways, from, { ...behindDoor(door, INDOORS / 2), level: 0, inside });
-    if (near) return near;
+    return yield* findRoute(ways, from, { ...behindDoor(door, INDOORS / 2), level: 0, inside });
   }
   // From inside, a spot in another building means its door, as it does from the street.
   const there = !door && from.inside && !target.inside && target.level === 0 && !isFree(map, target.x, target.z, 0) ? (doorAt?.(target.x, target.z) ?? null) : door;
   const to: Spot = there && !enter ? { ...outsideOf(there), level: 0 } : target;
-  const route = ways ? yield* findRoute(ways, from, to) : null;
-  return route ?? (yield* findPath(map, from, to, doorAt ? { doorAt } : {}));
+  if (ways && (from.inside || to.inside)) return yield* findRoute(ways, from, to);
+  const path = yield* findPath(map, from, to, doorAt ? { doorAt } : {});
+  return ways ? yield* underBlocks(ways, path) : path;
 }
 
 /** The person on their feet, with no screen. They start at the free ground nearest to `start`, or right there in a building. */

@@ -186,7 +186,7 @@ export class Furniture {
     const [positions, dark, indexes] = [new Float32Array(own.length * 24), new Float32Array(own.length * 8), new Uint32Array(own.length * 30)];
     own.forEach(({ p, piece }, i) => {
       const [w, d] = piece.size;
-      const full = OPEN.has(p.piece) || piece.is === 'table' ? 0.55 : 1;
+      const full = p.piece === 'table-chess' ? 0.2 : OPEN.has(p.piece) || piece.is === 'table' ? 0.55 : 1;
       const [c, s] = [Math.cos(p.turn), Math.sin(p.turn)];
       for (const [k, more] of [[0, -0.02], [4, 0.13]] as const) {
         ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).forEach(([a, b], n) => {

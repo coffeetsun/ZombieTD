@@ -27,7 +27,7 @@ export function addBlock(out: Blocks, plan: FloorPlan, frame: Frame, i: number):
   const { floor } = plan;
   const weight = floor > 1 ? above.length - 1 : 1;
   out.floors++;
-  if (plan.fellBack || plan.rule !== 'flats') out.fell++;
+  if (plan.fellBack || !(plan.rule === 'flats' || plan.rule === 'under')) out.fell++;
   for (const r of plan.rooms) {
     out.share.set(r.use, (out.share.get(r.use) ?? 0) + r.area * weight);
     if (r.use === 'store' && r.area > out.largest.size) out.largest = { size: r.area, where: `building ${i}, floor ${floor}` };

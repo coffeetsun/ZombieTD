@@ -54,6 +54,33 @@ export const BLOCK_PICTURES = {
     p.own(5, 48, 18, 2, ['metal', 0]);
     p.own(0, 57, 31, 2, INK);
   }),
+  /** Small stones in cement, ground flat, in the colour of the piece. */
+  terrazzo: pic(18, 18, (p) => {
+    p.fill(MID);
+    for (let i = 0; i < 46; i++) p.dot(p.int(0, 17), p.int(0, 17), i % 3 === 0 ? DARK : LIGHT);
+    for (let i = 0; i < 7; i++) p.dot(p.int(0, 17), p.int(0, 17), ['concrete', 1], OWN);
+  }),
+  chessboard: pic(16, 16, (p) => {
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) p.own(c * 2, r * 2, 2, 2, (r + c) % 2 === 0 ? ['paint', 2] : ['asphalt', 1]);
+  }),
+  'board-block': pic(54, 37, (p) => {
+    p.fill(MID);
+    p.rect(0, 0, 54, 5, DARK);
+    p.own(3, 1, 18, 2, ['paint', 2]);
+    p.own(2, 7, 50, 28, ['earth', 3]);
+    const papers: Ink[] = [['paint', 2], ['plaster', 3], ['yellow', 1], ['paint', 2], ['blue', 2]];
+    let x = 4;
+    for (let i = 0; x < 46; i++) {
+      const [w, h] = [p.int(6, 10), p.int(9, 13)];
+      for (const y of [8, 22]) {
+        p.own(x, y, w, Math.min(h, 33 - y), papers[(i + y) % 5] as Ink);
+        for (let line = 2; line < Math.min(h, 33 - y) - 2; line += 2) p.own(x + 1, y + line, w - 3 + (line % 4 === 0 ? 1 : 0), 1, (i + line) % 5 === 0 ? ['red', 1] : ['asphalt', 2]);
+      }
+      x += w + 2;
+    }
+    // The pane before it.
+    for (let i = 0; i < 12; i++) p.own(40 - i, 8 + i * 2, 1, 2, ['glass', 4]);
+  }),
   mesh: card(38, 60, (p) => {
     // Wire on a frame: one sees through it.
     for (let y = 0; y < 60; y++) for (let x = 0; x < 38; x++) if ((x + y) % 6 === 0 || (x - y + 60) % 6 === 0) p.dot(x, y, (x + y) % 12 === 0 ? LIGHT : MID);

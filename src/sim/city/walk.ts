@@ -54,10 +54,13 @@ const PIECE = 4;
 /** An outline is filled in with a stop after about so many squares and corners. */
 const FILLED = 50_000;
 
+const NONE: ReadonlySet<number> = new Set();
+
 /** How far the whole of it is, as every stop says. */
 type Done = { done: number; total: number };
 
-export function* walkSteps(place: PlaceFile): Steps<WalkMap> {
+/** Under the blocks that are `open` the ground is free. Their columns are put there with their doors: see `doorSteps`. */
+export function* walkSteps(place: PlaceFile, open: ReadonlySet<number> = NONE): Steps<WalkMap> {
   const { radius } = place;
   const width = Math.ceil((radius * 2) / CELL) + 2;
   const origin = (-width * CELL) / 2;
@@ -168,7 +171,7 @@ export function* walkSteps(place: PlaceFile): Steps<WalkMap> {
         });
         for (const ring of sound) yield* edgeSteps(ring, now, (a, b, c, d) => stamp(map, a, b, c, d, (x, z) => inWay(indexAt(map, x, z)), decks.clear));
       }
-      const rings = solid.base < HEADROOM ? sound : null;
+      const rings = solid.base < HEADROOM && !open.has(n) ? sound : null;
       if (!rings) continue;
       yield* fillSteps(map, rings, now, (i) => (map.blocked[i] = BUILDING));
       for (const ring of rings) yield* edgeSteps(ring, now, (a, b, c, d) => stamp(map, a, b, c, d));
@@ -315,7 +318,7 @@ function* aprons(map: WalkMap, decks: Decks, low: readonly number[], now: Done):
   }
 }
 
-export const buildWalkMap = (place: PlaceFile): WalkMap => runAll(walkSteps(place));
+export const buildWalkMap = (place: PlaceFile, open?: ReadonlySet<number>): WalkMap => runAll(walkSteps(place, open));
 
 /** Something that stands on the ground: a box around a spot, turned, with round corners of `round` metres. */
 export interface Block {
@@ -349,6 +352,19 @@ export function block(map: WalkMap, { x, z, turn, halfLong, halfWide, round }: B
       if (map.decks && high >= 0 && high < 100 && cm < (map.decks.clear[i] as number)) map.decks.clear[i] = cm;
     }
   }
+}
+
+/** Shuts the ground within an outline, as under any building. */
+export function shutGround(map: WalkMap, rings: readonly (readonly number[])[]): void {
+  for (const ring of rings) for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+    const [ax, az, bx, bz] = [ring[j], ring[j + 1], ring[i], ring[i + 1]] as [number, number, number, number];
+    const long = Math.hypot(bx - ax, bz - az);
+    if (long > 1e-6) block(map, { x: (ax + bx) / 2, z: (az + bz) / 2, turn: Math.atan2(bz - az, bx - ax), halfLong: long / 2, halfWide: 0.01, round: 0 });
+  }
+  fill(map, rings, (i) => {
+    map.blocked[i] = BUILDING;
+    map.clear[i] = -Math.max(1, Math.abs(map.clear[i] as number));
+  });
 }
 
 /** Opens a way along a line of spots, through whatever is there, but not where `keep` says no. Its middle can be walked on. */

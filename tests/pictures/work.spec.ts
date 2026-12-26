@@ -18,7 +18,7 @@ for (const [name, address] of [
   ['hotel-double', `${SINGAPORE}&building=109&floor=3&x=-25.7&z=75.1&distance=11&pitch=50&yaw=30`],
   ['hotel-suite', `${SINGAPORE}&building=130&floor=6&x=-768&z=16&distance=13&pitch=50&yaw=30`],
   ['concourse', `${SAPPORO}&building=64&floor=0&x=-135&z=122&distance=22&pitch=45&yaw=210`],
-  ['food-court', `${SHIBUYA}&building=66&floor=4&x=-84&z=118&distance=16&pitch=45&yaw=210`],
+  ['food-court', `${SHIBUYA}&building=66&floor=4&x=-84&z=118&distance=18&pitch=45&yaw=210`],
   ['department-store', `${SHIBUYA}&building=66&floor=1&x=-120&z=126.9&distance=20&pitch=48&yaw=210`],
 ] as const) {
   test(`work: ${name}`, async ({ page }) => {

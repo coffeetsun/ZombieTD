@@ -208,6 +208,56 @@ export function* deckOf(plan: FloorPlan, room: Room, map: WalkMap, cores: readon
   return out;
 }
 
+/** Under a block of flats: metres from the outline to the mouth of a bay, the floor that stays free before a stair, and between two bays that lie across from each other. */
+const [MOUTH, BEFORE_STAIR, ACROSS] = [0.35, 2.4, 1.3];
+/** Every so many gaps one stays free for those who walk, and the share of bays with a car. */
+const [WALKS_EACH, PARKED] = [5, 0.62];
+
+/** Parking between the columns of a block: a car comes in by its own gap and stands with its nose to the stairs. */
+export function* stiltsOf(plan: FloorPlan, room: Room, map: WalkMap, cores: readonly Core[], rng: Rng): Steps<Placed[]> {
+  const g = groundOf([room.ring, ...room.holes]);
+  const clearAt = (x: number, z: number): number => {
+    const [c, r] = [Math.floor((x - map.originX) / map.cell), Math.floor((z - map.originZ) / map.cell)];
+    return c < 0 || r < 0 || c >= map.width || r >= map.height ? -100 : (map.clear[r * map.width + c] as number);
+  };
+  const out: Placed[] = [];
+  const taken: Quad[] = [];
+  const gaps = plan.doors.filter((d) => d.outer !== null && d.width > 2 && (d.a === room.id || d.b === room.id));
+  let [n, number] = [rng.int(0, WALKS_EACH - 1), 0];
+  for (const d of gaps) {
+    yield STOP;
+    // The plan's doors point into the room or out of it.
+    const inward = g.has(d.x + d.nx * 0.6, d.z + d.nz * 0.6) ? 1 : -1;
+    const [c, s] = [d.nx * inward, d.nz * inward];
+    const deep = MOUTH + BAY.deep / 2;
+    const q: Quad = { x: d.x + c * deep, z: d.z + s * deep, c, s, hw: BAY.wide / 2 - 0.15, hd: BAY.deep / 2 - 0.05, y0: 0, y1: 2 };
+    if (n++ % WALKS_EACH === 0) continue;
+    if (cores.some((k) => { const [x, z] = inCore(k, 0, 0); return Math.abs((x - q.x) * q.c + (z - q.z) * q.s) < q.hd + BEFORE_STAIR && Math.abs((z - q.z) * q.c - (x - q.x) * q.s) < q.hw + BEFORE_STAIR; })) continue;
+    if (taken.some((o) => meet(o, { ...q, hd: q.hd + ACROSS }, 0))) continue;
+    let free = true;
+    for (let i = 0; i <= 4 && free; i++) for (let j = 0; j <= 8 && free; j++) {
+      const [a, b] = [-q.hw + (q.hw * i) / 2, -q.hd + 0.3 + ((q.hd * 2 - 0.3) * j) / 8];
+      const [x, z] = [q.x + q.c * b - q.s * a, q.z + q.s * b + q.c * a];
+      free = g.has(x, z) && clearAt(x, z) > AT_WALL;
+    }
+    if (!free) continue;
+    taken.push(q);
+    number++;
+    const put = (piece: string, x: number, z: number, turn: number, finish = 0): void => void out.push({ piece, x, z, y: 0, turn, finish, room: room.id });
+    const turn = Math.atan2(s, c);
+    put('bay-lines', q.x, q.z, turn + Math.PI);
+    [...String(number)].forEach((figure, i, all) => {
+      const off = (i - (all.length - 1) / 2) * 0.3;
+      put('figure-floor', q.x - q.c * 2.15 + q.s * off, q.z - q.s * 2.15 - q.c * off, turn + Math.PI, Number(figure));
+    });
+    const luck = rng.fork('stilt', number);
+    if (luck.next() > PARKED) continue;
+    const car = luck.pick(CARS);
+    put(car, q.x - q.s * (luck.next() - 0.5) * 0.2, q.z + q.c * (luck.next() - 0.5) * 0.2, luck.next() < 0.7 ? turn : turn + Math.PI, luck.int(0, pieceOf(car).finishes.length - 1));
+  }
+  return out;
+}
+
 /** The bays that a car gets to from the way in: it is as wide as a car, and does not drive through other bays. */
 function* reached(bays: readonly Bay[], map: WalkMap, from: { x: number; z: number } | null, clearAt: (x: number, z: number) => number): Steps<Bay[]> {
   const { width, height, cell, originX, originZ, clear } = map;

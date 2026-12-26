@@ -5,7 +5,7 @@ const [SHIBUYA, SAPPORO, LEVITTOWN, BOSTON] = ['place=shibuya-crossing', 'place=
 /** Shops, places to eat, a hospital, police and firemen. Angles are in degrees and distances in metres. */
 for (const [name, address] of [
   ['convenience', `${SHIBUYA}&building=6&floor=1&x=-238.3&z=-61.2&distance=12&pitch=52&yaw=30`],
-  ['pharmacy', `${SHIBUYA}&building=127&floor=0&x=-229.7&z=160.9&distance=12&pitch=52&yaw=30`],
+  ['pharmacy', `${SHIBUYA}&building=127&floor=0&x=-215&z=180.2&distance=14&pitch=52&yaw=30`],
   ['hardware', `${SHIBUYA}&building=106&floor=1&x=-220.3&z=-156.1&distance=12&pitch=52&yaw=30`],
   ['clothes', `${SHIBUYA}&building=15&floor=0&x=-210.3&z=-80.5&distance=12&pitch=52&yaw=210`],
   ['noodles', `${SHIBUYA}&building=0&floor=1&x=-41.3&z=-249.9&distance=13&pitch=52&yaw=30`],

@@ -3,14 +3,16 @@ import { area, contains } from '../../core/poly.ts';
 import { createRng } from '../../core/rng.ts';
 import { fillAll, partOf, runAll, type Steps } from '../../core/steps.ts';
 import { type Around, aroundOf, aroundSteps } from '../city/around.ts';
-import { BAY } from '../city/facades.ts';
+import { BAY, baysAround } from '../city/facades.ts';
 import { chartSteps } from '../city/chart.ts';
+import { seenIn } from '../city/columns.ts';
 import { type Regions, regionsOf } from '../city/regions.ts';
 import { solidsOf } from '../city/solids.ts';
-import { indexAt, isFree, openWay, type WalkMap } from '../city/walk.ts';
+import { block, indexAt, isFree, openWay, shutGround, type WalkMap } from '../city/walk.ts';
 import type { Building, PlaceFile } from '../place/shape.ts';
 import { stationOf } from '../place/trade.ts';
 import { groundWalls, HEADROOM, spotAlong, type Wall } from './edges.ts';
+import { groundUse, isOpen, openSteps } from './ground.ts';
 import { groundOf } from './room.ts';
 import { shapesOnGround } from './storeys.ts';
 
@@ -19,7 +21,8 @@ import { shapesOnGround } from './storeys.ts';
  * That is why the rule has versions, and a save says which one its city has. 1 is that of the first insides: it answers
  * the same for ever. 2 puts more doors after those of 1: a bay where fire engines and cars go in, and a door for each
  * piece of a building that has none. 3 gives malls, stations and supermarkets a few wide ways in, in place of a door
- * for every shop inside. A later change is a new version.
+ * for every shop inside, and opens the ground floor of some blocks of flats between columns (`ground.ts`), where the walk
+ * map is open as well. A later change is a new version.
  */
 export type DoorsRule = 1 | 2 | 3;
 export const DOORS_RULE: DoorsRule = 3;
@@ -33,8 +36,9 @@ export interface Door {
   /** The way out, one metre long. */
   nx: number;
   nz: number;
-  width: 0.9 | 1.8 | 3;
-  kind: 'main' | 'shop' | 'back' | 'bay';
+  width: number;
+  /** `open` is no door at all but a gap between two columns. */
+  kind: 'main' | 'shop' | 'back' | 'bay' | 'open';
   /** Index into the place's points, for the door of a shop. */
   shop: number | null;
 }
@@ -73,6 +77,16 @@ const ENTRANCES_FROM = 250;
 const [ENTRANCE, ENTRANCES_APART] = [3, 18] as const;
 /** A supermarket has no more doors than this for others under its roof. */
 const BESIDE_MARKET = 2;
+
+/** Metres between the sides of a column under a block that stands open, and the narrowest gap that is left beside one. */
+export const COLUMN = 0.6;
+const GAP = 1;
+/** Around a shop under it, and around a corner that has a room, its outline stays shut so far, in metres. */
+const [SHOP_HALF, CORNER_ROOM] = [4.6, 7.2];
+/** The share of void decks with a room of the residents in a corner, and how long a wall is that has one at its end. */
+const [WITH_ROOM, ROOM_WALL] = [0.35, 20];
+/** Fewer gaps than this are no open ground floor. */
+const FEW_GAPS = 4;
 
 /** Whether a door is one of the wide ways in, whose glass slides. A bay for lorries is as wide. */
 export const isEntrance = ({ kind, width }: Pick<Door, 'kind' | 'width'>): boolean => kind === 'main' && width > 2;
@@ -139,6 +153,10 @@ class Doorman {
       const { x, z, nx, nz } = spotAlong(w, found.along);
       faces.push(this.around.facesStreet(x + nx * 0.05, z + nz * 0.05, nx, nz, FACES));
     }
+    if (rule > 2 && isOpen(groundUse(this.place, this.building, seed))) {
+      const open = yield* this.openings(seed, faces);
+      if (open) return open;
+    }
     const few = rule > 2 && size >= ENTRANCES_FROM ? ENTRANCES[b.kind] : undefined;
     if (few) {
       const open = yield* this.entrances(few, size, faces);
@@ -151,6 +169,45 @@ class Doorman {
 
     for (const shop of b.shops) yield* this.shop(shop, faces);
     return yield* this.behind(main, seed, faces, size, rule);
+  }
+
+  /**
+   * Under a block that stands open: a gap in every bay of its walls, with a column between each two, and doors only for
+   * shops of the map. The first gap is the one in the middle of the front. Null when too much stands around it.
+   */
+  private *openings(seed: number, faces: readonly boolean[]): Steps<Door[] | null> {
+    const { b, walls } = this;
+    const luck = createRng(seed).fork('open', b.id);
+    for (const shop of b.shops) yield* this.shop(shop, faces);
+    const shops = this.doors.length;
+    // One corner may be shut, for a room.
+    const ends = walls.flatMap((w) => (w.long < ROOM_WALL ? [] : [spotAlong(w, 0), spotAlong(w, w.long)]));
+    const corner = groundUse(this.place, this.building, seed) === 'deck' && shops === 0 && ends.length > 0 && luck.next() < WITH_ROOM ? luck.pick(ends) : null;
+    const gaps: { wall: number; along: number; width: number }[] = [];
+    for (const [wall, w] of walls.entries()) {
+      const { bays, blank } = baysAround(w.long, (this.on[wall] ?? []).map((d) => d.along));
+      const middles = bays > 0 ? Array.from({ length: bays }, (_, k) => blank + (k + 0.5) * BAY) : [w.long / 2];
+      for (const along of middles) {
+        yield* this.rest(1);
+        const half = Math.min((BAY - COLUMN) / 2, along - COLUMN / 2, w.long - COLUMN / 2 - along);
+        if (half * 2 < GAP || !this.isClear(wall, along, half * 2)) continue;
+        const { x, z } = spotAlong(w, along);
+        if (corner && Math.hypot(corner.x - x, corner.z - z) < CORNER_ROOM + BAY / 2) continue;
+        if (this.doors.slice(0, shops).some((d) => Math.hypot(d.x - x, d.z - z) < SHOP_HALF + BAY / 2)) continue;
+        gaps.push({ wall, along, width: half * 2 });
+      }
+    }
+    if (gaps.length < FEW_GAPS) {
+      this.doors.length = 0;
+      for (const on of this.on) on.length = 0;
+      return null;
+    }
+    const has = (wall: number): boolean => gaps.some((o) => o.wall === wall);
+    const front = this.longest((n) => faces[n] === true && has(n)) ?? this.longest(has);
+    const off = (o: (typeof gaps)[number]): number => (o.wall === front ? Math.abs(o.along - (walls[o.wall] as Wall).long / 2) : Infinity);
+    const first = gaps.reduce((a, o) => (off(o) < off(a) - 1e-6 ? o : a));
+    for (const o of [first, ...gaps.filter((g) => g !== first)]) this.put('open', o, o.width);
+    return this.doors;
   }
 
   /** What there is besides the ways in: at the back, for lorries, and what later versions added. */
@@ -357,8 +414,15 @@ class Doorman {
     if (along - half < corner - 1e-6 || along + half > w.long - corner + 1e-6) return false;
     if (straight && w.bends.some((at) => at > along - half && at < along + half)) return false;
     if (this.on[wall]?.some((d) => Math.abs(d.along - along) < Math.max(2.5, (d.width + width) / 2))) return false;
-    const { x, z, nx, nz } = spotAlong(w, along);
+    const { x, z } = spotAlong(w, along);
     if (this.doors.some((d) => Math.hypot(d.x - x, d.z - z) < (d.width + width) / 2 + 0.3)) return false;
+    return this.isClear(wall, along, width);
+  }
+
+  /** Whether somebody can stand before it, and nothing is over them there. */
+  private isClear(wall: number, along: number, width: number): boolean {
+    const half = width / 2;
+    const { x, z, nx, nz } = spotAlong(this.walls[wall] as Wall, along);
     for (const side of width > 0.9 ? [0, -half + PERSON, half - PERSON] : [0]) {
       const out = { x: x + nx * OUTSIDE - nz * side, z: z + nz * OUTSIDE + nx * side };
       if (!isFree(this.map, out.x, out.z, PERSON) || !this.regions.inLargest(out.x, out.z)) return false;
@@ -399,7 +463,7 @@ class Doorman {
 type Own = (x: number, z: number) => boolean;
 
 /** Whether a spot is inside what a building covers of the ground. */
-function ownGround(b: Building): Own {
+export function ownGround(b: Building): Own {
   const low = solidsOf(b).filter((s) => s.base < HEADROOM);
   const box = [Infinity, Infinity, -Infinity, -Infinity] as [number, number, number, number];
   for (const { rings } of low) {
@@ -427,6 +491,8 @@ export function* doorSteps(place: PlaceFile, seed: number, walk: WalkMap, rule: 
     doors.push(...(yield* partOf(findDoors(place, i, seed, walk, rule), { done: i, total })));
   }
   yield { done: total, total };
+  yield* partOf(columns(place, seed, walk, rule, doors), { done: total, total });
+  yield* partOf(chartSteps(walk), { done: total, total });
   const regions = regionsOf(walk);
   const opened = new Set<number>();
   const lines: { outside: Own; line: { x: number; z: number }[] }[] = [];
@@ -448,6 +514,54 @@ export function* doorSteps(place: PlaceFile, seed: number, walk: WalkMap, rule: 
   }
   waysOf.delete(walk);
   return doors;
+}
+
+/** Puts what stands between the gaps of open blocks into the way, and shuts the ground under those that got none after all. */
+function* columns(place: PlaceFile, seed: number, walk: WalkMap, rule: DoorsRule, doors: readonly Door[]): Steps<void> {
+  const by = Map.groupBy(doors.filter((d) => d.kind === 'open'), (d) => d.building);
+  for (const building of yield* openSteps(place, seed, rule)) {
+    yield STOP;
+    const b = place.buildings[building] as Building;
+    const own = by.get(building);
+    if (!own) {
+      for (const s of solidsOf(b)) if (s.base < HEADROOM) shutGround(walk, s.rings);
+      continue;
+    }
+    const covers = ownGround(b);
+    for (const w of groundWalls(b)) for (const [start, end] of betweenGaps(w, own)) for (const [from, to] of seenIn(start, end, (along) => {
+      const { x, z, nx, nz } = spotAlong(w, along);
+      return covers(x + nx * 0.1, z + nz * 0.1);
+    })) for (const e of w.edges) {
+      const [a, z] = [Math.max(from, e.from), Math.min(to, e.to)];
+      if (z - a < 0.02) continue;
+      const { x, z: at, nx, nz } = spotAlong(w, (a + z) / 2);
+      // As thick as a column, inward from the outline.
+      block(walk, { x: x - (nx * COLUMN) / 2, z: at - (nz * COLUMN) / 2, turn: Math.atan2(nx, -nz), halfLong: (z - a) / 2, halfWide: COLUMN / 2, round: 0 });
+    }
+  }
+}
+
+/** The stretches of a wall that are not open, in metres along it. */
+export function betweenGaps(w: Wall, doors: readonly Pick<Door, 'x' | 'z' | 'nx' | 'nz' | 'width' | 'kind'>[]): [from: number, to: number][] {
+  const gaps = doors.flatMap((d): [number, number][] => {
+    if (d.kind !== 'open') return [];
+    for (const e of w.edges) {
+      const long = e.to - e.from;
+      const t = ((d.x - e.ax) * (e.bx - e.ax) + (d.z - e.az) * (e.bz - e.az)) / long;
+      const off = Math.abs((d.x - e.ax) * (e.bz - e.az) - (d.z - e.az) * (e.bx - e.ax)) / long;
+      if (off > 0.02 || t < -0.01 || t > long + 0.01 || ((e.bz - e.az) * d.nx - (e.bx - e.ax) * d.nz) * w.way < 0) continue;
+      return [[e.from + t - d.width / 2, e.from + t + d.width / 2]];
+    }
+    return [];
+  }).sort((a, b) => a[0] - b[0]);
+  const out: [number, number][] = [];
+  let at = 0;
+  for (const [from, to] of gaps) {
+    if (from > at + 0.01) out.push([at, from]);
+    at = Math.max(at, to);
+  }
+  if (w.long > at + 0.01) out.push([at, w.long]);
+  return out;
 }
 
 export const allDoors = (place: PlaceFile, seed: number, walk: WalkMap, rule: DoorsRule = DOORS_RULE): Door[] => runAll(doorSteps(place, seed, walk, rule));

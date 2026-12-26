@@ -23,7 +23,7 @@ import { fitUnits, unitLeads } from './units.ts';
 const STOP = { done: 0, total: 1 };
 const CELL = 0.5;
 /** Metres of floor that stay free behind a door, and to each side of it. */
-const KEEP: Readonly<Record<Door['kind'], readonly [deep: number, side: number]>> = { main: [2.6, 0.7], shop: [2.4, 0.5], back: [2, 0.4], bay: [6, 0.8] };
+const KEEP: Readonly<Record<Door['kind'], readonly [deep: number, side: number]>> = { main: [2.6, 0.7], shop: [2.4, 0.5], back: [2, 0.4], bay: [6, 0.8], open: [1.2, 0] };
 /** The same before a stair. */
 const LANDING = 1.9;
 /** Metres: a gap beside rooms that is narrower than this is theirs. */

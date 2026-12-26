@@ -190,6 +190,8 @@ export interface Ways {
   houseSteps(building: number): Steps<House | null>;
   /** Doors within so many metres of a spot. */
   doorsNear(x: number, z: number, within: number): Door[];
+  /** The block that stands open over a spot of the ground, or null. */
+  under(x: number, z: number): number | null;
 }
 
 /** Metres over the ground of any spot. */
@@ -228,6 +230,8 @@ export function moveAbout(ways: Ways, from: Spot, dx: number, dz: number, radius
       const map = mapAt(ways, s);
       if (!map || (s !== here && !isFree(map, s.x, s.z, radius, s.level))) return null;
       const moved = move(map, s, sx, sz, radius);
+      // The ground goes on under a block that stands open, but whoever is there is in it, where its columns and tables are.
+      if (!s.inside && s.level === 0 && ways.under(moved.x, moved.z) !== null && ways.under(s.x, s.z) === null) return null;
       return { to: { ...moved, ...(s.inside ? { inside: s.inside } : {}) }, gone: (moved.x - s.x) * sx + (moved.z - s.z) * sz };
     };
     let best = go(here);

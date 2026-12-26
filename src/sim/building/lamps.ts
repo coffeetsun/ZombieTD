@@ -1,4 +1,5 @@
 import type { Frame } from './frame.ts';
+import { isOpen } from './ground.ts';
 import { homesOf } from './home.ts';
 import type { FloorPlan } from './plan.ts';
 import { roomsOf } from './rooms.ts';
@@ -37,5 +38,7 @@ export function litOf(plan: FloorPlan, frame: Frame, seed: number): number[] {
     const use = plan.rooms[id]?.use ?? '';
     if (wing?.house === 'hotel' ? LATE.has(use) : wing?.house === 'mall' ? SHUT.has(use) : wing?.house === 'office' || wing?.house === 'school' ? WATCHES.has(use) : wing?.house === 'works' ? WORKS_AT_NIGHT.has(use) : wing?.house === 'public' ? BY_THE_DOOR.has(use) : wing?.house === 'small' ? ON_THE_STREET.has(use) : (WAKES[use] ?? true)) always.add(id);
   }
+  // Whoever comes home crosses the ground under the block.
+  if (isOpen(frame.ground) && plan.floor === 0) for (const r of plan.rooms) if (r.use === 'void-deck' || r.use === 'deck') always.add(r.id);
   return lampsOf(plan, windowsOf(frame, plan), [...homesOf(plan, frame), ...(wing?.house === 'hotel' ? roomsOf(plan).map((r) => ({ rooms: [r.room, r.bath] })) : []), ...[...shops, ...(wing?.firms ?? [])].map((s) => ({ rooms: [...s.rooms.keys()] }))], always);
 }

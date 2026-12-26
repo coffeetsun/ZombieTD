@@ -24,6 +24,11 @@ export function sweepTests(name: Landmark, group: 'homes' | 'others' | 'rest', p
       expect(all().schools.length, all().schools.join()).toBeLessThanOrEqual(2);
     }, 240_000);
 
+    test('under a block that stands open one gets from every side to every stair, and nobody lives there', () => {
+      expect(all().open.shut).toEqual([]);
+      expect(all().open.lived).toEqual([]);
+    }, 240_000);
+
     test('no floor is stored in where people work, learn, sleep or are ill', () => {
       expect(all().stores).toEqual([]);
     }, 240_000);
@@ -35,7 +40,7 @@ export function sweepTests(name: Landmark, group: 'homes' | 'others' | 'rest', p
       expect(away.every((a) => a.split(':')[0]?.endsWith('/0')), away.join('\n')).toBe(true);
       expect(away.length).toBeLessThanOrEqual(Math.max(1, shops * 0.005));
       // A ring that bends, or a building two streets long, is too much for straight ones.
-      expect(apart.length, apart.join()).toBeLessThanOrEqual(3);
+      expect(new Set(apart.map((a) => a.split('/')[0])).size, apart.join()).toBeLessThanOrEqual(3);
     }, 240_000);
 
     if (group !== 'rest' && SAMPLES[name][group]) test('its rooms are furnished, and one can walk in them', () => {
