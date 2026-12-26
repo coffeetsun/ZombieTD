@@ -191,7 +191,8 @@ class FloorView {
     const seen = here && at.inside?.floor === floor;
     const below = here && at.inside?.floor === floor + 1;
     this.takeIn();
-    this.group.visible = seen || below || !here;
+    // What is below the street is seen by nobody who is not in the building.
+    this.group.visible = seen || below || (!here && floor >= 0);
     if (!this.group.visible) return;
     if (this.shell) this.shell.visible = seen;
     if (this.stairs) this.stairs.visible = seen || below;

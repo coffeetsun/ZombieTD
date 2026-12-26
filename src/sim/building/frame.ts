@@ -11,6 +11,7 @@ import { type Age, ageOf } from './age.ts';
 import { at, type Core, placeCores, SMALL } from './cores.ts';
 import type { Door } from './doors.ts';
 import { groundUse, isOpen } from './ground.ts';
+import { type Ramp, RAMP_FLOOR, rampAt, spotOfRamp, withoutRamp } from './ramp.ts';
 import { groundOf } from './room.ts';
 import { reaches } from './floorWalk.ts';
 import { openFloor, ruleFor } from './rules/index.ts';
@@ -30,8 +31,10 @@ export interface Frame {
   /** From the lowest up. Every piece of every storey can be reached. */
   storeys: Storey[];
   cores: Core[];
-  /** As `doors.ts` gives them, and those of them that open into the building. */
+  /** As `doors.ts` gives them, and those of them that open into the building. That of the ramp is not among them. */
   doors: Door[];
+  /** The way down for cars. Null where there is none, and undefined in places from before there were any: a deck below has cars all the same there. */
+  ramp: Ramp | null | undefined;
   rule: string;
   kind: Kind;
   /** Who rents what of it. */
@@ -62,7 +65,7 @@ export function* frameSteps(place: PlaceFile, building: number, seed: number, do
   if (!frame) return null;
   const b = place.buildings[building] as Building;
   yield { done: 0, total: 1 };
-  return { ...frame, ...facadeOf(place, building, seed, doors), tenants: tenantsOf(place, building, seed, frame.doors, frame.storeys), station: b.kind === 'police_fire' ? stationOf(place, building, seed) : null, sort: sortOf(place, building, seed), named: b.kind === 'public' ? namedAs(b.name) : null, ground: groundIn(place, building, seed, frame.doors), age: ageOf(place, building, seed), region: regionOf(place.centre) };
+  return { ...frame, ...facadeOf(place, building, seed, doors), tenants: tenantsOf(place, building, seed, frame.doors, frame.ramp ? frame.storeys.filter((s) => s.floor !== RAMP_FLOOR) : frame.storeys), station: b.kind === 'police_fire' ? stationOf(place, building, seed) : null, sort: sortOf(place, building, seed), named: b.kind === 'public' ? namedAs(b.name) : null, ground: groundIn(place, building, seed, frame.doors), age: ageOf(place, building, seed), region: regionOf(place.centre) };
 }
 
 function groundIn(place: PlaceFile, building: number, seed: number, doors: readonly Door[]): GroundUse | null {
@@ -73,18 +76,21 @@ function groundIn(place: PlaceFile, building: number, seed: number, doors: reado
 
 function* bareFrame(place: PlaceFile, building: number, seed: number, doors: readonly Door[], kept?: readonly Core[]): Steps<Frame | null> {
   const b = place.buildings[building] as Building;
-  const own = doors.filter((d) => d.building === building);
-  const all = storeysIn(b, seed);
+  const mine = doors.filter((d) => d.building === building);
+  const own = mine.filter((d) => d.kind !== 'ramp');
+  const way = mine.find((d) => d.kind === 'ramp');
+  const ramp = way ? rampAt(way) : place.formatVersion < 3 ? undefined : null;
+  const all = storeysIn(b, seed).map((s) => (ramp && s.floor === 0 ? withoutRamp(s, ramp) : s));
   if (!all.some((s) => s.floor === 0 && s.shapes.length > 0)) return null;
-  if (kept) return reachedFrom(b, building, all, own, kept);
-  let frame = yield* standing(b, building, all, own, []);
+  if (kept) return reachedFrom(b, building, all, own, kept, ramp);
+  let frame = yield* standing(b, building, all, own, [], ramp);
   // In a small building a stair may shut a corner off in ways that show only once the floor is planned.
   const banned: Core[] = [];
   for (let tries = 0; tries < TRIES; tries++) {
     const core = yield* inTheWay(frame);
     if (!core) return frame;
     banned.push(core);
-    const next = yield* standing(b, building, all, own, banned);
+    const next = yield* standing(b, building, all, own, banned, ramp);
     if (next.shut.length <= frame.shut.length) frame = next;
   }
   return frame;
@@ -105,12 +111,12 @@ function* inTheWay(frame: Frame): Steps<Core | null> {
   return null;
 }
 
-function* standing(b: Building, building: number, all: readonly Storey[], own: readonly Door[], banned: readonly Core[]): Steps<Frame> {
-  return reachedFrom(b, building, all, own, yield* placeCores(b, all, own, banned));
+function* standing(b: Building, building: number, all: readonly Storey[], own: readonly Door[], banned: readonly Core[], ramp: Frame['ramp']): Steps<Frame> {
+  return reachedFrom(b, building, all, own, yield* placeCores(b, all, own, banned, ramp ?? null), ramp);
 }
 
 /** What of a building can be reached with these stairs. */
-function reachedFrom(b: Building, building: number, all: readonly Storey[], own: readonly Door[], cores: readonly Core[]): Frame {
+function reachedFrom(b: Building, building: number, all: readonly Storey[], own: readonly Door[], cores: readonly Core[], ramp: Frame['ramp']): Frame {
   // From the doors on, up and down whatever stairs there are.
   const reached = new Set<Shape>();
   const names = new Map<Shape, Set<number>>();
@@ -124,6 +130,7 @@ function reachedFrom(b: Building, building: number, all: readonly Storey[], own:
   const ground = all.find((s) => s.floor === 0) as Storey;
   const entered = ground.shapes.filter((s) => own.some((d) => groundOf(s).has(d.x - d.nx * 0.4, d.z - d.nz * 0.4)));
   for (const s of entered.length > 0 ? entered : ground.shapes.slice(0, 1)) mark(0, s);
+  if (ramp) for (const s of all.find((o) => o.floor === RAMP_FLOOR)?.shapes ?? []) if (groundOf(s).has(...spotOfRamp(ramp, 1, 0))) mark(RAMP_FLOOR, s);
   const pieceAt = (floor: number, core: Core): Shape | undefined => all.find((s) => s.floor === floor)?.shapes.find((s) => groundOf(s).has(...at(core, core.land / 2, 0)));
   for (let more = true; more; ) {
     more = false;
@@ -146,7 +153,7 @@ function reachedFrom(b: Building, building: number, all: readonly Storey[], own:
     const piece = pieceAt(c.from, c);
     return piece !== undefined && has(c.from, piece);
   });
-  return { building, id: b.id, storeys, cores: used.map((c, id) => ({ ...c, id })), doors: [...own], rule: ruleFor(b.kind), kind: b.kind, tenants: { doors: new Map(), floors: new Map(), left: [] }, station: null, sort: null, named: null, ground: null, age: { years: 0, wear: 0, era: 'new' }, region: 'elsewhere', shut, pieces: [], balconies: [] };
+  return { building, id: b.id, storeys, cores: used.map((c, id) => ({ ...c, id })), doors: [...own], ramp, rule: ruleFor(b.kind), kind: b.kind, tenants: { doors: new Map(), floors: new Map(), left: [] }, station: null, sort: null, named: null, ground: null, age: { years: 0, wear: 0, era: 'new' }, region: 'elsewhere', shut, pieces: [], balconies: [] };
 }
 
 export const storeyOf = (frame: Frame, floor: number): Storey | undefined => storeyAt(frame.storeys, floor);

@@ -6,6 +6,7 @@ import type { Building, PlaceFile, Street } from '../place/shape.ts';
 import type { Around } from './around.ts';
 import { crossingSteps } from './ground.ts';
 import { junctionSteps } from './junctions.ts';
+import { wayAt } from './lanes.ts';
 
 /**
  * Where people get out of cars before a building: a bay off the road in front of its main door, with pavement behind it.
@@ -44,7 +45,7 @@ const LONGS = [26, 20, 15] as const;
 const SHIFTS = [0, 3, -3, 6, -6, 10, -10, 14, -14] as const;
 /** The furthest that a door may be from the road, and the nearest way of the map that will do as it is. */
 const [FAR, PAST] = [30, 7.5];
-const [FROM_JUNCTION, FROM_CROSSING] = [7, 4];
+const [FROM_JUNCTION, FROM_CROSSING, FROM_RAMP] = [7, 4, 3.5];
 const STOP = { done: 0, total: 1 };
 
 export const wantsDropOff = (b: Building): boolean => KINDS.has(b.kind) && Math.abs(area(b.rings[0] ?? [])) * b.floors.length >= (LARGE[b.kind] ?? 0);
@@ -58,6 +59,7 @@ export function* dropOffSteps(place: PlaceFile, doors: readonly Door[], around: 
   const own = new Map<number, Door[]>();
   for (const d of doors) if (d.kind === 'main') own.set(d.building, [...(own.get(d.building) ?? []), d]);
   const out: DropOff[] = [];
+  const ramps = doors.filter((d) => d.kind === 'ramp');
   const water = place.ground.filter((g) => g.cls === 'water');
   for (const [building, b] of place.buildings.entries()) {
     if (!wantsDropOff(b)) continue;
@@ -88,7 +90,9 @@ export function* dropOffSteps(place: PlaceFile, doors: readonly Door[], around: 
     for (const long of passes ? [12, 9] : LONGS) for (const shift of SHIFTS) {
       const [mx, mz] = [road.x + dx * (base + shift) + nx * half, road.z + dz * (base + shift) + nz * half];
       if (Math.abs(shift) > long / 2 + 4 || !isFree(mx, mz, long)) continue;
-      return { d: { building: 0, kind: 'misc', x: mx, z: mz, dx, dz, nx, nz, long, deep, door: { x: door.x, z: door.z, width: door.width }, far, taxi: false, queue: false }, worth: long - Math.abs(shift) * 0.5 - far * 0.3 + (street.cls === 'main' ? 4 : 0) + door.width };
+      // Along it as cars go on that side.
+      const way = wayAt(place, street, side);
+      return { d: { building: 0, kind: 'misc', x: mx, z: mz, dx: dx * way, dz: dz * way, nx, nz, long, deep, door: { x: door.x, z: door.z, width: door.width }, far, taxi: false, queue: false }, worth: long - Math.abs(shift) * 0.5 - far * 0.3 + (street.cls === 'main' ? 4 : 0) + door.width };
     }
     return null;
 
@@ -104,7 +108,13 @@ export function* dropOffSteps(place: PlaceFile, doors: readonly Door[], around: 
         }
         if (Math.hypot(x, z) > place.radius - 4 || water.some((g) => contains(g.rings, x + nx * 2, z + nz * 2))) return false;
       }
-      return !junctions.some((j) => near(j, FROM_JUNCTION)) && !crossings.some((c) => near(c, FROM_CROSSING));
+      return !junctions.some((j) => near(j, FROM_JUNCTION)) && !crossings.some((c) => near(c, FROM_CROSSING)) && !ramps.some((d) => [1, 4, 7, 10, 13, 16].some((off) => crosses(d.x + d.nx * off, d.z + d.nz * off)));
+
+      /** Whether it lies on the pavement of the bay, or beside it: the lane to a ramp goes past there. */
+      function crosses(px: number, pz: number): boolean {
+        const [u, v] = [(px - mx) * dx + (pz - mz) * dz, (px - mx) * nx + (pz - mz) * nz];
+        return Math.abs(u) < long / 2 + FROM_RAMP && v > -1 && v < deep + BEHIND + 2;
+      }
 
       function near(p: { x: number; z: number }, off: number): boolean {
         const [u, v] = [(p.x - mx) * dx + (p.z - mz) * dz, (p.x - mx) * nx + (p.z - mz) * nz];

@@ -5,6 +5,7 @@ import { chartOf } from '../city/chart.ts';
 import { indexAt, type WalkMap } from '../city/walk.ts';
 import { at, type Core } from './cores.ts';
 import { turnHeight } from './floorWalk.ts';
+import { RAMP_FLOOR } from './ramp.ts';
 import { footOf, headOf, type House, type Ways } from './house.ts';
 import type { Storey } from './storeys.ts';
 
@@ -204,6 +205,12 @@ export function* findRoute(ways: Ways, from: Spot, to: Spot): Steps<Path> {
     for (const d of house.frame.doors) {
       const [x, z] = [d.x + d.nx * OUT, d.z + d.nz * OUT];
       gates.push({ sides: [{ house: null, floor: 0, x, z, level: 0 }, { house, floor: 0, x, z, level: 0 }], core: null, floor: 0 });
+    }
+    const { ramp } = house.frame;
+    if (ramp) {
+      const { door: d } = ramp;
+      const [x, z] = [d.x + d.nx * OUT, d.z + d.nz * OUT];
+      gates.push({ sides: [{ house: null, floor: 0, x, z, level: 0 }, { house, floor: RAMP_FLOOR, x, z, level: 0 }], core: null, floor: RAMP_FLOOR });
     }
     for (const core of house.frame.cores) {
       for (let floor = core.from; floor <= core.to; floor++) {

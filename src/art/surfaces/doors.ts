@@ -1,6 +1,6 @@
 import type { DoorId } from '../../content/surfaces.ts';
 import { doorIn, doorLamp, glass, panels, plinth, shutter, slabLine, windowIn } from './parts.ts';
-import { type Ink, SIGN, TILE, type Tile } from './tile.ts';
+import { type Ink, LIT, SIGN, TILE, type Tile } from './tile.ts';
 import { plainWall, posters, shelves } from './walls.ts';
 
 const STEEL: Ink = ['metal', 2];
@@ -124,4 +124,26 @@ function bells(t: Tile, x: number, y: number): void {
 export function drawDoor(t: Tile, id: DoorId): void {
   PICTURES[id](t);
   if (id !== 'door-back' && id !== 'door-bay' && !id.startsWith('door-slide')) doorLamp(t, id === 'door-double' ? 15 : 9);
+}
+
+/** A lane that goes down into the dark under a beam with stripes, a lamp in its ceiling, an arrow on its floor, and the arm that shuts it. */
+export function drawRampGate(t: Tile): void {
+  t.fill(['concrete', 2]);
+  t.rect(4, 14, 88, 82, ['asphalt', 0]);
+  // The ceiling and both walls run away to the deck, darker as they go.
+  for (let k = 0; k < 24; k++) {
+    const tone = k < 7 ? 1 : 0;
+    t.frame(4 + k, 14 + Math.floor(k * 0.9), 88 - k * 2, 82 - Math.floor(k * 1.3), [k % 8 === 7 ? 'ink' : 'concrete', k % 8 === 7 ? 0 : tone]);
+  }
+  t.rect(28, 35, 40, 31, ['ink', 0]);
+  t.rect(36, 39, 24, 3, ['warmLight', 2], LIT);
+  // The floor, which is lighter where the street's light still reaches it.
+  for (let j = 66; j < TILE; j++) t.rect(28 - Math.floor((j - 66) * 0.8), j, 40 + Math.floor((j - 66) * 1.6), 1, ['asphalt', j > 84 ? 2 : j > 74 ? 1 : 0]);
+  for (let j = 0; j < 14; j++) t.rect(48 - Math.max(1, 7 - Math.floor(j / 2)) + 1, 78 + j, Math.max(1, 7 - Math.floor(j / 2)) * 2, 1, ['paint', 1]);
+  t.rect(0, 0, TILE, 14, ['concrete', 3]);
+  for (let x = 0; x < TILE; x += 12) for (let j = 0; j < 6; j++) t.rect(x + j, 8 + j, 6, 1, ['ink', 0]);
+  t.rect(0, 7, TILE, 1, ['yellow', 1]);
+  for (let x = 0; x < TILE; x += 12) for (let j = 0; j < 6; j++) t.rect(x + 6 + j, 8 + j, 6, 1, ['yellow', 1]);
+  t.rect(0, 14, TILE, 1, ['ink', 0]);
+  for (const x of [0, 92]) for (let j = 40; j < TILE; j++) t.rect(x, j, 4, 1, [Math.floor(j / 6) % 2 === 0 ? 'yellow' : 'ink', Math.floor(j / 6) % 2 === 0 ? 1 : 0]);
 }

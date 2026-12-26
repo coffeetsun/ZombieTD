@@ -8,6 +8,7 @@ import { isOpen } from '../ground.ts';
 import { homeOfRooms } from '../home.ts';
 import type { FloorPlan, FloorRule } from '../plan.ts';
 import { rounded } from '../stored.ts';
+import { withRampDoors } from '../ramp.ts';
 import type { Storey } from '../storeys.ts';
 import { bare, open } from './bare.ts';
 import { clinic } from './clinic.ts';
@@ -63,7 +64,7 @@ function* halvesOpened(plan: FloorPlan, frame: Frame): Steps<FloorPlan> {
 
 /** A rule's own plan where all of it can be walked, else the first rule's, and at last one open room around the stairs. */
 export function* planWith(rule: FloorRule, frame: Frame, storey: Storey, seed: number): Steps<FloorPlan> {
-  const plan = rounded(yield* rule(frame, storey, createRng(seed).fork('floor', frame.id, storey.floor), createRng(seed).fork('building', frame.id)));
+  const plan = rounded(withRampDoors(yield* rule(frame, storey, createRng(seed).fork('floor', frame.id, storey.floor), createRng(seed).fork('building', frame.id)), frame.ramp));
   const { ok, halves } = yield* reachSteps(plan, frame);
   if (ok) return halves.length > 0 && OPENS_HALVES.has(plan.rule) ? yield* halvesOpened(plan, frame) : plan;
   if (GIVES_WAY.has(plan.rule)) {
@@ -86,7 +87,7 @@ export function* planWith(rule: FloorRule, frame: Frame, storey: Storey, seed: n
 
 /** One open room around the stairs. */
 export function* openFloor(frame: Frame, storey: Storey): Steps<FloorPlan> {
-  const whole = rounded(yield* open(frame, storey));
+  const whole = rounded(withRampDoors(yield* open(frame, storey), frame.ramp));
   return (yield* reachSteps(whole, frame)).ok ? whole : rounded(yield* mend(whole, frame));
 }
 

@@ -27,9 +27,10 @@ export interface MeshData {
 export const SURFACE = { plain: 0, wall: 1, road: 2, field: 3, water: 4, land: 5, cutout: 6 } as const;
 /**
  * What becomes of a corner when its building is cut down: it comes down to the cut, a roof becomes the floor inside,
- * it is gone, it goes down to the ground, or it comes down and shows the dark inside of the wall.
+ * it is gone, it goes down to the ground, or it comes down and shows the dark inside of the wall. What is `over` people's
+ * heads is gone too, and opens by itself where it hides the person.
  */
-export const CUT = { follow: 0, floor: 1, gone: 2, sink: 3, cap: 4 } as const;
+export const CUT = { follow: 0, floor: 1, gone: 2, sink: 3, cap: 4, over: 5 } as const;
 /** How high the floor inside a cut building lies. */
 export const FLOOR = 0.05;
 

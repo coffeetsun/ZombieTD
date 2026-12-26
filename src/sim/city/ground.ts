@@ -6,11 +6,12 @@ import { partOf, runAll, type Steps } from '../../core/steps.ts';
 import type { Ground, PlaceFile, Street } from '../place/shape.ts';
 import { DECK, type DeckLine, deckSteps, pierHalf, piersOf } from './bridges.ts';
 import { type Junction, junctionSteps } from './junctions.ts';
+import { lanesEach } from './lanes.ts';
 import { type LandUse, landSteps } from './landUse.ts';
 import { countrySteps } from './country.ts';
 import { drawBanks, drawFlat, drawInStreets, drawPiers } from './railMesh.ts';
 import { railSteps, sectionSteps } from './rails.ts';
-import { drawBays, drawDrives } from './carMarks.ts';
+import { drawBays, drawDrives, drawWays } from './carMarks.ts';
 import { type CarPlan, NO_CARS } from './cars.ts';
 import { drawGroundUse, edging, isForSomething } from './groundUses.ts';
 import { drawPlatform, drawStructure, platformsOf } from './structures.ts';
@@ -61,6 +62,16 @@ const WHITE: Colour = [255, 255, 255];
 const t = tileIndex;
 /** Lines on the road, as the shader reads them. */
 const MARKS = { none: 0, street: 1, main: 2 } as const;
+/** In places made since step 10 a road's lines say its lanes: how many there are in all, whether they go both ways, and whether it has lines at its edges. */
+const LANES = { from: 16, both: 32, edges: 64 } as const;
+const marksOf = (place: PlaceFile, s: Street): number => {
+  if (place.formatVersion < 3) return s.cls === 'main' ? MARKS.main : s.cls === 'street' && s.width >= 6 ? MARKS.street : MARKS.none;
+  if (s.cls !== 'main' && s.cls !== 'street') return MARKS.none;
+  const [each, both] = [lanesEach(s), s.oneWay === 0];
+  // Where there is one lane there is nothing to part.
+  if (s.cls === 'street' && ((!both && each === 1) || s.width < 6)) return MARKS.none;
+  return LANES.from + each * (both ? 2 : 1) + (both ? LANES.both : 0) + (s.cls === 'main' ? LANES.edges : 0);
+};
 
 /** Tiles that take turns: mostly the first, some of the second, few of the third. */
 const field = (a: SurfaceId, b: SurfaceId, c: SurfaceId, tint: Colour = WHITE, kind: number = SURFACE.field): Brush => ({ ...plain(t(a), tint), tiles: [t(a), t(b), t(c), 0], more: [0, 0, kind, 0] });
@@ -148,10 +159,11 @@ export function* groundSteps(place: PlaceFile, cars: CarPlan = NO_CARS): Steps<G
     yield* each(same, ({ s }) => joints(streets, line(s, ROAD), s.width, plain(t(SURFACES_OF[s.cls][0]), TINTS[s.cls])));
     for (const { s, i } of same) {
       if (done++ % 5 === 0) yield { done, total };
-      const marks = s.cls === 'main' ? MARKS.main : s.cls === 'street' && s.width >= 6 ? MARKS.street : MARKS.none;
+      const marks = marksOf(place, s);
       strip(streets, line(s, ROAD), s.width, road(SURFACES_OF[s.cls], s.width, marks, TINTS[s.cls]), marks === MARKS.none ? [] : bare.get(i));
     }
   }
+  if (place.formatVersion >= 3) yield* partOf(drawWays(streets, place, country, bare, ROAD), { done, total });
   yield* partOf(drawBays(streets, cars, ROAD), { done, total });
   for (const c of crossings) zebra(streets, c);
   yield* partOf(drawInStreets(streets, place, tracks), { done, total });
@@ -162,7 +174,7 @@ export function* groundSteps(place: PlaceFile, cars: CarPlan = NO_CARS): Steps<G
   yield { done, total };
   const decks = place.structures.filter((s) => s.cls === 'deck');
   const onDeck = (x: number, z: number): boolean => decks.some((s) => contains(s.rings, x, z));
-  yield* each(lines, (bridge) => deck(meshes.bridges, bridge.line, bridge.street, lines, onDeck), 1);
+  yield* each(lines, (bridge) => deck(meshes.bridges, bridge.line, bridge.street, place.formatVersion < 3 ? null : marksOf(place, bridge.street), lines, onDeck), 1);
   yield* each(place.structures, (s) => drawStructure(meshes.bridges, place, s, (x, z) => onAnother(x, DECK, z, null, lines) || onDeck(x, z)), 4);
   yield* each(platformsOf(place), (s) => drawPlatform(meshes.bridges, place, s), 1);
   const { ground, water, waterMask, bridges } = meshes;
@@ -291,7 +303,7 @@ function line({ pts }: Street, y: number): DeckLine {
   return out;
 }
 
-type Stretch = readonly [from: number, to: number];
+export type Stretch = readonly [from: number, to: number];
 
 /** For each road with lines on it, the stretches where there are none because others cross, in metres along it. */
 function* bareStretches(place: PlaceFile, junctions: readonly Junction[], crossings: readonly Crossing[], now: { done: number; total: number }): Steps<Map<number, Stretch[]>> {
@@ -547,12 +559,12 @@ function onAnother(x: number, y: number, z: number, own: Street | null, all: rea
 const RAILING_PIECE = 4;
 
 /** A raised deck with its sides, railings, underside and piers. */
-function deck(mesh: MeshBuilder, pts: DeckLine, street: Street, all: readonly { street: Street; line: DeckLine }[], onDeck: (x: number, z: number) => boolean): void {
+function deck(mesh: MeshBuilder, pts: DeckLine, street: Street, own: number | null, all: readonly { street: Street; line: DeckLine }[], onDeck: (x: number, z: number) => boolean): void {
   const { cls, width } = street;
   const half = width / 2;
   const under = (y: number): number => Math.max(0, y - DECK_THICK);
   joints(mesh, pts, width, plain(t(SURFACES_OF[cls][0]), TINTS[cls]), true);
-  const marks = cls === 'main' ? MARKS.main : cls === 'street' ? MARKS.street : MARKS.none;
+  const marks = own ?? (cls === 'main' ? MARKS.main : cls === 'street' ? MARKS.street : MARKS.none);
   strip(mesh, pts, width, road(SURFACES_OF[cls], width, marks, TINTS[cls]));
   const concrete = plain(t('deck'), [236, 234, 232]);
   const rail = plain(t('render'), [205, 206, 208]);

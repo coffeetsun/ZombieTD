@@ -53,5 +53,5 @@ export function parseShot(search: string): Shot | null {
   const inside = query.get('building') ?? '';
   const building = inside === '' ? null : /^\d+$/.test(inside) ? Number(inside) : inside;
   const at = query.has('x') || query.has('z');
-  return { yaw, pitch, distance, quality, ui: query.get('ui') !== '0', place, x: number('x', 1, 0), z: number('z', 1, 0), at, building, floor: Math.round(number('floor', 1, 0)), doors: ([1, 2] as const).find((v) => v === number('doors', 1, 0)) ?? DOORS_RULE, hour, weather };
+  return { yaw, pitch, distance, quality, ui: query.get('ui') !== '0', place, x: number('x', 1, 0), z: number('z', 1, 0), at, building, floor: Math.round(number('floor', 1, 0)), doors: ([1, 2, 3] as const).find((v) => v === number('doors', 1, 0)) ?? DOORS_RULE, hour, weather };
 }

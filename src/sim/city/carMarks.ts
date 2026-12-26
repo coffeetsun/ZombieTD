@@ -1,9 +1,12 @@
 import { tileIndex } from '../../content/surfaces.ts';
 import type { Colour } from '../../core/colour.ts';
 import type { Steps } from '../../core/steps.ts';
-import { BAY, type CarPlan, KERB_BAY } from './cars.ts';
+import type { PlaceFile, Street } from '../place/shape.ts';
+import { BAY, type CarPlan, KERB_BAY, lengthOf } from './cars.ts';
 import { BEHIND, type DropOff } from './dropOffs.ts';
+import type { Stretch } from './ground.ts';
 import { edging, stripe } from './groundUses.ts';
+import { lanesOf } from './lanes.ts';
 import { type Brush, type MeshBuilder, plain, SURFACE } from './mesh.ts';
 
 /** What is painted and paved for cars that stand: the lines of bays, drives, kerbed greens, and bays before large doors. */
@@ -30,6 +33,41 @@ export function* drawDrives(mesh: MeshBuilder, plan: CarPlan, y: number): Steps<
     if (n % 40 === 39) yield { done: 0, total: 1 };
     mesh.brush = kind === 'house' ? CONCRETE : TAR;
     for (let i = 0; i + 3 < pts.length; i += 2) stripe(mesh, [pts[i] as number, pts[i + 1] as number], [pts[i + 2] as number, pts[i + 3] as number], width, y);
+  }
+}
+
+/** Metres from one arrow to the next on a road of one way, from its beginning to the first, and how long a road has one. */
+const [ARROWS_APART, ARROW_FIRST, ARROW_FROM] = [64, 15, 30];
+
+/** Which way cars go on roads of one way: an arrow in each lane, now and then. */
+export function* drawWays(mesh: MeshBuilder, place: PlaceFile, country: ReadonlySet<Street>, bare: ReadonlyMap<number, readonly Stretch[]>, y: number): Steps<void> {
+  for (const [i, s] of place.streets.entries()) {
+    if (s.oneWay === 0 || s.level !== 'ground' || (s.cls !== 'main' && s.cls !== 'street') || country.has(s)) continue;
+    yield { done: 0, total: 1 };
+    const lanes = lanesOf(place, s);
+    let [walked, next] = [0, ARROW_FIRST];
+    const total = lengthOf(s.pts);
+    if (total < ARROW_FROM) continue;
+    mesh.brush = WHITE;
+    for (let k = 0; k + 3 < s.pts.length; k += 2) {
+      const [ax, az, bx, bz] = [s.pts[k], s.pts[k + 1], s.pts[k + 2], s.pts[k + 3]] as [number, number, number, number];
+      const long = Math.hypot(bx - ax, bz - az);
+      for (; next < walked + long; next += ARROWS_APART) {
+        // All of it on one straight piece, and on none that others cross.
+        const at = Math.max(walked + 2, Math.min(walked + long - 2, next));
+        if (long < 4 || at > total - 8 || bare.get(i)?.some(([from, to]) => at > from - 2.5 && at < to + 2.5)) continue;
+        const [dx, dz] = [((bx - ax) / long) * s.oneWay, ((bz - az) / long) * s.oneWay];
+        const [mx, mz] = [ax + ((bx - ax) * (at - walked)) / long, az + ((bz - az) * (at - walked)) / long];
+        for (const { off } of lanes) {
+          const [x, z] = [mx - (dz * off) / s.oneWay, mz + (dx * off) / s.oneWay];
+          const spot = (u: number, v: number): Spot => [x + dx * u - dz * v, z + dz * u + dx * v];
+          stripe(mesh, spot(-1.4, 0), spot(0.5, 0), 0.16, y);
+          const [a, b, c] = [spot(0.5, -0.36), spot(1.5, 0), spot(0.5, 0.36)].map(([px, pz]) => mesh.corner(px, y, pz, 0, 1, 0)) as [number, number, number];
+          mesh.level(a, b, c);
+        }
+      }
+      walked += long;
+    }
   }
 }
 

@@ -1,9 +1,9 @@
-import { type DoorId, DOORS, FRONTS, type GroundId, HALL_GLASS, type InsideId, INSIDES, STYLES, type SurfaceId, type ThingId, THINGS, WALL_PARTS } from '../../content/surfaces.ts';
+import { type DoorId, DOORS, FRONTS, type GroundId, HALL_GLASS, RAMP_GATE, type InsideId, INSIDES, STYLES, type SurfaceId, type ThingId, THINGS, WALL_PARTS } from '../../content/surfaces.ts';
 import { drawThing } from '../props/pictures.ts';
 import { drawGround } from './ground.ts';
 import { drawInside } from './inside.ts';
 import { TILE, Tile } from './tile.ts';
-import { drawDoor } from './doors.ts';
+import { drawDoor, drawRampGate } from './doors.ts';
 import { drawFront, drawHallGlass, drawWall } from './walls.ts';
 
 export { TILE } from './tile.ts';
@@ -34,6 +34,7 @@ export function drawTile(id: SurfaceId | InsideId): DrawnTile {
   else if (style && part) drawWall(t, style, part);
   else if (front) drawFront(t, front, tail === 'open');
   else if (id === HALL_GLASS.id) drawHallGlass(t);
+  else if (id === RAMP_GATE) drawRampGate(t);
   else if ((THINGS as readonly string[]).includes(id)) drawThing(t, id as ThingId);
   else drawGround(t, id as GroundId);
   return { size: TILE, rgba: t.rgba(), glow: t.glow };

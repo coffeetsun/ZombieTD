@@ -1,3 +1,4 @@
+import { RAMP } from '../../../../src/sim/building/ramp.ts';
 import { describe, expect, test } from 'vitest';
 import type { Building } from '../../../../src/sim/place/shape.ts';
 import { sizeOf } from '../../../../src/core/planar.ts';
@@ -64,7 +65,7 @@ describe('storeys', () => {
       { rings: [square(20, 10, 16, 16)], base: 6, height: 30 },
     ];
     const frame = made(solid('a', [square(0, 0, 60, 40)], 30, { parts }));
-    expect(frame.storeys.filter((s) => s.floor >= 0).map((s) => Math.round(s.area))).toEqual([2400, 2400, ...Array(8).fill(256)]);
+    expect(frame.storeys.filter((s) => s.floor >= 0).map((s) => Math.round(s.area))).toEqual([frame.ramp ? 2400 - Math.round(RAMP.wide * RAMP.notch) : 2400, 2400, ...Array(8).fill(256)]);
     expect(stairsInside(frame)).toBe(true);
     expect(frame.cores.some((c) => c.from <= 0 && c.to === 9)).toBe(true);
   });
@@ -120,5 +121,6 @@ test('a frame depends on its own building alone', () => {
   const whole = frameOf(place, 1, 7, doors);
   expect(frameOf(place, 1, 7, doors)).toEqual(whole);
   const alone = frameOf({ ...place, buildings: [a] }, 0, 7, own.map((d): Door => ({ ...d, building: 0 })));
-  expect({ ...alone, building: 1, doors: [] }).toEqual({ ...whole, doors: [] });
+  const named = alone?.ramp && { ...alone.ramp, door: { ...alone.ramp.door, building: 1 } };
+  expect({ ...alone, building: 1, doors: [], ramp: named }).toEqual({ ...whole, doors: [] });
 });

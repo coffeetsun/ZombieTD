@@ -9,6 +9,7 @@ import type { Frame } from './frame.ts';
 import { type Filling, fillingOf, type Placed } from './furnish.ts';
 import { isLarge } from './halls.ts';
 import type { FloorPlan, InnerDoor } from './plan.ts';
+import { alongRamp, isOnRamp, RAMP_FLOOR, riseAt } from './ramp.ts';
 import { planSteps } from './rules/index.ts';
 import type { Storey } from './storeys.ts';
 
@@ -137,6 +138,11 @@ export class House {
       const foot = storey.base + FLOOR + inside.stair.turn * tall;
       return inside.stair.landing ? foot : foot + heightOnStair(core, tall, x, z);
     }
+    const { ramp } = this.frame;
+    if (ramp && inside.floor === RAMP_FLOOR && isOnRamp(ramp, x, z, 1.6)) {
+      const [u] = alongRamp(ramp, x, z);
+      return u < 0 ? 0 : storey.base * (1 - riseAt(u)) + FLOOR;
+    }
     if (inside.floor === 0 && this.frame.doors.some((d) => (x - d.x) * d.nx + (z - d.z) * d.nz > 0 && Math.hypot(x - d.x, z - d.z) < STOOP + 1)) return 0;
     return storey.base + FLOOR;
   }
@@ -207,14 +213,18 @@ const AT_DOOR = STOOP + 0.9;
 function twins(ways: Ways, s: Spot): Spot[] {
   if (!s.inside) {
     return ways.doorsNear(s.x, s.z, AT_DOOR).flatMap((d): Spot[] => {
-      const known = ways.house(d.building)?.known(0);
-      return known ? [{ x: s.x, z: s.z, level: 0, inside: { building: d.building, floor: 0, stair: null } }] : [];
+      const floor = d.kind === 'ramp' ? RAMP_FLOOR : 0;
+      const known = ways.house(d.building)?.known(floor);
+      return known ? [{ x: s.x, z: s.z, level: 0, inside: { building: d.building, floor, stair: null } }] : [];
     });
   }
   const house = ways.house(s.inside.building);
   if (!house) return [];
   const out: Spot[] = house.besides(s).map((inside) => ({ x: s.x, z: s.z, level: 0, inside }));
-  if (s.inside.floor === 0 && !s.inside.stair && house.frame.doors.some((d) => (s.x - d.x) * d.nx + (s.z - d.z) * d.nz > 0.2 && Math.hypot(d.x - s.x, d.z - s.z) < AT_DOOR)) out.push({ x: s.x, z: s.z, level: 0 });
+  const { ramp } = house.frame;
+  const goesOut = (d: Pick<Door, 'x' | 'z' | 'nx' | 'nz'>): boolean => (s.x - d.x) * d.nx + (s.z - d.z) * d.nz > 0.2 && Math.hypot(d.x - s.x, d.z - s.z) < AT_DOOR;
+  if (ramp && s.inside.floor === RAMP_FLOOR && !s.inside.stair && goesOut(ramp.door)) out.push({ x: s.x, z: s.z, level: 0 });
+  if (s.inside.floor === 0 && !s.inside.stair && house.frame.doors.some(goesOut)) out.push({ x: s.x, z: s.z, level: 0 });
   return out;
 }
 

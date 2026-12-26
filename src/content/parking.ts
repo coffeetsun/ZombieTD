@@ -46,3 +46,6 @@ const KERBS: Readonly<Partial<Record<Region, number>>> = { japan: 0.06, singapor
 export const kerbShare = (region: Region): number => KERBS[region] ?? 0.45;
 const DRIVES: Readonly<Partial<Record<Region, number>>> = { 'north-america': 0.86, oceania: 0.82, europe: 0.5, japan: 0.6, singapore: 0.5, malaysia: 0.6 };
 export const driveShare = (region: Region): number => DRIVES[region] ?? 0.2;
+
+/** The share of drives beside a house that have a roof on posts. */
+export const carports = (region: Region): number => ({ japan: 0.7, 'north-america': 0.18, oceania: 0.5, malaysia: 0.6, singapore: 0.6 } as Partial<Record<Region, number>>)[region] ?? 0.2;

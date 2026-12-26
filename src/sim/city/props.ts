@@ -1,6 +1,7 @@
 import { BOXES, CAR_BODIES, CAR_COLOURS, type PropKind, TREE_SHAPES } from '../../content/props.ts';
 import { area, centroid, contains, distanceToRing, distanceToStretch } from '../../core/poly.ts';
-import { BEGINS, fullness } from '../../content/parking.ts';
+import { BEGINS, carports, fullness } from '../../content/parking.ts';
+import { regionOf } from '../../content/regions.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
 import { copyAll, partOf, runAll, type Steps } from '../../core/steps.ts';
 import { type Door, DOORS_RULE, type DoorsRule, doorSteps, outsideOf } from '../building/doors.ts';
@@ -19,6 +20,8 @@ import { railsOf, TRACK_HALF } from './rails.ts';
 import { solidsOf } from './solids.ts';
 import type { DropOff } from './dropOffs.ts';
 import { boxOf as boxAround } from './structures.ts';
+import { pitchedOf } from './buildings.ts';
+import { isOnTerrace, onTerrace, type Terrace, terraceOf } from './terrace.ts';
 import { stairSpot } from './trim.ts';
 import { countryRoads, countrySteps } from './country.ts';
 import { openSteps } from '../building/ground.ts';
@@ -422,10 +425,23 @@ class Maker {
 
   /** Cars in their bays, before large doors and on the drives of houses, as many as the hour and the place ask for. */
   private *parked(): Steps<void> {
-    const { dropOffs, islands, bays } = this.plan;
+    const { dropOffs, islands, bays, drives } = this.plan;
     for (const d of dropOffs) {
       yield this.now;
       this.dropOff(d);
+    }
+    const roofed = carports(regionOf(this.place.centre));
+    for (const { pts, width, kind, wall } of drives) {
+      if (kind === 'ramp') this.atRamp(pts, width);
+      // Beside some houses the drive has a roof, on posts between it and the wall.
+      if (wall === undefined || this.rng.fork('carport', Math.round((pts[0] as number) * 10), Math.round((pts[1] as number) * 10)).next() > roofed) continue;
+      const [x, z, tx, tz] = [pts[2], pts[3], pts[0], pts[1]] as [number, number, number, number];
+      const long = Math.hypot(tx - x, tz - z) || 1;
+      const [ox, oz] = [(tx - x) / long, (tz - z) / long];
+      const off = width / 2 + 0.08;
+      const [px, pz] = [x + ox * 3.9 - oz * off * wall, z + oz * 3.9 + ox * off * wall];
+      const p: Prop = { kind: 'carport', x: px, z: pz, y: 0, turn: Math.atan2(oz, ox) + (wall > 0 ? Math.PI : 0), variant: 0, blocks: 0.06 };
+      if (this.fits(p, undefined, true)) this.keep(p);
     }
     for (const { x, z, turn, lamp } of islands) {
       yield* this.pause(10);
@@ -445,6 +461,21 @@ class Maker {
       const [u, v] = kind === 'lot' ? [(lean - 0.5) * 0.4, (back - 0.5) * 0.2] : [(lean - 0.5) * 0.7, (back - 0.5) * 0.08 - Math.max(0, Math.abs(crooked) - 0.03) * 3];
       const p: Prop = { kind: 'car', x: x + u * c - v * s, z: z + u * s + v * c, y: 0, turn: turn + crooked + (kind !== 'kerb' && kind !== 'load' && luck.next() < 0.25 ? Math.PI : 0), variant, blocks: CAR.wide / 2 };
       if (this.fits(p, street === null ? undefined : this.place.streets[street], true)) this.keep(p);
+    }
+  }
+
+  /** Before the way down to a deck: a barrier with its arm up, and a booth across from it where there is room. */
+  private atRamp(pts: readonly number[], width: number): void {
+    const [x, z] = [pts[2] as number, pts[3] as number];
+    const long = Math.hypot((pts[0] as number) - x, (pts[1] as number) - z) || 1;
+    const [nx, nz] = [((pts[0] as number) - x) / long, ((pts[1] as number) - z) / long];
+    const at = (u: number, v: number): { x: number; z: number; y: number } => ({ x: x + nx * u - nz * v, z: z + nz * u + nx * v, y: 0 });
+    const luck = this.rng.fork('ramp', Math.round(x), Math.round(z));
+    const one = luck.next() < 0.5 ? 1 : -1;
+    for (const side of [one, -one]) {
+      if (![1.1, 1.7, 0.7].some((u) => this.put({ kind: 'barrier', ...at(u, side * (width / 2 + 0.4)), turn: Math.atan2(nz, nx), variant: 0, blocks: 0.2 }))) continue;
+      for (const u of [1.6, 2.4, 1.1]) if (this.put({ kind: 'booth', ...at(u, -side * (width / 2 + 1)), turn: Math.atan2(nz, nx), variant: 0, blocks: 0.75 })) return;
+      return;
     }
   }
 
@@ -725,6 +756,7 @@ class Maker {
       yield* this.pause(10);
       const solids = solidsOf(b);
       const top = solids.reduce((a, c) => (c.height > a.height ? c : a));
+      if (pitchedOf(b, solids).length > 0) continue;
       const ring = top.rings[0] ?? [];
       const size = Math.abs(area(ring));
       if (size < 100 || top.height < 5) continue;
@@ -733,6 +765,8 @@ class Maker {
       const box = boxOf(ring);
       const here: { x: number; z: number; r: number }[] = stairs ? [{ x: stairs.x, z: stairs.z, r: 2.6 }] : [];
       const wanted = Math.min(14, 2 + Math.floor(size / 90));
+      const terrace = this.place.formatVersion < 3 ? null : terraceOf(b, top.rings, top.height, this.seed);
+      if (terrace) this.furnishRoof(terrace, top.height, building, luck.fork('terrace'));
       const middle = centroid(ring);
       const turn = lie(ring);
       for (let n = 0, tries = 0; n < wanted && tries < wanted * 6; tries++) {
@@ -741,6 +775,7 @@ class Maker {
         const pull = kind === 'tank' ? 0.5 : 0;
         const x = (box[0] + (box[2] - box[0]) * luck.next()) * (1 - pull) + middle.x * pull;
         const z = (box[1] + (box[3] - box[1]) * luck.next()) * (1 - pull) + middle.z * pull;
+        if (terrace && isOnTerrace(terrace, x, z, r + 0.3)) continue;
         if (!contains(top.rings, x, z) || top.rings.some((e) => distanceToRing(e, x, z) < r + 0.5) || here.some((h) => Math.hypot(h.x - x, h.z - z) < h.r + r + 0.3)) continue;
         here.push({ x, z, r });
         this.props.push({ kind, x, z, y: top.height, turn: turn + (luck.next() < 0.5 ? Math.PI / 2 : 0), variant: luck.int(0, 2), blocks: 0, building });
@@ -763,6 +798,28 @@ class Maker {
     }
   }
 
+  /** Parasols, long chairs and bushes on the boards, around the pool where there is one. */
+  private furnishRoof(o: Terrace, y: number, building: number, luck: Rng): void {
+    const put = (kind: PropKind, u: number, v: number, turn: number, variant = 0): void => {
+      const [x, z] = onTerrace(o, u, v);
+      this.props.push({ kind, x, z, y: y + 0.16, turn: o.turn + turn, variant, blocks: 0, building });
+    };
+    const [h, w] = [o.long / 2, o.wide / 2];
+    const cloth = luck.int(0, 2);
+    // Where the pool leaves room, or all over the boards.
+    const spots: [number, number][] = [];
+    if (o.pool) {
+      for (let u = -h + 1.6; u < h - 5; u += 2.6) spots.push([u, w - 1.7]);
+      for (let v = -w + 1.6; v < w - 2.6; v += 2.7) spots.push([h - 2.1, v]);
+    } else for (let u = -h + 1.6; u < h - 0.9; u += 2.8) for (let v = -w + 1.6; v < w - 0.9; v += 2.8) spots.push([u, v]);
+    for (const [u, v] of spots) {
+      const draw = luck.next();
+      if (draw < 0.42) put('parasol', u, v, 0, cloth);
+      else if (draw < 0.82) for (const side of [-0.45, 0.45]) put('lounger', u + side, v, -Math.PI / 2);
+      else if (draw < 0.92) put('bush', u, v, draw * 40);
+    }
+  }
+
   /** What a large flat roof has besides: plant in rows with ducts between them, hatches, skylights over halls, and a railing where people go up. */
   private plant(b: Building, building: number, roof: Solid, n: number, over: readonly Solid[], taken: readonly Taken[]): void {
     const ring = roof.rings[0] ?? [];
@@ -774,9 +831,11 @@ class Maker {
     const turn = lie(ring);
     const [c, s] = [Math.cos(turn), Math.sin(turn)];
     const box = boxOf(ring);
+    const terrace = this.place.formatVersion < 3 || over.length > 0 ? null : terraceOf(b, roof.rings, roof.height, this.seed);
     const covered = (x: number, z: number, r: number): boolean => over.some((o) => contains(o.rings, x, z) || o.rings.some((e) => distanceToRing(e, x, z) < r));
     const put = (kind: PropKind, x: number, z: number, r: number, way = turn): boolean => {
       if (here.some((h) => Math.hypot(h.x - x, h.z - z) < h.r + r)) return false;
+      if (terrace && isOnTerrace(terrace, x, z, r + 0.3)) return false;
       if (!contains(roof.rings, x, z) || roof.rings.some((e) => distanceToRing(e, x, z) < r + 0.7) || covered(x, z, r + 0.4)) return false;
       here.push({ x, z, r });
       this.props.push({ kind, x, z, y: roof.height, turn: way, variant: 0, blocks: 0, building });

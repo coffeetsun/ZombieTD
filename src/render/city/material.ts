@@ -247,9 +247,10 @@ const WALL = `
  * Walls, roofs and trims, which can be cut down. \`building\` has a place in \`levels\` that says how high the building
  * is drawn, and \`more.w\` says what a cut does to each corner.
  */
-export function buildingMaterial(radius: number, light: Light, levels: THREE.DataTexture, open: { value: Int32Array } | null = null): THREE.MeshLambertMaterial {
+export function buildingMaterial(radius: number, light: Light, levels: THREE.DataTexture, person: THREE.Vector3 = new THREE.Vector3(), open: { value: Int32Array } | null = null): THREE.MeshLambertMaterial {
   const material = cityMaterial(radius, light, open ? 'building, open' : 'building', open ? WALL.replace('//open', HOLES) : WALL, (shader) => {
     shader.uniforms.uLevels = { value: levels };
+    shader.uniforms.uPerson = { value: person };
     if (open) shader.uniforms.uOpen = open;
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -262,12 +263,14 @@ export function buildingMaterial(radius: number, light: Light, levels: THREE.Dat
         flat varying vec4 vWalls;
         flat varying float vLevel;
         flat varying float vInside;
+        flat varying float vOver;
         flat varying float vOpen;`,
       )
       .replace(
         '//cut',
         `vWalls = walls;
         vInside = 0.0;
+        vOver = int(more.w + 0.5) == ${CUT.over} ? 1.0 : 0.0;
         int which = int(building + 0.5);
         int across = textureSize(uLevels, 0).x;
         float level = texelFetch(uLevels, ivec2(which % across, which / across), 0).r;
@@ -279,13 +282,13 @@ export function buildingMaterial(radius: number, light: Light, levels: THREE.Dat
           float up = -level - 1.0;
           vLevel = 1e5;
           int how = int(more.w + 0.5);
-          if (how == ${CUT.floor} || how == ${CUT.gone} || how == ${CUT.cap}) {
+          if (how == ${CUT.floor} || how == ${CUT.gone} || how == ${CUT.over} || how == ${CUT.cap}) {
             if (transformed.y > up + 0.7 || (up < 0.5)) transformed = vec3(0.0, -50.0, 0.0);
           } else transformed.y = min(transformed.y, up);
           if (up < 0.5 || (walls.w > 0.0 && walls.w >= up - 0.01)) transformed = vec3(0.0, -50.0, 0.0);
         } else if (level < 1e4) {
           int how = int(more.w + 0.5);
-          if (how == ${CUT.gone}) transformed = vec3(0.0, -50.0, 0.0);
+          if (how == ${CUT.gone} || how == ${CUT.over}) transformed = vec3(0.0, -50.0, 0.0);
           else if (how == ${CUT.floor}) {
             transformed.y = ${glsl(FLOOR)};
             vTiles.x = ${tileIndex('floor')};
@@ -296,7 +299,16 @@ export function buildingMaterial(radius: number, light: Light, levels: THREE.Dat
           if (walls.w > 0.0 && walls.w >= level) transformed = vec3(0.0, -50.0, 0.0);
         }`,
       );
-    shader.fragmentShader = shader.fragmentShader.replace('//more', 'flat varying vec4 vWalls;\nflat varying float vLevel;\nflat varying float vInside;\nflat varying float vOpen;');
+    shader.fragmentShader = shader.fragmentShader.replace('//more', 'flat varying vec4 vWalls;\nflat varying float vLevel;\nflat varying float vInside;\nflat varying float vOver;\nuniform vec3 uPerson;\nflat varying float vOpen;').replace(
+      '#include <clipping_planes_fragment>',
+      `#include <clipping_planes_fragment>
+        // Whoever stands under the roof over a door is seen through it.
+        if (vOver > 0.5) {
+          vec3 sight = uPerson - cameraPosition;
+          float along = dot(vAt - cameraPosition, sight) / dot(sight, sight);
+          if (vAt.y > uPerson.y + 0.6 && along > 0.0 && along < 0.98 && distance(vAt, cameraPosition + sight * along) < 1.7) discard;
+        }`,
+    );
   });
   material.side = THREE.DoubleSide;
   return material;
@@ -319,7 +331,23 @@ const FLAT = `
     vec2 dx = dFdx(at);
     vec2 dy = dFdy(at);
     if (vTiles.x == ${tileIndex('rail')}) at.x = (middle + 1.5) * 32.0;
-    if (marks > 0) {
+    if (marks >= 16) {
+      // Lanes: how many, in both ways or one, with lines at the edges or none.
+      int lanes = marks & 15;
+      float each = wide / float(lanes);
+      float line = floor(across / each + 0.5);
+      float off = across - line * each;
+      bool inner = line > 0.5 && line < float(lanes) - 0.5;
+      bool between = (marks & 32) != 0 && abs(line * 2.0 - float(lanes)) < 0.5;
+      float side = min(across, wide - across);
+      if ((marks & 64) != 0 && side < 0.6) {
+        layer = float(vMore.x);
+        at.x = side * 32.0;
+      } else if (inner && abs(off) < 0.3 && ((cell.y & 3) < 2 || (between && (marks & 64) != 0))) {
+        layer = float(vTiles.w);
+        at.x = (off + 1.5) * 32.0;
+      }
+    } else if (marks > 0) {
       bool dash = (cell.y & 3) < 2;
       if (abs(middle) < 0.3 && (marks == 2 || dash)) {
         layer = float(vTiles.w);

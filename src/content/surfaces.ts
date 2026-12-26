@@ -101,7 +101,10 @@ export const DOOR_BOX: Partial<Record<DoorId, { from: number; to: number; top: n
 /** A strip of glass as high as a hall of one room, cut out of its own tile: around it is the plain wall of its building, from `from` to `to`. */
 export const HALL_GLASS = { id: 'hall-glass', from: 24, to: 72 } as const;
 
-export type SurfaceId = typeof HALL_GLASS.id | `${StyleId}-${WallPart}` | `${FrontId}-open` | `${FrontId}-shut` | DoorId | GroundId | ThingId;
+/** The gap that cars go down through to a deck below ground. */
+export const RAMP_GATE = 'ramp-gate';
+
+export type SurfaceId = typeof HALL_GLASS.id | typeof RAMP_GATE | `${StyleId}-${WallPart}` | `${FrontId}-open` | `${FrontId}-shut` | DoorId | GroundId | ThingId;
 
 /** Every tile, in the order of its layers. */
 export const SURFACES: readonly SurfaceId[] = [
@@ -111,6 +114,7 @@ export const SURFACES: readonly SurfaceId[] = [
   ...GROUNDS,
   ...THINGS,
   HALL_GLASS.id,
+  RAMP_GATE,
 ];
 
 const LAYERS = new Map(SURFACES.map((id, i) => [id, i]));

@@ -8,6 +8,7 @@ import { coresOn, clipLine, cutFloor, type Use } from '../cut.ts';
 import type { Door } from '../doors.ts';
 import type { Frame } from '../frame.ts';
 import type { FloorPlan } from '../plan.ts';
+import { alongRamp, cornersOf, isOnRamp, type Ramp, RAMP, spotOfRamp } from '../ramp.ts';
 import { type Ground, groundOf } from '../room.ts';
 import type { Storey } from '../storeys.ts';
 import { unitSteps } from './bare.ts';
@@ -23,7 +24,7 @@ import { fitUnits, unitLeads } from './units.ts';
 const STOP = { done: 0, total: 1 };
 const CELL = 0.5;
 /** Metres of floor that stay free behind a door, and to each side of it. */
-const KEEP: Readonly<Record<Door['kind'], readonly [deep: number, side: number]>> = { main: [2.6, 0.7], shop: [2.4, 0.5], back: [2, 0.4], bay: [6, 0.8], open: [1.2, 0] };
+const KEEP: Readonly<Record<Door['kind'], readonly [deep: number, side: number]>> = { main: [2.6, 0.7], shop: [2.4, 0.5], back: [2, 0.4], bay: [6, 0.8], open: [1.2, 0], ramp: [1.2, 0] };
 /** The same before a stair. */
 const LANDING = 1.9;
 /** Metres: a gap beside rooms that is narrower than this is theirs. */
@@ -61,6 +62,8 @@ export interface HallFloor {
   landing?: string;
   /** Shop doors that somebody else is behind. */
   let?: ReadonlySet<number>;
+  /** The way down for cars, which is a room of its own. */
+  ramp?: Ramp | null | undefined;
   /** The share of the floor that rooms may take. */
   most?: number;
 }
@@ -163,6 +166,16 @@ class Squares {
     for (let r = Math.max(0, Math.floor((b - v0) / CELL)); r < Math.min(this.rows, (d - v0) / CELL); r++) for (let k = Math.max(0, Math.floor((a - u0) / CELL)); k < Math.min(this.cols, (c - u0) / CELL); k++) {
       const i = r * this.cols + k;
       if (this.solid[i] === 0) this.solid[i] = 2;
+    }
+  }
+  /** The same for whatever is not a box: it has to stay in one piece with the rest. */
+  leave(is: (x: number, z: number) => boolean): void {
+    let first = true;
+    for (let i = 0; i < this.floor.length; i++) {
+      if (this.floor[i] !== 1 || this.solid[i] !== 0 || !is(...this.spot(i % this.cols, Math.floor(i / this.cols)))) continue;
+      this.solid[i] = 2;
+      if (first) this.goals.push(i);
+      first = false;
     }
   }
   /** Whether so much of a box is floor that nobody has yet. */
@@ -350,7 +363,7 @@ function* whole(s: Squares, rooms: readonly Room[]): Steps<boolean> {
 }
 
 /** Cuts a floor into its hall and the rooms along its sides. */
-export function* hallFloor(frame: Frame, storey: Storey, { rule, hall, other = 'stock', sides, split, ring, landing, let: rented = new Set(), most = MOST }: HallFloor, rng: Rng): Steps<FloorPlan> {
+export function* hallFloor(frame: Frame, storey: Storey, { rule, hall, other = 'stock', sides, split, ring, landing, let: rented = new Set(), ramp, most = MOST }: HallFloor, rng: Rng): Steps<FloorPlan> {
   const cores = coresOn(frame, storey.floor);
   const outside = storey.floor === 0 ? frame.doors : [];
   const boxes = rented.size > 0 && storey.floor === 0 ? yield* unitSteps(frame, storey, cores, { only: (i) => rented.has(i) }) : [];
@@ -369,8 +382,14 @@ export function* hallFloor(frame: Frame, storey: Storey, { rule, hall, other = '
     const piece: (typeof cut)[number] = { ground: g, rooms, use: isHall ? hall : g.size > 14 && other === 'stock' ? hall : other, beyond: null, before: [], round: null };
     cut.push(piece);
     yield STOP;
-    if ((left.length === 0 && !split && !landing && !ring) || (n > 0 && !landing)) continue;
-    const s = yield* new Squares(g).mark(own, doors, boxes.map((u) => u.corner));
+    if ((left.length === 0 && !split && !landing && !ring && !ramp) || (n > 0 && !landing)) continue;
+    const lane = ramp && g.has(...spotOfRamp(ramp, 1, 0)) ? ramp : null;
+    const s = yield* new Squares(g).mark(own, doors, [...boxes.map((u) => u.corner), ...(lane ? [cornersOf(lane)] : [])]);
+    if (lane) {
+      s.leave((x, z) => { const [u, v] = alongRamp(lane, x, z); return u > RAMP.run - 1 && u < RAMP.run + 6.2 && Math.abs(v) < 3.4; });
+      const [a, b, c, d] = cornersOf(lane) as [[number, number], [number, number], [number, number], [number, number]];
+      lines.push(...clipLine(shape, ...a, ...b), ...clipLine(shape, ...b, ...c), ...clipLine(shape, ...c, ...d));
+    }
     yield STOP;
     const of = (kind: Door['kind']): [number, number][] => doors.filter((d) => d.kind === kind).map((d) => [d.x, d.z]);
     const stairs = own.map((c): [number, number] => at(c, 0, 0));
@@ -417,6 +436,7 @@ export function* hallFloor(frame: Frame, storey: Storey, { rule, hall, other = '
   const useAt = (x: number, z: number): Use => {
     const unit = units.at(x, z);
     if (unit) return unit;
+    if (ramp && isOnRamp(ramp, x, z)) return { use: 'ramp', name: 'ramp', keep: true };
     for (const [n, { ground: g, rooms, use, beyond, before, round }] of cut.entries()) {
       if (!g.has(x, z)) continue;
       const [u, v] = g.toOwn(x, z);

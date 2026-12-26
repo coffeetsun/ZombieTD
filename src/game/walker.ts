@@ -2,6 +2,7 @@ import type { Steps } from '../core/steps.ts';
 import { type Door, outsideOf } from '../sim/building/doors.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import { type DoorAt, findPath, type Path } from '../sim/city/path.ts';
+import { RAMP_FLOOR } from '../sim/building/ramp.ts';
 import { behindDoor, moveAbout, type Ways } from '../sim/building/house.ts';
 import { findRoute, underBlocks } from '../sim/building/route.ts';
 import { isFree, move, nearestFree, type WalkMap } from '../sim/city/walk.ts';
@@ -72,7 +73,7 @@ const INDOORS = 1.5;
 /** A way to a spot, wherever the two ends are. `door` is the one to stop at, or to go in by. */
 function* search(map: WalkMap, ways: Ways | undefined, from: Spot, target: Spot, { door, doorAt, enter }: SendOptions): Steps<Path> {
   if (ways && door && enter && !target.inside) {
-    const inside = { building: door.building, floor: 0, stair: null };
+    const inside = { building: door.building, floor: door.kind === 'ramp' ? RAMP_FLOOR : 0, stair: null };
     const route = yield* findRoute(ways, from, { ...behindDoor(door, INDOORS), level: 0, inside });
     if (route.reached) return route;
     // A shop may be hardly deeper than its door.

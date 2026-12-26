@@ -141,3 +141,17 @@ test('homes are full by night, offices by day, and no share is more than all', (
     expect(fullness(k, h)).toBeLessThanOrEqual(1);
   }
 });
+
+test('no bay before a door lies across the lane to a ramp', () => {
+  for (const name of [...LANDMARKS, ...VIADUCTS]) {
+    const { cars } = cityOf(name);
+    for (const lane of cars.drives.filter((d) => d.kind === 'ramp')) for (const d of cars.dropOffs) {
+      const [ax, az, bx, bz] = lane.pts as [number, number, number, number];
+      for (let t = 0; t <= 1; t += 0.1) {
+        const [x, z] = [ax + (bx - ax) * t - d.x, az + (bz - az) * t - d.z];
+        const [u, v] = [x * d.dx + z * d.dz, x * d.nx + z * d.nz];
+        expect(Math.abs(u) < d.long / 2 + 2.2 && v > -0.3 && v < d.deep + 1.8, `${name}: ${d.building}`).toBe(false);
+      }
+    }
+  }
+});

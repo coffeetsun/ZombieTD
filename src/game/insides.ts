@@ -11,6 +11,7 @@ import { stairsMesh } from '../sim/building/stairsMesh.ts';
 import type { Placed } from '../sim/building/furnish.ts';
 import { litOf } from '../sim/building/lamps.ts';
 import { type Pools, poolsOf } from '../sim/building/pools.ts';
+import { RAMP_FLOOR } from '../sim/building/ramp.ts';
 import { type Sunspots, sunspotSteps } from '../sim/building/sunspots.ts';
 import { windowsOf } from '../sim/building/windows.ts';
 import type { Spot } from '../sim/city/levels.ts';
@@ -189,9 +190,10 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     }
     const all = near(at.x, at.z, open.length > 0 ? OPEN_FRAME : FRAME);
     const close = all.filter((c) => c.off < FRAME || c.door.kind === 'open');
-    const behind = [...new Set(close.filter((c) => c.door.kind !== 'open' && c.off < GROUND).map((c) => c.door.building))].slice(0, MOST_GROUNDS);
+    const behind = [...new Set(close.filter((c) => c.door.kind !== 'open' && c.door.kind !== 'ramp' && c.off < GROUND).map((c) => c.door.building))].slice(0, MOST_GROUNDS);
     const grounds = [...new Set([...behind, ...openAround(at)])];
-    return [...grounds.map((building): Need => ({ building, floor: 0 })), ...grounds.map((building): Need => ({ building, floor: 0, within: BEHIND_DOORS })), ...[...new Set(close.map((c) => c.door.building))].map((building): Need => ({ building, floor: null }))];
+    const lanes = close.filter((c) => c.door.kind === 'ramp' && c.off < GROUND).map((c): Need => ({ building: c.door.building, floor: RAMP_FLOOR })).slice(0, 1);
+    return [...lanes, ...grounds.map((building): Need => ({ building, floor: 0 })), ...grounds.map((building): Need => ({ building, floor: 0, within: BEHIND_DOORS })), ...[...new Set(close.map((c) => c.door.building))].map((building): Need => ({ building, floor: null }))];
   };
 
   const drop = (at: Spot, needs: readonly Need[]): void => {
@@ -214,11 +216,12 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
         h?.house.keep([...keep, 0, at.inside.floor, at.inside.floor + 1]);
         continue;
       }
-      const ground = needs.some((n) => n.building === building && n.floor === 0);
+      const wants = (floor: number): boolean => needs.some((n) => n.building === building && n.floor === floor);
+      const ground = wants(0) || wants(RAMP_FLOOR);
       if (h && !ground && h.live.size > 0 && !close.has(building)) {
         h.live.clear();
         list = null;
-      } else if (h) for (const f of h.live.keys()) if (f !== 0) [list] = [null, h.live.delete(f)];
+      } else if (h) for (const f of h.live.keys()) if (f !== 0 && !(f === RAMP_FLOOR && wants(f))) [list] = [null, h.live.delete(f)];
       if (!about.has(building)) {
         held.delete(building);
         list = null;
@@ -254,10 +257,10 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
       const h = held.get(at.inside.building);
       return h === undefined || (h !== null && !h.live.has(h.house.looksAt(at)));
     }
-    const first = near(at.x, at.z, BEFORE_DOOR)[0]?.door.building;
+    const first = near(at.x, at.z, BEFORE_DOOR)[0]?.door;
     if (first === undefined) return false;
-    const h = held.get(first);
-    return h === undefined || (h !== null && !h.live.has(0));
+    const h = held.get(first.building);
+    return h === undefined || (h !== null && !h.live.has(first.kind === 'ramp' ? RAMP_FLOOR : 0));
   };
 
   const update = (at: Spot, until: () => boolean): void => {

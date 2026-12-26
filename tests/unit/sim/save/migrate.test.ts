@@ -79,7 +79,7 @@ test('version 4 keeps its doors, its floors and its stairs, and its points have 
   if (!r.ok) throw new Error(r.error);
   expect(r.value).toEqual({ ...v4(), version: 8, backup: { at: 0, remind: true }, doorsRule: 1, place: lessKnown({ ...old.place, buildings: old.place.buildings.map((b) => ({ ...b, sort: null })), points: old.place.points.map((p) => ({ ...p, trade: null })) }) });
   expect(old).toEqual(v4());
-  expect(newSave('a', 'x', 5).doorsRule).toBe(3);
+  expect(newSave('a', 'x', 5).doorsRule).toBe(4);
 });
 
 /** Digbeth, as saved before works, stations and public buildings were furnished: bare floors of them and a basement were visited. */

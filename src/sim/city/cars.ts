@@ -5,7 +5,8 @@ import { area, centroid, contains } from '../../core/poly.ts';
 import { BoxGrid } from '../../core/grid.ts';
 import { hash32 } from '../../core/rng.ts';
 import { partOf, type Steps } from '../../core/steps.ts';
-import type { Door } from '../building/doors.ts';
+import { type Door, RAMP_REACH } from '../building/doors.ts';
+import { RAMP } from '../building/ramp.ts';
 import type { Ground, PlaceFile, Street } from '../place/shape.ts';
 import { Lawn } from '../place/lawn.ts';
 import { type Around, aroundSteps } from './around.ts';
@@ -13,6 +14,7 @@ import { countrySteps } from './country.ts';
 import { lieOf, spotIn } from './courts.ts';
 import { type DropOff, dropOffSteps } from './dropOffs.ts';
 import { crossingSteps } from './ground.ts';
+import { wayAt } from './lanes.ts';
 import { isRoad, junctionSteps } from './junctions.ts';
 import { boxOf } from './structures.ts';
 import type { Block } from './walk.ts';
@@ -35,11 +37,13 @@ export interface Bay {
   /** The street that it is at the kerb of, or on. */
   street: number | null;
 }
-/** A paved way for cars that the map has not: into a car park, or to the side of a house. */
+/** A paved way for cars that the map has not: into a car park, to the side of a house, or to the ramp of a deck below ground. */
 export interface Drive {
   pts: number[];
   width: number;
-  kind: 'lot' | 'house';
+  kind: 'lot' | 'house' | 'ramp';
+  /** Beside a house, on which side of its way in from the road its wall is: 1 for the right of somebody who drives out. */
+  wall?: 1 | -1;
 }
 export interface CarPlan {
   bays: Bay[];
@@ -80,7 +84,7 @@ export function* carSteps(place: PlaceFile, doors: readonly Door[]): Steps<CarPl
   return plan;
 }
 
-const lengthOf = (pts: readonly number[]): number => {
+export const lengthOf = (pts: readonly number[]): number => {
   let long = 0;
   for (let i = 0; i + 3 < pts.length; i += 2) long += Math.hypot((pts[i + 2] as number) - (pts[i] as number), (pts[i + 3] as number) - (pts[i + 1] as number));
   return long;
@@ -112,12 +116,25 @@ class Planner {
   }
 
   *all(): Steps<CarPlan> {
+    this.ramps();
     this.plan.dropOffs.push(...(yield* dropOffSteps(this.place, this.doors, this.around)));
     yield* this.lots();
     yield* this.onDrives();
     yield* this.houses();
     yield* this.kerbs();
     return this.plan;
+  }
+
+  /** From the road to the gap in the wall where a ramp goes down. */
+  private ramps(): void {
+    for (const { kind, x, z, nx, nz } of this.doors) {
+      if (kind !== 'ramp') continue;
+      const road = this.around.streetNear(x + nx, z + nz, RAMP_REACH, isRoad);
+      if (!road) continue;
+      // Straight out of the building until it is on the road.
+      const long = Math.max(1, ((road.x - x) * nx + (road.z - z) * nz) - road.street.width / 2 + 0.4);
+      this.plan.drives.push({ pts: [x + nx * long, z + nz * long, x, z], width: RAMP.wide, kind: 'ramp' });
+    }
   }
 
   /** The nearest building that anybody would drive to, and how far it is. */
@@ -185,7 +202,7 @@ class Planner {
     for (const o of place.ground) if (o !== g && o.use !== 'parking' && (o.cls === 'water' || o.use === 'park' || o.use === 'bed') && near({ pts: o.rings[0] ?? [] })) lawn.fill(o.rings, shut);
     for (const s of place.structures) if (s.cls !== 'canopy' && s.cls !== 'deck' && near({ pts: s.rings[0] ?? [] })) lawn.fill(s.rings, shut);
     for (const d of plan.dropOffs) lawn.strip([d.x - (d.dx * d.long) / 2, d.z - (d.dz * d.long) / 2, d.x + (d.dx * d.long) / 2, d.z + (d.dz * d.long) / 2], d.deep + 2, shut);
-    for (const d of this.doors) if (d.x > box[0] - 4 && d.x < box[2] + 4 && d.z > box[1] - 4 && d.z < box[3] + 4) lawn.strip([d.x, d.z, d.x + d.nx * (d.kind === 'bay' ? 9 : 3), d.z + d.nz * (d.kind === 'bay' ? 9 : 3)], d.width / 2 + 0.6, shut);
+    for (const d of this.doors) if (d.x > box[0] - 4 && d.x < box[2] + 4 && d.z > box[1] - 4 && d.z < box[3] + 4) lawn.strip([d.x, d.z, d.x + d.nx * (d.kind === 'bay' || d.kind === 'ramp' ? 9 : 3), d.z + d.nz * (d.kind === 'bay' || d.kind === 'ramp' ? 9 : 3)], d.width / 2 + 0.6, shut);
     yield STOP;
     if (!touched) this.entrance(g, lawn, shut);
     const before = plan.bays.length;
@@ -348,7 +365,7 @@ class Planner {
         const mid = { x: hx + ox * 2, z: hz + oz * 2 };
         if (!free || laid.some((o) => Math.hypot(o.x - mid.x, o.z - mid.z) < 3.4) || mapped.some((s) => s.pts.some((x, k) => k % 2 === 0 && Math.hypot(x - mid.x, (s.pts[k + 1] as number) - mid.z) < 9)) || !this.isLand(mid.x, mid.z)) continue;
         laid.push(mid);
-        this.plan.drives.push({ pts: [hx + ox * end, hz + oz * end, sx + ox * 0.4, sz + oz * 0.4], width: 2.7, kind: 'house' });
+        this.plan.drives.push({ pts: [hx + ox * end, hz + oz * end, sx + ox * 0.4, sz + oz * 0.4], width: 2.7, kind: 'house', ...(deep > 0 ? { wall: v > 0 ? -1 : 1 } : {}) });
         const at = deep > 0 ? 0.6 : 2.9;
         this.bay(hx + ox * at, hz + oz * at, Math.atan2(oz, ox), 'drive', null);
         break;
@@ -371,7 +388,7 @@ class Planner {
     for (const s of place.spots) if (s.cls === 'busStop') shut.push({ x: s.x, z: s.z, r: FROM_STOP });
     for (const d of this.doors) if (d.kind === 'bay') shut.push({ x: d.x + d.nx * 5, z: d.z + d.nz * 5, r: d.width / 2 + 5 });
     for (const d of plan.dropOffs) for (const t of [-1, -0.5, 0, 0.5, 1]) shut.push({ x: d.x + (d.dx * d.long * t) / 2, z: d.z + (d.dz * d.long * t) / 2, r: d.long / 4 + 5 });
-    for (const { pts } of plan.drives) shut.push({ x: pts[0] as number, z: pts[1] as number, r: 5 });
+    for (const { pts, kind } of plan.drives) shut.push({ x: pts[0] as number, z: pts[1] as number, r: kind === 'ramp' ? 6.5 : 5 });
     const grid = new BoxGrid(shut.map(({ x, z, r }) => [x - r, z - r, x + r, z + r] as const), 32);
     const isShut = (x: number, z: number): boolean => grid.within([x, z, x, z]).some((i) => {
       const o = shut[i] as (typeof shut)[number];
@@ -385,7 +402,7 @@ class Planner {
       if (s.width < one) continue;
       // Where nobody may leave a car there is a bay for unloading now and then.
       const loads = luck % 1000 >= share * 1000;
-      const sides = s.width >= both ? [1, -1] : [luck % 2 === 0 ? 1 : -1];
+      const sides: readonly (1 | -1)[] = s.width >= both ? [1, -1] : [luck % 2 === 0 ? 1 : -1];
       let since: number = LOAD_FIRST;
       for (const side of sides) {
         for (let k = 0; k + 3 < s.pts.length; k += 2) {
@@ -405,7 +422,9 @@ class Planner {
             since += KERB_BAY.long;
             if (loads && (since < LOAD_EVERY || !SOLD_IN.has(this.whose(x, z, 14)?.who ?? 'misc'))) continue;
             since = 0;
-            this.bay(x, z, Math.atan2(dz * side, dx * side), loads ? 'load' : 'kerb', i);
+            // They look the way that cars go on that side.
+            const way = wayAt(place, s, side);
+            this.bay(x, z, Math.atan2(dz * way, dx * way), loads ? 'load' : 'kerb', i);
           }
         }
       }

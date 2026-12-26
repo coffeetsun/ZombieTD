@@ -13,7 +13,7 @@ import { FRAMES, type Pace, spread } from '../spread.ts';
 import { Rain } from '../weather.ts';
 import { Cutaway } from './cutaway.ts';
 import type { Prop } from '../../sim/city/props.ts';
-import { PropField } from './props.ts';
+import { PropField, shadowReach } from './props.ts';
 import { Signs } from './signs.ts';
 import { fewerCorners } from '../../core/poly.ts';
 import { bridgeMaterial, buildingMaterial, createLight, footMaterial, groundMaterial, landTexture, type Light, OPEN, spillMaterial, WITHOUT, type Without } from './material.ts';
@@ -161,8 +161,8 @@ class BuiltCity implements City {
     this.addGround(place.radius, ground);
 
     this.cutaway = new Cutaway(place, chunks.flatMap((c) => c.ranges), open);
-    const walls = (this.walls = buildingMaterial(place.radius, this.light, this.cutaway.texture));
-    this.holed = buildingMaterial(place.radius, this.light, this.cutaway.texture, this.open);
+    const walls = (this.walls = buildingMaterial(place.radius, this.light, this.cutaway.texture, this.person));
+    this.holed = buildingMaterial(place.radius, this.light, this.cutaway.texture, this.person, this.open);
     chunks.forEach((c, n) => c.ranges.forEach((r) => this.chunkOf.set(r.building, n)));
     const feet = footMaterial();
     const shine = spillMaterial(this.light);
@@ -377,7 +377,7 @@ class BuiltCity implements City {
 
   /** The shadows cover what is looked at closely. Further out they cover more, and are coarser. */
   private placeSun(x: number, z: number, away: number): void {
-    const half = Math.min(700, Math.max(45, away * 1.6));
+    const half = shadowReach(away);
     const { shadow } = this.sun;
     const box = shadow.camera;
     // A little at a time, or the edges of shadows would crawl with every step and zoom.
