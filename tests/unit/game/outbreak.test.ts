@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { runAll } from '../../../src/core/steps.ts';
 import { createInsides } from '../../../src/game/insides.ts';
-import { createOutbreak, meanwhileOf, minutesOf, type Outbreak, outbreakSteps } from '../../../src/game/outbreak.ts';
+import { createOutbreak, meanwhileOf, minutesOf, type Outbreak, outbreakSteps, wayTo } from '../../../src/game/outbreak.ts';
 import type { Spot } from '../../../src/sim/city/levels.ts';
 import { defaultLook } from '../../../src/sim/person/look.ts';
 import type { Clock } from '../../../src/sim/world/clock.ts';
@@ -82,4 +82,13 @@ test('nobody is there where nothing has happened, and doors work all the same', 
   outbreak.step(1 / 60, clockAt(3000), person(), { x: 0, z: 1 }, false);
   expect([outbreak.begun(), outbreak.crowd, outbreak.slows(1, 0), outbreak.isHunted()]).toEqual([false, null, 1, false]);
   expect(minutesOf(clockAt(3000))).toBe(3000);
+});
+
+test('the way to where it began is told as one of eight', () => {
+  const spread = { place: { buildings: [{ rings: [[90, -10, 110, -10, 110, 10, 90, 10]] }, { rings: [[-5, -505, 5, -505, 5, -495, -5, -495]] }] }, starts: [1, 0] } as unknown as Parameters<typeof wayTo>[0];
+  // East of them, then south-west, then north, when the other is nearer.
+  expect(wayTo(spread, { x: 0, z: 0 })).toBe(2);
+  expect(wayTo(spread, { x: 140, z: -40 })).toBe(5);
+  expect(wayTo(spread, { x: 0, z: -400 })).toBe(0);
+  expect(wayTo(null, { x: 0, z: 0 })).toBeNull();
 });

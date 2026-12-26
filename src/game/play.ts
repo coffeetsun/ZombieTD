@@ -45,7 +45,7 @@ import { qualityButton } from '../ui/quality.ts';
 import { attachStick, steer, type Stick } from '../ui/stick.ts';
 import { attachTaps } from '../ui/tap.ts';
 import type { Beside } from './doorways.ts';
-import { createOutbreak, type KeptOutbreak, meanwhileOf, type Outbreak, outbreakSteps } from './outbreak.ts';
+import { createOutbreak, type KeptOutbreak, meanwhileOf, type Outbreak, outbreakSteps, wayTo } from './outbreak.ts';
 import { createInsides, type Insides, type LiveFloor, type Visited } from './insides.ts';
 import { type Calls, createCars, createRide, type Ride } from './lift.ts';
 import { createPlayClock } from './playClock.ts';
@@ -590,7 +590,8 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
       thumb?.show({ door: door && { open: door.open, free: door.free }, crouched: world?.crouched() ?? false, loud: outbreak?.loud() ?? 0 });
       if (outbreak && !told && outbreak.begun()) {
         told = true;
-        notify(S.itBegins);
+        const way = wayTo(outbreak.spread, world?.walk.at() ?? { x: 0, z: 0 });
+        if (way !== null) notify(fill(S.itBegins, { way: S.ways.split(' ')[way] as string }));
       }
       const seconds = clock.seconds(performance.now());
       tick(seconds, steppedOn());

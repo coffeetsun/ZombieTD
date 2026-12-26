@@ -1,14 +1,14 @@
 import { expect, test } from 'vitest';
-import { MIND, NEAR, PACE, PACES } from '../../../../src/content/zombies.ts';
+import { APPEARS_INSIDE, MIND, NEAR, PACE, PACES } from '../../../../src/content/zombies.ts';
 import { defaultLook } from '../../../../src/sim/person/look.ts';
 import type { Spot } from '../../../../src/sim/city/levels.ts';
 import { chartOf } from '../../../../src/sim/city/chart.ts';
 import { indexAt, isFree, nearestFree } from '../../../../src/sim/city/walk.ts';
 import { spreadUntil } from '../../../../src/sim/outbreak/spread.ts';
-import type { Stray } from '../../../../src/sim/zombie/crowd.ts';
+import type { Body, Stray } from '../../../../src/sim/zombie/crowd.ts';
 import { cityOf } from '../../../helpers/city.ts';
 import { flaws, sceneAt, sceneIn, strayAt } from '../../../helpers/crowd.ts';
-import { solid, square, town } from '../../../helpers/places.ts';
+import { placeOf, solid, square, town } from '../../../helpers/places.ts';
 
 const at = (x: number, z: number): Spot => ({ x, z, level: 0 });
 /** Open ground with one long wall of a house along z = 0, and nobody but those who are put there. */
@@ -200,4 +200,19 @@ test('a gunshot brings those of streets further off a stretch nearer, and loses 
   const moved = [...scene.crowd.shifts.values()];
   expect(moved.length).toBeGreaterThan(4);
   expect(moved.reduce((a, b) => a + b, 0)).toBe(0);
+});
+
+test('whoever waits in a mall as it begins sees them come out of other rooms, and never one appear before their eyes', () => {
+  const place = placeOf('shibuya-crossing');
+  const building = place.buildings.findIndex((b) => b.id === '86786c45-2ddc-42d8-8cec-7fb39b87eecf');
+  const scene = sceneAt('shibuya-crossing', { x: 136, z: 108, level: 0, inside: { building, floor: 0, stair: null } });
+  scene.play(0.1);
+  const count = (): Body[] => scene.crowd.bodies.filter((b) => b.at.inside?.building === building && b.at.inside.floor === 0);
+  const before = new Set(count());
+  spreadUntil(scene.spread, scene.spread.began + 6 * 60);
+  scene.play(3);
+  const come = count().filter((b) => !before.has(b));
+  expect(come.length).toBeGreaterThan(8);
+  const { at: person } = scene.person;
+  for (const b of come) expect(Math.hypot(b.was.x - person.x, b.was.z - person.z)).toBeGreaterThan(APPEARS_INSIDE - 3);
 });

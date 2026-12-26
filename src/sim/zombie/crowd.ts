@@ -1,6 +1,6 @@
 import { holdOf } from '../../content/holds.ts';
 import type { Part } from '../../content/people.ts';
-import { APPEARS_FROM, BEATS, BODY, CLIMBS, COMES, MIND, NEAR, NOISES, type NoiseKind, PACE, PACES, PRESS, RESTLESS, STRAYS } from '../../content/zombies.ts';
+import { APPEARS_FROM, APPEARS_INSIDE, BEATS, BODY, CLIMBS, COMES, LIGHTS, MIND, MUFFLED, NEAR, NOISES, type NoiseKind, PACE, PACES, PRESS, RESTLESS, STRAYS } from '../../content/zombies.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
 import type { Steps } from '../../core/steps.ts';
 import type { Core } from '../building/cores.ts';
@@ -344,8 +344,12 @@ export class Crowd {
     const far = Math.hypot(at.x - this.person.at.x, at.z - this.person.at.z);
     if (far > APPEARS_FROM) return false;
     const [a, b] = [whereOf(at), whereOf(this.person.at)];
-    // Into rooms one looks from above, whoever is on that floor.
-    if (a !== OUT) return a === b;
+    if (a !== OUT) {
+      if (a !== b) return false;
+      // One looks into the rooms around from above, over walls that are cut. Further off a wall is enough.
+      const cover = this.coverOf(a);
+      return far < APPEARS_INSIDE || !cover || isSeen(cover, this.person.at, at, false);
+    }
     if (b !== OUT) return far < 25;
     return isSeen(this.world.outside, this.person.at, at, false);
   }
@@ -559,6 +563,19 @@ export class Crowd {
       if (b.state === 'still' || b.state === 'wandering') this.tell('woken', b);
       this.send(b, goal, 'drawn');
       b.moves = this.time + this.luck.next() * MIND.wakes;
+    }
+  }
+
+  /** A light that shines in the dark: whoever stands or wanders in the street and sees it goes to it. Nobody can see so far by day. */
+  light(at: { x: number; z: number }, reach: number = LIGHTS): void {
+    if (this.world.air().night < 0.5) return;
+    let goal: Goal | null = null;
+    for (const b of this.bodies) {
+      if ((b.state !== 'still' && b.state !== 'wandering') || b.at.inside || b.climb) continue;
+      const far = Math.hypot(b.at.x - at.x, b.at.z - at.z);
+      if (far > reach || far < MIND.there * 2 || !isSeen(this.world.outside, b.at, at, false)) continue;
+      goal ??= this.goalAt({ x: at.x, z: at.z, level: 0 }, 'noise', Math.max(20, reach * 1.2));
+      this.send(b, goal, 'drawn');
     }
   }
 
@@ -1014,7 +1031,13 @@ export class Crowd {
     return (PRESS.slows[Math.min(this.pressing, PRESS.slows.length - 1)] as number) * (ahead > 0 ? 0.55 : 1);
   }
 
-  /** Whether anybody within so many metres is after the person: then time cannot be hurried, and nobody sleeps on. */
+  /** Whether a sleeper wakes: somebody who is after them is close, or beats on a door so near that it is heard. */
+  wakes(): boolean {
+    const { at } = this.person;
+    return this.bodies.some((b) => (b.state === 'beating' || b.state === 'hunting') && Math.hypot(b.at.x - at.x, b.at.z - at.z) < NOISES.beat * MUFFLED.wall && (b.at.inside?.floor ?? 0) === (at.inside?.floor ?? 0));
+  }
+
+  /** Whether anybody within so many metres is after the person: then time cannot be hurried. */
   isHunted(within: number = NOISES.beat): boolean {
     return this.bodies.some((b) => (b.state === 'hunting' || b.state === 'beating') && Math.hypot(b.at.x - this.person.at.x, b.at.z - this.person.at.z) < within);
   }

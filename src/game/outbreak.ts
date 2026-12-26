@@ -1,5 +1,5 @@
 import type { NoiseKind } from '../content/zombies.ts';
-import { MIND, NOISES } from '../content/zombies.ts';
+import { MIND } from '../content/zombies.ts';
 import type { Steps } from '../core/steps.ts';
 import type { Placed } from '../render/turned.ts';
 import { heightIn } from '../sim/building/house.ts';
@@ -78,8 +78,11 @@ export interface Outbreak {
   happened(): readonly Happening[];
   /** How much of their speed the person keeps who goes that way through those who press around them. */
   slows(dx: number, dz: number): number;
-  /** Whether somebody is after them: time cannot be hurried then, and nobody sleeps on. */
+  // For what is built beside this. Time is not hurried while `isHunted`, a sleeper wakes when `wakes`, who looks
+  // through a cupboard makes `noise('search', at)`, and a lamp that is lit in the dark is told with `light`.
   isHunted(): boolean;
+  wakes(): boolean;
+  light(at: { x: number; z: number }): void;
   kept(): KeptOutbreak;
 }
 
@@ -204,8 +207,25 @@ export function createOutbreak({ spread, insides, outside, props, seed, kept, ai
     happened: () => (begun && crowd ? crowd.happened : []),
     slows: (dx, dz) => (begun && crowd ? crowd.slows(dx, dz) : 1),
     isHunted: () => begun && (crowd?.isHunted() ?? false),
+    wakes: () => begun && (crowd?.wakes() ?? false),
+    light(at) {
+      if (begun) crowd?.light(at);
+    },
     kept: () => ({ began: spread?.began ?? 0, strays: begun && crowd ? crowd.kept() : (kept?.strays ?? []), shifts: crowd?.shifts ?? new Map(), doors: doors.kept() }),
   };
 }
-/** The loudest that somebody on foot can be, for the meter. */
-export const LOUDEST = NOISES.run;
+
+/** Which way it began from somebody, as an eighth of a turn from the north round to the east: the nearest of the places. Null where nothing begins. */
+export function wayTo(spread: Spread | null, { x, z }: { x: number; z: number }): number | null {
+  const far = (i: number): number => {
+    const { rings } = spread?.place.buildings[i] ?? {};
+    return Math.hypot((rings?.[0]?.[0] ?? 0) - x, (rings?.[0]?.[1] ?? 0) - z);
+  };
+  const first = spread?.starts.toSorted((a, b) => far(a) - far(b))[0];
+  const ring = first === undefined ? undefined : spread?.place.buildings[first]?.rings[0];
+  if (!ring) return null;
+  const n = ring.length / 2;
+  let [mx, mz] = [0, 0];
+  for (let i = 0; i < ring.length; i += 2) [mx, mz] = [mx + (ring[i] as number) / n, mz + (ring[i + 1] as number) / n];
+  return (Math.round((Math.atan2(mx - x, z - mz) / Math.PI) * 4) + 8) % 8;
+}

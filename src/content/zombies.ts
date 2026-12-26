@@ -31,6 +31,8 @@ export const SIGHT = { day: 25, night: 8, rain: 8, room: 15, roomAtNight: 9 } as
 export const SEEN = { still: 0.7, crouched: 0.42, running: 1.25, behind: 0.2 } as const;
 /** They see this far to both sides of where they look: the cosine of the angle. */
 export const LOOKS = -0.05;
+/** Metres from which a lamp behind a window or a torch draws them at night. */
+export const LIGHTS = 30;
 /** Metres over the floor that the eyes of somebody are who stands, and all of somebody who crouches. */
 export const [EYES, CROUCHED] = [1.5, 1.05] as const;
 
@@ -77,6 +79,8 @@ export const BEATS = { every: [1.1, 1.9], perMetre: 2.4, reach: 0.95 } as const;
 export const NEAR = { within: 120, beyond: 138, most: 420 } as const;
 /** Somebody who looks that way must not see one appear: only behind something, or further off than this. */
 export const APPEARS_FROM = 46;
+/** The same on the floor that somebody is on, where one looks over the walls: further off than this one may come out of another room. */
+export const APPEARS_INSIDE = 17;
 /** Bodies that have left their own street or floor are remembered one by one, so many of them. */
 export const STRAYS = 320;
 /** Of those in streets further off that hear a noise, the share that comes a stretch nearer. */
