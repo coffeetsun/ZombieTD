@@ -54,4 +54,4 @@ Already settled by the whole-game design: one body moved by hand, tap to walk, t
 - 4: B. The game goes back to the last time the person slept.
 - 5: A, with a rule for how it begins: "zombie maybe first spawn like in public, random place all over the world, then it spread as it bites, so a lot should remain at place around public? Houses should be 'safer'?" So: it starts in public places and spreads by bites; homes are safer, never certainly safe.
 - 6: A. 7: A. 8: A. 9: A. 11: A.
-- 10 and 12: not answered yet; the owner asked what the parts are. Asked again in plain words.
+- 10: A, "Cars soon". 12: A, "start on outbreak morning".
