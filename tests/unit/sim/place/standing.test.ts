@@ -145,6 +145,20 @@ describe('how high it is', () => {
     const place = made(raw([...houses(40), building('a', 0, 0, 30, { d: 20, floors: 25 }), ...parts], { points: SHOPS }));
     expect(place.buildings.find((b) => b.id === 'a')?.floors.length).toBe(25);
   });
+  test.each([{ floors: 30 }, { height: 130 }])('a low house with a tower on it is low around the tower: %o', (tower) => {
+    const place = made(raw([...houses(40), building('a', 0, 0, 80, { floors: 5, cls: 'retail', subtype: 'commercial' }), building('p1', 5, 5, 25, { partOf: 'a', ...tower })], { points: SHOPS }));
+    const mall = place.buildings.find((b) => b.id === 'a');
+    expect(mall?.floors.length).toBeGreaterThan(24);
+    const tops = (mall?.parts ?? []).map((p) => p.height).sort((a, b) => a - b);
+    expect(tops).toHaveLength(2);
+    expect(tops[1]).toBe(mall?.height);
+    expect(tops[0]).toBeLessThan(30);
+  });
+  test.each([['jurong-east', 'Westgate'], ['jurong-east', 'JTC Summit'], ['shibuya-crossing', '渋谷マークシティEAST']] as const)('in %s so is %s', (name, called) => {
+    const b = placeOf(name).buildings.find((o) => o.name === called);
+    expect(b?.floors.length).toBeGreaterThan(20);
+    expect(Math.min(...(b?.parts ?? []).map((p) => p.height))).toBeLessThan(30);
+  });
   test.each(['jurong-east', 'toa-payoh'] as const)('no tower of %s is a low house', (name) => {
     const { raw: features } = landmark(name);
     const most = new Map<string, number>();

@@ -209,12 +209,14 @@ export function withoutBlades(d: Draft): Draft {
 /** Metres of a floor, about. */
 const STOREY = 2.6;
 
-/** A building of which the map knows the floors, but only by its parts: as many as the highest of them has. */
+/** A building of which the map knows the floors only by its parts: as many as the highest of them has. What stands around a tower is as high as the outline's own floors. */
 export function knownByParts(d: Draft): Draft {
+  if (d.ownHeight !== undefined || d.parts.length === 0) return d;
   const most = Math.max(0, ...d.parts.map((p) => p.floors ?? 0));
-  if (d.ownHeight !== undefined || most <= (d.realFloors ?? 0) || (d.realHeight ?? 0) >= most * STOREY) return d;
+  const low = { ...d, bodyFloors: d.realFloors };
+  if (most <= (d.realFloors ?? 0) || (d.realHeight ?? 0) >= most * STOREY) return low;
   // The highest part is as high as the building.
-  return { ...d, realFloors: most, realHeight: undefined, parts: d.parts.map((p) => (p.floors === most ? { ...p, height: undefined, floors: undefined } : p)) };
+  return { ...low, realFloors: most, realHeight: undefined, parts: d.parts.map((p) => (p.floors === most ? { ...p, height: undefined, floors: undefined } : p)) };
 }
 
 /** Drafts that are buildings, and what the others are. */

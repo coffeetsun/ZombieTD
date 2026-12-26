@@ -26,6 +26,8 @@ export interface Draft {
   /** From the map, its parts counted too. */
   realHeight: number | undefined;
   realFloors: number | undefined;
+  /** Floors that the map gives the outline itself, whatever its parts have. */
+  bodyFloors?: number | undefined;
   /** The shops and services inside. */
   shops: { index: number; facts: PlaceFacts; sort: Sort | null }[];
   kind: Kind | null;

@@ -227,7 +227,8 @@ function solids(d: Draft, height: number, storey: number): Building['parts'] {
   const onGround = parts.filter((p) => p.base < 3).reduce((sum, p) => sum + footprint(p.rings), 0);
   if (onGround < d.area * MAPPED) {
     const raised = parts.filter((p) => p.base >= 3).map((p) => p.base);
-    const body = raised.length > 0 ? Math.min(...raised) : Math.min(height, d.ownHeight ?? Math.min(...parts.map((p) => p.height)));
+    const least = Math.min(...parts.map((p) => p.height));
+    const body = raised.length > 0 ? Math.min(...raised) : Math.min(height, d.ownHeight ?? (d.bodyFloors === undefined ? least : Math.min(least, d.bodyFloors * storey)));
     parts.unshift(...d.pieces.map((rings) => ({ rings, base: 0, height: round(body) })));
   }
   return parts;
