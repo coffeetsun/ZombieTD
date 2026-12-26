@@ -1,6 +1,7 @@
 # Part 2, survival: design
 
-Written 26 Dec 2026 from the owner's answers (`2026-12-26-part2-questions.md`). Marked **(owner)** where they decided and **(my call)** where the main session did. It stands on the whole-game design (`2026-12-24-game-design.md`), which wins where the two differ. **Not yet approved by the owner.**
+Written 26 Dec 2026 from the owner's answers (`2026-12-26-part2-questions.md`). Marked **(owner)** where they decided and **(my call)** where the main session did. It stands on the whole-game design (`2026-12-24-game-design.md`), which wins where the two differ. **Approved by the owner on 26 Dec 2026** ("approve, changes come later").
+
 
 ## 1. What part 2 is
 
