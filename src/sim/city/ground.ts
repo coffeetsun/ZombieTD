@@ -170,7 +170,7 @@ export function* groundSteps(place: PlaceFile, cars: CarPlan = NO_CARS): Steps<G
   yield { done, total };
   const lines = yield* partOf(deckSteps(place), { done, total });
   yield* partOf(drawBanks(meshes.bridges, tracks, sections), { done, total });
-  drawPiers(meshes.bridges, place, tracks, sections);
+  yield* partOf(drawPiers(meshes.bridges, place, tracks, sections), { done, total });
   yield { done, total };
   const decks = place.structures.filter((s) => s.cls === 'deck');
   const onDeck = (x: number, z: number): boolean => decks.some((s) => contains(s.rings, x, z));

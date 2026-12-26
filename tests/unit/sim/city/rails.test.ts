@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { toMetres } from '../../../../src/core/geo.ts';
 import { runAll } from '../../../../src/core/steps.ts';
 import { buildGround } from '../../../../src/sim/city/ground.ts';
-import { railPiers } from '../../../../src/sim/city/railMesh.ts';
+import { railPierSteps } from '../../../../src/sim/city/railMesh.ts';
 import { railsOf, sectionSteps, type Track } from '../../../../src/sim/city/rails.ts';
 import { platformsOf } from '../../../../src/sim/city/structures.ts';
 import { buildWalkMap, isFree } from '../../../../src/sim/city/walk.ts';
@@ -86,7 +86,7 @@ describe('at the landmarks', () => {
   test('one can walk under the viaduct at Jurong East, and its columns stand there', () => {
     const place = placeOf('jurong-east');
     const tracks = railsOf(place);
-    const piers = railPiers(place, tracks, runAll(sectionSteps(tracks)));
+    const piers = runAll(railPierSteps(place, tracks, runAll(sectionSteps(tracks))));
     expect(piers.length).toBeGreaterThan(20);
     const { map } = cityOf('jurong-east');
     for (const p of piers.slice(0, 30)) for (const c of p.columns) expect(isFree(map, p.x + p.dz * c, p.z - p.dx * c, 0)).toBe(false);

@@ -65,9 +65,92 @@ describe('by its word and its shape', () => {
     const park = { areas: [{ cls: 'park', rings: [box(-60, -60, 160)] }] };
     expect(becomes(building('a', 0, 0, 14, { height: 40 }), park)).toBe('mast');
     expect(becomes(building('a', 0, 0, 14, { height: 40 }))).toBe('flats');
+    // On its plinth, with the point of a shop beside it.
+    const place = made(raw([...houses(40), building('a', 0, 0, 9, { height: 0.5 }), building('b', 2, 2, 5, { height: 30 })], { ...park, points: [...SHOPS, shopAt(4, 4, 'restaurant')] }));
+    expect(place.structures.map((s) => s.cls).sort()).toEqual(['mast', 'plinth']);
+    expect(place.buildings.some((b) => b.id === 'a' || b.id === 'b')).toBe(false);
   });
   test('what nobody could stand up in is no building', () => {
     expect(becomes(building('a', 0, 0, 14, { height: 0.5 }))).toBe('plinth');
+  });
+});
+
+describe('what is a building all the same', () => {
+  const park = (cls: string): Partial<RawFeatures> => ({ areas: [{ cls, rings: [box(-60, -60, 160)] }] });
+  test('a hall, a library or a block of flats that is named after a monument', () => {
+    expect(becomes(building('a', 0, 0, 30, { name: 'Memorial Hall', height: 12 }))).not.toMatch(/tower|nothing/);
+    expect(becomes(building('a', 0, 0, 25, { name: 'Smith Memorial Library', subtype: 'education', floors: 3 }))).toBe('school');
+    expect(becomes(building('a', 0, 0, 25, { name: 'Monument Apartments', floors: 10 }))).toBe('flats');
+    expect(becomes(building('a', 0, 0, 25, { name: 'Lighthouse Hotel', height: 40 }))).toBe('hotel');
+    expect(becomes(building('a', 0, 0, 8, { name: 'War Memorial', height: 14 }), { points: [shopAt(4, 4, 'cafe')] })).not.toBe('tower');
+    // Those that are one.
+    expect(['Clifford Pier Lighthouse', 'Singapore Flyer', 'Monument to the Fallen', 'Civilian War Memorial'].map((name) => becomes(building('a', 0, 0, 8, { name, height: 40 })))).toEqual(['tower', 'tower', 'tower', 'tower']);
+  });
+  test('a block of flats on a lawn', () => {
+    for (const cls of ['grass', 'meadow', 'park']) expect(becomes(building('a', 0, 0, 18, { d: 20, height: 45 }), park(cls)), cls).toBe('flats');
+    expect(becomes(building('a', 0, 0, 9, { height: 40 }), park('grass'))).not.toMatch(/mast|nothing/);
+  });
+  const rails = { roads: [way([[-200, 10], [200, 10]], { cls: 'rail', subtype: 'rail' }), way([[-200, 14], [200, 14]], { cls: 'rail', subtype: 'rail' }), way([[-200, 18], [200, 18]], { cls: 'rail', subtype: 'rail' }), way([[-200, 22], [200, 22]], { cls: 'rail', subtype: 'rail' })] };
+  const platform = { areas: [{ cls: 'platform', rings: [box(-5, -5, 60, 40)] }] };
+  test('a tower over the tracks, and one with a name on a platform', () => {
+    expect(becomes(building('a', 0, 5, 40, { d: 25, height: 100 }), rails)).not.toMatch(/canopy|nothing/);
+    expect(becomes(building('a', 0, 5, 40, { d: 25, height: 9 }), rails)).toBe('canopy');
+    expect(becomes(building('a', 0, 0, 30, { name: 'North Block', height: 40 }), platform)).not.toMatch(/canopy|nothing/);
+  });
+  test('a large or a high one that a machine saw, a part of it under a bridge, in a road or over tracks', () => {
+    const flyover = { roads: [way([[-200, 10], [200, 10]], { level: 'bridge', width: 20 })] };
+    expect(becomes(building('a', 0, 0, 60, { height: 25, ...seen }), flyover)).not.toBe('nothing');
+    expect(becomes(building('a', 0, 0, 60, seen), flyover)).not.toBe('nothing');
+    expect(becomes(building('a', 0, 0, 30, { d: 20, height: 30, ...seen }), flyover)).not.toBe('nothing');
+    expect(becomes(building('a', 0, 0, 30, { d: 14, height: 12, ...seen }), { roads: [way([[-200, 7], [200, 7]])] })).not.toBe('nothing');
+    expect(becomes(building('a', 0, 5, 40, { d: 25, ...seen }), rails)).not.toBe('nothing');
+  });
+  test('a house whose height a machine got wrong', () => {
+    expect(becomes(building('a', 0, 0, 14, { height: 1.4, ...seen }))).not.toMatch(/nothing|plinth/);
+    expect(becomes(building('a', 0, 0, 5, { height: 1.4, ...seen }))).toBe('nothing');
+  });
+  test('a small station under a large roof', () => {
+    const under = building('b', 20, 20, 15, { cls: 'train_station', subtype: 'transportation', height: 6 });
+    const roof = building('a', 0, 0, 60, { cls: 'roof', name: 'Central Station', height: 14 });
+    const place = made(raw([...houses(40), roof, under], { points: SHOPS }));
+    expect(place.structures.map((s) => s.cls)).toEqual(['canopy']);
+    expect(place.buildings.find((b) => b.id === 'b')?.kind).toBe('station');
+    // Where the map says of neither how high it is, the building stands and the roof goes, as one over an old church.
+    const church = made(raw([...houses(40), { ...roof, height: undefined, name: undefined }, { ...under, height: undefined, cls: 'church', subtype: 'religious' }], { points: SHOPS }));
+    expect([church.structures.length, church.buildings.find((b) => b.id === 'b')?.kind]).toEqual([0, 'public']);
+  });
+  test('a tower on a low base that nobody named', () => {
+    const place = made(raw([...houses(40), building('a', 0, 0, 60, { height: 1 }), building('b', 10, 10, 25, { height: 60 })], { points: SHOPS }));
+    expect(place.structures.map((s) => s.cls)).toEqual(['plinth']);
+    expect(place.buildings.find((b) => b.id === 'b')?.height).toBe(60);
+  });
+  test('homes on wheels, which are as narrow as a covered way', () => {
+    const row = Array.from({ length: 8 }, (_, i) => building(`m${i}`, i * 9, 0, 3.6, { d: 13, ...seen }));
+    const place = made(raw([...houses(40), ...row], { points: SHOPS }));
+    expect(place.buildings.filter((b) => b.id.startsWith('m')).length).toBe(8);
+  });
+});
+
+describe('how high it is', () => {
+  const parts = [building('p1', 0, 0, 20, { partOf: 'a', floors: 23 }), building('p2', 20, 0, 10, { d: 20, partOf: 'a', floors: 20 })];
+  test('is known where the map says it only of its parts', () => {
+    const place = made(raw([...houses(40), building('a', 0, 0, 30, { d: 20 }), ...parts], { points: SHOPS }));
+    const block = place.buildings.find((b) => b.id === 'a');
+    expect(block?.floors.length).toBe(23);
+    expect([block?.heightFrom, block?.kind]).toEqual(['floors', 'flats']);
+    expect(Math.max(...(block?.parts ?? []).map((p) => p.height))).toBe(block?.height);
+    expect(Math.min(...(block?.parts ?? []).map((p) => p.height))).toBeLessThan(block?.height ?? 0);
+  });
+  test('its own word goes before that of its parts', () => {
+    const place = made(raw([...houses(40), building('a', 0, 0, 30, { d: 20, floors: 25 }), ...parts], { points: SHOPS }));
+    expect(place.buildings.find((b) => b.id === 'a')?.floors.length).toBe(25);
+  });
+  test.each(['jurong-east', 'toa-payoh'] as const)('no tower of %s is a low house', (name) => {
+    const { raw: features } = landmark(name);
+    const most = new Map<string, number>();
+    for (const b of features.buildings) if (b.partOf !== undefined && b.floors !== undefined) most.set(b.partOf, Math.max(most.get(b.partOf) ?? 0, b.floors));
+    const wrong = placeOf(name).buildings.flatMap((b) => ((most.get(b.id) ?? 0) > b.floors.length * 1.5 + 1 && features.buildings.every((o) => o.id !== b.id || (o.height === undefined && o.floors === undefined)) ? [`${b.kind} ${b.name ?? b.id}: ${b.floors.length} for ${most.get(b.id)}`] : []));
+    expect(wrong).toEqual([]);
   });
 });
 
@@ -112,11 +195,11 @@ test.each(NAMED)('in %s the outline at %i, %i is no building', (name, x, z, now)
 
 /** How many outlines of each landmark are no building. Whoever changes a rule looks at all of them: `node scripts/map-sheet.ts <landmark>`. */
 const COUNTS: Record<string, Record<string, number>> = {
-  'marina-bay-sands': { canopy: 14, mast: 14, tower: 3, drawn: 1 },
+  'marina-bay-sands': { canopy: 14, mast: 15, plinth: 1, tower: 3, drawn: 1 },
   'shibuya-crossing': { canopy: 5, deck: 1, drawn: 1 },
   'sapporo-station': { canopy: 3 },
   levittown: { canopy: 3 },
-  'bowdoin-square': { canopy: 1, drawn: 2 },
+  'bowdoin-square': { canopy: 1, drawn: 1 },
   'harvard-yard': { canopy: 1 },
   digbeth: { canopy: 2, drawn: 2 },
   'jurong-east': { canopy: 21, drawn: 5 },

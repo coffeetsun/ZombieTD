@@ -6,7 +6,7 @@ import { chartOf } from './chart.ts';
 import { crossingSteps } from './ground.ts';
 import { type Decks, heightAt, JOIN, joins, type Spot, STEP } from './levels.ts';
 import { soundRings } from './mesh.ts';
-import { railPiers } from './railMesh.ts';
+import { railPierSteps } from './railMesh.ts';
 import { COLUMN_ACROSS, COLUMN_ALONG, PIER_FROM, railSteps, sectionSteps, TRACK_HALF } from './rails.ts';
 import { footOf, platformsOf, postsOf, rimOf } from './structures.ts';
 
@@ -223,7 +223,8 @@ export function* walkSteps(place: PlaceFile, open: ReadonlySet<number> = NONE): 
   }
   if (tracks.length > 0) {
     const sections = yield* partOf(sectionSteps(tracks), { done: total, total });
-    for (const { x, z, dx, dz, columns } of railPiers(place, tracks, sections)) for (const c of columns) block(map, { x: x + dz * c, z: z - dx * c, turn: Math.atan2(dz, dx), halfLong: COLUMN_ALONG, halfWide: COLUMN_ACROSS, round: 0 });
+    const piers = yield* partOf(railPierSteps(place, tracks, sections), { done: total, total });
+    for (const { x, z, dx, dz, columns } of piers) for (const c of columns) block(map, { x: x + dz * c, z: z - dx * c, turn: Math.atan2(dz, dx), halfLong: COLUMN_ALONG, halfWide: COLUMN_ACROSS, round: 0 });
   }
   for (const s of structures) {
     yield { done: total, total };

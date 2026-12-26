@@ -364,11 +364,44 @@ const TWO_FROM = 11.5;
 /** A viaduct lower than this is a bank. */
 export const PIER_FROM = 2.2;
 
+/** Sections by where they are, in squares as large as the furthest that is looked. */
+type Near = (x: number, z: number, y: number, except: number) => Section | null;
+
+function nearOf(sections: readonly Section[][]): Near {
+  type Entry = { s: Section; track: number; order: number };
+  const cells = new Map<number, Entry[]>();
+  const key = (cx: number, cz: number): number => (cx + 4096) * 8192 + cz + 4096;
+  let order = 0;
+  sections.forEach((own, track) => {
+    for (const s of own) {
+      const k = key(Math.floor(s.x / STEP), Math.floor(s.z / STEP));
+      const list = cells.get(k);
+      if (list) list.push({ s, track, order: order++ });
+      else cells.set(k, [{ s, track, order: order++ }]);
+    }
+  });
+  return (x, z, y, except) => {
+    let best: Entry | null = null;
+    let least = STEP;
+    const [cx, cz] = [Math.floor(x / STEP), Math.floor(z / STEP)];
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of cells.get(key(cx + i, cz + j)) ?? []) {
+      if (o.track === except || Math.abs(o.s.y - y) >= LEVEL) continue;
+      const off = Math.hypot(o.s.x - x, o.s.z - z);
+      // Of two as near the first, whichever square it is in.
+      if (off < least || (off === least && best !== null && o.order < best.order)) [best, least] = [o, off];
+    }
+    return best?.s ?? null;
+  };
+}
+
 /** `isFree` says whether a column may stand on a spot: not on a road, a railway, or in a building. */
-export function piersUnder(tracks: readonly Track[], sections: readonly Section[][], isFree: (x: number, z: number) => boolean): RailPier[] {
+export function* pierSteps(tracks: readonly Track[], sections: readonly Section[][], isFree: (x: number, z: number) => boolean): Steps<RailPier[]> {
   const piers: RailPier[] = [];
-  tracks.forEach(({ line, raised }, n) => {
-    if (!raised) return;
+  const near = nearOf(sections);
+  yield { done: 0, total: 1 };
+  let tried = 0;
+  for (const [n, { line, raised }] of tracks.entries()) {
+    if (!raised) continue;
     const own = sections[n] as Section[];
     let next = PIER_EVERY / 2;
     let gone = 0;
@@ -376,8 +409,9 @@ export function piersUnder(tracks: readonly Track[], sections: readonly Section[
       const [a, b] = [own[i - 1] as Section, own[i] as Section];
       const long = Math.hypot(b.x - a.x, b.z - a.z);
       for (; next <= gone + long; next += PIER_EVERY) {
+        if (tried++ % 6 === 5) yield { done: 0, total: 1 };
         for (const move of MOVES) {
-          const found = pierAt(own, next + move, tracks, sections, n);
+          const found = pierAt(own, next + move, near, n);
           if (!found) continue;
           if (!found.columns.every((c) => [-1, 0, 1].every((k) => isFree(found.x + found.dz * c + found.dx * COLUMN_ALONG * k, found.z - found.dx * c + found.dz * COLUMN_ALONG * k)))) continue;
           if (!piers.some((p) => Math.hypot(p.x - found.x, p.z - found.z) < PIER_EVERY * 0.6)) piers.push(found);
@@ -386,11 +420,11 @@ export function piersUnder(tracks: readonly Track[], sections: readonly Section[
       }
       gone += long;
     }
-  });
+  }
   return piers;
 }
 
-function pierAt(own: readonly Section[], along: number, tracks: readonly Track[], sections: readonly Section[][], n: number): RailPier | null {
+function pierAt(own: readonly Section[], along: number, near: Near, n: number): RailPier | null {
   let gone = 0;
   for (let i = 1; i < own.length; i++) {
     const [a, b] = [own[i - 1] as Section, own[i] as Section];
@@ -409,7 +443,7 @@ function pierAt(own: readonly Section[], along: number, tracks: readonly Track[]
       let [at, open] = side === 1 ? [a.left, a.leftOpen] : [a.right, a.rightOpen];
       for (let k = 0; open && k < 6; k++) {
         const [px, pz] = [x + dz * side * (at + at), z - dx * side * (at + at)];
-        const o = nearest(tracks, sections, px, pz, y, n);
+        const o = near(px, pz, y, n);
         if (!o) break;
         const same = o.dx * dx + o.dz * dz > 0;
         const [out, on] = (side === 1) === same ? [o.left, o.leftOpen] : [o.right, o.rightOpen];
@@ -426,16 +460,4 @@ function pierAt(own: readonly Section[], along: number, tracks: readonly Track[]
     return { x: x + dz * middle, z: z - dx * middle, dx, dz, y, half, columns: half * 2 > TWO_FROM ? [-half * 0.52, half * 0.52] : [0] };
   }
   return null;
-}
-
-function nearest(tracks: readonly Track[], sections: readonly Section[][], x: number, z: number, y: number, except: number): Section | null {
-  let best: { s: Section; off: number } | null = null;
-  tracks.forEach((_, n) => {
-    if (n === except) return;
-    for (const s of sections[n] as Section[]) {
-      const off = Math.hypot(s.x - x, s.z - z);
-      if (off < STEP && Math.abs(s.y - y) < LEVEL && (best === null || off < best.off)) best = { s, off };
-    }
-  });
-  return (best as { s: Section } | null)?.s ?? null;
 }

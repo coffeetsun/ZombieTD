@@ -9,7 +9,7 @@ import type { Frame } from './frame.ts';
 import { type Filling, fillingOf, type Placed } from './furnish.ts';
 import { isLarge } from './halls.ts';
 import type { FloorPlan, InnerDoor } from './plan.ts';
-import { alongRamp, isOnRamp, RAMP_FLOOR, riseAt } from './ramp.ts';
+import { alongRamp, RAMP, RAMP_FLOOR, riseAt } from './ramp.ts';
 import { planSteps } from './rules/index.ts';
 import type { Storey } from './storeys.ts';
 
@@ -139,9 +139,12 @@ export class House {
       return inside.stair.landing ? foot : foot + heightOnStair(core, tall, x, z);
     }
     const { ramp } = this.frame;
-    if (ramp && inside.floor === RAMP_FLOOR && isOnRamp(ramp, x, z, 1.6)) {
-      const [u] = alongRamp(ramp, x, z);
-      return u < 0 ? 0 : storey.base * (1 - riseAt(u)) + FLOOR;
+    if (ramp && inside.floor === RAMP_FLOOR) {
+      // Inside only the lane itself slopes: right beside its walls is the deck. Before the gate the street is level to both sides.
+      const [u, v] = alongRamp(ramp, x, z);
+      const off = Math.abs(v) - RAMP.wide / 2;
+      if (u > -2 && u < 0 && off < 1.6) return 0;
+      if (u >= 0 && u < RAMP.run && off < 0) return storey.base * (1 - riseAt(u)) + FLOOR;
     }
     if (inside.floor === 0 && this.frame.doors.some((d) => (x - d.x) * d.nx + (z - d.z) * d.nz > 0 && Math.hypot(x - d.x, z - d.z) < STOOP + 1)) return 0;
     return storey.base + FLOOR;

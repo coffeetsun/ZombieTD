@@ -16,7 +16,7 @@ import { flats, plainFlat } from './flats.ts';
 import { hotel } from './hotel.ts';
 import { house } from './house.ts';
 import { mall } from './mall.ts';
-import { offices } from './offices.ts';
+import { offices, plainOffices } from './offices.ts';
 import { school } from './school.ts';
 import { shops } from './shops.ts';
 import { station } from './station.ts';
@@ -80,6 +80,11 @@ export function* planWith(rule: FloorRule, frame: Frame, storey: Storey, seed: n
     const one = yield* plainFlat(frame, storey);
     const plain = one && rounded(one);
     return plain && (yield* reachSteps(plain, frame)).ok ? plain : yield* planWith(bare, frame, storey, seed);
+  }
+  if (plan.rule === 'offices') {
+    const some = yield* plainOffices(frame, storey, createRng(seed).fork('building', frame.id));
+    const plain = some && rounded(some);
+    if (plain && (yield* reachSteps(plain, frame)).ok) return plain;
   }
   if (GIVES_WAY.has(plan.rule)) return yield* planWith(bare, frame, storey, seed);
   return yield* openFloor(frame, storey);

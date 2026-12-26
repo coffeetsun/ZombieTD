@@ -42,9 +42,9 @@ export const rampAt = (door: Door): Ramp => ({ x: door.x, z: door.z, dx: -door.n
 export const alongRamp = (r: Pick<Ramp, 'x' | 'z' | 'dx' | 'dz'>, x: number, z: number): [u: number, v: number] => [(x - r.x) * r.dx + (z - r.z) * r.dz, (z - r.z) * r.dx - (x - r.x) * r.dz];
 export const spotOfRamp = (r: Pick<Ramp, 'x' | 'z' | 'dx' | 'dz'>, u: number, v: number): [x: number, z: number] => [r.x + r.dx * u - r.dz * v, r.z + r.dz * u + r.dx * v];
 
-export const isOnRamp = (r: Ramp, x: number, z: number, more = 0): boolean => {
+export const isOnRamp = (r: Ramp, x: number, z: number): boolean => {
   const [u, v] = alongRamp(r, x, z);
-  return u > -PAST - more && u < RAMP.run + more && Math.abs(v) < RAMP.wide / 2 + more;
+  return u > -PAST && u < RAMP.run && Math.abs(v) < RAMP.wide / 2;
 };
 
 /** From 1 at the street down to 0 on the deck: how much of the way up somebody is so many metres in. */

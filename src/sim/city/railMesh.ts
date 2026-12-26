@@ -4,7 +4,7 @@ import type { Steps } from '../../core/steps.ts';
 import type { PlaceFile } from '../place/shape.ts';
 import { aroundOf } from './around.ts';
 import { type Brush, type MeshBuilder, plain, type Point, SURFACE, TILE_METRES } from './mesh.ts';
-import { COLUMN_ACROSS, COLUMN_ALONG, PIER_FROM, piersUnder, type RailPier, type Section, type Track } from './rails.ts';
+import { COLUMN_ACROSS, COLUMN_ALONG, PIER_FROM, pierSteps, type RailPier, type Section, type Track } from './rails.ts';
 
 /** The pictures of railways: ballast and tracks on the ground, banks and viaducts, their piers, and rails that lie in a street. */
 
@@ -198,18 +198,25 @@ export function* drawBanks(mesh: MeshBuilder, tracks: readonly Track[], sections
   }
 }
 
-/** Where the piers of the viaducts stand: beside roads and tracks, and in no building. */
-export function railPiers(place: PlaceFile, tracks: readonly Track[], sections: readonly Section[][]): RailPier[] {
+const standing = new WeakMap<PlaceFile, readonly RailPier[]>();
+/** Where the piers of the viaducts stand: beside roads and tracks, and in no building. Worked out once for a place. */
+export function* railPierSteps(place: PlaceFile, tracks: readonly Track[], sections: readonly Section[][]): Steps<readonly RailPier[]> {
+  const known = standing.get(place);
+  if (known) return known;
   const around = aroundOf(place);
-  return piersUnder(tracks, sections, (x, z) => {
+  const piers = yield* pierSteps(tracks, sections, (x, z) => {
     if (Math.hypot(x, z) > place.radius - 1 || around.roofAt(x, z, -1, 4) > 0) return false;
     const road = around.streetNear(x, z, 1.4, (s) => s.cls !== 'footpath' && s.cls !== 'steps');
     return road === null || road.off > 0.55;
   });
+  standing.set(place, piers);
+  return piers;
 }
 
-export function drawPiers(mesh: MeshBuilder, place: PlaceFile, tracks: readonly Track[], sections: readonly Section[][]): void {
-  for (const { x, z, dx, dz, y, half, columns } of railPiers(place, tracks, sections)) {
+export function* drawPiers(mesh: MeshBuilder, place: PlaceFile, tracks: readonly Track[], sections: readonly Section[][]): Steps<void> {
+  const piers = yield* railPierSteps(place, tracks, sections);
+  for (const [n, { x, z, dx, dz, y, half, columns }] of piers.entries()) {
+    if (n % 20 === 19) yield { done: 0, total: 1 };
     const top = y - GIRDER;
     const at = (u: number, v: number, h: number): Point => [x + dx * u + dz * v, h, z + dz * u - dx * v];
     const uv = (p: Point, k: number): [number, number] => [k === 1 || k === 2 ? 0.6 : 0, -p[1] / TILE_METRES];

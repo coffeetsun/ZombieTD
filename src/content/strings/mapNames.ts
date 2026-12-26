@@ -28,5 +28,5 @@ export const NAMES: readonly (readonly [RegExp, KindHint, Sort?])[] = [
   [/ビル(ヂング|ディング)?$|庁舎|大厦|大楼|\b(office|tower|building)\b/i, 'office'],
 ];
 
-/** What stands high and has nobody in it. */
-export const MONUMENTS = /\b(lighthouse|obelisk|cenotaph|monument|memorial|chimney|ferris wheel|flyer|big wheel|aerial|mast)\b|灯台|記念碑|纪念碑|煙突/i;
+/** What stands high and has nobody in it: the last word of its name, for a memorial hall is a hall. */
+export const MONUMENTS = /\b(lighthouse|obelisk|cenotaph|monument|memorial|chimney|ferris wheel|flyer|big wheel|aerial|mast)(\s+(\d+|[a-z]))?$|^(the )?(monument|memorial|obelisk) (to|of|for)\b|(灯台|記念碑|纪念碑|煙突)$/i;

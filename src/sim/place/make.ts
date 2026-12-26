@@ -1,5 +1,5 @@
 import { type Kind, KIND_TABLE } from '../../content/kinds.ts';
-import { areaUse, buildingHint, buildingSort, coverClass, fenceKind, groundClass, landClass, landKind, placeFacts, placeSort, roofKind, spotKind, streetClass, type StreetClass, streetUse, streetWidth } from '../../content/overtureKinds.ts';
+import { areaUse, buildingHint, buildingSort, coverClass, fenceKind, groundClass, landClass, landKind, NO_BUILDING, placeFacts, placeSort, roofKind, spotKind, streetClass, type StreetClass, streetUse, streetWidth } from '../../content/overtureKinds.ts';
 import { type Sort, sortFits } from '../../content/sorts.ts';
 import { type LatLon, toLatLon, toMetres } from '../../core/geo.ts';
 import { area, centroid, clipToCircle, contains, lineInCircle, simplify } from '../../core/poly.ts';
@@ -15,7 +15,7 @@ import { layParks } from './parks.ts';
 import { type Land, placedBy } from './placed.ts';
 import type { RawFeatures } from './raw.ts';
 import type { Building, Fence, Ground, MapSpot, Need, PlaceFile, PlacePoint, Street } from './shape.ts';
-import { layOf, sortOut, TOO_LOW, withoutBlades } from './standing.ts';
+import { knownByParts, layOf, sortOut, TOO_LOW, verdictOf, withoutBlades } from './standing.ts';
 
 /** The first way of making a place wanted so many. */
 const FEWEST_BUILDINGS = 30;
@@ -260,11 +260,10 @@ const FILLS = 0.2;
 /** Metres that a tower rises over what it stands on. */
 const RISES = 3;
 
-/**
- * The buildings without those that the map puts into another one: a tower becomes a part of what it stands on, and a low
- * one is a room of it. Of a roof without a name over real buildings those stay.
- */
-function unstacked(drafts: Draft[]): Draft[] {
+const says = (d: Draft): boolean => d.name !== null || buildingHint(d.subtype, d.cls) !== null;
+
+/** For each outline that has others in it, which, by their places in the list. */
+function stacks(drafts: readonly Draft[]): Map<number, number[]> {
   const at = cellsOf(drafts);
   const inside = new Map<number, number[]>();
   drafts.forEach((d, i) => {
@@ -277,11 +276,24 @@ function unstacked(drafts: Draft[]): Draft[] {
     }
     if (best !== null) inside.set(best, [...(inside.get(best) ?? []), i]);
   });
+  return inside;
+}
+
+/** Puts a building into the one that it stands in: a tower becomes a part of it, and a low one is a room. */
+function putInto(outer: Draft, d: Draft): void {
+  const low = outer.ownHeight ?? outer.realHeight;
+  if (d.realHeight === undefined || low === undefined || d.realHeight < low + RISES) return;
+  outer.parts.push(...d.pieces.map((rings) => ({ rings, base: 0, height: d.realHeight, floors: undefined })));
+  outer.realHeight = Math.max(outer.realHeight ?? 0, d.realHeight);
+  outer.realFloors = undefined;
+}
+
+/** The buildings without those that the map puts into another one. Of a roof without a name over real buildings those stay. */
+function unstacked(drafts: Draft[]): Draft[] {
   const gone = new Set<number>();
-  for (const [k, list] of inside) {
+  for (const [k, list] of stacks(drafts)) {
     const outer = drafts[k] as Draft;
     const inner = list.map((i) => drafts[i] as Draft);
-    const says = (d: Draft): boolean => d.name !== null || buildingHint(d.subtype, d.cls) !== null;
     // A roof that nobody named only shelters what stands under it, however small that is.
     const shelter = outer.cls === 'roof' && outer.name === null;
     if ((!says(outer) || outer.cls === 'roof') && inner.some(says) && (shelter || inner.reduce((sum, d) => sum + d.area, 0) > outer.area * FILLS)) {
@@ -289,13 +301,8 @@ function unstacked(drafts: Draft[]): Draft[] {
       continue;
     }
     for (const i of list) {
-      const d = drafts[i] as Draft;
       gone.add(i);
-      const low = outer.ownHeight ?? outer.realHeight;
-      if (d.realHeight === undefined || low === undefined || d.realHeight < low + RISES) continue;
-      outer.parts.push(...d.pieces.map((rings) => ({ rings, base: 0, height: d.realHeight, floors: undefined })));
-      outer.realHeight = Math.max(outer.realHeight ?? 0, d.realHeight);
-      outer.realFloors = undefined;
+      putInto(outer, drafts[i] as Draft);
     }
   }
   return drafts.filter((_, i) => !gone.has(i));
@@ -424,19 +431,66 @@ function putGuessed(points: PlacePoint[], drafts: readonly Draft[], streets: rea
 /** A map without what nobody drew: the land's cover as it is seen from space. */
 const mappedBy = (raw: RawFeatures): RawFeatures => ({ ...raw, areas: raw.areas.filter((a) => !a.cls.startsWith('cover-')) });
 
-/** Takes out what is no building. Whoever has a shop in it stays, so the points are asked first, and once more for those that are left. */
-function standing(raw: RawFeatures, centre: LatLon, radius: number, all: Draft[], streets: readonly Street[], seed: number): ReturnType<typeof sortOut> {
-  pointsOf(raw, centre, radius, all, seed);
-  const lay = layOf(streets, groundOf(mappedBy(raw), centre, radius, () => false, 3), areasOf(raw, centre, (a) => isBridge(a.cls)).map((a) => a.rings));
-  const { buildings, structures, gone } = sortOut(all, lay);
+/** Metres that a roof is over what stands under it, at least; how high a floor is there, about; and from which height of its own a roof has room for a house of one floor. */
+const [CLEAR, UNDER_ROOF, ROOMY] = [0.5, 4, 5.5];
+/** How high a roof on posts is over the buildings under it. Undefined when the map does not say enough for both to stand: then the buildings do. */
+function roofOver(roof: Draft, under: readonly Draft[]): number | undefined {
+  const tops = under.map((d) => d.realHeight ?? (d.realFloors === undefined ? undefined : d.realFloors * UNDER_ROOF));
+  const most = Math.max(...tops.map((t) => t ?? ROOMY - CLEAR));
+  if (roof.realHeight !== undefined) return roof.realHeight >= most + CLEAR ? roof.realHeight : undefined;
+  return tops.includes(undefined) ? undefined : most + CLEAR * 3;
+}
+
+/**
+ * Takes out what is no building, and out of what is left what is stacked. Whoever has a shop in it stays, so the points are
+ * asked first, and once more for those that are left. What stands in an outline that is no building is not lost with it.
+ */
+function standing(raw: RawFeatures, centre: LatLon, radius: number, drafts: readonly Draft[], streets: readonly Street[], seed: number): ReturnType<typeof sortOut> {
+  const all = drafts.map((d) => knownByParts(withoutBlades(d)));
+  // Of two outlines around a shop it is in the smaller: a roof over a station sells nothing.
+  pointsOf(raw, centre, radius, all.toSorted((a, b) => a.area - b.area), seed);
+  const lay = layOf(streets, groundOf(mappedBy(raw), centre, radius, () => false, 3), areasOf(raw, centre, (a) => isBridge(a.cls)).map((a) => a.rings), all);
+  const verdicts = new Map(all.map((d) => [d, verdictOf(d, lay)]));
+  const gone = new Set<number>();
+  for (const [k, list] of stacks(all)) {
+    const outer = all[k] as Draft;
+    const inner = list.map((i) => all[i] as Draft);
+    const own = verdicts.get(outer);
+    if (own && own !== 'drawn' && NO_BUILDING.has(outer.cls ?? '')) {
+      // Under a roof everything stands that is a building by itself.
+      const real = inner.filter((d) => verdicts.get(d) === null);
+      list.forEach((i) => verdicts.get(all[i] as Draft) !== null && gone.add(i));
+      if (real.length === 0) continue;
+      const top = roofOver(outer, real);
+      if (top === undefined) gone.add(k);
+      else verdicts.set(outer, { ...own, base: own.base + top - own.height, height: top });
+      if (top !== undefined) for (const d of real) if (d.realHeight === undefined && d.realFloors === undefined) d.low = true;
+      continue;
+    }
+    if (!says(outer) && inner.some(says) && inner.reduce((sum, d) => sum + d.area, 0) > outer.area * FILLS) {
+      gone.add(k);
+      continue;
+    }
+    // A tree of steel is several outlines, one in the other: what it is shows when they are put together.
+    for (const d of inner) putInto(outer, d);
+    verdicts.set(outer, verdictOf(outer, lay));
+    const now = verdicts.get(outer) ?? null;
+    const slim = now !== null && now !== 'drawn' && (now.cls === 'mast' || now.cls === 'tower');
+    list.forEach((i) => {
+      const d = all[i] as Draft;
+      const stays = verdicts.get(d) === null ? !slim || says(d) || d.shops.length > 0 : now !== 'drawn' && now?.cls === 'plinth';
+      if (now === null || !stays) gone.add(i);
+    });
+  }
+  const { buildings, structures, gone: none } = sortOut(all.filter((_, i) => !gone.has(i)), verdicts, lay);
   for (const d of all) d.shops = [];
   const cut = structures.map((s) => ({ ...s, base: round(s.base), height: round(s.height) }));
-  return { buildings, structures: cut, gone };
+  return { buildings, structures: cut, gone: none };
 }
 
 /** What of a map's outlines is no building, and what it is instead: for whoever wants to look at all of them. */
 export function takenOut(raw: RawFeatures, seed: number, centre: LatLon, radius: number): ReturnType<typeof sortOut>['gone'] {
-  return standing(raw, centre, radius, unstacked(draftAll(raw, centre, radius).map(withoutBlades)), streetsOf(raw, centre, radius, MAKING), seed).gone;
+  return standing(raw, centre, radius, draftAll(raw, centre, radius), streetsOf(raw, centre, radius, MAKING), seed).gone;
 }
 
 /**
@@ -449,8 +503,7 @@ export function takenOut(raw: RawFeatures, seed: number, centre: LatLon, radius:
 export function makePlace(raw: RawFeatures, seed: number, centre: LatLon, radius: number, making: Making = MAKING): Result<PlaceFile, 'too-few-buildings'> {
   const all = draftAll(raw, centre, radius);
   const streets = streetsOf(raw, centre, radius, making);
-  const stood = making === 1 ? all : unstacked(making < 3 ? all : all.map(withoutBlades));
-  const { buildings: drafts, structures }: Pick<ReturnType<typeof sortOut>, 'buildings' | 'structures'> = making < 3 ? { buildings: stood, structures: [] } : standing(raw, centre, radius, stood, streets, seed);
+  const { buildings: drafts, structures }: Pick<ReturnType<typeof sortOut>, 'buildings' | 'structures'> = making < 3 ? { buildings: making === 1 ? all : unstacked(all), structures: [] } : standing(raw, centre, radius, all, streets, seed);
   if (drafts.length < (making === 1 ? FEWEST_BUILDINGS : 1)) return err('too-few-buildings');
 
   const roofs = createNear<Draft>(200);

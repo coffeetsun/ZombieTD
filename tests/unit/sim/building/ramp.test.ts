@@ -2,16 +2,17 @@ import { describe, expect, test } from 'vitest';
 import { runAll } from '../../../../src/core/steps.ts';
 import { createInsides, type Insides } from '../../../../src/game/insides.ts';
 import type { Door } from '../../../../src/sim/building/doors.ts';
-import { heightIn, moveAbout } from '../../../../src/sim/building/house.ts';
+import { heightIn, House, moveAbout } from '../../../../src/sim/building/house.ts';
 import type { FloorPlan } from '../../../../src/sim/building/plan.ts';
-import { RAMP, RAMP_DOOR, RAMP_FLOOR, riseAt } from '../../../../src/sim/building/ramp.ts';
+import { alongRamp, RAMP, RAMP_DOOR, RAMP_FLOOR, rampAt, riseAt } from '../../../../src/sim/building/ramp.ts';
+import { groundOf } from '../../../../src/sim/building/room.ts';
 import { findRoute } from '../../../../src/sim/building/route.ts';
 import { planFloor } from '../../../../src/sim/building/rules/index.ts';
 import { packFloor, StoredFloorSchema, unpackFloor } from '../../../../src/sim/building/stored.ts';
 import { aroundOf } from '../../../../src/sim/city/around.ts';
 import { isRoad } from '../../../../src/sim/city/junctions.ts';
 import type { Spot } from '../../../../src/sim/city/levels.ts';
-import { isFree } from '../../../../src/sim/city/walk.ts';
+import { isFree, type WalkMap } from '../../../../src/sim/city/walk.ts';
 import { cityOf, frameIn } from '../../../helpers/city.ts';
 import { type Landmark, LANDMARKS, VIADUCTS } from '../../../helpers/landmarks.ts';
 import { placeOf } from '../../../helpers/places.ts';
@@ -52,6 +53,28 @@ describe.each(['marina-bay-sands', 'shibuya-crossing', 'sapporo-station', 'bowdo
       const doors = plan?.doors.filter((o) => o.a === lane || o.b === lane) ?? [];
       expect(doors.map((o) => o.outer).sort(), `${d.building}`).toEqual([RAMP_DOOR, null]);
       expect(uses[doors.find((o) => o.outer === null)?.b ?? -1], `${d.building}`).toBe('deck');
+    }
+  });
+
+  test('nobody on the deck beside it stands in the air', () => {
+    for (const d of ramps.slice(0, 3)) {
+      const frame = frameIn(name, d.building);
+      if (!frame) throw new Error('no frame');
+      const house = new House(frame, 1);
+      const plan = house.floor(RAMP_FLOOR) as FloorPlan;
+      const map = house.mapOf({ building: d.building, floor: RAMP_FLOOR, stair: null }) as WalkMap;
+      const deck = plan.rooms.filter((r) => r.use !== 'ramp').map((r) => groundOf([r.ring, ...r.holes]));
+      const heights = new Set<number>();
+      for (let i = 0; i < map.blocked.length; i++) {
+        const [x, z] = [map.originX + ((i % map.width) + 0.5) * map.cell, map.originZ + (Math.floor(i / map.width) + 0.5) * map.cell];
+        if (!isFree(map, x, z, 0.2)) continue;
+        // The door between the two belongs to both.
+        const [u] = alongRamp(rampAt(d), x, z);
+        if (u > RAMP.run - 1 && u < RAMP.run + 1) continue;
+        if (deck.some((g) => g.has(x, z))) heights.add(house.height({ x, z, level: 0, inside: { building: d.building, floor: RAMP_FLOOR, stair: null } }));
+      }
+      expect([...heights], `${d.building}`).toHaveLength(1);
+      expect([...heights][0], `${d.building}`).toBeLessThan(-2);
     }
   });
 
