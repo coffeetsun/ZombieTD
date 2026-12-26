@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { KINDS } from '../../content/kinds.ts';
+import { SORTS } from '../../content/sorts.ts';
 import { TRADES } from '../../content/trades.ts';
 
 /**
@@ -29,6 +30,8 @@ const BuildingSchema = z.object({
   basements: z.number().int().min(0),
   kind: z.enum(KINDS),
   kindFrom: z.enum(['data', 'shops', 'guessed', 'essential']),
+  /** What the map says that it really is, where it says more than the kind. Null in saves from before there were sorts: ask `sortOf`. */
+  sort: z.enum(SORTS).nullable(),
   name: z.string().nullable(),
   /** Indexes into the place's `points`. */
   shops: z.array(z.number().int().min(0)),

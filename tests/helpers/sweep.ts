@@ -23,6 +23,8 @@ export interface Sampled {
   others?: readonly [of: number, share: number];
   /** The same for the blocks of flats that are asked what they do with their floor. */
   blocks?: number;
+  /** Only buildings of these kinds are looked at: the others are like those of other landmarks. */
+  kinds?: readonly Building['kind'][];
 }
 export const SAMPLES: Record<Landmark, Sampled> = {
   'shibuya-crossing': { homes: [5, 0], others: [5, 0], blocks: 6 },
@@ -31,6 +33,7 @@ export const SAMPLES: Record<Landmark, Sampled> = {
   levittown: { homes: [14, 0], others: [1, 0] },
   'bowdoin-square': { others: [3, 0], blocks: 16 },
   'harvard-yard': { others: [3, 0] },
+  digbeth: { others: [2, 0], kinds: ['industrial', 'public', 'parking', 'misc'] },
 };
 
 /** Rules that give every end of a room a door. */
@@ -59,10 +62,10 @@ const isHome = (b: Building): boolean => b.kind === 'flats' || b.kind === 'house
 
 /** Which checks a building gets besides the walk that all of them get. */
 function checksOf(name: Landmark): { furnish: Set<number>; block: Set<number> } {
-  const { homes, others, blocks } = SAMPLES[name];
+  const { homes, others, blocks, kinds } = SAMPLES[name];
   const { buildings } = placeOf(name);
   const every = (list: number[], [of, share]: readonly [number, number]): number[] => list.filter((_, n) => n % of === share);
-  const all = buildings.map((_, i) => i);
+  const all = buildings.flatMap((b, i) => (kinds && !kinds.includes(b.kind) ? [] : [i]));
   const home = (i: number): boolean => isHome(buildings[i] as Building);
   return {
     furnish: new Set([...(homes ? every(all.filter(home), homes) : []), ...(others ? every(all.filter((i) => !home(i)), others) : [])]),
@@ -98,13 +101,16 @@ export function sweep(name: Landmark, group: Group, part = 0, parts = 1): Swept 
   const isHouse = (i: number): boolean => buildings[i]?.kind === 'house';
   const groupOf = (i: number): Group => (furnish.has(i) || block.has(i) || (isHouse(i) && SAMPLES[name].homes) ? (isHome(buildings[i] as Building) ? 'homes' : 'others') : 'rest');
   const out: Swept = { walked: noFloors(), furnished: noFurniture(), blocks: noBlocks(), houses: { count: 0, awkward: [] }, stores: [], halves: [], empty: [], schools: [], malls: { shops: 0, away: [], floors: 0, apart: [] } };
-  const own = buildings.flatMap((_, i) => (groupOf(i) === group ? [i] : []));
+  const { kinds } = SAMPLES[name];
+  const own = buildings.flatMap((b, i) => (groupOf(i) === group && (!kinds || kinds.includes(b.kind)) ? [i] : []));
   const [houses, larger] = [true, false].map((is) => own.filter((i) => isHouse(i) === is)) as [number[], number[]];
   [...(part === 0 ? houses : []), ...larger.filter((_, n) => n % parts === part)].forEach((i) => {
     const frame = frameIn(name, i);
     if (!frame) return;
     const { storeys } = frame;
     const last = storeys.at(-1);
+    // Within the walls of an outline this small there is no space for anybody.
+    if ((storeys[0]?.area ?? 0) < 2) return;
     const above = storeys.filter((s) => s.floor > 0);
     const plans: FloorPlan[] = [];
     for (const s of storeys) {

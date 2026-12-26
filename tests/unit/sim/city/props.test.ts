@@ -4,6 +4,7 @@ import { createRng } from '../../../../src/core/rng.ts';
 import { isRoad, junctionsOf } from '../../../../src/sim/city/junctions.ts';
 import { CAR, footprintOf, type Prop, propsAndMap } from '../../../../src/sim/city/props.ts';
 import { solidsOf } from '../../../../src/sim/city/solids.ts';
+import { chartOf } from '../../../../src/sim/city/chart.ts';
 import { buildWalkMap, isFree, move, nearestFree, type Spot, type WalkMap } from '../../../../src/sim/city/walk.ts';
 import type { PlaceFile } from '../../../../src/sim/place/shape.ts';
 import { LANDMARKS } from '../../../helpers/landmarks.ts';
@@ -105,25 +106,10 @@ function boxOf(ring: readonly number[]): [number, number, number, number] {
 }
 
 /** How many squares a person can stand on, and how many hang together with the most others. */
-function regions({ clear, width }: WalkMap): { free: number; largest: number } {
-  const seen = new Uint8Array(clear.length);
-  let [free, largest] = [0, 0];
-  for (let start = 0; start < clear.length; start++) {
-    if (seen[start] || (clear[start] ?? 0) < 30) continue;
-    const queue = [start];
-    seen[start] = 1;
-    for (let at = 0; at < queue.length; at++) {
-      const i = queue[at] as number;
-      for (const next of [i - 1, i + 1, i - width, i + width]) {
-        if (seen[next] || (clear[next] ?? -1) < 30) continue;
-        seen[next] = 1;
-        queue.push(next);
-      }
-    }
-    free += queue.length;
-    largest = Math.max(largest, queue.length);
-  }
-  return { free, largest };
+function regions(map: WalkMap): { free: number; largest: number } {
+  // Over bridges as well: some streets are only joined by one.
+  const chart = chartOf(map);
+  return { free: chart.size.reduce((n, v) => n + v, 0), largest: chart.size[chart.largest] ?? 0 };
 }
 
 test('lamps stand every 30 m along both sides of a main road, and along one side of a street', () => {

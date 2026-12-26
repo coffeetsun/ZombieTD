@@ -1,5 +1,6 @@
-import { KIND_TABLE } from '../../content/kinds.ts';
-import { groundClass, placeFacts, streetClass, type StreetClass } from '../../content/overtureKinds.ts';
+import { type Kind, KIND_TABLE } from '../../content/kinds.ts';
+import { buildingSort, groundClass, placeFacts, placeSort, streetClass, type StreetClass } from '../../content/overtureKinds.ts';
+import { type Sort, sortFits } from '../../content/sorts.ts';
 import { type LatLon, toMetres } from '../../core/geo.ts';
 import { area, centroid, clipToCircle, contains, lineInCircle, simplify } from '../../core/poly.ts';
 import { err, ok, type Result } from '../../core/result.ts';
@@ -245,10 +246,16 @@ function pointsOf(raw: RawFeatures, centre: LatLon, radius: number, drafts: read
     const here = cells.get(`${Math.floor(x / cell)},${Math.floor(z / cell)}`) ?? [];
     const building = here.find((index) => drafts[index]?.pieces.some((piece) => contains(piece, x, z))) ?? null;
     if (outside && building === null) continue;
-    if (building !== null) drafts[building]?.shops.push({ index: points.length, facts });
+    if (building !== null) drafts[building]?.shops.push({ index: points.length, facts, sort: placeSort(p.category) });
     points.push({ x, z, cls: facts.cls, kind: facts.kind, gives: facts.gives, trade: createRng(seed).fork('trade', Math.round(x * 100), Math.round(z * 100), p.name ?? '').pick(facts.trades), name: p.name ?? null, building });
   }
   return points;
+}
+
+/** What the map says that a building really is: its own word, else that of whoever is in it. */
+function sortFrom(d: Draft, kind: Kind): Sort | null {
+  const words = [buildingSort(d.subtype, d.cls), ...d.shops.map((s) => s.sort)].filter((s) => s !== null && sortFits(s, kind));
+  return words.find((s) => s !== 'worship') ?? words[0] ?? null;
 }
 
 function streetsOf(raw: RawFeatures, centre: LatLon, radius: number): Street[] {
@@ -306,6 +313,7 @@ export function makePlace(raw: RawFeatures, seed: number, centre: LatLon, radius
       basements: 0,
       kind,
       kindFrom: d.kindFrom,
+      sort: sortFrom(d, kind),
       name: d.name,
       shops: d.shops.map((s) => s.index),
     };
