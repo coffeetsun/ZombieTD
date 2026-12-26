@@ -91,6 +91,19 @@ export function createMoves(stuff: Stuff, start: { carry: Carry; look: Look }, g
     carry = next;
     drop(left);
   };
+  /** Puts a bag on. What it took the place of, and what the arms cannot hold beside it, goes where there is room. */
+  const shoulder = (bag: Stack): void => {
+    const { carry: next, off } = strap(carry, bag);
+    const inArms = next.hands;
+    carry = { ...next, hands: [] };
+    const over: Stack[] = [];
+    for (const s of inArms) {
+      const { carry: now, left } = put(carry, look, 'hands', s);
+      carry = now;
+      if (left) over.push(left);
+    }
+    for (const s of [off, ...over]) keep(s);
+  };
   const done = (): void => {
     look = lookWith(look, carry);
     told();
@@ -152,7 +165,6 @@ export function createMoves(stuff: Stuff, start: { carry: Carry; look: Look }, g
     },
     takeAll(source) {
       let all = 0;
-      // What is light goes first, so that one heavy thing does not leave everything behind.
       for (let at = 0; at < listOf(source).length; ) {
         const s = listOf(source)[at] as Stack;
         const fits = carried(s);
@@ -178,18 +190,16 @@ export function createMoves(stuff: Stuff, start: { carry: Carry; look: Look }, g
     shift(hold, at, n, to) {
       const s = listIn(carry, hold)[at];
       if (!s || hold === to) return 0;
-      const before = carry;
-      const out = lift({ from: hold, at }, Math.min(n, s.n)) as Stack;
-      const { carry: next, left } = put(carry, look, to, out);
-      if (left?.n === out.n) {
-        carry = before;
-        return 0;
+      // Only as many are lifted as go: where they were there may be no room for them any more, and a rucksack bears what hands cannot.
+      for (let many = Math.min(n, s.n); many > 0; many--) {
+        const { carry: without, out } = takeOut(carry, hold, at, many);
+        const { carry: next, left } = put(without, look, to, out as Stack);
+        if (left) continue;
+        carry = next;
+        done();
+        return many;
       }
-      carry = next;
-      // It came from there, so there is room for what does not go.
-      if (left) ({ carry } = put(carry, look, hold, left));
-      done();
-      return out.n - (left?.n ?? 0);
+      return 0;
     },
     putOn(ref) {
       const s = stackAt(ref);
@@ -198,11 +208,8 @@ export function createMoves(stuff: Stuff, start: { carry: Carry; look: Look }, g
       if (!garment && !bag) return false;
       const one = lift(ref, 1);
       if (!one) return false;
-      if (bag) {
-        const { carry: next, off } = strap(carry, plainOf(one));
-        carry = next;
-        keep(off);
-      } else {
+      if (bag) shoulder(plainOf(one));
+      else {
         const changed = wear(carry, look, plainOf(one));
         ({ carry, look } = changed);
         for (const o of [...changed.over, changed.off]) keep(o);
@@ -233,7 +240,7 @@ export function createMoves(stuff: Stuff, start: { carry: Carry; look: Look }, g
     },
     receive(s) {
       const { bag } = THINGS[s.id];
-      if (bag && !carry[bag.on]) ({ carry } = strap(carry, { ...s, n: 1 }));
+      if (bag && !carry[bag.on]) shoulder({ ...s, n: 1 });
       else keep(s);
       done();
     },

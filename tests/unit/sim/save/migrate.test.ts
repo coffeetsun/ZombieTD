@@ -171,3 +171,11 @@ test('numbers that are not numbers are damaged', () => {
   s.player.x = Number.NaN;
   expect(parseSave(s)).toEqual(err('damaged'));
 });
+
+test.each([[0], [1], []].map((carried) => ({ carried })))('a new game begins with the bag that its person was given: $carried', ({ carried }) => {
+  const person = { ...defaultLook(), carried };
+  const save = newSave('a', 'a', 1, person);
+  expect(save.person).toEqual(person);
+  expect(lookWith(person, save.carry).carried).toEqual(carried);
+  expect([save.carry.back?.id, save.carry.shoulder?.id]).toEqual([carried[0] === 0 ? 'rucksack' : undefined, carried[0] === 1 ? 'messenger-bag' : undefined]);
+});

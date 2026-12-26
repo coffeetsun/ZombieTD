@@ -567,7 +567,10 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   const toggleBag = (): void => {
     const was = panel !== null;
     shutThings();
-    if (!was) showThings();
+    if (was) return;
+    // One stands still to look into a bag: whoever was on their way anywhere stops.
+    if (world?.walk.busy()) world.walk.put(world.walk.at());
+    showThings();
   };
   const openBag = world && button(S.bag, toggleBag);
   /** On a PC: E searches what is nearest, B or I opens the bag, Escape closes it. */

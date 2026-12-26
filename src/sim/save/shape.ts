@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DOORS_RULE } from '../building/doors.ts';
-import { defaultLook, LookSchema } from '../person/look.ts';
+import { defaultLook, type Look, LookSchema } from '../person/look.ts';
 import { StoredCoreSchema, StoredFloorSchema } from '../building/stored.ts';
 import { PlaceSchema } from '../place/shape.ts';
 import { CarrySchema, startingCarry } from '../things/carry.ts';
@@ -56,8 +56,8 @@ export const SaveSchema = z.object({
 
 export type Save = z.infer<typeof SaveSchema>;
 
-/** A fresh save: outside at the pin, at eight in the morning of the first day. */
-export function newSave(id: string, name: string, seed: number): Save {
+/** A fresh save: outside at the pin, at eight in the morning of the first day, with the bag that the person was given. */
+export function newSave(id: string, name: string, seed: number, person: Look = defaultLook()): Save {
   return {
     version: SAVE_VERSION,
     id,
@@ -65,12 +65,12 @@ export function newSave(id: string, name: string, seed: number): Save {
     seed,
     place: null,
     doorsRule: DOORS_RULE,
-    person: defaultLook(),
+    person,
     player: { x: 0, z: 0, floor: 0, building: null, stair: null },
     clock: { day: 1, minute: 480 },
     floors: {},
     stairs: {},
-    carry: startingCarry(defaultLook()),
+    carry: startingCarry(person),
     thingsRule: THINGS_RULE,
     opened: {},
     lying: {},

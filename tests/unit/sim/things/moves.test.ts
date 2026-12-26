@@ -122,6 +122,61 @@ describe('hands', () => {
     expect(census(stuff, moves, c)).toEqual(before);
   });
 
+  test('moving a pile to where only some of it goes leaves the rest where it was', () => {
+    // By room: the hands hold less once a bag is in one of them.
+    const { moves, stuff, c } = set(400, [{ id: 'apple', n: 40 }, { id: 'plastic-bag', n: 1 }, { id: 'book', n: 12 }]);
+    moves.take(0, 0, 40, 'hands');
+    const apples = listIn(moves.carry, 'hands').reduce((n, s) => n + s.n, 0);
+    expect(apples).toBeGreaterThan(20);
+    moves.putOn({ from: 'source', source: 0, at: moves.inSource(0).findIndex((s) => s.id === 'plastic-bag') });
+    moves.take(0, moves.inSource(0).findIndex((s) => s.id === 'book'), 4, 'hand');
+    const before = census(stuff, moves, c);
+    for (let i = 0; i < 4; i++) moves.shift('hands', i, 99, 'hand');
+    expect(census(stuff, moves, c)).toEqual(before);
+    // By weight: a rucksack bears a part of it, the hands nothing.
+    const heavy = set(400, [{ id: 'hiking-rucksack', n: 1 }, { id: 'rice-bag', n: 7 }, { id: 'tin-beans', n: 30 }]);
+    heavy.moves.putOn({ from: 'source', source: 0, at: 0 });
+    while (heavy.moves.inSource(0).length > 0 && heavy.moves.take(0, 0, 99, 'back') > 0);
+    const was = census(heavy.stuff, heavy.moves, heavy.c);
+    for (const to of ['hands', 'pockets', 'hands'] as const) listIn(heavy.moves.carry, 'back').forEach((_, i) => heavy.moves.shift('back', i, 99, to));
+    expect(census(heavy.stuff, heavy.moves, heavy.c)).toEqual(was);
+  });
+
+  test('a bag in the hand leaves only so much room in the arms, and what was in them goes where there is room', () => {
+    const { moves, stuff, c } = set(900, [{ id: 'generator', n: 1 }, { id: 'suitcase', n: 1 }]);
+    expect(moves.take(0, 0, 1)).toBe(1);
+    const before = census(stuff, moves, c);
+    expect(moves.putOn({ from: 'source', source: 0, at: 0 })).toBe(true);
+    expect(moves.carry.hand?.id).toBe('suitcase');
+    expect(listIn(moves.carry, 'hands')).toEqual([]);
+    expect(census(stuff, moves, c)).toEqual(before);
+  });
+
+  test('things that are laid down do not join a pile behind a wall', () => {
+    const { stuff } = set();
+    stuff.lay('b:0', { x: 0.5, z: 0 }, { id: 'tin-beans', n: 2 });
+    stuff.lay('b:0', { x: -0.3, z: 0 }, { id: 'tin-beans', n: 1 }, (x) => x < 0);
+    expect(stuff.lying('b:0').map((p) => [p.n, p.x < 0])).toEqual([[2, false], [1, true]]);
+  });
+
+  test.each(Array.from({ length: 24 }, (_, i) => i))('whole piles pushed about at random, %i: nothing is lost', (seed) => {
+    const rng = createRng(seed);
+    const { moves, stuff, c } = set(900, (['apple', 'tin-beans', 'rice-bag', 'hiking-rucksack', 'plastic-bag', 'suitcase', 'messenger-bag', 'generator', 'book', 'pen', 'trousers', 'water-drum'] as const).map((id) => ({ id, n: THINGS[id].bag ? 1 : rng.int(1, 40), ...(THINGS[id].garment ? { v: 0 } : {}) })));
+    const before = census(stuff, moves, c);
+    for (let i = 0; i < 400; i++) {
+      const hold = rng.pick(HOLDS);
+      const at = rng.int(0, 3);
+      switch (rng.int(0, 4)) {
+        case 0: moves.take(rng.int(0, 1), at, 99, rng.next() < 0.5 ? rng.pick(HOLDS) : undefined); break;
+        case 1: moves.give(hold, at, 99, rng.int(0, 1)); break;
+        case 2: moves.putOn(rng.next() < 0.6 ? { from: 'source', source: rng.int(0, 1), at: rng.int(0, 8) } : { from: hold, at }); break;
+        case 3: if (rng.next() < 0.2) moves.setDown(rng.pick(PLACES), rng.next() < 0.5); break;
+        default: moves.shift(hold, at, 99, rng.pick(HOLDS));
+      }
+      expect(census(stuff, moves, c), `after ${i}`).toEqual(before);
+    }
+  });
+
   test('what a new game begins with is what the look says', () => {
     const carry: Carry = startingCarry({ ...defaultLook(), carried: [0] });
     const moves = createMoves(createStuff(1), { carry, look: { ...defaultLook(), carried: [] } }, () => ({ place: 'street', x: 0, z: 0 }));

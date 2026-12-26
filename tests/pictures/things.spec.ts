@@ -72,6 +72,8 @@ test('a coat is put on, a rucksack taken off and put down, and the person shows 
 });
 
 test('in play: a tap on the fridge walks there and searches it, what is taken is kept, and the bag opens and shuts', async ({ page }) => {
+  // Two games are opened and much is walked: painted in software, beside others, that takes long.
+  test.setTimeout(240_000);
   await page.setViewportSize({ width: 760, height: 530 });
   await fakeMap(page);
   await page.goto('/?debug=1');
@@ -107,6 +109,29 @@ test('in play: a tap on the fridge walks there and searches it, what is taken is
   expect(await page.evaluate(() => window.__debug?.things()?.piles.length)).toBe(1);
   await page.keyboard.press('Escape');
   await expect(page.locator('.things')).toHaveCount(0);
+  // Opened on the way somewhere, it stays: they stop for it.
+  const from = await page.evaluate(() => window.__debug?.person() ?? null);
+  const gone = await page.evaluate(() => {
+    const d = window.__debug;
+    const at = d?.person();
+    if (!d || !at) return null;
+    d.walkInto('13c3ebfc-9deb-4399-9195-47b38b7fa1ad', 0, at.x - 2.5, at.z + 2.5);
+    d.play(0.3);
+    const on = d.person();
+    return Math.hypot((on?.x ?? at.x) - at.x, (on?.z ?? at.z) - at.z);
+  });
+  expect(gone).toBeGreaterThan(0.1);
+  await page.getByRole('button', { name: S.bag }).tap();
+  await page.waitForTimeout(1500);
+  await expect(page.locator('.things')).toBeVisible();
+  await page.evaluate(() => window.__debug?.play(1));
+  expect(await page.evaluate(() => window.__debug?.path() ?? null)).toBeNull();
+  await page.keyboard.press('Escape');
+  // And back to the fridge.
+  await page.evaluate((at) => {
+    window.__debug?.walkInto('13c3ebfc-9deb-4399-9195-47b38b7fa1ad', 0, at?.x ?? 0, at?.z ?? 0);
+    window.__debug?.play(3);
+  }, from);
   await tap(page, S.backToTitle);
   await page.getByRole('button', { name: S.continue }).waitFor();
   await tap(page, S.continue);

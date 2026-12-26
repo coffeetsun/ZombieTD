@@ -79,7 +79,8 @@ export function createStuff(seed: number, before: Kept = { opened: {}, lying: {}
       let left = s.n;
       for (const [i, p] of piles.entries()) {
         const n = Math.min(left, most - p.n);
-        if (n <= 0 || !same(p, s) || Math.hypot(p.x - at.x, p.z - at.z) > NEAR) continue;
+        // A pile behind a wall is somebody else's.
+        if (n <= 0 || !same(p, s) || Math.hypot(p.x - at.x, p.z - at.z) > NEAR || !free(p.x, p.z)) continue;
         piles[i] = { ...p, n: p.n + n };
         left -= n;
       }
