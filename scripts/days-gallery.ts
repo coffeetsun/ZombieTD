@@ -29,10 +29,10 @@ const STILLS: readonly Still[] = [
   ['A fridge on the first day.', `${FRIDGE}&after=2&choose=1`],
   ['The same fridge on the tenth day. What spoils has spoiled, and says so.', `${FRIDGE}&after=${TENTH}&choose=1`],
   ['The body when all is well.', `ui=1&${BED}&after=${MORNING}&hour=8&hud=body&needs=fine`],
-  ['Half a day later: peckish, a little thirsty, sleepy. Nothing is slower yet.', `ui=1&${BED}&after=${MORNING}&hour=20&hud=body&needs=low`],
-  ['After a day without.', `ui=1&${BED}&after=${MORNING}&hour=11&hud=body&needs=bad`],
-  ['On the third day. They walk slower and hang their head.', `ui=1&${BED}&after=${MORNING}&hour=11&hud=body&needs=worst`],
-  ['Near the end.', `ui=1&${BED}&after=${MORNING}&hour=11&hud=body&needs=dying`],
+  ['Half a day later: peckish, a little thirsty, sleepy. Nothing is slower yet.', `ui=1&${BED}&after=${MORNING + 12}&hour=20&hud=body&needs=low`],
+  ['After a day without.', `ui=1&${BED}&after=47&hour=8&hud=body&needs=bad`],
+  ['On the third day. They walk slower and hang their head.', `ui=1&${BED}&after=56&hour=17&hud=body&needs=worst`],
+  ['Near the end.', `ui=1&${BED}&after=77&hour=14&hud=body&needs=dying`],
   ['And past it. The game goes back to when they last woke behind a closed door.', `ui=1&${BED}&after=${DARK}&hour=16&hud=dead&needs=dying`],
 ];
 
