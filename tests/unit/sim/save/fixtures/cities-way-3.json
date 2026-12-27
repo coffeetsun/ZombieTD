@@ -1,0 +1,83 @@
+{
+ "bowdoin-square": "5533e84730e7",
+ "bowdoin-square, doors 4": {
+  "doors": "8059e12efa4d",
+  "props": "a7b20c09d943",
+  "walk": "287b71058409",
+  "ground": "22648a6f49ac",
+  "land": "23ec7041020f",
+  "buildings": "fe01e14ae13e",
+  "signs": "0727f6fb12b2",
+  "howMany": 6509
+ },
+ "digbeth": "4ce02b4ee791",
+ "digbeth, doors 4": {
+  "doors": "ba8488a02e4b",
+  "props": "f006b1bf13ba",
+  "walk": "84e0545f4348",
+  "ground": "5a7b26fa64d8",
+  "land": "b8f16bf0b3a5",
+  "buildings": "eb476d83a6c7",
+  "signs": "d42f12b9acfc",
+  "howMany": 4558
+ },
+ "harvard-yard": "e270e991dc08",
+ "jurong-east": "3e631f2195e0",
+ "jurong-east, doors 4": {
+  "doors": "2b7b4a19f18c",
+  "props": "54495ed4e2e1",
+  "walk": "0d83014293fa",
+  "ground": "4d6ac6a400e6",
+  "land": "c68c05664a51",
+  "buildings": "d91756e585cf",
+  "signs": "7dc1ec92d809",
+  "howMany": 9934
+ },
+ "kansas-crossroads": "50022c8ac138",
+ "lalibela": "d6fa30d3efbd",
+ "levittown": "ce265031ea59",
+ "levittown, doors 4": {
+  "doors": "d7a79732e04c",
+  "props": "f9a15c397ccd",
+  "walk": "d4bb07e00ef9",
+  "ground": "c18f121f5061",
+  "land": "2f14f1f6daf3",
+  "buildings": "56e80bf41f7a",
+  "signs": "501f1fd2b06c",
+  "howMany": 3625
+ },
+ "marina-bay-sands": "436ad255dad0",
+ "sapporo-station": "28b984631af7",
+ "sapporo-station, doors 4": {
+  "doors": "48c2e3aa1e8f",
+  "props": "b29607b28cec",
+  "walk": "dd1eb11c8430",
+  "ground": "f5bbc1d1fe3e",
+  "land": "fe6c9cd0aad3",
+  "buildings": "e19e9ef6cb84",
+  "signs": "6cdd1dbde2b1",
+  "howMany": 4370
+ },
+ "shibuya-crossing": "c13d5815fa33",
+ "shibuya-crossing, doors 4": {
+  "doors": "3a4c9abea5df",
+  "props": "820b4eab05c1",
+  "walk": "9870349df28c",
+  "ground": "e5a09051dd27",
+  "land": "4de06c189193",
+  "buildings": "a352caf1f159",
+  "signs": "34a40415636d",
+  "howMany": 5218
+ },
+ "toa-payoh": "b07f8f094a36",
+ "toa-payoh, doors 4": {
+  "doors": "f5ad46553fbe",
+  "props": "2915904a5c11",
+  "walk": "50f99abccee2",
+  "ground": "1af91521809f",
+  "land": "26f3843d3be9",
+  "buildings": "149b5d97afda",
+  "signs": "586b9b2c173b",
+  "howMany": 4336
+ }
+}

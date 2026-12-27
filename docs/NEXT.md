@@ -258,6 +258,35 @@ Working out three days takes 0.8 s at Marina Bay and under 0.5 s elsewhere, in s
 
 `npm test` before the step: 2,848 tests in 162 files, 7 min 47 s here while other work ran beside it.
 
+## The side step of stations, before anything was changed
+
+`node scripts/stairs.ts [landmarks] [plans]` checks stairs and lifts, and the table of stations is from the recordings in `tests/places/full/`.
+
+**Stations.** Nobody could board anywhere: today's platforms are drawn beside raised tracks where the map has an area for one and no roof is over it, and none is on the walk map.
+
+| Landmark | Stations | What the map gives | Drawn platforms before | One can stand on |
+|---|---|---|---|---|
+| jurong-east | 1 | a hall of three floors, four tracks 10.4 m up through it, six areas that are the halves of three platforms | 0 (all under its roof) | 0 |
+| sapporo-station | 1 | a hall of two floors, some ten tracks 5 m up through it, twelve areas | 4 pieces | 0 |
+| shibuya-crossing | 4 | one hall with six tracks that rise from the street to 5 m, one with two tracks 10.4 m up, one with tracks on the ground, one over a line below ground; eight areas | 0 | 0 |
+| digbeth | 2 | no hall at all; one of five platforms on a bank that rises from 1.5 to 5 m, one of two on the ground; eleven areas, five of them small pieces | 9 pieces | 0 |
+| bowdoin-square | 1 | a way down of 27 m², a tunnel 16 m beside it | 0 | 0 |
+| marina-bay-sands, harvard-yard, toa-payoh | 1 each | a way down of 77 to 482 m², and no track at all | 0 | 0 |
+| levittown, lalibela, kansas-crossroads | 0 | no railway | | |
+
+**What was decided.** The map's areas of platforms are off by up to three metres from their tracks, which is too much for a door that one steps through. So platforms are laid along the tracks by the city (`src/sim/city/`), from what a place file already has, and only in places of a fourth way of making them. The place file itself changes in one thing, which has no new field: a station that tracks run through is made as what it is, a hall below them, and gives up the floors that were in the way of the trains. That has to be done when the place is made, because everything that asks about a building asks the place.
+
+**Stairs and lifts**, in all eleven landmarks, 1,972 buildings with 8,452 floors:
+
+| | Found |
+|---|---|
+| Floors that no stair goes to | 0 |
+| Pieces of a floor over 25 m² that nobody gets to | 2, both in one mall (marina-bay-sands 35, ground floor and first) |
+| Buildings where no stair goes all the way | 0 |
+| Lifts in buildings of fewer than four floors | 0 |
+| No lift in buildings of more than six floors | 7: six slim blocks of flats and one house of restaurants (shibuya-crossing 32, 69, 228, 328, 417 and 428, toa-payoh 66) |
+| Floors that could only be made as one open room, of 6,138 planned | 1 (a shop, sapporo-station 58, first floor) |
+
 ## Numbers from step 10
 
 How often each fault was there before and now, in places made from the same recordings. `node scripts/map-gallery.ts` shows one of each.
