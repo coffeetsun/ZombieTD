@@ -161,6 +161,8 @@ test('whoever opens the game again on a platform, away from its stairs, is found
   const person = platform(well, 17);
   // Nobody came up through the hall: it is made because its stairs lead here.
   const scene = sceneAt('jurong-east', person, { empty: true, strays: [after(0, hall(well, 3), person)] });
+  // It is there for them, and not drawn: nobody sees into it from here.
+  expect([scene.insides.floors().length > 0, scene.insides.seenFrom(person).length, scene.insides.seenFrom(platform(well, 3)).length]).toEqual([true, 0, 1]);
   expect(scene.crowd.bodies.length).toBe(1);
   scene.play(140);
   expect(far(scene, person)).toBeLessThan(1.1);

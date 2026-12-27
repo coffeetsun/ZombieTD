@@ -4,7 +4,7 @@ import { type Frame, frameSteps } from '../sim/building/frame.ts';
 import { packFloor, floorName, storedCores, unpackFloor } from '../sim/building/stored.ts';
 import type { Save } from '../sim/save/shape.ts';
 import { House, type Seen, type Ways, type WellAt } from '../sim/building/house.ts';
-import { at as inCore, type Core, longOf } from '../sim/building/cores.ts';
+import { at as inCore, type Core, isWell, longOf } from '../sim/building/cores.ts';
 import { boardingOf, platformAt } from '../sim/city/boarding.ts';
 import { isLarge } from '../sim/building/halls.ts';
 import { type InsideMesh, insideSteps, type Part } from '../sim/building/insideMesh.ts';
@@ -81,8 +81,10 @@ export interface Insides extends Ways {
   settle(at: Spot): void;
   /** Lets go of every floor that is there, so that doors are found again as things stand now. */
   forget(): void;
-  /** Every floor that can be drawn just now. */
+  /** Every floor that is there just now. */
   floors(): readonly LiveFloor[];
+  /** Those of them that somebody there may see something of: the hall under a platform only through the holes of its stairs, so only near one. */
+  seenFrom(at: Spot): readonly LiveFloor[];
   /** Every floor that somebody has stepped onto, for the save. */
   visited(): Visited;
   /** Whether a building stands open at street level. */
@@ -312,6 +314,8 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     }
   };
 
+  const all = (): readonly LiveFloor[] => (list ??= [...held.values()].flatMap((h) => [...(h?.live.values() ?? [])]));
+
   /** Whether somebody stands and waits for what is being made. */
   const waits = (at: Spot): boolean => {
     if (at.inside) {
@@ -357,6 +361,11 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     },
     visited: () => visited,
     steppedOn: () => steppedOn,
-    floors: () => (list ??= [...held.values()].flatMap((h) => [...(h?.live.values() ?? [])])),
+    seenFrom(at) {
+      if (at.inside || at.level !== 1) return all();
+      const near = headsNear(at.x, at.z, GROUND + 3);
+      return all().filter((f) => !f.cores.some(isWell) || near.some((h) => h.building === f.building && h.floor === f.floor));
+    },
+    floors: all,
   };
 }
