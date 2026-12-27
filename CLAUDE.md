@@ -212,6 +212,8 @@ Addresses for looking: `?shot=1&yaw=&pitch=&distance=&quality=high|medium|low&ui
 
 **What somebody fights with is a hold of its own**, `carry.held`, beside hands and bags: `moves.hold` and `unhold`, its wear in `q`. It is drawn by its `shape`: `src/art/person/weapon.ts` puts it in the hand, and `fight.ts` beside it has the larger drawings of a fight, made when somebody first fights.
 
+**Sound is synthesised Web Audio** (`src/content/sounds.ts`, `src/render/sound/`, `src/game/sound.ts`, `src/ui/soundPanel.ts`): no audio files, no new packages, and no change to the save or rules. `chooseVoices` in `src/render/sound/choose.ts` is pure (distance attenuation, `MUFFLED` wall and floor halving, stereo pan from camera yaw, capped at 24 voices nearest and loudest first); `engine.ts` creates and resumes `AudioContext` only on the first touch or key and on page return, routes through master gain and a limiter, and never throws when audio is blocked. `src/game/sound.ts` drives footsteps by surface underfoot, doors and lifts, nearby turned groans/steps and door beating, fights, hands, body breath/heartbeat, and world beds (rain, wind, indoor/fridge power hum that stops when power fails, escalators, running taps). Mute and volume live in device settings (`sound-muted`, `sound-volume`), and `?debug=1` exposes `sounds()` and `mute(on)`.
+
 **The save is version 12** since step 4 of part 2: wounds, pills and practice in `living`, what is held in `carry`, the dead in `outbreak`. `living` is the body, the lamp, switches and cisterns (`src/sim/save/living.ts`).
 
 A change to the save's shape means: raise `SAVE_VERSION` in `src/sim/save/shape.ts`, add a migration in `migrate.ts`, and keep a fixture of the old shape.

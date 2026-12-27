@@ -41,7 +41,7 @@
 ## Next
 
 - **Until Tuesday 29 Dec 2026, 4:00 in Singapore, easy work goes to the owner's Antigravity** (the owner, 27 Dec 2026: usage here is low). Its prompts are in `docs/handoff/antigravity-prompts.md`; it works on branches `antigravity/…` and writes a report into `docs/handoff/`. The main session checks and merges.
-- **Part 2, step 6: sound** is with Antigravity: `docs/superpowers/plans/2026-12-27-part2-step6-sound.md`.
+- **Part 2, step 6: sound** is built on branch `antigravity/part2-step6-sound` (`docs/superpowers/plans/2026-12-27-part2-step6-sound.md`, report in `docs/handoff/sound-report.md`). Synthesised Web Audio engine (`src/render/sound/`), sound table (`src/content/sounds.ts`), game driver (`src/game/sound.ts`), HUD settings (`src/ui/soundPanel.ts` in device settings), `?debug=1` `sounds()`/`mute(on)`, unit tests, and Chromium play test. Waiting for review and merge.
 - **Mending after step 4 and the stations**: `docs/superpowers/plans/2026-12-27-mending-after-step4.md`. Part A (easy) is with Antigravity; part B (the turned on platform stairs, train doors, people on trains, more ways onto platforms, lifts, causes of cuts) waits for a session here and the owner's yes.
 - **The owner tries the stations** (the list "Stations, trains and escalators" below), in a new game: older ones have none of it but the escalators.
 

@@ -152,6 +152,7 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
   let world: World | null = null;
   let stick: Stick | null = null;
   let place: PlaceFile | null = null;
+  const audio = createSoundEngine();
   const indexOf = (building: number | string): number | null => {
     const found = typeof building === 'number' ? building : (place?.buildings.findIndex((b) => b.id === building) ?? -1);
     return found >= 0 ? found : null;
@@ -336,6 +337,8 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
       }
       return (performance.now() - began) / frames;
     },
+    sounds: () => audio.sounds(),
+    mute: (on) => audio.setMuted(on),
   });
 
   if (shot) {
@@ -354,7 +357,6 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
     attachOrbit(canvas, () => orbit, setOrbit, (e) => stick?.takes(e) ?? false);
     stage.start();
   }
-  const audio = createSoundEngine();
   if (!shot) {
     audio.attach(window);
     ui.addEventListener('click', (e) => {
