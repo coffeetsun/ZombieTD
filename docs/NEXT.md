@@ -45,6 +45,9 @@
   - **The person on the screen that makes them turns by the finger**, not by themselves. They turn by themselves only to show what was just changed (a bag on the back turns the back to the front).
   - **The player chooses their exact drawn portrait** when portraits come into the game, part by part. That exact combination is then given to nobody else; each part alone still is.
   - **Stations have no way to board.** Tracks are right now (two where there are two), but a station needs platforms at the height of the tracks, beside them, with ways up from the hall, and a train standing at some. Later a train can be taken and driven, so every station must be boardable.
+  - **Escalators** in malls and stations; **stairs and lifts looked at again in every kind of building**. (Lifts already stop when the power fails.)
+  - The first, third and fourth of these are planned as one side step beside step 4: `docs/superpowers/plans/2026-12-27-side-stations-escalators.md`. It needs the owner's yes to start.
+  - **Bicycles, motorbikes and a train that are ridden** go into the step for cars (part 2 design, step 7); **ropes and ladders** are step 7b there; **powers that move a person** (high jumps, walls, flight, floating things) are written into the whole-game design for part 4.
 - **Portraits.** All raw pictures are on the branch `portraits/full` (386 by the owner's image agent). The tool in `scripts/portraits/` cuts, stacks and repaints them, living and dead; `docs/look/portraits.html` is for the owner to judge. Nothing of it is in the game yet.
 - **Part 2, survival.** The owner answered the questions (`docs/superpowers/specs/2026-12-26-part2-questions.md`); the design is `docs/superpowers/specs/2026-12-26-part2-survival-design.md` and is approved (26 Dec 2026). Its section 15 is the order of steps; each needs a plan.
 

@@ -129,7 +129,8 @@ Everything in sections 2 to 10 is rule: pure, seeded, no browser, in `sim`. It c
 | 4 | Fighting, weapons, wounds, treatment, infection, dying | fight and get hurt |
 | 5 | Locks: picking, forcing, keys; clothes that protect; guns by country | break into anywhere |
 | 6 | Sound | hear it |
-| 7 | Cars | drive |
+| 7 | Things that are ridden and driven (the owner, 27 Dec 2026): bicycles, motorbikes, cars, and a train taken from a station | ride and drive |
+| 7b | Ropes and ladders (the owner, 27 Dec 2026): up to a balcony, down from a window, over a wall | climb |
 | 8 | Finish: balance over the first two weeks, Medium inside its budget, a long played test | play part 2 as a whole |
 
 Each step gets its own plan and one session, as in part 1.
