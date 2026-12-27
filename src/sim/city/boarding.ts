@@ -10,6 +10,7 @@ import { boxOf, nearestOn, type Run, runsOf } from './runs.ts';
 import { fill, indexAt, type WalkMap, write } from './walk.ts';
 import { columnsUnder, postsUnder } from './stationMesh.ts';
 import { platformThings, TAKES } from './stationThings.ts';
+import { stampTrain, trainsAt } from './trains.ts';
 import { type Well, wellSteps } from './wells.ts';
 
 /**
@@ -438,6 +439,8 @@ function* lay(map: WalkMap, place: PlaceFile, found: Boarding): Steps<void> {
     if (p.up > 0.5) for (const { x, z, half } of postsUnder(p, found)) stop(decks.clear, x, z, half);
     for (const { x, z, half } of columnsUnder(place, p, tops[p.id] as number[])) stop(map.clear, x, z, half);
   }
+  yield STOP;
+  for (const t of trainsAt(place, found)) stampTrain(map, t, decks.clear);
   yield STOP;
   for (const o of platformThings(found)) stop(decks.clear, o.x, o.z, TAKES[o.kind as keyof typeof TAKES][0], TAKES[o.kind as keyof typeof TAKES][1], o.kind === 'vending' ? o.turn + Math.PI / 2 : o.turn);
   yield STOP;

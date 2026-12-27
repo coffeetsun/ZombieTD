@@ -8,6 +8,7 @@ import { heightOnStair, landingWalk, stairWalk, STOOP, turnHeight } from './floo
 import type { Frame } from './frame.ts';
 import { type Filling, fillingOf, type Placed } from './furnish.ts';
 import { isLarge } from './halls.ts';
+import { stampTrain, type Train, trainsBelow } from '../city/trains.ts';
 import type { FloorPlan, InnerDoor } from './plan.ts';
 import { alongRamp, RAMP, RAMP_FLOOR, riseAt } from './ramp.ts';
 import { planSteps } from './rules/index.ts';
@@ -58,14 +59,20 @@ export class House {
       if (!this.inside.has(plan)) this.inside.set(plan, { placed: filling.placed, map: filling.map, filling });
     }
     const stuff = this.inside.get(plan) as Stuff;
-    if (near && isLarge(plan)) while (stuff.filling && stuff.filling.nearest(near) < AROUND) yield* stuff.filling.next(near);
-    else yield* this.fill(stuff);
+    // A platform is furnished at once, for its train is put there when that is done.
+    if (near && isLarge(plan) && this.frame.metro?.floor !== floor) while (stuff.filling && stuff.filling.nearest(near) < AROUND) yield* stuff.filling.next(near);
+    else yield* this.fill(stuff, undefined, this.trainsOn(floor));
     this.plans.set(floor, plan);
     return plan;
   }
 
+  /** The trains that stand on a floor: below ground, at its platform. */
+  trainsOn(floor: number): readonly Train[] {
+    return this.frame.metro?.floor === floor ? trainsBelow(this.frame) : [];
+  }
+
   /** All that is still to come. */
-  private *fill(stuff: Stuff, near?: { x: number; z: number }): Steps<void> {
+  private *fill(stuff: Stuff, near?: { x: number; z: number }, trains: readonly Train[] = []): Steps<void> {
     while (stuff.filling && !stuff.filling.done) {
       if (near && stuff.filling.nearest(near) === Infinity) return;
       yield* stuff.filling.next(near);
@@ -74,7 +81,10 @@ export class House {
     const { filling } = stuff;
     if (!filling?.done) return;
     const { placed, map } = yield* filling.close();
-    if (stuff.filling) [stuff.placed, stuff.map, stuff.filling] = [placed, map, null];
+    if (!stuff.filling) return;
+    [stuff.placed, stuff.map, stuff.filling] = [placed, map, null];
+    for (const t of trains) stampTrain(map, t, map.clear);
+    if (trains.length > 0) map.version++;
   }
 
   /** Metres from somebody to the nearest room of a floor that is still to be furnished, or Infinity. */
@@ -88,7 +98,7 @@ export class House {
   *moreSteps(floor: number, near: { x: number; z: number }): Steps<void> {
     const plan = this.plans.get(floor);
     const stuff = plan && this.inside.get(plan);
-    if (stuff) yield* this.fill(stuff, near);
+    if (stuff) yield* this.fill(stuff, near, this.trainsOn(floor));
   }
 
   floor(floor: number): FloorPlan | null {

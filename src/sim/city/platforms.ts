@@ -341,7 +341,10 @@ class InWay {
   }
 
   isFree(c: Cut, side: 1 | -1): boolean {
-    for (const off of [c.near + 0.2, (c.near + c.far) / 2, c.far - 0.2]) {
+    // A flight of steps that comes down in the middle of a wide platform counts as well.
+    const looks = Math.max(2, Math.ceil((c.far - c.near) / 1.8));
+    for (let k = 0; k <= looks; k++) {
+      const off = c.near + 0.2 + ((c.far - c.near - 0.4) * k) / looks;
       const [x, z] = acrossAt(c, side, off);
       if (Math.hypot(x, z) > this.radius - 3) return false;
       const here: Box = [x, z, x, z];
