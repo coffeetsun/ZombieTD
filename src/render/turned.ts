@@ -44,8 +44,13 @@ const MARKS = 40;
 const [STRIDE, BLOW] = [4.4, 0.62];
 /** Metres that whoever is behind a wall counts as further away, and who lies there for good. */
 const [BEHIND, DEAD_FAR] = [40, 14];
-/** The share of what one takes from which on it shows. */
-const SHOWS = [0.22, 0.62] as const;
+/** The share of what one takes from which on a heavier mark shows; any hit shows at once. */
+const HEAVY_SHOWS = 0.45;
+/** Seconds that a struck body flinches visually after a blow lands. */
+export const FLINCH = 0.22;
+
+/** How visibly marked a body is from blows: 0 untouched, 1 struck, 2 badly beaten or dead. */
+export const struckLevel = (taken: number, tough: number, dead = false): number => (dead || taken >= HEAVY_SHOWS * tough ? 2 : taken > 0 ? 1 : 0);
 
 /** Which of them are drawn: the nearest of those on the screen. By their place in the list, the nearest first. `seen` turns the world into the screen. */
 export function nearestSeen(list: readonly Placed[], person: { x: number; y: number; z: number }, seen: THREE.Matrix4, most: number): number[] {
@@ -70,12 +75,15 @@ interface Going {
   fast: number;
   /** Metres that they have gone, for their steps. */
   gone: number;
+  /** Last seen harm taken, and seconds left of the hit flinch. */
+  taken: number;
+  flinch: number;
 }
 
 /** Which column of a figure to show. */
-export function turnedCol({ reaches, state, origin, act }: Pick<Body, 'reaches' | 'state' | 'origin'> & Partial<Pick<Body, 'act'>>, { fast, gone }: Pick<Going, 'fast' | 'gone'>, time: number): number {
+export function turnedCol({ reaches, state, origin, act }: Pick<Body, 'reaches' | 'state' | 'origin'> & Partial<Pick<Body, 'act'>>, { fast, gone, flinch = 0 }: Pick<Going, 'fast' | 'gone'> & { flinch?: number }, time: number): number {
   if (act?.is === 'winds') return WIND;
-  if (act?.is === 'staggers' || act?.is === 'falls' || act?.is === 'rises') return REEL;
+  if (act?.is === 'staggers' || act?.is === 'falls' || act?.is === 'rises' || flinch > FLINCH * 0.45) return REEL;
   if (act?.is === 'lies') return LIE;
   if (reaches || state === 'beating') return STANDS + WALKS + (Math.floor(time / BLOW + (origin.nth % 7) * 0.29) % REACHES);
   return fast < 0.09 ? 0 : STANDS + (Math.floor(gone * STRIDE + (origin.nth % 4)) % WALKS);
@@ -167,7 +175,7 @@ export class TurnedView {
     for (const i of shown) {
       const { body, x, y, z, indoors, down = null, dead = false } = list[i] as Placed;
       const layer = this.figures.layerOf(body.seen.figure);
-      const struck = dead ? 2 : SHOWS.filter((share) => body.taken >= share * body.tough).length;
+      const struck = struckLevel(body.taken, body.tough, dead);
       const row = this.inks.rowOf(body, () => turnedInks(body.seen.look, createRng(this.seed).fork('hurt', body.who.id), struck), struck);
       if (layer === null || row === null) continue;
       const going = this.going.get(body) as Going;
@@ -184,7 +192,7 @@ export class TurnedView {
         // On a ramp the shade would sink into it.
         this.shades.setMatrixAt(shades++, PUT.makeTranslation(x, high, z));
       }
-      lean.setXYZW(n, down?.hx ?? 0, down?.hz ?? 0, down?.by ?? 0, 0);
+      lean.setXYZW(n, down?.hx ?? 0, down?.hz ?? 0, down?.by ?? 0, dead ? 0 : going.flinch / FLINCH);
       n++;
     }
     for (const i of shown) {
@@ -208,7 +216,10 @@ export class TurnedView {
 
   private goes(body: Drawn, dt: number): void {
     let g = this.going.get(body);
-    if (!g) this.going.set(body, (g = { hx: body.hx, hz: body.hz, fast: body.speed, gone: 0 }));
+    if (!g) this.going.set(body, (g = { hx: body.hx, hz: body.hz, fast: body.speed, gone: 0, taken: body.taken, flinch: 0 }));
+    if (body.taken > g.taken && dt > 0) g.flinch = FLINCH;
+    else g.flinch = Math.max(0, g.flinch - dt);
+    g.taken = body.taken;
     const share = 1 - Math.exp(-dt / 0.16);
     [g.hx, g.hz] = [g.hx + (body.hx - g.hx) * share, g.hz + (body.hz - g.hz) * share];
     g.fast += (body.speed - g.fast) * share;
@@ -257,7 +268,8 @@ function turnedMaterial(figures: THREE.DataArrayTexture, inks: THREE.DataTexture
       flat varying float vRoom;
       uniform vec4 uTorch;
       uniform vec4 uTorchTo;
-      flat varying float vTorch;`)
+      flat varying float vTorch;
+      flat varying float vFlinch;`)
       .replace('#include <begin_vertex>', `
       bool turnedOver = cell.y < 0.0;
       float row = turnedOver ? -cell.y - 100.0 : cell.y;
@@ -265,10 +277,11 @@ function turnedMaterial(figures: THREE.DataArrayTexture, inks: THREE.DataTexture
       vCell = ivec4(int(cell.x), int(row + 0.5), int(cell.z), int(cell.w));
       vRoom = min(at.w, 2.0);
       vFar = distance(at.xyz, uPerson);
+      vFlinch = lean.w;
       vec2 off = at.xz - uTorch.xz;
       float away = length(off);
       vTorch = uTorch.w * max(max(0.0, 1.0 - away / 3.2) * 0.6, (uTorchTo.w > 0.5 ? smoothstep(0.7, 0.93, dot(off, uTorchTo.xy) / max(0.01, away)) : 1.0) * sqrt(max(0.0, 1.0 - away / uTorchTo.z)));
-      vec3 drawn = position + vec3(0.0, max(0.0, at.w - 2.0), 0.0);
+      vec3 drawn = position + vec3(sin(lean.w * 28.0) * 0.05 * lean.w, max(0.0, at.w - 2.0), 0.0);
       vec3 upright = uTurn * drawn;
       // One that falls goes from facing the camera to lying flat, as long as before all the way.
       vec3 flatOut = vec3(lean.x, 0.0, lean.y) * drawn.y + vec3(-lean.y, 0.0, lean.x) * drawn.x;
@@ -290,6 +303,7 @@ function turnedMaterial(figures: THREE.DataArrayTexture, inks: THREE.DataTexture
       varying float vFar;
       flat varying float vRoom;
       flat varying float vTorch;
+      flat varying float vFlinch;
       int slotAt(ivec2 p) {
         if (p.x < 0 || p.y < 0 || p.x > 47 || p.y > 71) return 0;
         return int(texelFetch(uFigures, ivec3(vCell.x * 48 + p.x, vCell.y * 72 + p.y, vCell.z), 0).r * 255.0 + 0.5);
@@ -303,6 +317,7 @@ function turnedMaterial(figures: THREE.DataArrayTexture, inks: THREE.DataTexture
         // At night the line around them catches a little cold light, as the person's does, and further off they are darker.
         if (slot == 1 && vRoom < 0.5 && min(min(slotAt(here + ivec2(1, 0)), slotAt(here - ivec2(1, 0))), min(slotAt(here + ivec2(0, 1)), slotAt(here - ivec2(0, 1)))) == 0) diffuseColor.rgb += vec3(0.03, 0.05, 0.1) * uNight;
         diffuseColor.rgb *= max(vRoom > 0.5 ? uIn : uOut * (1.0 - 0.55 * uNight * smoothstep(9.0, 42.0, vFar)), vec3(0.95, 0.9, 0.78) * vTorch);
+        if (vFlinch > 0.01 && slot > 1) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.9, 0.85), vFlinch * 0.28);
       }`);
   };
   material.customProgramCacheKey = () => 'turned';

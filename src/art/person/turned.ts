@@ -212,8 +212,10 @@ const LOOKS_LIKE: Readonly<Record<Hurt, readonly (readonly [share: number, as: C
 /** Of all the turned, those who were bitten where it shows least: they are only pale. */
 const SPARED = 0.12;
 
-/** What blows leave on somebody: a stain where they were struck, and another once it was much. */
-const STRUCK: readonly (readonly Hurt[])[] = [[], ['chest', 'back'], ['chest', 'back', 'hair']];
+/** What blows leave on somebody: a stain where they were struck, and more once it was much. */
+const STRUCK: readonly (readonly Hurt[])[] = [[], ['chest', 'back', 'side', 'sleeve'], ['chest', 'back', 'side', 'sleeve', 'hair', 'neck']];
+/** Fresh blood from a blow, brighter and deeper than dried stains so a new hit always reads. */
+const FRESH_BLOOD: Rgb[] = [[64, 8, 12], [108, 14, 16], [148, 22, 22], [176, 36, 30]];
 
 /** The colours of one of them, by palette slot: their own look gone grey, and what happened to them by `who`. `struck` says how badly they were beaten since: 0, 1 or 2. */
 export function turnedInks(look: Look, who: Rng, struck = 0): Uint8Array {
@@ -235,14 +237,16 @@ export function turnedInks(look: Look, who: Rng, struck = 0): Uint8Array {
   put(SOCKET, mixed(inks[SKIN[0]] as Rgb, [40, 26, 36], 0.55));
   put(SOCKET + 1, mixed(inks[SKIN[1]] as Rgb, [66, 46, 58], 0.5));
   const spared = who.next() < SPARED;
+  const hitSlots = STRUCK[Math.min(STRUCK.length - 1, Math.max(0, struck))] ?? [];
   for (const hurt of HURTS) {
     const under = UNDER[hurt];
     let luck = who.next();
-    const cover = STRUCK[struck]?.includes(hurt) ? 'blood' : spared ? null : (LOOKS_LIKE[hurt].find(([share]) => (luck -= share) < 0)?.[1] ?? null);
+    const fresh = hitSlots.includes(hurt);
+    const cover = fresh ? 'fresh' : spared ? null : (LOOKS_LIKE[hurt].find(([share]) => (luck -= share) < 0)?.[1] ?? null);
     for (let tone = 0; tone < 4; tone++) {
       const clean = inks[under[tone] as number] as Rgb;
       const at = (ramp: Rgb[], thick: number): Rgb => mixed(clean, ramp[tone] as Rgb, thick);
-      put(slotOf(hurt) + tone, cover === null ? clean : cover === 'blood' ? at(BLOOD, 0.9) : cover === 'old' ? at(OLD_BLOOD, 0.78) : cover === 'dirt' ? at(DIRT, 0.62) : cover === 'flesh' ? (FLESH[tone] as Rgb) : cover === 'skin' ? (inks[SKIN[Math.max(0, tone - 1)] as number] as Rgb) : mixed(clean, [24, 18, 24], 0.72));
+      put(slotOf(hurt) + tone, cover === null ? clean : cover === 'fresh' ? at(FRESH_BLOOD, 0.94) : cover === 'blood' ? at(BLOOD, 0.9) : cover === 'old' ? at(OLD_BLOOD, 0.78) : cover === 'dirt' ? at(DIRT, 0.62) : cover === 'flesh' ? (FLESH[tone] as Rgb) : cover === 'skin' ? (inks[SKIN[Math.max(0, tone - 1)] as number] as Rgb) : mixed(clean, [24, 18, 24], 0.72));
     }
   }
   return out;

@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { expect, test } from 'vitest';
-import { FIGURE, INKS, STANDS, WALKS } from '../../../src/art/person/turned.ts';
+import { FIGURE, INKS, REEL, STANDS, turnedInks, WALKS } from '../../../src/art/person/turned.ts';
+import { createRng } from '../../../src/core/rng.ts';
 import { Figures, Inks } from '../../../src/render/figures.ts';
-import { nearestSeen, type Placed, turnedCol } from '../../../src/render/turned.ts';
+import { FLINCH, nearestSeen, type Placed, struckLevel, turnedCol } from '../../../src/render/turned.ts';
 import { figureOf } from '../../../src/sim/person/crowd.ts';
 import type { Body } from '../../../src/sim/zombie/body.ts';
 
@@ -70,4 +71,29 @@ test('they stand while they stand, go step by step as far as they get, and reach
   expect(new Set(walk).size).toBe(WALKS);
   expect(Math.min(...walk)).toBe(STANDS);
   for (const b of [of({ reaches: true, state: 'hunting' }), of({ state: 'beating' })]) expect(turnedCol(b, { fast: 0.7, gone: 1 }, 1)).toBeGreaterThanOrEqual(STANDS + WALKS);
+  expect(turnedCol(of({ state: 'hunting' }), { fast: 0.7, gone: 1, flinch: FLINCH }, 1)).toBe(REEL);
+});
+
+test('a struck body gets a different 512-byte palette after a blow', () => {
+  expect(struckLevel(0, 100)).toBe(0);
+  expect(struckLevel(5, 100)).toBe(1);
+  expect(struckLevel(50, 100)).toBe(2);
+  expect(struckLevel(0, 100, true)).toBe(2);
+
+  const inks = new Inks<object>(4, new Uint8Array(INKS * 4));
+  const body = {};
+  const whoLook = look(0);
+  const before = turnedInks(whoLook, createRng(7).fork('hurt', 'z1'), 0);
+  const after = turnedInks(whoLook, createRng(7).fork('hurt', 'z1'), 1);
+  expect(before.byteLength).toBe(512);
+  expect(after.byteLength).toBe(512);
+  expect(Buffer.compare(before, after)).not.toBe(0);
+
+  const row = inks.rowOf(body, () => before, 0);
+  expect(row).not.toBeNull();
+  const data = inks.texture.image.data as Uint8Array;
+  const sliceBefore = data.slice((row as number) * 512, ((row as number) + 1) * 512);
+  expect(inks.rowOf(body, () => after, 1)).toBe(row);
+  const sliceAfter = data.slice((row as number) * 512, ((row as number) + 1) * 512);
+  expect(Buffer.compare(sliceBefore, sliceAfter)).not.toBe(0);
 });
