@@ -28,7 +28,7 @@ test('the turned: a door is beaten', async ({ page }) => {
   const beating = await page.evaluate(() => {
     const debug = window.__debug;
     for (let n = 0; n < 4; n++) {
-      debug?.noiseAt('run', 252.1, -121.35);
+      debug?.noiseAt('clang', 252.1, -121.35);
       debug?.play(3);
     }
     return debug?.outbreak()?.near.beating;
@@ -102,7 +102,8 @@ test('by touch: crouched they go half as fast, and the meter shows how loud they
   await expect(meter).toHaveAttribute('aria-valuenow', '0');
   await page.keyboard.down('ShiftLeft');
   await page.keyboard.down('KeyW');
-  await expect(meter).toHaveAttribute('aria-valuenow', '5');
+  // The fifth bar is for what is louder than running.
+  await expect(meter).toHaveAttribute('aria-valuenow', '4');
   await page.keyboard.up('KeyW');
   await page.keyboard.up('ShiftLeft');
   await expect(meter).toHaveAttribute('aria-valuenow', '0');

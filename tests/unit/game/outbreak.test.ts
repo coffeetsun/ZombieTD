@@ -145,7 +145,7 @@ test('a door that one of them beats on is told as struck for a moment, blow by b
   const beaten = new Set<string>();
   let [blows, frames] = [0, 0];
   for (let n = 0; n < 60 * 14; n++) {
-    if (n % 180 === 0) outbreak.noise('beat', flat);
+    if (n % 180 === 0) outbreak.noise('clang', flat);
     outbreak.step(1 / 60, now, person(flat), { x: 0, z: 1 }, false);
     for (const { what, door } of outbreak.happened()) {
       if (what !== 'beat' || door === undefined) continue;

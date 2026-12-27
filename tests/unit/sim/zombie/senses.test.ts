@@ -48,16 +48,17 @@ test('a run is heard at 9 m, half as far behind a wall, and a floor up half as f
   expect(run).toBe(9);
   expect(isHeard(run, 8.5, false, 0)).toBe(true);
   expect(isHeard(run, 10, false, 0)).toBe(false);
-  expect(isHeard(run, 5, true, 0)).toBe(false);
-  expect(isHeard(run, 4, true, 0)).toBe(true);
-  expect(isHeard(run, 4, true, 1)).toBe(false);
-  expect(isHeard(run, 2, true, 1)).toBe(true);
+  expect(isHeard(run, 4.8, true, 0)).toBe(false);
+  expect(isHeard(run, 4.2, true, 0)).toBe(true);
+  expect(isHeard(run, 4.2, true, 1)).toBe(false);
+  expect(isHeard(run, 2.1, true, 1)).toBe(true);
   // Rain covers it out of doors, and is not heard in a room.
-  expect(carries('run', RAIN, false)).toBeLessThan(4);
+  expect(carries('run', RAIN, false)).toBeLessThan(4.2);
   expect(carries('run', RAIN, true)).toBe(9);
 });
 
 test('what the owner decided about noises', () => {
+  // Running was 15 m until the owner tried it (27 Dec 2026).
   expect([NOISES.run, NOISES.force, NOISES.glass, NOISES.car, NOISES.shot]).toEqual([9, 40, 60, 100, 250]);
   expect(NOISES.walk).toBeLessThan(5);
   expect(NOISES.creep).toBeLessThan(NOISES.walk);

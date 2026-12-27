@@ -22,8 +22,8 @@ export interface Actions {
   show(now: ActionsShown): void;
 }
 
-/** From so many metres on each bar of the meter is lit: a crouching step lights one, a walk two, a door three, and running all. */
-const BARS = [0.5, NOISES.walk - 0.5, NOISES.door - 1, NOISES.run - 1.5, NOISES.run - 1] as const;
+/** From so many metres on each bar of the meter is lit: a crouching step lights one, a walk two, a door three, running four, and what is louder than that all. */
+const BARS = [0.5, NOISES.walk - 0.5, NOISES.door - 1, NOISES.run - 0.5, NOISES.run + 0.5] as const;
 export const barsOf = (loud: number): number => BARS.filter((from) => loud >= from).length;
 
 /** The buttons at the lower right, where the right thumb rests, and over them the meter of how loud one is. */
