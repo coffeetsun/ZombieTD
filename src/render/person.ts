@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { drawFight, FIGHT_COLUMNS, type FightPose, type FightSheet, fightColumn } from '../art/person/fight.ts';
 import { CROUCHED, drawCrouched, drawSheet, type Sheet } from '../art/person/sheet.ts';
+import type { WeaponShape } from '../content/weapons.ts';
 import type { Colour } from '../core/colour.ts';
 import type { Look } from '../sim/person/look.ts';
 import type { Sky } from '../sim/world/sun.ts';
@@ -52,7 +54,7 @@ export interface LiesAt {
 
 export interface PersonView {
   /** Puts them there, `y` metres above the ground. `dt` is in seconds. */
-  place(at: Way & { y?: number }, heading: Way, speed: number, dt: number, camera: { yaw: number; pitch: number }, crouched?: boolean): void;
+  place(at: Way & { y?: number }, heading: Way, speed: number, dt: number, camera: { yaw: number; pitch: number }, crouched?: boolean, fight?: FightPose | null): void;
   /** They lie there until the next `place`. */
   lay(at: LiesAt): void;
   /** Whether they hang their head and drag their feet from now on. */
@@ -66,10 +68,18 @@ export interface PersonView {
 /** A hair in from the edges of a drawing, in pixels: or what is next to it on the sheet would show at its edge. */
 const IN = 0.02;
 /** Where one drawing is on the sheet, as shares of it. The sheet's first row of pixels is at the bottom of the texture's space. */
-export const cellBox = ({ width, height, cell: { w, h } }: Pick<Sheet, 'width' | 'height' | 'cell'>, row: number, col: number): { left: number; right: number; top: number; bottom: number } =>
+export const cellBox = ({ width, height, cell: { w, h } }: { width: number; height: number; cell: { w: number; h: number } }, row: number, col: number): { left: number; right: number; top: number; bottom: number } =>
   ({ left: (col * w + IN) / width, right: ((col + 1) * w - IN) / width, top: (row * h + IN) / height, bottom: ((row + 1) * h - IN) / height });
 
-type Drawn = Pick<Sheet, 'width' | 'height' | 'pixels' | 'cell' | 'rows'>;
+/** The share of a row of pixels that is left out at the top of a drawing: or what is above it on the sheet would show as a line over their head. The line around high hair may be there, so it is not a whole one. */
+const SPARED = 0.5;
+/** A drawing of so many rows of pixels that stands on its feet. */
+const upright = (wide: number, tall: number, rows: number): THREE.PlaneGeometry => {
+  const high = (tall * (rows - SPARED)) / rows;
+  return new THREE.PlaneGeometry(wide, high).translate(0, high / 2, 0);
+};
+
+type Drawn = Pick<Sheet, 'width' | 'height' | 'pixels' | 'cell' | 'rows'> | FightSheet;
 function textureOf({ pixels, width, height }: Drawn): THREE.DataTexture {
   const texture = new THREE.DataTexture(pixels as Uint8ClampedArray<ArrayBuffer>, width, height, THREE.RGBAFormat);
   texture.magFilter = THREE.NearestFilter;
@@ -79,22 +89,31 @@ function textureOf({ pixels, width, height }: Drawn): THREE.DataTexture {
   return texture;
 }
 
-export function createPerson(scene: THREE.Scene, look: Look): PersonView {
-  const sheet = drawSheet(look);
+/** Somebody with this look, and with this in their hand to fight with. */
+export function createPerson(scene: THREE.Scene, look: Look, weapon: WeaponShape | null = null): PersonView {
+  const sheet = drawSheet(look, false, weapon);
   const texture = textureOf(sheet);
   /** Made when they are worn out for the first time. */
   let tired: THREE.DataTexture | null = null;
   let worn = false;
   /** Made when they crouch for the first time. */
   let low: { sheet: Drawn; texture: THREE.DataTexture } | null = null;
+  /** Made when they fight for the first time. */
+  let fights: { sheet: FightSheet; texture: THREE.DataTexture } | null = null;
 
   const rim = { value: 0 };
   const wide = (TALL * sheet.cell.w) / sheet.cell.h;
-  const geometry = new THREE.PlaneGeometry(wide, TALL).translate(0, TALL / 2, 0);
+  const geometry = upright(wide, TALL, sheet.cell.h);
   const quad = new THREE.Mesh(geometry, personMaterial(texture, rim));
   quad.name = 'person';
   quad.rotation.order = 'YXZ';
   quad.frustumCulled = false;
+  // The drawings of a fight are larger, at the same scale and on the same feet.
+  const striking = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), quad.material);
+  striking.name = 'person fights';
+  striking.rotation.order = 'YXZ';
+  striking.frustumCulled = false;
+  striking.visible = false;
 
   // Flat on their back, as seen from above.
   const down = new THREE.Mesh(new THREE.PlaneGeometry(wide, TALL), new THREE.MeshBasicMaterial({ map: texture, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }));
@@ -116,12 +135,13 @@ export function createPerson(scene: THREE.Scene, look: Look): PersonView {
 
   const shadow = softShadow();
   const group = new THREE.Group();
-  group.add(shadow, quad, down);
+  group.add(shadow, quad, striking, down);
   scene.add(group);
 
-  const show = (from: Drawn, row: number, col: number, flip: boolean): void => {
-    const uv = geometry.getAttribute('uv') as THREE.BufferAttribute;
-    const { left, right, top, bottom } = cellBox(from, row, col);
+  const show = (from: Drawn, row: number, col: number, flip: boolean, on: THREE.BufferGeometry = geometry): void => {
+    const uv = on.getAttribute('uv') as THREE.BufferAttribute;
+    const { left, right, top: edge, bottom } = cellBox(from, row, col);
+    const top = edge + SPARED / from.height;
     const [a, b] = flip ? [right, left] : [left, right];
     uv.setXY(0, a, top);
     uv.setXY(1, b, top);
@@ -131,24 +151,43 @@ export function createPerson(scene: THREE.Scene, look: Look): PersonView {
   };
 
   let seconds = 0;
+  let struggled = 0;
   let moving = false;
   let shown = '';
   return {
-    place({ x, z, y = 0 }, heading, speed, dt, camera, crouched = false) {
+    place({ x, z, y = 0 }, heading, speed, dt, camera, crouched = false, fight = null) {
       const walks = speed >= 0.05;
       seconds = walks === moving ? seconds + dt : 0;
       moving = walks;
-      [quad.visible, shadow.visible, down.visible] = [true, true, false];
+      struggled += dt;
+      [quad.visible, striking.visible, shadow.visible, down.visible] = [!fight, fight !== null, true, false];
       group.position.set(x, y, z);
       // On a ramp the shade would sink into it.
       shadow.position.y = y > 0.02 ? 0.08 : 0.03;
       quad.rotation.set(-camera.pitch, camera.yaw, 0);
       const { row, flip } = rowFor(heading, camera.yaw);
+      if (fight) {
+        if (!fights) {
+          const drawn = drawFight(look, weapon ?? 'none');
+          fights = { sheet: drawn, texture: textureOf(drawn) };
+          const { w, h } = drawn.cell;
+          const tall = (TALL * h) / sheet.cell.h;
+          striking.geometry.dispose();
+          striking.geometry = upright((tall * w) / h, tall, h);
+        }
+        striking.rotation.copy(quad.rotation);
+        const column = fightColumn(fight, struggled);
+        const name = `${row} ${column} ${flip} fights`;
+        if (name !== shown) show(fights.sheet, sheet.rows.indexOf(row), FIGHT_COLUMNS.indexOf(column), flip, striking.geometry);
+        quad.material.map = fights.texture;
+        shown = name;
+        return;
+      }
       const col = crouched ? crouchedCell(seconds, speed) : cellFor(seconds, speed);
       const next = `${row} ${col} ${flip} ${crouched} ${worn}`;
       if (next !== shown) {
         if (crouched && !low) {
-          const drawn = drawCrouched(look);
+          const drawn = drawCrouched(look, weapon);
           low = { sheet: drawn, texture: textureOf(drawn) };
         }
         const now = crouched && low ? low : { sheet, texture: worn && tired ? tired : texture };
@@ -158,13 +197,13 @@ export function createPerson(scene: THREE.Scene, look: Look): PersonView {
       shown = next;
     },
     lay({ x, y, z, wx, wz, tucked }) {
-      [quad.visible, shadow.visible, down.visible] = [false, false, true];
+      [quad.visible, striking.visible, shadow.visible, down.visible] = [false, false, false, true];
       group.position.set(x, y, z);
       layFlat(tucked);
       down.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-wz, 0, wx), new THREE.Vector3(wx, 0, wz), new THREE.Vector3(0, 1, 0)));
     },
     setWorn(now) {
-      if (now && !tired) tired = textureOf(drawSheet(look, true));
+      if (now && !tired) tired = textureOf(drawSheet(look, true, weapon));
       worn = now;
     },
     setLight([r, g, b], night) {
@@ -177,6 +216,8 @@ export function createPerson(scene: THREE.Scene, look: Look): PersonView {
     },
     dispose() {
       scene.remove(group);
+      striking.geometry.dispose();
+      fights?.texture.dispose();
       for (const mesh of [quad, shadow, down]) {
         mesh.geometry.dispose();
         mesh.material.dispose();

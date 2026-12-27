@@ -1184,6 +1184,138 @@ progress::-webkit-progress-value {
   flex: none;
   height: 168px;
 }
+.bodily {
+  max-height: calc(100dvh - 100px);
+  overflow-y: auto;
+}
+.bodily canvas[hidden] {
+  display: none;
+}
+.bodily .marks {
+  flex: none;
+  width: 100px;
+  margin: 0 6px;
+  image-rendering: pixelated;
+}
+.bodily .hurts section {
+  margin: 10px 0 0;
+  padding: 9px 0 0;
+  border-top: 1px solid var(--edge);
+}
+.bodily .hurts h3 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  align-items: baseline;
+  margin: 0;
+  font-size: 16px;
+}
+.bodily .hurts h3 span {
+  font-weight: normal;
+  font-size: 14px;
+}
+.bodily .hurts .low h3 {
+  color: #f4cb7f;
+}
+.bodily .hurts .bad h3 {
+  color: #eda063;
+}
+.bodily .hurts .worst h3 {
+  color: var(--danger);
+}
+.bodily .hurts p {
+  margin: 2px 0 0;
+  font-size: 14px;
+}
+.bodily .choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.bodily .choices button {
+  min-height: 44px;
+  padding: 6px 14px;
+  font-size: 15px;
+}
+
+/* The needs and, beside them, the figure with its wounds. */
+.days .state {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.days .wounds {
+  flex: none;
+  width: 52px;
+  padding: 6px;
+  border-color: transparent;
+  background: rgb(20 22 26 / 72%);
+  pointer-events: auto;
+}
+.days .wounds canvas {
+  display: block;
+  width: 100%;
+  image-rendering: pixelated;
+}
+.days .wounds[hidden] {
+  display: none;
+}
+
+/* Held by them: what matters most just now, in the upper middle. */
+.held {
+  position: absolute;
+  top: 11%;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 220px;
+  padding: 10px 20px 13px;
+  border: 1px solid var(--danger);
+  border-radius: 6px;
+  background: rgb(20 22 26 / 86%);
+  text-align: center;
+}
+#ui > .held {
+  pointer-events: none;
+}
+.held[hidden] {
+  display: none;
+}
+.held i {
+  display: block;
+  height: 5px;
+  margin-top: 8px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--lit) var(--out, 0%), var(--edge) var(--out, 0%));
+}
+
+/* What fever and a blow do to what they see. */
+#ui > .veil,
+.veil i {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.veil .dims {
+  opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 28%, rgb(24 10 12 / 62%) 68%, rgb(12 5 8 / 96%) 100%);
+}
+.veil .red {
+  opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 55%, rgb(150 24 20 / 60%) 100%);
+}
+.veil .red.now {
+  animation: struck 0.5s ease-out;
+}
+@keyframes struck {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
 .bodily dl {
   flex: 1;
   margin: 0;

@@ -1,4 +1,6 @@
 import { err, ok, type Result } from '../../core/result.ts';
+import { NO_PILLS } from '../body/wounds.ts';
+import { freshSkills } from '../fight/blow.ts';
 import { freshOutbreak } from '../outbreak/kept.ts';
 import { defaultLook, LookSchema } from '../person/look.ts';
 import { startingCarry } from '../things/carry.ts';
@@ -40,6 +42,8 @@ const MIGRATIONS: readonly Migration[] = [
   { from: 9, run: (old) => ({ ...old, version: 10, clock: { day: 1, minute: 480 }, outbreak: freshOutbreak(seedOf(old)), doors: {} }) },
   // Nobody was hungry, thirsty or tired before. They are well, on the day and at the hour that it is there.
   { from: 10, run: (old) => ({ ...old, version: 11, living: freshLiving() }) },
+  // Nobody could be hurt or put down before there was fighting, and nobody had anything in their hand for it.
+  { from: 11, run: (old) => ({ ...old, version: 12, ...('living' in old ? { living: withWounds(old.living) } : {}), ...('carry' in old && isObject(old.carry) ? { carry: { held: null, ...old.carry } } : {}), ...('outbreak' in old ? { outbreak: withDead(old.outbreak) } : {}) }) },
 ];
 
 const seedOf = (old: object): number => ('seed' in old && typeof old.seed === 'number' ? old.seed : 0);
@@ -53,6 +57,15 @@ const carryOf = (old: object): unknown => {
   const look = LookSchema.safeParse('person' in old ? old.person : null);
   return startingCarry(look.success ? look.data : defaultLook());
 };
+const withWounds = (living: unknown): unknown => {
+  if (!isObject(living) || !('body' in living) || !isObject(living.body)) return living;
+  const ill = 'ill' in living.body ? living.body.ill : null;
+  return { skills: freshSkills(), ...living, body: { wounds: [], pills: NO_PILLS, ...living.body, ill: Array.isArray(ill) ? ill : ill === null ? [] : [ill] } };
+};
+const withDead = (outbreak: unknown): unknown =>
+  isObject(outbreak) && 'strays' in outbreak && Array.isArray(outbreak.strays) ? { dead: [], stains: [], slain: {}, ...outbreak, strays: outbreak.strays.map((s: unknown) => (Array.isArray(s) && s.length === STRAY_BEFORE ? [...s, 0] : s)) } : outbreak;
+/** So much was known of a stray before one could be struck. */
+const STRAY_BEFORE = 11;
 const each = (list: unknown, more: object): unknown => (Array.isArray(list) ? list.map((o: unknown) => (isObject(o) ? { ...o, ...more } : o)) : list);
 const withLessOfTheMap = (place: unknown): unknown =>
   isObject(place) && 'buildings' in place && 'streets' in place && 'ground' in place

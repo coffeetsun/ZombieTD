@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FIGURE, REACHES, STANDS, turnedInks, WALKS } from '../art/person/turned.ts';
+import { FIGURE, LIE, REACHES, REEL, STANDS, turnedInks, WALKS, WIND } from '../art/person/turned.ts';
 import { drawMarks, MARK_CELLS, MARK_INKS } from '../art/person/marks.ts';
 import type { Colour } from '../core/colour.ts';
 import { createRng } from '../core/rng.ts';
@@ -9,9 +9,15 @@ import { rowFor, TALL } from './person.ts';
 import type { Torch } from './city/build.ts';
 import type { Quality } from './quality.ts';
 
+/** What of one of them their drawing needs. */
+export type Drawn = Pick<Body, 'seen' | 'who' | 'origin' | 'hx' | 'hz' | 'speed' | 'state' | 'reaches' | 'act' | 'taken' | 'tough'>;
 /** One of the turned where they are drawn this frame. */
 export interface Placed {
-  body: Body;
+  body: Drawn;
+  /** How far they are down on the ground, from 0 to 1, the way from their feet to their head, and whether they lie on their back. */
+  down?: { by: number; hx: number; hz: number; up: boolean } | null;
+  /** They lie there for good. */
+  dead?: boolean;
   x: number;
   /** Where their feet are. */
   y: number;
@@ -29,27 +35,29 @@ export interface Placed {
 /** So many are drawn at each level, and so many figures there is room for. */
 export const DRAWN: Readonly<Record<Quality, number>> = { high: 150, medium: 80, low: 40 };
 const FIGURES: Readonly<Record<Quality, number>> = { high: 32, medium: 24, low: 18 };
-/** As many bodies as there ever are have colours. */
-const BODIES = 448;
+/** As many bodies as there ever are have colours, and the dead. */
+const BODIES = 704;
 /** Cells of figures that are drawn in one frame: a third of a millisecond each. */
 const CELLS = 5;
 const MARKS = 40;
 /** Drawings of a walk for each metre that they go, and seconds of one blow. */
 const [STRIDE, BLOW] = [4.4, 0.62];
-/** Metres that whoever is behind a wall counts as further away. */
-const BEHIND = 40;
+/** Metres that whoever is behind a wall counts as further away, and who lies there for good. */
+const [BEHIND, DEAD_FAR] = [40, 14];
+/** The share of what one takes from which on it shows. */
+const SHOWS = [0.22, 0.62] as const;
 
 /** Which of them are drawn: the nearest of those on the screen. By their place in the list, the nearest first. `seen` turns the world into the screen. */
 export function nearestSeen(list: readonly Placed[], person: { x: number; y: number; z: number }, seen: THREE.Matrix4, most: number): number[] {
   const e = seen.elements as unknown as number[];
   const at = (i: number, x: number, y: number, z: number): number => (e[i] as number) * x + (e[i + 4] as number) * y + (e[i + 8] as number) * z + (e[i + 12] as number);
   const out: { i: number; far: number }[] = [];
-  for (const [i, { x, y, z, hidden }] of list.entries()) {
+  for (const [i, { x, y, z, hidden, dead }] of list.entries()) {
     const w = at(3, x, y + TALL / 2, z);
     // Somebody is as wide as this on the screen, at that distance.
     const wide = w + 1.6;
     if (w < 0.5 || Math.abs(at(0, x, y + TALL / 2, z)) > wide || Math.abs(at(1, x, y + TALL / 2, z)) > wide + 1) continue;
-    out.push({ i, far: Math.hypot(x - person.x, y - person.y, z - person.z) + (hidden ? BEHIND : 0) });
+    out.push({ i, far: Math.hypot(x - person.x, y - person.y, z - person.z) + (hidden ? BEHIND : 0) + (dead ? DEAD_FAR : 0) });
   }
   return out.sort((a, b) => a.far - b.far).slice(0, most).map((o) => o.i);
 }
@@ -65,7 +73,10 @@ interface Going {
 }
 
 /** Which column of a figure to show. */
-export function turnedCol({ reaches, state, origin }: Pick<Body, 'reaches' | 'state' | 'origin'>, { fast, gone }: Pick<Going, 'fast' | 'gone'>, time: number): number {
+export function turnedCol({ reaches, state, origin, act }: Pick<Body, 'reaches' | 'state' | 'origin'> & Partial<Pick<Body, 'act'>>, { fast, gone }: Pick<Going, 'fast' | 'gone'>, time: number): number {
+  if (act?.is === 'winds') return WIND;
+  if (act?.is === 'staggers' || act?.is === 'falls' || act?.is === 'rises') return REEL;
+  if (act?.is === 'lies') return LIE;
   if (reaches || state === 'beating') return STANDS + WALKS + (Math.floor(time / BLOW + (origin.nth % 7) * 0.29) % REACHES);
   return fast < 0.09 ? 0 : STANDS + (Math.floor(gone * STRIDE + (origin.nth % 4)) % WALKS);
 }
@@ -75,11 +86,11 @@ export class TurnedView {
   private readonly scene: THREE.Scene;
   private readonly group = new THREE.Group();
   private readonly figures: Figures;
-  private readonly inks: Inks<Body>;
+  private readonly inks: Inks<Drawn>;
   private readonly bodies: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Material>;
   private readonly shades: THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material>;
   private readonly most: number;
-  private readonly going = new WeakMap<Body, Going>();
+  private readonly going = new WeakMap<Drawn, Going>();
   private readonly seed: number;
   private readonly told = {
     uTurn: { value: new THREE.Matrix3() },
@@ -108,7 +119,7 @@ export class TurnedView {
     geometry.setIndex(plane.getIndex());
     geometry.setAttribute('position', plane.getAttribute('position'));
     geometry.setAttribute('uv', plane.getAttribute('uv'));
-    for (const name of ['at', 'cell'] as const) {
+    for (const name of ['at', 'cell', 'lean'] as const) {
       const attribute = new THREE.InstancedBufferAttribute(new Float32Array(room * 4), 4);
       attribute.setUsage(THREE.DynamicDrawUsage);
       geometry.setAttribute(name, attribute);
@@ -151,20 +162,30 @@ export class TurnedView {
     this.inks.keep(new Set(list.map((p) => p.body)));
     for (const { body } of list) this.goes(body, dt);
 
-    const [at, cell] = [this.bodies.geometry.getAttribute('at'), this.bodies.geometry.getAttribute('cell')] as [THREE.InstancedBufferAttribute, THREE.InstancedBufferAttribute];
+    const [at, cell, lean] = (['at', 'cell', 'lean'] as const).map((name) => this.bodies.geometry.getAttribute(name)) as [THREE.InstancedBufferAttribute, THREE.InstancedBufferAttribute, THREE.InstancedBufferAttribute];
     let [n, shades, marks] = [0, 0, 0];
     for (const i of shown) {
-      const { body, x, y, z, indoors } = list[i] as Placed;
+      const { body, x, y, z, indoors, down = null, dead = false } = list[i] as Placed;
       const layer = this.figures.layerOf(body.seen.figure);
-      const row = this.inks.rowOf(body, () => turnedInks(body.seen.look, createRng(this.seed).fork('hurt', body.who.id)));
+      const struck = dead ? 2 : SHOWS.filter((share) => body.taken >= share * body.tough).length;
+      const row = this.inks.rowOf(body, () => turnedInks(body.seen.look, createRng(this.seed).fork('hurt', body.who.id), struck), struck);
       if (layer === null || row === null) continue;
       const going = this.going.get(body) as Going;
       const { row: way, flip } = rowFor({ x: going.hx, z: going.hz }, yaw);
       at.setXYZW(n, x, y, z, indoors ? 1 : 0);
-      cell.setXYZW(n, turnedCol(body, going, this.time), WAYS.indexOf(way) * (flip ? -1 : 1) - (flip ? 100 : 0), layer, row);
+      const high = y + (y > 0.02 && !indoors ? 0.08 : 0.03);
+      if (down && down.by > 0.5) {
+        // Seen from above: on their back, or on their face.
+        cell.setXYZW(n, LIE, down.up ? 0 : 1, layer, row);
+        // The shade is as long as they are.
+        this.shades.setMatrixAt(shades++, PUT.makeBasis(LONG.set(down.hx * 2.1, 0, down.hz * 2.1), UP, ACROSS.set(-down.hz * 0.95, 0, down.hx * 0.95)).setPosition(x + down.hx * TALL * 0.45, high, z + down.hz * TALL * 0.45));
+      } else {
+        cell.setXYZW(n, turnedCol(body, going, this.time), WAYS.indexOf(way) * (flip ? -1 : 1) - (flip ? 100 : 0), layer, row);
+        // On a ramp the shade would sink into it.
+        this.shades.setMatrixAt(shades++, PUT.makeTranslation(x, high, z));
+      }
+      lean.setXYZW(n, down?.hx ?? 0, down?.hz ?? 0, down?.by ?? 0, 0);
       n++;
-      // On a ramp the shade would sink into it.
-      this.shades.setMatrixAt(shades++, PUT.makeTranslation(x, y + (y > 0.02 && !indoors ? 0.08 : 0.03), z));
     }
     for (const i of shown) {
       const { mark, marked, x, y, z } = list[i] as Placed;
@@ -175,16 +196,17 @@ export class TurnedView {
       // Over their head as they are drawn, which leans back with them.
       at.setXYZW(n, x, y, z, 2 + 1.42 + up);
       cell.setXYZW(n, MARK_CELLS[mark], 0, 0, 0);
+      lean.setXYZW(n, 0, 0, 0, 0);
       n++;
     }
     this.drawn = shades;
     this.bodies.geometry.instanceCount = n;
     this.shades.count = shades;
     this.group.visible = n > 0;
-    at.needsUpdate = cell.needsUpdate = this.shades.instanceMatrix.needsUpdate = true;
+    at.needsUpdate = cell.needsUpdate = lean.needsUpdate = this.shades.instanceMatrix.needsUpdate = true;
   }
 
-  private goes(body: Body, dt: number): void {
+  private goes(body: Drawn, dt: number): void {
     let g = this.going.get(body);
     if (!g) this.going.set(body, (g = { hx: body.hx, hz: body.hz, fast: body.speed, gone: 0 }));
     const share = 1 - Math.exp(-dt / 0.16);
@@ -209,6 +231,7 @@ export class TurnedView {
 }
 
 const WAYS = ['down', 'up', 'side', 'near', 'far'] as const;
+const [LONG, UP, ACROSS] = [new THREE.Vector3(), new THREE.Vector3(0, 1, 0), new THREE.Vector3()];
 const [TURN, SEEN, PUT, EULER] = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Euler()];
 const far = (a: Placed, b: { x: number; z: number }): number => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
 
@@ -217,13 +240,14 @@ const far = (a: Placed, b: { x: number; z: number }): number => (a.x - b.x) ** 2
  * of what is decided as if it stood upright. A pixel is a place in a palette, and everybody has a palette of their own.
  */
 function turnedMaterial(figures: THREE.DataArrayTexture, inks: THREE.DataTexture, told: Record<string, { value: unknown }>): THREE.MeshBasicMaterial {
-  const material = new THREE.MeshBasicMaterial();
+  const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, told, { uFigures: { value: figures }, uInks: { value: inks } });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
       attribute vec4 at;
       attribute vec4 cell;
+      attribute vec4 lean;
       uniform mat3 uTurn;
       uniform vec2 uYaw;
       uniform vec3 uPerson;
@@ -245,10 +269,14 @@ function turnedMaterial(figures: THREE.DataArrayTexture, inks: THREE.DataTexture
       float away = length(off);
       vTorch = uTorch.w * max(max(0.0, 1.0 - away / 3.2) * 0.6, (uTorchTo.w > 0.5 ? smoothstep(0.7, 0.93, dot(off, uTorchTo.xy) / max(0.01, away)) : 1.0) * sqrt(max(0.0, 1.0 - away / uTorchTo.z)));
       vec3 drawn = position + vec3(0.0, max(0.0, at.w - 2.0), 0.0);
-      vec3 transformed = at.xyz + uTurn * drawn;`)
+      vec3 upright = uTurn * drawn;
+      // One that falls goes from facing the camera to lying flat, as long as before all the way.
+      vec3 flatOut = vec3(lean.x, 0.0, lean.y) * drawn.y + vec3(-lean.y, 0.0, lean.x) * drawn.x;
+      vec3 between = mix(upright, flatOut, lean.z);
+      vec3 transformed = at.xyz + (lean.z > 0.0 ? between * (length(drawn) / max(length(between), 0.001)) + vec3(0.0, 0.07 * lean.z, 0.0) : upright);`)
       .replace('#include <project_vertex>', `#include <project_vertex>
       vec4 standing = projectionMatrix * viewMatrix * vec4(at.xyz + vec3(uYaw.x, 0.0, uYaw.y) * drawn.x + vec3(0.0, drawn.y, 0.0), 1.0);
-      gl_Position.z = standing.z / standing.w * gl_Position.w;`);
+      gl_Position.z = mix(standing.z / standing.w * gl_Position.w, gl_Position.z, step(0.5, lean.z));`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
       precision mediump sampler2DArray;

@@ -85,7 +85,8 @@ export function pointedAt(things: readonly Placed[], walls: readonly Standing[],
   return best;
 }
 
-function throughWall({ from, to }: Line, w: Standing, top: number): number | null {
+/** Where a line goes through a wall that is drawn so high, in lengths of the line, or null. */
+export function throughWall({ from, to }: Line, w: Standing, top: number): number | null {
   const [dx, dz] = [to.x - from.x, to.z - from.z];
   const [ex, ez] = [w.bx - w.ax, w.bz - w.az];
   const across = dx * ez - dz * ex;

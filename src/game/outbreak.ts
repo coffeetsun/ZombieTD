@@ -1,12 +1,13 @@
 import type { NoiseKind } from '../content/zombies.ts';
 import { MIND } from '../content/zombies.ts';
 import type { Steps } from '../core/steps.ts';
-import type { Placed } from '../render/turned.ts';
+import type { Drawn, Placed } from '../render/turned.ts';
 import { heightIn } from '../sim/building/house.ts';
 import { DoorStates, type HungDoor, QUIET } from '../sim/building/shutting.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import type { Prop } from '../sim/city/props.ts';
 import type { WalkMap } from '../sim/city/walk.ts';
+import { NOBODY_DEAD } from '../sim/outbreak/dead.ts';
 import type { KnownHomes } from '../sim/outbreak/homes.ts';
 import type { Remembered } from '../sim/outbreak/kept.ts';
 import { leftInStreet, leftOn } from '../sim/outbreak/aftermath.ts';
@@ -22,6 +23,8 @@ import { type Air, carries } from '../sim/zombie/senses.ts';
 import { createDoorways, type Doorways } from './doorways.ts';
 import type { Insides, LiveFloor, Meanwhile } from './insides.ts';
 import type { Placed as Lying } from '../sim/building/furnish.ts';
+import type { Fallen } from '../sim/outbreak/dead.ts';
+import { lookFor } from '../sim/person/crowd.ts';
 
 /** Minutes since the first day began. */
 export const minutesOf = ({ day, minute }: Clock): number => (day - 1) * 1440 + minute;
@@ -62,6 +65,8 @@ export interface Outbreak {
   placed(person: Spot, floor: number | null, topOf: (building: number) => number): readonly Placed[];
   /** What lies in the streets around somebody, within so many metres. The same list until something changes there. */
   lying(at: { x: number; z: number }, within: number): readonly Lying[];
+  /** What is under the dead of a floor of a building, `base` metres high. The same list until something changes there. */
+  pools(building: number, floor: number, base: number): readonly Lying[];
   /** Metres that the person can be heard just now. */
   loud(): number;
   /** Something that the person did is heard. */
@@ -106,6 +111,10 @@ const [FADES, HEARD] = [14, 2.6];
 const GIVES = 0.1;
 /** Minutes after it began from which on nothing more comes to lie in the streets. */
 const LIES_UNTIL = 14 * 60;
+/** Seconds in which one who dies falls, and metres from their feet to the middle of what is under them, and to its side. */
+const [DROPS, CHEST, ASIDE] = [0.42, 1.25, 0.32];
+/** Metres from which the dead are drawn. */
+const SEEN_FROM = 120;
 /** A building that is cut lower than this shows its ground floor. */
 const LOW = 3;
 
@@ -158,23 +167,56 @@ export function createOutbreak({ spread, homes, insides, outside, props, seed, k
   /** What lies on each stretch, as of the step of the counts at which it was asked for. */
   const lies = new Map<number, { minute: number; list: readonly Lying[] }>();
   let around: { name: string; list: readonly Lying[] } = { name: '', list: [] };
+  /** The dark stain under one of the dead, and where one lay. */
+  const poolAt = ({ x, z }: { x: number; z: number }, nth: number, y = 0): Lying => ({ piece: 'stain-pool', x, z, y, turn: (nth * 2.4) % (Math.PI * 2), room: 0, finish: 0 });
+  const poolsOf = (isThere: (at: Spot) => boolean, y = 0): Lying[] => {
+    if (!crowd) return [];
+    const { lying: fallen, stains } = crowd.dead;
+    return [
+      ...fallen.flatMap(({ at, hx, hz, origin }) => (isThere(at) ? [poolAt({ x: at.x + hx * CHEST - hz * ASIDE, z: at.z + hz * CHEST + hx * ASIDE }, origin.nth, y)] : [])),
+      ...stains.flatMap((at, nth) => (isThere(at) ? [poolAt(at, nth, y)] : [])),
+    ];
+  };
+  let pooled: { name: string; list: readonly Lying[] } = { name: '', list: [] };
+  /** The dead as they are drawn, the same for as long as they lie there. */
+  const corpses = new WeakMap<Fallen, Drawn>();
+  const corpseOf = (f: Fallen): Drawn => {
+    let own = corpses.get(f);
+    if (!own) {
+      const seen = lookFor(seed, f.who.id, f.who.wardrobe, { avoid: look(), old: f.who.old });
+      corpses.set(f, (own = { seen, who: f.who, origin: f.origin, hx: f.hx, hz: f.hz, speed: 0, state: 'still', reaches: false, act: null, taken: 1, tough: 1 }));
+    }
+    return own;
+  };
+  /** How far one of them is down: it falls, lies there, and gets up again. */
+  const downOf = ({ act }: Body, time: number): Placed['down'] => {
+    if (!act || (act.is !== 'falls' && act.is !== 'lies' && act.is !== 'rises')) return null;
+    const share = Math.max(0, Math.min(1, (time - act.from) / Math.max(1e-6, act.until - act.from)));
+    return { by: act.is === 'falls' ? share * share : act.is === 'lies' ? 1 : 1 - Math.max(0, share * 2 - 1), hx: act.hx, hz: act.hz, up: act.up };
+  };
   const lying = (at: { x: number; z: number }, within: number): readonly Lying[] => {
     if (!spread || !begun) return around.list.length === 0 ? around.list : (around = { name: '', list: [] }).list;
     const near = spread.streets.stretches.flatMap((s, i) => (Math.hypot(s.x - at.x, s.z - at.z) < within ? [i] : []));
     // What lies somewhere changes with the first hours, and then no more.
     const minute = Math.min(spread.minute, spread.began + LIES_UNTIL);
-    const name = `${minute} ${near.join()}`;
+    const name = `${minute} ${near.join()} ${crowd?.dead.version ?? 0}`;
     if (name === around.name) return around.list;
     const list = near.flatMap((i) => {
       let own = lies.get(i);
       if (!own || own.minute !== minute) lies.set(i, (own = { minute, list: leftInStreet(spread, i, outside) }));
       return own.list;
     });
+    list.push(...poolsOf((o) => !o.inside && o.level === 0 && Math.hypot(o.x - at.x, o.z - at.z) < within + 20));
     around = { name, list };
     return list;
   };
   return {
     spread, doors, doorways, crowd, noise, lying,
+    pools(building, floor, base) {
+      const name = `${building} ${floor} ${crowd?.dead.version ?? 0} ${begun}`;
+      if (name !== pooled.name) pooled = { name, list: begun ? poolsOf((o) => o.inside?.building === building && o.inside.floor === floor, base) : [] };
+      return pooled.list;
+    },
     begun: () => begun,
     step(dt, clock, person, heading, busy) {
       doorways.step(person.at, heading, person.speed, busy, dt);
@@ -194,18 +236,28 @@ export function createOutbreak({ spread, homes, insides, outside, props, seed, k
       const out: Placed[] = [];
       if (!begun || !crowd) return out;
       const own = person.inside?.building;
+      /** Whether somebody there is behind a roof. Null when they are not seen at all. */
+      const isHidden = ({ inside }: Spot): boolean | null => {
+        if (!inside) return (floor ?? 0) < 0 ? null : false;
+        // Whoever comes up a stair is seen through its hole.
+        if (inside.building === own && floor !== null) return inside.floor === floor || (inside.stair && inside.floor === floor - 1) ? false : null;
+        return inside.floor !== 0 || (floor ?? 0) < 0 ? null : topOf(inside.building) >= LOW;
+      };
+      const isIndoors = ({ inside }: Spot, x: number, z: number): boolean => inside != null && !(inside.floor === 0 && !inside.stair && insides.under(x, z) === inside.building);
       for (const b of crowd.bodies) {
-        const { inside } = b.at;
-        let hidden = false;
-        if (inside) {
-          if (inside.building === own && floor !== null) {
-            // Whoever comes up a stair is seen through its hole.
-            if (inside.floor !== floor && !(inside.stair && inside.floor === floor - 1)) continue;
-          } else if (inside.floor !== 0 || (floor ?? 0) < 0) continue;
-          else hidden = topOf(inside.building) >= LOW;
-        } else if ((floor ?? 0) < 0) continue;
+        const hidden = isHidden(b.at);
+        if (hidden === null) continue;
         const { x, z } = crowd.where(b);
-        out.push({ body: b, x, z, y: heightIn(insides, { ...b.at, x, z }), indoors: inside != null && !(inside.floor === 0 && !inside.stair && insides.under(x, z) === inside.building), hidden, ...markOf(b, crowd.time) });
+        const down = downOf(b, crowd.time);
+        out.push({ body: b, x, z, y: heightIn(insides, { ...b.at, x, z }), indoors: isIndoors(b.at, x, z), hidden, down, ...(down ? { mark: null, marked: 0 } : markOf(b, crowd.time)) });
+      }
+      for (const f of crowd.dead.lying) {
+        const { x, z } = f.at;
+        if (Math.hypot(x - person.x, z - person.z) > SEEN_FROM) continue;
+        const hidden = isHidden(f.at);
+        if (hidden === null) continue;
+        const share = Math.max(0, Math.min(1, (crowd.time - f.since) / DROPS));
+        out.push({ body: corpseOf(f), x, z, y: heightIn(insides, f.at), indoors: isIndoors(f.at, x, z), hidden, mark: null, marked: 0, down: { by: share * share, hx: f.hx, hz: f.hz, up: f.up }, dead: true });
       }
       return out;
     },
@@ -218,7 +270,7 @@ export function createOutbreak({ spread, homes, insides, outside, props, seed, k
     light(at) {
       if (begun) crowd?.light(at);
     },
-    kept: () => ({ began: spread?.began ?? 0, strays: begun && crowd ? crowd.kept() : (kept?.strays ?? []), shifts: crowd?.shifts ?? new Map(), doors: doors.kept(), homes: homes.kept(), waiting: begun && crowd ? crowd.waiting() : (kept?.waiting ?? {}) }),
+    kept: () => ({ began: spread?.began ?? 0, strays: begun && crowd ? crowd.kept() : (kept?.strays ?? []), shifts: crowd?.shifts ?? new Map(), doors: doors.kept(), homes: homes.kept(), waiting: begun && crowd ? crowd.waiting() : (kept?.waiting ?? {}), dead: crowd?.dead.kept() ?? kept?.dead ?? NOBODY_DEAD }),
   };
 }
 

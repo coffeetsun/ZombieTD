@@ -52,6 +52,8 @@ export interface Walk {
   put(spot: Spot): void;
   /** The way they face, one metre long. */
   heading(): Way;
+  /** Turns to look that way while they stand. */
+  face(way: Way): void;
   /** Metres a second they really went in the last frame. */
   speed(): number;
   /** What is left of their way, from where they are, or null when they are not on one. */
@@ -220,6 +222,10 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
     find: () => look(Infinity),
     at: () => at,
     heading: () => heading,
+    face(way) {
+      const long = Math.hypot(way.x, way.z);
+      if (path === null && looking === null && long > 1e-6) face = { x: way.x / long, z: way.z / long };
+    },
     speed: () => speed,
     path: () => path && { ...path, points: [at, ...path.points.slice(next)] },
     busy: () => path !== null || looking !== null,

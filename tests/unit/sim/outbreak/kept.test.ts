@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { Dead } from '../../../../src/sim/outbreak/dead.ts';
 import { KnownHomes } from '../../../../src/sim/outbreak/homes.ts';
 import { packOutbreak, type Remembered, unpackOutbreak } from '../../../../src/sim/outbreak/kept.ts';
 import { ok } from '../../../../src/core/result.ts';
@@ -15,6 +16,11 @@ const kept: Remembered = {
   doors: { 'b:0:3': [2, 46], 'b:out:0': [0, 12] },
   homes: { 'bb/2/0': [[0, 3], 3], 'bb/-1/0': [[], 0] },
   waiting: { 'bb/2': [4, 5] },
+  dead: {
+    lying: [{ who: { id: 's3,-4/2', wardrobe: 'street', old: false }, origin: { from: 's3,-4', nth: 2 }, part: 'passer', at: { x: 7.777, z: 1, level: 0, inside: { building: 7, floor: 2, stair: null } }, hx: 0, hz: 1, up: true, since: 40 }],
+    stains: [{ x: 1, z: 1, level: 0 }],
+    slain: { 's3,-4': [2, 9], 'bb/2': [1] },
+  },
 };
 
 test('what is kept of the outbreak goes into a save and comes back, to the centimetre', () => {
@@ -29,6 +35,13 @@ test('what is kept of the outbreak goes into a save and comes back, to the centi
   ]);
   expect([...again.shifts]).toEqual([['s1,1', 3], ['s1,2', -3]]);
   expect([again.began, again.doors, again.homes, again.waiting]).toEqual([571, kept.doors, kept.homes, kept.waiting]);
+  // The dead lie where they lay, and of the others it is still known who they were.
+  const [fallen] = again.dead.lying;
+  expect(fallen).toMatchObject({ who: { id: 's3,-4/2' }, origin: { from: 's3,-4', nth: 2 }, part: 'passer', at: { x: 7.78, z: 1, inside: { building: 7, floor: 2 } }, up: true });
+  expect([Math.round((fallen?.hx ?? 9) * 100), Math.round((fallen?.hz ?? 9) * 100)]).toEqual([0, 100]);
+  expect(back.value.outbreak.slain).toEqual({ 's3,-4': [9], 'bb/2': [1] });
+  const dead = new Dead(again.dead);
+  expect([dead.among('s3,-4', 10), dead.among('bb/2', 10), dead.stains.length]).toEqual([2, 1, 1]);
   // Every home that was gone into is known again.
   expect(new KnownHomes(again.homes).kept()).toEqual(kept.homes);
 });
@@ -38,7 +51,7 @@ const rest = (s: Remembered['strays'][number] | undefined) => {
 };
 
 test('one of them costs a save about a hundred letters, and nonsense is no save', () => {
-  expect(JSON.stringify(packOutbreak(kept)).length).toBeLessThan(420);
+  expect(JSON.stringify(packOutbreak(kept)).length).toBeLessThan(600);
   const bad = { ...newSave('a', 'x', 5), doors: { 'b:0:3': [3, 0] } };
   expect(parseSave(bad).ok).toBe(false);
   expect(parseSave({ ...newSave('a', 'x', 5), outbreak: { ...packOutbreak(kept), rule: 99 } }).ok).toBe(false);

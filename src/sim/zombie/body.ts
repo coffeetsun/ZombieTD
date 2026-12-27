@@ -22,6 +22,23 @@ export interface Origin {
   nth: number;
 }
 
+/**
+ * What a fight does with one of them, or what they do in it. While it lasts they do nothing else: they draw back to
+ * lurch, hold somebody, stagger from a blow, fall, lie there and get up.
+ */
+export const ACTS = ['winds', 'holds', 'staggers', 'falls', 'lies', 'rises'] as const;
+export interface Act {
+  is: (typeof ACTS)[number];
+  /** Between which seconds of the crowd. */
+  from: number;
+  until: number;
+  /** For one that falls: the way from their feet to their head, one metre long, and whether they lie on their back. */
+  hx: number;
+  hz: number;
+  up: boolean;
+}
+export const isDown = (act: Act | null): boolean => act !== null && (act.is === 'falls' || act.is === 'lies' || act.is === 'rises');
+
 /** One of them, with a place of their own. */
 export interface Body {
   readonly who: Who;
@@ -58,6 +75,12 @@ export interface Body {
   was: { x: number; z: number };
   went: number;
   comes: number;
+  /** How much harm they take until they lie for good, and how much of it they have taken. */
+  readonly tough: number;
+  taken: number;
+  act: Act | null;
+  /** They do not lurch before this. */
+  again: number;
   /** On a stair: the way along it, how far they are and how long it is. */
   climb: { core: Core; way: readonly Spot[]; gone: number; long: number; to: number } | null;
 }

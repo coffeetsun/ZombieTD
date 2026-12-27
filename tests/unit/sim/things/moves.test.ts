@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'vitest';
+import { LOADS } from '../../../../src/content/carry.ts';
 import { THINGS } from '../../../../src/content/things.ts';
 import { TOPS } from '../../../../src/content/looks.ts';
 import { createRng } from '../../../../src/core/rng.ts';
 import { defaultLook } from '../../../../src/sim/person/look.ts';
-import { allOf, type Carry, HOLDS, listIn, PLACES, startingCarry, wornIn } from '../../../../src/sim/things/carry.ts';
+import { allOf, type Carry, felt, HOLDS, listIn, PLACES, startingCarry, wornIn } from '../../../../src/sim/things/carry.ts';
 import type { Container } from '../../../../src/sim/things/contents.ts';
 import { createMoves, type Moves } from '../../../../src/sim/things/moves.ts';
 import { cut, type Stack } from '../../../../src/sim/things/stack.ts';
@@ -83,6 +84,18 @@ describe('hands', () => {
     expect(moves.putOn({ from: 'hands', at: 9 })).toBe(false);
   });
 
+  test('what is in the hand to fight with stays there as it wears, however much they carry', () => {
+    const { moves } = set(400, [{ id: 'sledgehammer', n: 1 }]);
+    // As much as one can lift, and the hammer on top of it.
+    moves.receive({ id: 'hiking-rucksack', n: 1 });
+    for (let i = 0; i < 120; i++) moves.receive({ id: 'tin-beans', n: 1 });
+    expect(felt(moves.carry)).toBeGreaterThan(LOADS.most - 450);
+    moves.hold({ from: 'source', source: 0, at: 0 });
+    expect(moves.carry.held?.id).toBe('sledgehammer');
+    moves.turn({ from: 'held', at: 0 }, 1, [{ id: 'sledgehammer', n: 1, q: 990 }]);
+    expect(moves.carry.held).toEqual({ id: 'sledgehammer', n: 1, q: 990 });
+  });
+
   test('it is told of every change and of nothing else', () => {
     const { moves } = set(200, [{ id: 'pen', n: 1 }]);
     let told = 0;
@@ -96,7 +109,7 @@ describe('hands', () => {
 
   test('whatever hands do, nothing is lost and nothing comes from nowhere', () => {
     const rng = createRng(11);
-    const ids = ['tin-beans', 'rucksack', 'suitcase', 'plastic-bag', 'ladder', 'pen', 'rice-bag', 'cap', 'glasses', 'dust-mask', 'nails-box', 'pillow', 'energy-drink'] as const;
+    const ids = ['tin-beans', 'rucksack', 'suitcase', 'plastic-bag', 'ladder', 'pen', 'rice-bag', 'cap', 'glasses', 'dust-mask', 'nails-box', 'pillow', 'energy-drink', 'crowbar', 'axe', 'wine-bottle'] as const;
     const list: Stack[] = [...ids.map((id) => ({ id, n: rng.int(1, 6), ...(THINGS[id].garment ? { v: 0 } : {}) })), { id: 't-shirt', n: 2, v: cut(TOPS.indexOf('tee'), 3) }, { id: 'winter-coat', n: 1, v: cut(TOPS.indexOf('coat'), 1) }];
     const { moves, stuff, c, at } = set(900, list);
     const before = census(stuff, moves, c);
@@ -106,7 +119,9 @@ describe('hands', () => {
       const source = rng.int(0, 1);
       const there = moves.inSource(source).length;
       const ref = rng.next() < 0.5 && there > 0 ? ({ from: 'source', source, at: rng.int(0, there - 1) } as const) : ({ from: hold, at: rng.int(0, Math.max(0, carried - 1)) } as const);
-      switch (rng.int(0, 7)) {
+      switch (rng.int(0, 9)) {
+        case 8: moves.hold(ref); break;
+        case 9: moves.unhold(); break;
         case 0: moves.take(source, rng.int(0, Math.max(0, there - 1)), rng.int(1, 4), rng.next() < 0.5 ? rng.pick(HOLDS) : undefined); break;
         case 1: if (rng.next() < 0.1) moves.takeAll(source); break;
         case 2: moves.give(hold, rng.int(0, Math.max(0, carried - 1)), rng.int(1, 5), source); break;

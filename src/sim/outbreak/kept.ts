@@ -6,13 +6,14 @@ import type { KeptDoors } from '../building/shutting.ts';
 import type { Spot } from '../city/levels.ts';
 import { STATES } from '../zombie/body.ts';
 import type { Stray } from '../zombie/crowd.ts';
+import type { Fallen, KeptDead } from './dead.ts';
 import type { KeptHomes } from './homes.ts';
 import { beginsAt, SPREAD_RULE } from './spread.ts';
 
 /**
  * What a save keeps of the outbreak. Who turned where follows again from the seed and the hour, so only this is kept:
- * when it began, those who are not where the counts have them, counts that a noise moved, doors that were touched, and
- * homes that the person has been in.
+ * when it began, those who are not where the counts have them, counts that a noise moved, doors that were touched, homes
+ * that the person has been in, and those who were put down.
  */
 
 const int = z.number().int();
@@ -28,6 +29,14 @@ const StraySchema = z.tuple([
   SpotSchema, z.number(),
   /** What they are about, where they want to go, and how many seconds ago they knew of somebody. */
   int.min(0).lt(STATES.length), SpotSchema.nullable(), z.number().min(0).nullable(),
+  /** How much harm they have taken. */
+  z.number().min(0),
+]);
+const DeadSchema = z.tuple([
+  /** Who they were, what they wore, whether they were old, which count they were of and what they were there: as above. */
+  z.string(), int.min(0).lt(WARDROBES.length), z.union([z.literal(0), z.literal(1)]), z.string(), int.min(0), int.min(0).lt(PARTS.length).nullable(),
+  /** Where their feet are, the way to their head as an angle, and whether they lie on their back. */
+  SpotSchema, z.number(), z.union([z.literal(0), z.literal(1)]),
 ]);
 export const OutbreakSchema = z.object({
   /** The version of the rule and its tables. */
@@ -40,6 +49,10 @@ export const OutbreakSchema = z.object({
   homes: z.record(z.string(), z.tuple([z.array(int.min(0)), int.min(0).lt(STORIES.length)])),
   /** Those of a count who have to wait until nobody looks. */
   waiting: z.record(z.string(), z.array(int.min(0))),
+  /** Those who were put down, where only a stain is left of others, and who of each count those were. */
+  dead: z.array(DeadSchema),
+  stains: z.array(SpotSchema),
+  slain: z.record(z.string(), z.array(int.min(0))),
 });
 /** By a door's name: 0 shut, 1 open, 2 broken for good, and how many blows it has taken. */
 export const DoorsSchema = z.record(z.string(), z.tuple([z.union([z.literal(0), z.literal(1), z.literal(2)]), int.min(0)]));
@@ -47,7 +60,7 @@ export const DoorsSchema = z.record(z.string(), z.tuple([z.union([z.literal(0), 
 export type StoredOutbreak = z.infer<typeof OutbreakSchema>;
 
 /** The outbreak of a game that has not begun. */
-export const freshOutbreak = (seed: number): StoredOutbreak => ({ rule: SPREAD_RULE, began: beginsAt(seed), strays: [], shifts: {}, homes: {}, waiting: {} });
+export const freshOutbreak = (seed: number): StoredOutbreak => ({ rule: SPREAD_RULE, began: beginsAt(seed), strays: [], shifts: {}, homes: {}, waiting: {}, dead: [], stains: [], slain: {} });
 
 const cm = (v: number): number => Math.round(v * 100) / 100;
 type StoredSpot = z.infer<typeof SpotSchema>;
@@ -61,26 +74,39 @@ export interface Remembered {
   doors: KeptDoors;
   homes: KeptHomes;
   waiting: Readonly<Record<string, readonly number[]>>;
+  dead: KeptDead;
 }
 
-export function packOutbreak({ began, strays, shifts, homes, waiting }: Omit<Remembered, 'doors'>): StoredOutbreak {
+export function packOutbreak({ began, strays, shifts, homes, waiting, dead }: Omit<Remembered, 'doors'>): StoredOutbreak {
   return {
     rule: SPREAD_RULE,
     began,
     strays: strays.map((s) => [
       s.who.id, WARDROBES.indexOf(s.who.wardrobe), s.who.old ? 1 : 0, s.origin.from, s.origin.nth, s.part === null ? null : PARTS.indexOf(s.part),
-      packSpot(s.at), cm(Math.atan2(s.hz, s.hx)), STATES.indexOf(s.state), s.after && packSpot(s.after), s.knew === null ? null : Math.round(Math.max(0, s.knew)),
+      packSpot(s.at), cm(Math.atan2(s.hz, s.hx)), STATES.indexOf(s.state), s.after && packSpot(s.after), s.knew === null ? null : Math.round(Math.max(0, s.knew)), Math.round(s.taken ?? 0),
     ]),
     shifts: Object.fromEntries([...shifts].filter(([, n]) => n !== 0)),
     homes,
     waiting: Object.fromEntries(Object.entries(waiting).map(([from, list]) => [from, [...list]])),
+    dead: dead.lying.map((d) => [d.who.id, WARDROBES.indexOf(d.who.wardrobe), d.who.old ? 1 : 0, d.origin.from, d.origin.nth, d.part === null ? null : PARTS.indexOf(d.part), packSpot(d.at), cm(Math.atan2(d.hz, d.hx)), d.up ? 1 : 0]),
+    stains: dead.stains.map(packSpot),
+    slain: onlyStains(dead),
   };
 }
 
-export function unpackOutbreak({ began, strays, shifts, homes, waiting }: StoredOutbreak, doors: KeptDoors): Remembered {
+/** Whoever lies there says by themselves which count they are out of. */
+function onlyStains({ lying, slain }: KeptDead): Record<string, number[]> {
+  const there = new Set(lying.map(({ origin }) => `${origin.from}/${origin.nth}`));
+  return Object.fromEntries(Object.entries(slain).flatMap(([from, list]) => {
+    const rest = list.filter((nth) => !there.has(`${from}/${nth}`));
+    return rest.length > 0 ? [[from, rest] as const] : [];
+  }));
+}
+
+export function unpackOutbreak({ began, strays, shifts, homes, waiting, dead, stains, slain }: StoredOutbreak, doors: KeptDoors): Remembered {
   return {
     began,
-    strays: strays.map(([id, wardrobe, old, from, nth, part, at, angle, state, after, knew]): Stray => ({
+    strays: strays.map(([id, wardrobe, old, from, nth, part, at, angle, state, after, knew, taken]): Stray => ({
       who: { id, wardrobe: WARDROBES[wardrobe] as (typeof WARDROBES)[number], old: old === 1 },
       origin: { from, nth },
       part: part === null ? null : (PARTS[part] as (typeof PARTS)[number]),
@@ -90,10 +116,25 @@ export function unpackOutbreak({ began, strays, shifts, homes, waiting }: Stored
       state: STATES[state] as (typeof STATES)[number],
       after: after && unpackSpot(after),
       knew,
+      ...(taken > 0 ? { taken } : {}),
     })),
     shifts: new Map(Object.entries(shifts)),
     doors,
     homes,
     waiting,
+    dead: {
+      lying: dead.map(([id, wardrobe, old, from, nth, part, at, angle, up]): Fallen => ({
+        who: { id, wardrobe: WARDROBES[wardrobe] as (typeof WARDROBES)[number], old: old === 1 },
+        origin: { from, nth },
+        part: part === null ? null : (PARTS[part] as (typeof PARTS)[number]),
+        at: unpackSpot(at),
+        hx: Math.cos(angle),
+        hz: Math.sin(angle),
+        up: up === 1,
+        since: -Infinity,
+      })),
+      stains: stains.map(unpackSpot),
+      slain,
+    },
   };
 }

@@ -19,6 +19,8 @@ import { placeOf } from './places.ts';
 /** A place with its outbreak and its crowd, with no screen: what `game` puts together. */
 export interface Scene {
   crowd: Crowd;
+  /** What it was made of, for another crowd on the same ground. */
+  world: Surroundings;
   spread: Spread;
   insides: Insides;
   states: DoorStates;
@@ -58,7 +60,7 @@ export function sceneIn(place: PlaceFile, at: Spot, { strays, empty, states = ne
   const world: Surroundings = { ways: insides, spread, doors: states, homes, outside: coverOutside(city.map, city.props), floors: () => insides.floors().map(held), air: () => air, player: defaultLook };
   const crowd = new Crowd(world, 1, kept ?? { strays });
   const scene: Scene = {
-    crowd, spread, insides, states, air, person: { at, speed: 0, crouched: false },
+    crowd, world, spread, insides, states, air, person: { at, speed: 0, crouched: false },
     play(seconds, each) {
       for (let n = 0; n < Math.round(seconds * 60); n++) {
         crowd.step(1 / 60, scene.person);

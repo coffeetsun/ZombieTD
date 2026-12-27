@@ -107,10 +107,10 @@ test('steps, crouching and doors are heard on the meter, which fades', () => {
     return outbreak.loud();
   };
   expect(go(1.4)).toBeCloseTo(3.2);
-  expect(go(3.6)).toBeCloseTo(15);
+  expect(go(3.6)).toBeCloseTo(9);
   const fading = go(0);
-  expect(fading).toBeLessThan(15);
-  expect(fading).toBeGreaterThan(14);
+  expect(fading).toBeLessThan(9);
+  expect(fading).toBeGreaterThan(8);
   for (let n = 0; n < 90; n++) go(0.7, true);
   expect(outbreak.loud()).toBeCloseTo(1.2);
   outbreak.noise('door', AT);
@@ -146,7 +146,7 @@ test('a door that one of them beats on is told as struck for a moment, blow by b
   const beaten = new Set<string>();
   let [blows, frames] = [0, 0];
   for (let n = 0; n < 60 * 14; n++) {
-    if (n % 180 === 0) outbreak.noise('run', flat);
+    if (n % 180 === 0) outbreak.noise('clang', flat);
     outbreak.step(1 / 60, now, person(flat), { x: 0, z: 1 }, false);
     for (const { what, door } of outbreak.happened()) {
       if (what !== 'beat' || door === undefined) continue;

@@ -10,7 +10,7 @@ import { THINGS_RULE } from '../things/contents.ts';
 import { LyingSchema, OpenedSchema } from '../things/stuff.ts';
 
 /** Raise this with every change of shape, and add a migration in migrate.ts. */
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;
 
 export const SaveSchema = z.object({
   version: z.literal(SAVE_VERSION),

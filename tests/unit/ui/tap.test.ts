@@ -95,3 +95,24 @@ test('a finger that stays is a hold where it lies, and no tap when it lifts', ()
   taps.down(finger(5, 100, 700, 600));
   expect(taps.held(5)).toBeNull();
 });
+
+test('a short and still touch in the corner of the stick is told apart, for whoever stands there', () => {
+  const [taps, corner]: [[number, number][], [number, number][]] = [[], []];
+  const { down, move, up } = createTaps(() => SCREEN, (x, y) => taps.push([x, y]), (x, y) => corner.push([x, y]));
+  down(finger(1, 100, 700, 0));
+  up(finger(1, 102, 700, 120));
+  expect(corner).toEqual([[102, 700]]);
+  // Steering: it stays, or it goes somewhere, or another finger is on the glass.
+  down(finger(1, 100, 700, 1000));
+  up(finger(1, 100, 700, 1400));
+  down(finger(1, 100, 700, 2000));
+  move(finger(1, 140, 700, 2050));
+  up(finger(1, 100, 700, 2100));
+  down(finger(1, 900, 200, 3000));
+  down(finger(2, 100, 700, 3050));
+  up(finger(2, 100, 700, 3100));
+  expect(corner).toHaveLength(1);
+  expect(taps).toEqual([]);
+  up(finger(1, 900, 200, 3150));
+  expect(taps).toEqual([[900, 200]]);
+});
