@@ -48,8 +48,8 @@ const w = (rank: Rank, skill: WeaponSkill, shape: WeaponShape, reach: number, ta
   ({ rank, skill, shape, reach, takes, harm, staggers, falls, tires, lasts, loud: 'blow', both: false, ...more });
 
 /** Bare hands: a shove at one that stands, which always makes room, and a kick at one that lies, which is how they finish it. */
-export const SHOVE = w('hands', 'hands', 'none', 0.98, 1.15, 1, 1, 0.3, 0.032, Infinity, { loud: 'scuffle' });
-export const KICK = w('hands', 'hands', 'none', 0.95, 0.95, 6.5, 0, 0, 0.022, Infinity, { loud: 'scuffle' });
+export const SHOVE = w('hands', 'hands', 'none', 0.98, 1.3, 1, 1, 0.2, 0.034, Infinity, { loud: 'scuffle' });
+export const KICK = w('hands', 'hands', 'none', 0.95, 1.05, 4.2, 0, 0, 0.022, Infinity, { loud: 'scuffle' });
 
 const both: More = { both: true };
 const loud: More = { loud: 'clang' };
@@ -79,29 +79,29 @@ export const WEAPONS_BY_ID: Readonly<Partial<Record<ThingId, Weapon>>> = {
   hoe: w('proper', 'long', 'fork', 1.5, 1.45, 27, 0.64, 0.14, 0.04, 70, both),
   pickaxe: w('proper', 'long', 'axe', 1.35, 1.85, 56, 0.84, 0.36, 0.07, 260, both),
   // Grabbed: whatever was nearest.
-  'frying-pan': w('grabbed', 'blunt', 'pan', 0.98, 1.1, 14, 0.62, 0.1, 0.03, 9, loud),
-  'cooking-pot': w('grabbed', 'blunt', 'pan', 0.9, 1.25, 12, 0.6, 0.1, 0.034, 9, loud),
-  kettle: w('grabbed', 'blunt', 'pan', 0.9, 1.15, 10, 0.5, 0.06, 0.028, 8, loud),
-  thermos: w('grabbed', 'blunt', 'bottle', 0.88, 0.95, 10, 0.44, 0.04, 0.022, 10),
+  'frying-pan': w('grabbed', 'blunt', 'pan', 0.98, 1.1, 14, 0.62, 0.1, 0.03, 7, loud),
+  'cooking-pot': w('grabbed', 'blunt', 'pan', 0.9, 1.25, 12, 0.6, 0.1, 0.034, 7, loud),
+  kettle: w('grabbed', 'blunt', 'pan', 0.9, 1.15, 10, 0.5, 0.06, 0.028, 6, loud),
+  thermos: w('grabbed', 'blunt', 'bottle', 0.88, 0.95, 10, 0.44, 0.04, 0.022, 8),
   'wine-bottle': w('grabbed', 'blunt', 'bottle', 0.94, 1, 15, 0.56, 0.08, 0.024, 3, loud),
   'beer-bottle': w('grabbed', 'blunt', 'bottle', 0.92, 0.95, 13, 0.5, 0.06, 0.022, 2, loud),
-  'spirits-bottle': w('grabbed', 'blunt', 'bottle', 0.94, 1, 15, 0.56, 0.08, 0.024, 4, loud),
-  umbrella: w('grabbed', 'long', 'pole', 1.15, 1, 8, 0.46, 0.05, 0.022, 7, { loud: 'scuffle' }),
-  'table-leg': w('grabbed', 'blunt', 'club', 1.1, 1.1, 15, 0.64, 0.12, 0.028, 8),
+  'spirits-bottle': w('grabbed', 'blunt', 'bottle', 0.94, 1, 15, 0.56, 0.08, 0.024, 3, loud),
+  umbrella: w('grabbed', 'long', 'pole', 1.15, 1, 8, 0.46, 0.05, 0.022, 6, { loud: 'scuffle' }),
+  'table-leg': w('grabbed', 'blunt', 'club', 1.1, 1.1, 15, 0.64, 0.12, 0.028, 6),
   plank: w('grabbed', 'blunt', 'club', 1.3, 1.9, 17, 0.8, 0.3, 0.062, 7, both),
-  crutch: w('grabbed', 'long', 'pole', 1.25, 1.2, 11, 0.58, 0.1, 0.028, 9),
-  broom: w('grabbed', 'long', 'pole', 1.45, 1.2, 8, 0.52, 0.07, 0.025, 7, both),
-  mop: w('grabbed', 'long', 'pole', 1.45, 1.3, 9, 0.52, 0.08, 0.029, 8, both),
+  crutch: w('grabbed', 'long', 'pole', 1.25, 1.2, 11, 0.58, 0.1, 0.028, 7),
+  broom: w('grabbed', 'long', 'pole', 1.45, 1.2, 8, 0.52, 0.07, 0.025, 5, both),
+  mop: w('grabbed', 'long', 'pole', 1.45, 1.3, 9, 0.52, 0.08, 0.029, 6, both),
   'fishing-rod': w('grabbed', 'long', 'pole', 1.4, 1.1, 5, 0.3, 0.02, 0.02, 3, both),
   wrench: w('grabbed', 'blunt', 'tool', 0.88, 0.95, 14, 0.48, 0.05, 0.022, 200),
   'adjustable-spanner': w('grabbed', 'blunt', 'tool', 0.88, 1, 15, 0.5, 0.06, 0.024, 200),
   'bolt-cutters': w('grabbed', 'blunt', 'bar', 1.1, 1.7, 17, 0.72, 0.18, 0.055, 90, { both: true, loud: 'clang' }),
   screwdriver: w('grabbed', 'blade', 'knife', 0.82, 0.8, 13, 0.24, 0.02, 0.018, 60, { loud: 'scuffle' }),
-  scissors: w('grabbed', 'blade', 'knife', 0.8, 0.8, 12, 0.22, 0.02, 0.018, 9, { loud: 'scuffle' }),
-  'medical-scissors': w('grabbed', 'blade', 'knife', 0.8, 0.8, 10, 0.2, 0.02, 0.018, 9, { loud: 'scuffle' }),
+  scissors: w('grabbed', 'blade', 'knife', 0.8, 0.8, 12, 0.22, 0.02, 0.018, 7, { loud: 'scuffle' }),
+  'medical-scissors': w('grabbed', 'blade', 'knife', 0.8, 0.8, 10, 0.2, 0.02, 0.018, 6, { loud: 'scuffle' }),
   'garden-shears': w('grabbed', 'blade', 'knife', 0.95, 1.1, 15, 0.36, 0.04, 0.026, 26, both),
   'pocket-knife': w('grabbed', 'blade', 'knife', 0.8, 0.8, 14, 0.22, 0.02, 0.018, 30, { dulls: 0.5, loud: 'scuffle' }),
-  'hand-saw': w('grabbed', 'blade', 'machete', 0.95, 1.1, 11, 0.3, 0.03, 0.026, 12),
+  'hand-saw': w('grabbed', 'blade', 'machete', 0.95, 1.1, 11, 0.3, 0.03, 0.026, 8),
   trowel: w('grabbed', 'blade', 'knife', 0.82, 0.85, 10, 0.26, 0.02, 0.019, 40, { loud: 'scuffle' }),
 };
 

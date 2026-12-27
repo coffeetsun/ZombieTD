@@ -29,6 +29,7 @@ import { doorFor, pick } from '../sim/city/pick.ts';
 import { propSteps } from '../sim/city/props.ts';
 import { KnownHomes } from '../sim/outbreak/homes.ts';
 import { packOutbreak, type Remembered, unpackOutbreak } from '../sim/outbreak/kept.ts';
+import type { Death } from '../sim/body/body.ts';
 import type { Look } from '../sim/person/look.ts';
 import type { PlaceFile } from '../sim/place/shape.ts';
 import type { Clock } from '../sim/world/clock.ts';
@@ -167,7 +168,7 @@ export interface World {
 export async function openWorld(
   stage: Stage,
   view: View,
-  { place, look, start, quality, seed, clock, visited, doorsRule, carry, kept, outbreak: own = {}, plain = false, living: days = freshLiving(), onNews = () => undefined, onSafe = () => undefined, onDied = () => undefined, onShort = () => undefined, onPicked = () => undefined, onOpened = () => undefined, onLooks = () => undefined }: { place: PlaceFile; carry?: Carry; kept?: Kept; doorsRule?: DoorsRule; outbreak?: { began?: number; kept?: Remembered } | null; look: Look; start: Spot; visited?: Visited; quality: Quality; seed: number; clock: Clock; /** A still that shows nothing which only somebody who plays needs. */ plain?: boolean; living?: KeptLiving; onNews?: (news: News) => void; onSafe?: () => void; onDied?: (of: 'thirst' | 'hunger') => void; onShort?: () => void; onPicked?: (pile: Pile, taken: number) => void; onOpened?: (found: ReturnType<Things['open']>) => void; onLooks?: (look: Look) => void },
+  { place, look, start, quality, seed, clock, visited, doorsRule, carry, kept, outbreak: own = {}, plain = false, living: days = freshLiving(), onNews = () => undefined, onSafe = () => undefined, onDied = () => undefined, onShort = () => undefined, onPicked = () => undefined, onOpened = () => undefined, onLooks = () => undefined }: { place: PlaceFile; carry?: Carry; kept?: Kept; doorsRule?: DoorsRule; outbreak?: { began?: number; kept?: Remembered } | null; look: Look; start: Spot; visited?: Visited; quality: Quality; seed: number; clock: Clock; /** A still that shows nothing which only somebody who plays needs. */ plain?: boolean; living?: KeptLiving; onNews?: (news: News) => void; onSafe?: () => void; onDied?: (of: Death) => void; onShort?: () => void; onPicked?: (pile: Pile, taken: number) => void; onOpened?: (found: ReturnType<Things['open']>) => void; onLooks?: (look: Look) => void },
   onProgress: (share: number) => void,
 ): Promise<World> {
   const { props, map, doors, cars: bays } = await spread(propSteps(place, seed, doorsRule), (done, total) => onProgress((0.42 * done) / Math.max(1, total)));
@@ -764,7 +765,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     const text = newsText(news);
     if (text) notify(text);
   }
-  async function dies(of: 'thirst' | 'hunger'): Promise<void> {
+  async function dies(of: Death): Promise<void> {
     shutThings();
     shutBody();
     const at = asItIs();

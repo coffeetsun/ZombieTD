@@ -2,6 +2,7 @@ import { FLICKERS } from '../content/utilities.ts';
 import { HEALTH, NAP_TAKES, NIGHT_TAKES, REST, SLEEP, type Effect } from '../content/body.ts';
 import { BLEACH, COOKING, GAS, LAMPS, VESSELS } from '../content/keeping.ts';
 import { RATES } from '../content/time.ts';
+import { LEARNS, SEWN, TREATS, WATER_CLEANS } from '../content/treating.ts';
 import { pieceOf } from '../content/furniture.ts';
 import { type Use, useOf } from '../content/uses.ts';
 import { type ThingId, THINGS } from '../content/things.ts';
@@ -14,7 +15,12 @@ import type { HungDoor } from '../sim/building/shutting.ts';
 import { lightOf } from '../sim/building/roomLight.ts';
 import { floorName } from '../sim/building/stored.ts';
 import { windowsOf } from '../sim/building/windows.ts';
-import { type Act, type Body, diedOf, effectsOf, isDead, passed, roomForWater, stagesOf, swallow } from '../sim/body/body.ts';
+import { type Act, type Body, type Death, diedOf, effectsOf, hurt, isDead, isIll, passed, roomForWater, spend, stagesOf, swallow } from '../sim/body/body.ts';
+import { bind, bleeding, clean, ease, medicate, painOf, sew, splint, type Wound, wounded } from '../sim/body/wounds.ts';
+import { practised, type Skill, type Skills } from '../sim/fight/blow.ts';
+import type { GivenWound } from '../sim/fight/fight.ts';
+import { createRng } from '../core/rng.ts';
+import { bestFor, isBandage, pillOf, type Treating, usedOnce, wantsNow } from '../sim/things/treat.ts';
 import { counts, isTired, type Sleep, softness, type Woken, wokenBy } from '../sim/body/sleep.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import type { Living as Kept } from '../sim/save/living.ts';
@@ -41,9 +47,9 @@ export interface Posture {
   /** How well one sleeps there, or null where nobody does. */
   soft: number | null;
 }
-/** Something that takes a little time: eating, cooking, filling a bottle. */
+/** Something that takes a little time: eating, cooking, filling a bottle, binding a wound. */
 interface Doing {
-  what: 'eat' | 'drink' | 'cook' | 'boil' | 'fill';
+  what: 'eat' | 'drink' | 'cook' | 'boil' | 'fill' | 'pill' | Treating;
   seconds: number;
   share: number;
   done(): void;
@@ -54,8 +60,8 @@ export type Using = { kind: 'water'; found: Found | null; source: Source } | { k
 /** Something that the player should be told. */
 export type News =
   | { say: 'woke'; why: Woken | 'noise' | 'fell'; safe: boolean; /** It would have been kept, but they are close to death: the last good morning stays. */ weak: boolean; minutes: number }
-  | { say: 'fell' | 'hunted' | 'moving' | 'power-warns' | 'power-off' | 'power-cut' | 'power-back' | 'water-brown' | 'water-off' | 'ill' | 'winded' | 'batteries' | 'torch-out' | 'not-tired' | 'kept' }
-  | { say: 'refused'; why: Refused | 'no-water' | 'no-pot' | 'no-power' | 'no-gas' | 'no-fire' | 'nothing-to-boil' | 'nothing-to-fill' | 'dry' };
+  | { say: 'fell' | 'hunted' | 'moving' | 'power-warns' | 'power-off' | 'power-cut' | 'power-back' | 'water-brown' | 'water-off' | 'ill' | 'winded' | 'batteries' | 'torch-out' | 'not-tired' | 'kept' | 'bleeds' | 'fever' | 'fester' | 'sewn-badly' }
+  | { say: 'refused'; why: Refused | 'no-water' | 'no-pot' | 'no-power' | 'no-gas' | 'no-fire' | 'nothing-to-boil' | 'nothing-to-fill' | 'dry' | 'no-remedy' };
 
 export interface LivingOf {
   seed: number;
@@ -70,13 +76,16 @@ export interface LivingOf {
   lit(): number;
   isHunted(): boolean;
   wakes(): boolean;
+  /** Whether they strike or struggle just now, and how many hold them. */
+  fights?(): boolean;
+  heldBy?(): number;
   /** Whether a door that can be shut stands open. */
   isOpen(door: HungDoor): boolean;
   on: {
     news(news: News): void;
     /** Behind a closed door for an hour or more: from here on the game can go back to this moment. */
     safe(): void;
-    died(of: 'thirst' | 'hunger'): void;
+    died(of: Death): void;
     /** The mains failed for good, or are back in an older game. */
     power?(on: boolean): void;
   };
@@ -145,6 +154,22 @@ export interface Living {
   canPurify(): boolean;
   /** Puts up a small stove that they carry. */
   camp(): void;
+  // Wounds.
+  readonly skills: Skills;
+  /** A blow landed, or a wound was seen to. */
+  learn(skill: Skill, finishes: boolean): void;
+  /** Breath and health that a fight takes at once, and a wound that it gives. They stop whatever they were at. */
+  spends(by: number): void;
+  hurts(by: number): void;
+  wound(given: GivenWound): void;
+  /** Somebody has their hands on them: nobody goes on eating, sitting or sleeping. */
+  startled(): void;
+  /** What would do a wound good, by its place in the body's list, and with what of the things at hand. */
+  remedies(nth: number): { does: Treating; /** Null when there is nothing for it. */ with: ThingId | 'water' | null }[];
+  treat(nth: number, does: Treating): void;
+  /** Whether a thing is taken against something, and taking one. */
+  isPill(id: ThingId): boolean;
+  takePill(ref: Ref): void;
   /** What the clock says of food. */
   ages(): { now: number; fails: number; rained(since: number): number };
   /** Another body at once: for looking around by hand. */
@@ -161,9 +186,9 @@ const BREATHLESS = 12 * 60;
 /** From so dark on somebody needs a lamp. */
 export const DARK = 0.5;
 
-export function createLiving({ seed, start, clock, walk, things, insides, floorOf, night, lit, isHunted, wakes, isOpen, on }: LivingOf): Living {
+export function createLiving({ seed, start, clock, walk, things, insides, floorOf, night, lit, isHunted, wakes, isOpen, fights = () => false, heldBy = () => 0, on }: LivingOf): Living {
   const utilities = utilitiesOf(seed);
-  let { body } = start;
+  let { body, skills } = start;
   let torchOn = start.torch;
   let switched: Kept['switched'] = { ...start.switched };
   let { drawn } = start;
@@ -179,7 +204,9 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
   const moves = (): Moves => things().moves;
   const powered = (at = minute()): boolean => hasPower(utilities, at);
   /** What was so when somebody was told last. */
-  let told = { power: powered(), failing: isFailing(utilities, minute()), tap: tapAt(utilities, minute()), ill: false, winded: false };
+  let told = { power: powered(), failing: isFailing(utilities, minute()), tap: tapAt(utilities, minute()), ill: false, fever: isIll(start.body, minute(), 'fever'), fester: isIll(start.body, minute(), 'fester'), winded: false };
+  /** They know that they bleed: time that is hurried stops for it once. */
+  let bled = bleeding(start.body, minute()) > 0;
   let dead = false;
   let breathless = -Infinity;
 
@@ -268,6 +295,7 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
   /** What they do, as the body counts it. */
   const act = (): Act => {
     const load = felt(moves().carry);
+    if (fights()) return { doing: 'fight', load };
     if (sleep) return { doing: 'sleep', soft: sleep.soft };
     if (posture) return { doing: posture.how };
     const speed = walk().speed();
@@ -378,14 +406,14 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
   /** What changed since they were told last. */
   const tell = (): void => {
     const at = minute();
-    const now = { power: powered(at), failing: isFailing(utilities, at), tap: tapAt(utilities, at), ill: body.ill !== null && at >= body.ill.from, winded: body.winded };
+    const now = { power: powered(at), failing: isFailing(utilities, at), tap: tapAt(utilities, at), ill: isIll(body, at), fever: isIll(body, at, 'fever'), fester: isIll(body, at, 'fester'), winded: body.winded };
     if (now.failing && !told.failing) on.news({ say: 'power-warns' });
     if (now.power !== told.power) {
       on.news({ say: now.power ? 'power-back' : at >= utilities.power.fails ? 'power-off' : 'power-cut' });
       if (at >= utilities.power.fails) on.power?.(false);
     }
     if (now.tap !== told.tap) on.news({ say: now.tap === 'brown' ? 'water-brown' : 'water-off' });
-    if (now.ill && !told.ill) on.news({ say: 'ill' });
+    for (const say of ['ill', 'fever', 'fester'] as const) if (now[say] && !told[say]) on.news({ say });
     // The bar says it each time. In words it is enough now and then.
     if (now.winded && !told.winded && at - breathless > BREATHLESS) {
       breathless = at;
@@ -394,9 +422,100 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
     told = now;
   };
 
+  /** All that is at hand, with where it is. */
+  const atHand = (): { ref: Ref; stack: Stack }[] => [
+    ...HOLDS.flatMap((from) => listIn(moves().carry, from).map((stack, at) => ({ ref: { from, at } as Ref, stack }))),
+    ...moves().sources.flatMap((_, source) => moves().inSource(source).map((stack, at) => ({ ref: { from: 'source', source, at } as Ref, stack }))),
+  ];
+  const cleanWater = (): boolean => (tapHere() && tapAt(utilities, minute()) === 'clean') || vessels().some((v) => v.ml >= WATER_CLEANS.ml && !v.stack.w);
+  /** With what a wound would be treated, or null when there is nothing. */
+  const remedyOf = (does: Treating, w: Wound): { ref: Ref | null; stack: Stack | null; good: number; uses: number } | null => {
+    const all = atHand();
+    const wet = cleanWater();
+    const best = bestFor(does, w, all.map((o) => o.stack), wet);
+    if (best) return { ...(all[best.at] as (typeof all)[number]), good: best.remedy.good, uses: best.remedy.uses };
+    return does === 'clean' && wet ? { ref: null, stack: null, good: WATER_CLEANS.good, uses: 0 } : null;
+  };
+  const dies = (): void => {
+    dead = true;
+    sleep = null;
+    on.died(diedOf(body, heldBy() > 0, minute()));
+  };
+
   return {
     get body() {
       return body;
+    },
+    get skills() {
+      return skills;
+    },
+    learn: (skill, finishes) => void (skills = practised(skills, skill, finishes)),
+    spends: (by) => void (body = spend(body, by)),
+    hurts(by) {
+      if (dead) return;
+      body = hurt(body, by);
+      if (isDead(body)) dies();
+    },
+    wound(given) {
+      if (dead) return;
+      body = wounded(body, given, minute());
+      bled = false;
+      if (isDead(body)) dies();
+    },
+    startled() {
+      if (sleep) wake('noise');
+      [doing, using, posture, paused] = [null, null, null, false];
+      rate = 1;
+    },
+    remedies(nth) {
+      const w = body.wounds[nth];
+      if (!w) return [];
+      return wantsNow(w, minute()).flatMap((does) => {
+        const own = remedyOf(does, w);
+        // A rag over a rag is no better.
+        if (does === 'bind' && w.bound && own && !isBandage(own.good) && !wantsNow({ ...w, bound: { ...w.bound, with: 'bandage' } }, minute()).includes('bind')) return [];
+        return [{ does, with: own ? (own.stack?.id ?? 'water') : null }];
+      });
+    },
+    treat(nth, does) {
+      const w = body.wounds[nth];
+      const first = w && remedyOf(does, w);
+      if (!w) return;
+      if (!first) return refuse('no-remedy');
+      begin(does, TREATS[does] * (1 - TREATS.skilled * skills.treat), () => {
+        // The wound may be another one by now, and the thing somewhere else.
+        const at = body.wounds.findIndex((o) => o.at === w.at && o.place === w.place);
+        const now = at < 0 ? null : remedyOf(does, body.wounds[at] as Wound);
+        if (!now) return;
+        if (now.ref && now.stack) moves().turn(now.ref, 1, usedOnce(now.stack, now.uses));
+        if (does === 'clean' && (!now.stack || now.stack.id === 'soap')) takeWater(WATER_CLEANS.ml);
+        const when = minute();
+        if (does === 'clean') body = clean(body, at, now.good, when);
+        else if (does === 'bind') body = bind(body, at, isBandage(now.good) ? 'bandage' : 'rag', when);
+        else if (does === 'splint') body = splint(body, at, when);
+        else {
+          const steady = (now.good + SEWN.skill * skills.treat) * (painOf(body, when) > 0.5 ? SEWN.inPain : 1);
+          const good = createRng(seed).fork('sews', Math.round(when), at).next() < steady;
+          body = sew(body, at, good, when);
+          if (!good) on.news({ say: 'sewn-badly' });
+        }
+        skills = { ...skills, treat: skills.treat + (1 - skills.treat) * LEARNS.each * (does === 'sew' ? LEARNS.sew : 1) };
+        if (isDead(body)) dies();
+      });
+    },
+    isPill: (id) => pillOf(id) !== null,
+    takePill(ref) {
+      const s = moves().stackAt(ref);
+      if (!s || !pillOf(s.id)) return;
+      begin('pill', TREATS.pill, () => {
+        const now = again(ref, s);
+        const pill = now && pillOf(now.stack.id);
+        if (!now || !pill) return;
+        moves().turn(now.ref, 1, usedOnce(now.stack, pill.uses));
+        const against = (what: 'pain' | 'fever'): boolean => pill.against.includes(what);
+        if (against('pain') || against('fever')) body = ease(body, { pain: against('pain'), fever: against('fever') }, minute());
+        if (pill.against.includes('medicine')) body = medicate(body, minute());
+      });
     },
     utilities,
     minute,
@@ -421,11 +540,7 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
       const minutes = seconds * 0.6;
       const at = minute();
       body = passed(body, minutes, act(), at - minutes);
-      if (isDead(body)) {
-        dead = true;
-        sleep = null;
-        return on.died(diedOf(body));
-      }
+      if (isDead(body)) return dies();
       tell();
       if (torchOn && at - drained >= DRAINS) drain(at - drained);
       if (at - drained >= DRAINS) drained = at;
@@ -433,6 +548,16 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
         rate = 1;
         on.news({ say: 'hunted' });
       }
+      const bleeds = bleeding(body, at) > 0;
+      if (bleeds && !bled && !sleep) {
+        // Once: whoever wants to go on after that may.
+        if (rate > 1) {
+          rate = 1;
+          on.news({ say: 'bleeds' });
+        }
+        bled = true;
+      }
+      if (!bleeds) bled = false;
       if (sleep) {
         if (wakes()) return wake('noise');
         const why = wokenBy(body, sleep, at);
@@ -538,7 +663,7 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
       const isClosed = closed() === true;
       const extras = Number(within((id) => id === 'pillow')) + Number(within((id) => id === 'blanket'));
       [rate, doing, paused] = [1, null, false];
-      sleep = { from: at, until: nap ? at + SLEEP.nap * 60 : null, soft: softness(posture.soft, body, { closed: isClosed, lit: here().lamp, extras }), closed: isClosed };
+      sleep = { from: at, until: nap ? at + SLEEP.nap * 60 : null, soft: softness(posture.soft, body, { closed: isClosed, lit: here().lamp, extras }, at), closed: isClosed };
     },
     helping,
     consume(ref, many) {
@@ -639,7 +764,7 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
     },
     ages,
     setBody: (change) => void (body = { ...body, ...change }),
-    kept: () => ({ body, torch: torchOn, switched, drawn }),
+    kept: () => ({ body, skills, torch: torchOn, switched, drawn }),
   };
 
   function cookerWorks(use: Use | null): boolean {

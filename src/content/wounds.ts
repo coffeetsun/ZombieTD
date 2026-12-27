@@ -88,7 +88,7 @@ export const OPEN_HEALS = 0.5;
 export const SOAKED = 2;
 
 /** Hours after which a wound that nobody cleaned or bound may fester, what it does then, and what it takes of the health an hour. */
-export const FESTER = { after: [20, 44], lasts: [48, 84], takes: 0.0035, worse: 1.5, /** Cleaned and bound it is over within so many hours, and with the right medicine sooner. */ treated: 26, medicine: 10 } as const;
+export const FESTER = { after: [20, 44], lasts: [48, 84], takes: 0.0035, worse: 1.5, /** Cleaned and bound it is over within so many hours, and with the right medicine sooner. */ treated: 26, medicine: 10, /** What it does to all of them, beside what the wound takes. */ does: { pace: 0.94, runs: true, breath: 1.2, hands: 1.1, blows: 0.94 } } as const;
 
 /**
  * Infection by a bite: how often, from the shallowest to the deepest. Cleaned within the hour it falls to a small part,

@@ -93,8 +93,8 @@ export const LURCH = {
   first: 0.55,
   again: [1.3, 2.6],
 } as const;
-/** One that is struck stops for so many seconds, so many metres further back. A shove throws them further. */
-export const STAGGERS = { lasts: [0.95, 1.45], back: 0.36, shoved: 0.7 } as const;
+/** One that is struck stops for so many seconds, so many metres further back. A shove throws them further, and for less long. */
+export const STAGGERS = { lasts: [0.9, 1.4], back: 0.34, shoveLasts: [0.45, 0.85], shoved: 0.62 } as const;
 /** One that is thrown down: seconds to fall, to lie there, and to get up. */
 export const FALLS = { falls: 0.45, lies: [3.2, 5.4], rises: 1.5, back: 0.3 } as const;
 /** Held by them. */

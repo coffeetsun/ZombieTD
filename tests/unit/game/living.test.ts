@@ -34,6 +34,7 @@ interface Rig {
   died: string | null;
   clock: Clock;
   hunted: boolean;
+  held: number;
   /** So many seconds of play, hurried as it is, with nobody walking. */
   play(seconds: number): void;
   give(...things: Stack[]): void;
@@ -48,13 +49,13 @@ function rig(kind: 'sleep' | 'sit' | 'water' | 'cook', { day = 1, minute = 480, 
   const placed = live.things.find((p) => isFor(p.piece, kind)) as (typeof live.things)[number];
   const at: Spot = { x: placed.x, z: placed.z, level: 0, inside: { building: HOUSE, floor: live.floor, stair: null } };
   const states = new DoorStates();
-  const out = { clock: { day, minute }, hunted: false, news: [] as News[], safe: 0, died: null as string | null };
+  const out = { clock: { day, minute }, hunted: false, held: 0, news: [] as News[], safe: 0, died: null as string | null };
   const look = defaultLook();
   const walk = { at: () => at, speed: () => 0, busy: () => false, put: () => undefined } as unknown as Walk;
   const moves: Moves = createMoves(createStuff(1), { carry: startingCarry(look), look }, () => ({ place: 'x', x: 0, z: 0 }), () => living.ages());
   const living: Living = createLiving({
     seed: 1, start: { ...freshLiving(), ...start }, clock: () => out.clock, walk: () => walk, things: () => ({ moves }) as Things, insides, floorOf: () => live.floor,
-    night: () => (out.clock.minute < 360 || out.clock.minute > 1140 ? 1 : 0), lit: () => 0.3, isHunted: () => out.hunted, wakes: () => out.hunted, isOpen: (d) => states.isOpen(d),
+    night: () => (out.clock.minute < 360 || out.clock.minute > 1140 ? 1 : 0), lit: () => 0.3, isHunted: () => out.hunted, wakes: () => out.hunted, isOpen: (d) => states.isOpen(d), heldBy: () => out.held, fights: () => out.held > 0,
     on: { news: (n) => void out.news.push(n), safe: () => void out.safe++, died: (of) => void (out.died = of) },
   });
   const found: Found = { piece: placed.piece, containers: [], stand: at, face: { x: 0, z: 1 }, top: { x: 0, y: 0, z: 0 }, use: { use: useOf(placed.piece) as NonNullable<ReturnType<typeof useOf>>, placed, place: floorName(live.frame.id, live.floor), key: `${placed.piece}@${spotOf(placed)}`, base: live.base } };
@@ -349,5 +350,120 @@ describe('what a review found', () => {
     // There may be a tap in the room of a house: then it has water.
     if (r.living.doing() === null) expect(r.news.at(-1)).toEqual({ say: 'refused', why: 'no-water' });
     expect(has(r, 'gas-canister')).toEqual({ id: 'gas-canister', n: 1 });
+  });
+});
+
+describe('a wound', () => {
+  const bite = { kind: 'bite', place: 'arm-left', deep: 0.6, luck: [0.999, 0.999] } as const;
+  const deep = { kind: 'deep', place: 'leg-left', deep: 0.7, luck: [0.999, 0.999] } as const;
+
+  test('is cleaned and bound with the best of what is at hand, each in its time, and of that a part is used up', () => {
+    const r = rig('water');
+    r.give({ id: 'disinfectant', n: 1 }, { id: 'towel', n: 1 }, { id: 'bandage-roll', n: 1 });
+    r.living.wound(bite);
+    expect(r.living.remedies(0)).toEqual([{ does: 'clean', with: 'disinfectant' }, { does: 'bind', with: 'bandage-roll' }]);
+    r.living.treat(0, 'clean');
+    expect(r.living.doing()?.what).toBe('clean');
+    r.play(1);
+    expect(r.living.body.wounds[0]?.clean).toBeNull();
+    r.play(9);
+    expect(r.living.body.wounds[0]?.clean).not.toBeNull();
+    expect(has(r, 'disinfectant')?.q).toBe(900);
+    r.living.treat(0, 'bind');
+    r.play(10);
+    expect(r.living.body.wounds[0]?.bound?.with).toBe('bandage');
+    expect(has(r, 'bandage-roll')?.q).toBe(667);
+    expect(r.living.remedies(0)).toEqual([]);
+    expect(r.living.skills.treat).toBeGreaterThan(0);
+  });
+
+  test('water does when there is nothing better, a rag when there is no bandage, and nothing says so', () => {
+    const r = rig('sleep');
+    r.living.wound(deep);
+    expect(r.living.remedies(0)).toEqual([{ does: 'clean', with: null }, { does: 'sew', with: null }, { does: 'bind', with: null }]);
+    r.living.treat(0, 'bind');
+    expect(r.news.at(-1)).toEqual({ say: 'refused', why: 'no-remedy' });
+    r.give({ id: 'water-bottle-small', n: 1 }, { id: 'socks', n: 1 });
+    r.living.treat(0, 'clean');
+    r.play(9);
+    expect(has(r, 'water-bottle-small')?.q).toBe(500);
+    r.living.treat(0, 'bind');
+    r.play(10);
+    expect([r.living.body.wounds[0]?.bound?.with, has(r, 'socks')]).toEqual(['rag', undefined]);
+    // A real bandage would still be better, and another rag would not.
+    expect(r.living.remedies(0).some((o) => o.does === 'bind')).toBe(true);
+    r.give({ id: 'towel', n: 1 });
+    expect(r.living.remedies(0).some((o) => o.does === 'bind')).toBe(false);
+  });
+
+  test('sewing goes wrong for some who never did it, and says so', () => {
+    const all = Array.from({ length: 24 }, (_, i) => {
+      const r = rig('sleep', { minute: 480 + i });
+      r.give({ id: 'sewing-kit', n: 1 });
+      r.living.wound(deep);
+      r.living.treat(0, 'sew');
+      r.play(30);
+      const sewn = r.living.body.wounds[0]?.sewn ?? false;
+      expect(r.news.some((n) => n.say === 'sewn-badly')).toBe(!sewn);
+      return sewn;
+    });
+    expect(all.filter(Boolean).length).toBeGreaterThan(3);
+    expect(all.filter(Boolean).length).toBeLessThan(20);
+  });
+
+  test('pills are taken for hours against pain, and medicine once a bite may have infected', () => {
+    const r = rig('sleep');
+    r.give({ id: 'painkillers', n: 1 }, { id: 'antibiotics', n: 1 });
+    r.living.wound(deep);
+    const before = r.living.effect().pace;
+    const where = (id: string) => ({ from: 'shoulder' as const, at: r.moves.carry.shoulder?.in?.findIndex((s) => s.id === id) ?? -1 });
+    const refOf = (id: string) => (['back', 'shoulder', 'pockets', 'hands'] as const).flatMap((from) => {
+      const list = from === 'pockets' || from === 'hands' ? r.moves.carry[from] : (r.moves.carry[from]?.in ?? []);
+      return list.flatMap((s, at) => (s.id === id ? [{ from, at }] : []));
+    })[0] ?? where(id);
+    r.living.takePill(refOf('painkillers'));
+    r.play(4);
+    expect(r.living.effect().pace).toBeGreaterThan(before);
+    expect(has(r, 'painkillers')?.q).toBe(875);
+    r.living.takePill(refOf('antibiotics'));
+    r.play(4);
+    expect(r.living.body.pills.medicine).not.toBeNull();
+  });
+
+  test('that bleeds stops hurried time once and wakes a sleeper', () => {
+    const r = rig('sleep', { minute: 22 * 60, start: { body: { ...freshLiving().body, rest: 1 } } });
+    r.living.use(r.found);
+    r.living.hurry(20);
+    r.living.wound(deep);
+    r.play(0.5);
+    expect([r.living.rate(), r.news.at(-1)]).toEqual([1, { say: 'bleeds' }]);
+    r.living.hurry(20);
+    r.play(0.5);
+    expect(r.living.rate()).toBe(20);
+    r.living.sleep(false);
+    r.play(3);
+    expect(r.news.find((n) => n.say === 'woke')).toMatchObject({ why: 'bleeding' });
+  });
+
+  test('ends what they were at when somebody lays hands on them, and too many of them end it all', () => {
+    const r = rig('sleep', { minute: 22 * 60, start: { body: { ...freshLiving().body, rest: 1 } } });
+    r.living.use(r.found);
+    r.living.sleep(false);
+    r.play(0.2);
+    r.living.startled();
+    expect([r.living.sleeping(), r.living.posture(), r.news.at(-1)?.say]).toEqual([null, null, 'woke']);
+    r.held = 3;
+    for (let i = 0; i < 40 && r.died === null; i++) r.living.wound({ ...bite, deep: 1 });
+    expect(r.died).toBe('mauled');
+    expect(r.living.speed()).toBe(0);
+  });
+
+  test('what is learned and what is hurt is kept', () => {
+    const r = rig('sleep');
+    r.living.wound(bite);
+    r.living.learn('blunt', true);
+    const { body, skills } = r.living.kept();
+    expect(body.wounds.length).toBe(1);
+    expect(skills.blunt).toBeGreaterThan(0);
   });
 });

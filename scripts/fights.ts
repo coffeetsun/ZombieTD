@@ -1,15 +1,22 @@
+import { execFile } from 'node:child_process';
+import { availableParallelism } from 'node:os';
+import { promisify } from 'node:util';
 import { THING_WORDS } from '../src/content/strings/things.ts';
 import type { ThingId } from '../src/content/things.ts';
 import { WEAPONS_BY_ID } from '../src/content/weapons.ts';
 import { TAKES_SO_MUCH } from '../src/content/zombies.ts';
 import { createRng } from '../src/core/rng.ts';
 import { blowOf, freshSkills, lands, type Skills, type Striker, worn } from '../src/sim/fight/blow.ts';
+import { type Bout, type BoutOf, bout } from '../tests/helpers/bout.ts';
 
 /**
- * How fights come out, for tuning `src/content/weapons.ts` and `src/content/zombies.ts`: `node scripts/fights.ts blows`
- * strikes one that only stands there with each thing a thousand times.
+ * How fights come out, for tuning `src/content/weapons.ts` and `src/content/zombies.ts`: `node scripts/fights.ts` fights
+ * one, two and three of them three hundred times each with bare hands, something grabbed and something proper, with the
+ * rules of the game, each weapon in a process of its own (`node scripts/fights.ts fights 200 baseball-bat,hands` only so many, and only with these; `stays`
+ * at the end for somebody who never runs), and `node scripts/fights.ts blows` strikes one that only stands there with
+ * each thing a thousand times.
  */
-const [what = 'blows'] = process.argv.slice(2);
+const [what = 'fights', many = '300', only = '', how = ''] = process.argv.slice(2);
 
 const middle = (list: readonly number[], share = 0.5): number => [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * share))] as number;
 
@@ -44,4 +51,31 @@ if (what === 'blows') {
     const of = (get: (o: (typeof all)[number]) => number, share = 0.5, digits = 0): string => (done.length === 0 ? '–' : middle(done.map(get), share).toFixed(digits));
     console.log(`| ${id ? `${id} ${THING_WORDS[id][0]}` : 'bare hands 空手'} | ${id ? WEAPONS_BY_ID[id]?.rank : 'hands'} | ${of((o) => o.blows)} (${of((o) => o.blows, 0.1)}, ${of((o) => o.blows, 0.9)}) | ${of((o) => o.seconds, 0.5, 1)} | ${of((o) => o.breath * 100)}% | ${Math.round((100 * (all.length - done.length)) / all.length)}% | ${middle(skilled.map((o) => o.seconds)).toFixed(1)} |`);
   }
+}
+
+const HEAD = '| With | Against | Won | Won with a bruise or less | Got away | Died | Has a wound | Has a bite | Weapon broke | Half took less than | Health left | Breath left | Put down |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|';
+if (what === 'fights') {
+  const with_: (ThingId | null)[] = only === '' ? [null, 'umbrella', 'frying-pan', 'scissors', 'kitchen-knife', 'hammer', 'baseball-bat', 'crowbar', 'machete', 'axe', 'homemade-spear'] : only.split(',').map((id) => (id === 'hands' ? null : (id as ThingId)));
+  const percent = (n: number): string => `${Math.round(100 * n)}%`;
+  if (with_.length > 1) {
+    const run = promisify(execFile);
+    const queue = with_.map((id, at) => ({ id: id ?? 'hands', at }));
+    const rows: string[] = [];
+    await Promise.all(Array.from({ length: availableParallelism() }, async () => {
+      for (let next = queue.shift(); next; next = queue.shift()) rows[next.at] = (await run(process.execPath, [import.meta.filename, what, many, next.id, how])).stdout.split('\n').slice(2).join('\n').trimEnd();
+    }));
+    console.log(HEAD);
+    console.log(rows.join('\n'));
+    process.exit();
+  }
+  const row = (name: string, against: number, of: Omit<BoutOf, 'seed' | 'against'>): void => {
+    const all: Bout[] = Array.from({ length: Number(many) }, (_, seed) => bout({ ...of, against, seed, stays: how === 'stays' }));
+    const share = (is: (b: Bout) => boolean): string => percent(all.filter(is).length / all.length);
+    const light = (b: Bout): boolean => b.wounds.every((k) => k === 'bruise');
+    const bitten = (b: Bout): boolean => b.wounds.includes('bite');
+    const mean = (get: (b: Bout) => number): number => all.reduce((s, b) => s + get(b), 0) / all.length;
+    console.log(`| ${name} | ${against} | ${share((b) => b.end === 'won')} | ${share((b) => b.end === 'won' && light(b))} | ${share((b) => b.end === 'away')} | ${share((b) => b.end === 'dead')} | ${share((b) => !light(b))} | ${share(bitten)} | ${share((b) => b.broke)} | ${middle(all.map((b) => b.seconds)).toFixed(0)} s | ${mean((b) => b.health).toFixed(2)} | ${percent(mean((b) => b.stamina))} | ${mean((b) => b.downs).toFixed(1)} |`);
+  };
+  console.log(HEAD);
+  for (const id of with_) for (const against of [1, 2, 3]) row(id ? `${id} ${THING_WORDS[id][0]}` : 'bare hands 空手', against, { held: id });
 }

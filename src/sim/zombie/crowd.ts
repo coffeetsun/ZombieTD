@@ -1221,8 +1221,10 @@ export class Crowd {
 
   /** What a fight did with it is over, and it goes on as before. */
   private stops(b: Body): void {
+    // Whoever lurched at nothing, or was thrown off, takes a moment. One that was struck comes on at once.
+    const lurched = b.act?.is === 'winds' || b.act?.is === 'holds';
     [b.act, b.reaches, b.thinks, b.moves] = [null, false, this.time, this.time];
-    b.again = this.time + this.between(LURCH.again);
+    b.again = this.time + (lurched ? this.between(LURCH.again) : 0);
     if (b.state === 'hunting') [b.gained, b.left] = [this.time, Infinity];
   }
 
@@ -1285,7 +1287,7 @@ export class Crowd {
 
   private thrown(b: Body, ux: number, uz: number, does: 'staggers' | 'falls', shoved: boolean, up = true): void {
     this.shove(b, ux, uz, does === 'falls' ? FALLS.back : shoved ? STAGGERS.shoved : STAGGERS.back, 0.22);
-    if (does === 'staggers') return this.does(b, 'staggers', this.between(STAGGERS.lasts));
+    if (does === 'staggers') return this.does(b, 'staggers', this.between(shoved ? STAGGERS.shoveLasts : STAGGERS.lasts));
     this.does(b, 'falls', FALLS.falls, [...this.room(b, ux, uz), up]);
     this.tell('fell', b);
     this.noise('fall', { ...b.at }, false);
