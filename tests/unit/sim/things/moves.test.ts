@@ -96,7 +96,7 @@ describe('hands', () => {
 
   test('whatever hands do, nothing is lost and nothing comes from nowhere', () => {
     const rng = createRng(11);
-    const ids = ['tin-beans', 'rucksack', 'suitcase', 'plastic-bag', 'ladder', 'pen', 'rice-bag', 'cap', 'glasses', 'dust-mask', 'nails-box', 'pillow', 'energy-drink'] as const;
+    const ids = ['tin-beans', 'rucksack', 'suitcase', 'plastic-bag', 'ladder', 'pen', 'rice-bag', 'cap', 'glasses', 'dust-mask', 'nails-box', 'pillow', 'energy-drink', 'crowbar', 'axe', 'wine-bottle'] as const;
     const list: Stack[] = [...ids.map((id) => ({ id, n: rng.int(1, 6), ...(THINGS[id].garment ? { v: 0 } : {}) })), { id: 't-shirt', n: 2, v: cut(TOPS.indexOf('tee'), 3) }, { id: 'winter-coat', n: 1, v: cut(TOPS.indexOf('coat'), 1) }];
     const { moves, stuff, c, at } = set(900, list);
     const before = census(stuff, moves, c);
@@ -106,7 +106,9 @@ describe('hands', () => {
       const source = rng.int(0, 1);
       const there = moves.inSource(source).length;
       const ref = rng.next() < 0.5 && there > 0 ? ({ from: 'source', source, at: rng.int(0, there - 1) } as const) : ({ from: hold, at: rng.int(0, Math.max(0, carried - 1)) } as const);
-      switch (rng.int(0, 7)) {
+      switch (rng.int(0, 9)) {
+        case 8: moves.hold(ref); break;
+        case 9: moves.unhold(); break;
         case 0: moves.take(source, rng.int(0, Math.max(0, there - 1)), rng.int(1, 4), rng.next() < 0.5 ? rng.pick(HOLDS) : undefined); break;
         case 1: if (rng.next() < 0.1) moves.takeAll(source); break;
         case 2: moves.give(hold, rng.int(0, Math.max(0, carried - 1)), rng.int(1, 5), source); break;

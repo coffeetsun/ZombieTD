@@ -7,6 +7,7 @@ import { DoorStates, QUIET } from '../sim/building/shutting.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import type { Prop } from '../sim/city/props.ts';
 import type { WalkMap } from '../sim/city/walk.ts';
+import { NOBODY_DEAD } from '../sim/outbreak/dead.ts';
 import type { KnownHomes } from '../sim/outbreak/homes.ts';
 import type { Remembered } from '../sim/outbreak/kept.ts';
 import { leftInStreet, leftOn } from '../sim/outbreak/aftermath.ts';
@@ -216,7 +217,7 @@ export function createOutbreak({ spread, homes, insides, outside, props, seed, k
     light(at) {
       if (begun) crowd?.light(at);
     },
-    kept: () => ({ began: spread?.began ?? 0, strays: begun && crowd ? crowd.kept() : (kept?.strays ?? []), shifts: crowd?.shifts ?? new Map(), doors: doors.kept(), homes: homes.kept(), waiting: begun && crowd ? crowd.waiting() : (kept?.waiting ?? {}) }),
+    kept: () => ({ began: spread?.began ?? 0, strays: begun && crowd ? crowd.kept() : (kept?.strays ?? []), shifts: crowd?.shifts ?? new Map(), doors: doors.kept(), homes: homes.kept(), waiting: begun && crowd ? crowd.waiting() : (kept?.waiting ?? {}), dead: crowd?.dead.kept() ?? kept?.dead ?? NOBODY_DEAD }),
   };
 }
 

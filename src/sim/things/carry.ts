@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { HANDS, LOADS } from '../../content/carry.ts';
 import { BOTTOMS, CARRIED, MARKS, SHOES, TOPS } from '../../content/looks.ts';
 import { type Bag, isThing, type Slot, THING_IDS, type ThingId, THINGS } from '../../content/things.ts';
+import { isWeapon } from '../fight/blow.ts';
 import type { Look } from '../person/look.ts';
 import { StackSchema } from './changes.ts';
 import { added, bulkOf, bulkOfAll, cut, cutOf, type Stack, swapped, weightOf, weightOfAll, without } from './stack.ts';
@@ -19,6 +20,8 @@ export interface Carry {
   back: Stack | null;
   shoulder: Stack | null;
   hand: Stack | null;
+  /** The one thing that they hold to fight with. */
+  held: Stack | null;
 }
 
 /** The same, as a save has it. */
@@ -31,17 +34,20 @@ export const CarrySchema: z.ZodType<Carry> = z.object({
   back: BagSchema,
   shoulder: BagSchema,
   hand: BagSchema,
+  held: StackSchema.refine((s) => s.n === 1 && isWeapon(s.id)).nullable(),
 });
 
 /** Where somebody carries bags. */
 export const PLACES = ['back', 'shoulder', 'hand'] as const satisfies readonly Bag['on'][];
 export type Place = (typeof PLACES)[number];
-/** Everywhere that things can be, the first to be filled first. */
-export const HOLDS = ['back', 'shoulder', 'hand', 'pockets', 'hands'] as const;
+/** Everywhere that things can be, the first to be filled first. Nothing comes to be held by itself. */
+export const HOLDS = ['back', 'shoulder', 'hand', 'pockets', 'hands', 'held'] as const;
 export type Hold = (typeof HOLDS)[number];
-const isPlace = (hold: Hold): hold is Place => hold !== 'pockets' && hold !== 'hands';
+const isPlace = (hold: Hold): hold is Place => hold !== 'pockets' && hold !== 'hands' && hold !== 'held';
+/** A bag or something to fight with takes one hand. */
+const handsOf = (c: Carry): (typeof HANDS)['both' | 'other'] => HANDS[c.hand || c.held ? 'other' : 'both'];
 
-export const NOTHING: Carry = { worn: {}, hands: [], pockets: [], back: null, shoulder: null, hand: null };
+export const NOTHING: Carry = { worn: {}, hands: [], pockets: [], back: null, shoulder: null, hand: null, held: null };
 const bagOf = ({ id }: Stack): Bag => THINGS[id].bag as Bag;
 const opened = (s: Stack): Stack => ({ id: s.id, n: 1, in: [...(s.in ?? [])] });
 
@@ -52,14 +58,15 @@ export function startingCarry(look: Look): Carry {
 }
 
 /** What is in a hold. */
-export const listIn = (c: Carry, hold: Hold): readonly Stack[] => (isPlace(hold) ? (c[hold]?.in ?? []) : c[hold]);
-const withList = (c: Carry, hold: Hold, list: Stack[]): Carry => (!isPlace(hold) ? { ...c, [hold]: list } : c[hold] ? { ...c, [hold]: { ...(c[hold] as Stack), in: list } } : c);
+export const listIn = (c: Carry, hold: Hold): readonly Stack[] => (hold === 'held' ? (c.held ? [c.held] : []) : isPlace(hold) ? (c[hold]?.in ?? []) : c[hold]);
+const withList = (c: Carry, hold: Hold, list: Stack[]): Carry => (hold === 'held' ? { ...c, held: list[0] ?? null } : !isPlace(hold) ? { ...c, [hold]: list } : c[hold] ? { ...c, [hold]: { ...(c[hold] as Stack), in: list } } : c);
 /** All that is in any hold. The bags themselves are not among it. */
 export const allOf = (c: Carry): Stack[] => HOLDS.flatMap((h) => [...listIn(c, h)]);
 
 /** Litres that a hold has. */
 export function litresIn(c: Carry, look: Look, hold: Hold): number {
-  if (hold === 'hands') return HANDS[c.hand ? 'other' : 'both'].loose;
+  if (hold === 'held') return 0;
+  if (hold === 'hands') return handsOf(c).loose;
   if (hold === 'pockets') return Object.values(wornIn(look, c.worn)).reduce((s, o) => s + (THINGS[o.id].garment?.pockets ?? 0), 0);
   return c[hold] ? bagOf(c[hold]).holds : 0;
 }
@@ -81,6 +88,7 @@ const TINY = 1e-9;
 /** How many of these go into a hold, by its room and by what somebody can bear. */
 export function canTake(c: Carry, look: Look, hold: Hold, s: Stack): number {
   if (isPlace(hold) && !c[hold]) return 0;
+  if (hold === 'held') return !c.held && isWeapon(s.id) && felt(c) + weightOf({ ...s, n: 1 }) <= LOADS.most ? 1 : 0;
   const one: Stack = { ...s, n: 1 };
   const [bulk, weight] = [bulkOf(one), weightOf(one) * bears(c, hold)];
   const byWeight = Math.floor((LOADS.most - felt(c)) / weight + TINY);
@@ -89,7 +97,7 @@ export function canTake(c: Carry, look: Look, hold: Hold, s: Stack): number {
   const byRoom = Math.floor((litresIn(c, look, hold) - used) / bulk + TINY);
   if (byRoom >= 1) return Math.min(s.n, byRoom, byWeight);
   // One large thing in both arms.
-  return hold === 'hands' && c.hands.length === 0 && bulk <= HANDS[c.hand ? 'other' : 'both'].one ? 1 : 0;
+  return hold === 'hands' && c.hands.length === 0 && bulk <= handsOf(c).one ? 1 : 0;
 }
 
 const rest = (s: Stack, n: number): Stack | null => (n >= s.n ? null : { ...s, n: s.n - n });
@@ -104,7 +112,7 @@ export function put(c: Carry, look: Look, hold: Hold, s: Stack): { carry: Carry;
 export function stow(c: Carry, look: Look, s: Stack): { carry: Carry; left: Stack | null } {
   let [carry, left]: [Carry, Stack | null] = [c, s];
   for (const hold of HOLDS) {
-    if (!left) break;
+    if (!left || hold === 'held') break;
     ({ carry, left } = put(carry, look, hold, left));
   }
   return { carry, left };

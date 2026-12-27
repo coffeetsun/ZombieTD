@@ -1,6 +1,7 @@
 import { coldOf } from '../../content/cold.ts';
 import { VESSELS } from '../../content/keeping.ts';
 import { type Slot, THINGS } from '../../content/things.ts';
+import { isWeapon } from '../fight/blow.ts';
 import type { Look } from '../person/look.ts';
 import { type Ages, type Freshness, freshnessOf, hoursLeft, moved, NO_AGES } from './ageing.ts';
 import { canTake, type Carry, type Hold, listIn, lookWith, type Place, put, stow, strap, swap, takeOff, takeOut, unstrap, wear } from './carry.ts';
@@ -55,6 +56,10 @@ export interface Moves {
   shift(hold: Hold, at: number, n: number, to: Hold): number;
   /** Puts on a garment or a bag, from wherever it is. What they wore goes where there is room. */
   putOn(ref: Ref): boolean;
+  /** Takes one of these in their hand to fight with, from wherever it is. What they held goes where there is room. */
+  hold(ref: Ref): boolean;
+  /** Puts away what they hold. */
+  unhold(): boolean;
   /** Takes a cap, glasses or a mask off. */
   bare(slot: Slot): boolean;
   /** Takes a bag off with all that is in it: into the arms when it goes there, else onto the floor. With `down` always onto the floor. */
@@ -123,6 +128,16 @@ export function createMoves(stuff: Stuff, start: { carry: Carry; look: Look }, g
       if (left) over.push(left);
     }
     for (const s of [off, ...over]) keep(s);
+  };
+  /** With one hand less there may be no room in them for all that was there. */
+  const rearm = (): void => {
+    const inArms = carry.hands;
+    carry = { ...carry, hands: [] };
+    for (const s of inArms) {
+      const { carry: next, left } = put(carry, look, 'hands', s);
+      carry = next;
+      keep(left);
+    }
   };
   const done = (): void => {
     look = lookWith(look, carry);
@@ -236,6 +251,26 @@ export function createMoves(stuff: Stuff, start: { carry: Carry; look: Look }, g
         ({ carry, look } = changed);
         for (const o of [...changed.over, changed.off]) keep(o);
       }
+      done();
+      return true;
+    },
+    hold(ref) {
+      const s = stackAt(ref);
+      if (!s || ref.from === 'held' || !isWeapon(s.id)) return false;
+      const one = lift(ref, 1);
+      if (!one) return false;
+      const was = carry.held;
+      carry = { ...carry, held: bare(one) };
+      rearm();
+      keep(was);
+      done();
+      return true;
+    },
+    unhold() {
+      const was = carry.held;
+      if (!was) return false;
+      carry = { ...carry, held: null };
+      keep(was);
       done();
       return true;
     },
