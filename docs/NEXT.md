@@ -105,7 +105,7 @@ One supermarket feeds one person for years while nothing spoils and nobody else 
 | Never lies down | very tired, pace 0.94 | falls asleep on the spot some 42 hours after waking | | | |
 | A sofa every night | well | well | well | well | 7.7 hours of rest left on day 14, where a bed leaves 15 |
 
-A run from full breath lasts some hundred seconds of play and is back after thirty (sitting) to eighty (walking); hunger, thirst, tiredness and weight shorten it. Spoiled food makes ill in six of ten cases, raw meat in four, bad water in four, food that is going in one of sixteen: weak for 16 to 26 hours, from one to four hours later.
+A run from full breath lasts some hundred seconds of play and is back after thirty (sitting) to eighty (walking); hunger, thirst, tiredness and weight shorten it. So whoever is sent far with a run comes there later than before: twenty buildings of Shibuya took 24.3 minutes of play without breath and take some 30 with it. Spoiled food makes ill in six of ten cases, raw meat in four, bad water in four, food that is going in one of sixteen: weak for 16 to 26 hours, from one to four hours later.
 
 **When things fail**: the power on day 4 to 9, after 26 to 46 hours of flickering and short cuts of 4 to 38 minutes; the water on day 7 to 14, two to five days after the power, brown for a day before. Seed 1 (the stills and tests): power on day 5 at seven, water on day 10.
 
