@@ -1,4 +1,5 @@
 import { BOTTOMS, BUILDS, type BuildShape, CARRIED, CLOTH_COLOURS, EYE_COLOURS, FACE_SHAPES, HAIR_COLOURS, HAIRS, type HairShape, MARKS, SHOES, SKINS, TOPS } from '../../content/looks.ts';
+import type { WeaponShape } from '../../content/weapons.ts';
 import type { Look } from '../../sim/person/look.ts';
 import type { Ramp } from './pixels.ts';
 
@@ -68,6 +69,21 @@ export interface Pose {
   crouched?: boolean;
   /** For one of the turned. */
   turned?: Turned;
+  /** For somebody who strikes, shoves, kicks or struggles. */
+  strikes?: Strikes;
+}
+
+/** How somebody holds themselves in a fight. Angles are in radians: 0 hangs, a quarter turn is straight ahead, a half turn is up. */
+export interface Strikes {
+  /** Their right arm, which has what they fight with, and their left: from the shoulder and from the elbow. */
+  right: readonly [upper: number, fore: number];
+  left: readonly [upper: number, fore: number];
+  /** How far their right leg is raised before them, and how much it bends. */
+  kick?: readonly [raised: number, bent: number];
+  /** One foot before the other. */
+  wide?: boolean;
+  /** Where their right hand was drawn, and the way its forearm goes across the picture. */
+  hand?: { at: readonly [number, number]; way: readonly [number, number] };
 }
 
 /** How one of the turned holds themselves: they drag one leg, their shoulders hang, and their arms come up when they reach. */
@@ -76,6 +92,8 @@ export interface Turned {
   arms: readonly [near: number, far: number];
   /** Where their hands were drawn, for what is on them. */
   hands: [number, number][];
+  /** They lie there, with their arms thrown out to both sides. */
+  flung?: boolean;
 }
 
 export interface Person {
@@ -95,6 +113,8 @@ export interface Person {
   bag: boolean;
   /** What they have in one hand, or roll beside them. */
   held: 'carrier' | 'holdall' | 'suitcase' | null;
+  /** What they have in the other hand to fight with, or null. */
+  weapon: WeaponShape | null;
   marks: ReadonlySet<(typeof MARKS)[number]>;
 }
 
@@ -114,6 +134,7 @@ export function personOf(look: Look): Person {
     bigPack: carried.includes('bigPack'),
     bag: carried.includes('shoulderBag'),
     held: (['carrier', 'holdall', 'suitcase'] as const).find((k) => carried.includes(k)) ?? null,
+    weapon: null,
     marks: new Set(look.marks.flatMap((at) => (MARKS[at] !== undefined && !(MARKS[at] === 'beard' && look.gender === 'female') ? [MARKS[at]] : []))),
   };
 }

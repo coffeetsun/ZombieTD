@@ -7,6 +7,7 @@ import { S } from '../content/strings/zh.ts';
 import { type Slot, THINGS } from '../content/things.ts';
 import { fill } from '../core/fill.ts';
 import { followFingers } from '../render/fingers.ts';
+import { isWeapon } from '../sim/fight/blow.ts';
 import type { Look } from '../sim/person/look.ts';
 import { felt, type Hold, HOLDS, listIn, litresIn, paceOf, type Place, PLACES, usedIn, wornIn } from '../sim/things/carry.ts';
 import type { Moves, Ref } from '../sim/things/moves.ts';
@@ -216,7 +217,8 @@ export function thingsPanel(moves: Moves, on: { close(): void; say(text: string)
       if (garment) add(S.putOn, () => moves.putOn(c));
       if (bag) add(S.carryIt, () => moves.putOn(c));
       if (c.from !== 'source') {
-        for (const hold of HOLDS) if (hold !== c.from && litresIn(moves.carry, moves.look, hold) > 0) add(fill(S.moveTo, { hold: S[`hold_${hold}`] }), () => moves.shift(c.from as Hold, c.at, many, hold), '', moves.room(one, hold) > 0);
+        // A weapon is taken in the hand by a button of its own.
+        for (const hold of HOLDS) if (hold !== c.from && !(hold === 'hands' && isWeapon(s.id)) && litresIn(moves.carry, moves.look, hold) > 0) add(fill(S.moveTo, { hold: S[`hold_${hold}`] }), () => moves.shift(c.from as Hold, c.at, many, hold), '', moves.room(one, hold) > 0);
         add(S.putDown, () => moves.give(c.from as Hold, c.at, many, groundAt()));
       }
     }
@@ -270,12 +272,13 @@ export function thingsPanel(moves: Moves, on: { close(): void; say(text: string)
       figure.getContext('2d')?.putImageData(new ImageData(drawCell(look, 0, 0), 48, 72), 0, 0);
     }
     holds.replaceChildren(
-      ...HOLDS.flatMap((hold): HTMLElement[] => {
+      // What they hold to fight with comes first.
+      ...(['held', ...HOLDS.filter((o) => o !== 'held')] as const).flatMap((hold): HTMLElement[] => {
         const all = litresIn(carry, look, hold);
         const held = listIn(carry, hold);
         if (all === 0 && held.length === 0) return [];
         const place = (PLACES as readonly Hold[]).includes(hold) ? (hold as Place) : null;
-        const title = h('h3', '', place ? `${S[`hold_${hold}`]} · ${nameOf(carry[place] as Stack)}` : S[`hold_${hold}`], h('span', 'quiet', fill(S.litres, { used: litres(usedIn(carry, hold)), all: litres(all) })));
+        const title = h('h3', '', place ? `${S[`hold_${hold}`]} · ${nameOf(carry[place] as Stack)}` : S[`hold_${hold}`], hold === 'held' ? null : h('span', 'quiet', fill(S.litres, { used: litres(usedIn(carry, hold)), all: litres(all) })));
         const bag = place && tile(carry[place] as Stack, { from: 'bag', place });
         bag?.classList.add('bag');
         return [h('section', '', title, h('div', 'pile', bag, ...held.map((s, at) => tile(s, { from: hold, at }))))];

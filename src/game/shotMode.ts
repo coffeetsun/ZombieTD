@@ -1,4 +1,5 @@
 import { type Stage, STAGES } from '../content/body.ts';
+import { type Place, PLACES, WOUND_KINDS, type WoundKind } from '../content/wounds.ts';
 import { type Weather, WEATHERS } from '../content/sky.ts';
 import { clampOrbit, DEFAULT_ORBIT } from '../render/orbit.ts';
 import { QUALITIES, type Quality } from '../render/quality.ts';
@@ -45,7 +46,26 @@ export interface Shot {
   /** How bad all of their needs are, and what they stand at. */
   needs: Stage | null;
   uses: 'water' | 'cook' | null;
+  /** What they hold to fight with, their wounds as `kind:place:deep`, and whether those are treated already. */
+  hold: string | null;
+  wounds: readonly { kind: WoundKind; place: Place; deep: number }[];
+  treated: boolean;
+  /** How far a fever is on, from 0 to 1. */
+  fever: number;
+  /** So many of the turned stand before them, and so many lie around them for good. */
+  foes: number;
+  dead: number;
+  /** The moment of the fight that is shown: a lurch being drawn back for, a blow that lands, a shove, a kick, one that falls, and being held by all of them. */
+  fight: Moment | null;
 }
+export const MOMENTS = ['winds', 'ready', 'back', 'hits', 'shove', 'kick', 'falls', 'held'] as const;
+export type Moment = (typeof MOMENTS)[number];
+
+const woundsIn = (text: string | null): Shot['wounds'] => (text ?? '').split(',').flatMap((one) => {
+  const [kind, place, deep] = one.split(':');
+  const [k, p] = [WOUND_KINDS.find((o) => o === kind), PLACES.find((o) => o === place)];
+  return k && p ? [{ kind: k, place: p, deep: Math.max(0, Math.min(1, Number(deep ?? 0.5) || 0)) }] : [];
+});
 
 const things = (text: string | null): Shot['carry'] => (text ?? '').split(',').flatMap((one) => {
   const [, id, n] = /^([a-z-]+)(?::(\d+))?$/.exec(one) ?? [];
@@ -54,7 +74,7 @@ const things = (text: string | null): Shot['carry'] => (text ?? '').split(',').f
 
 const NOON = 12;
 
-/** Reads `?shot=1&yaw=&pitch=&distance=&quality=&ui=&place=&x=&z=&hour=&weather=&building=&floor=&doors=&after=&open=&carry=&lay=&choose=&torch=1&lamp=0|1&pose=sit|lie|worn&hud=play|body|asleep|dead&needs=<stage>&use=water|cook`. Angles in the address are in degrees. */
+/** Reads `?shot=1&yaw=&pitch=&distance=&quality=&ui=&place=&x=&z=&hour=&weather=&building=&floor=&doors=&after=&open=&carry=&lay=&choose=&torch=1&lamp=0|1&pose=sit|lie|worn&hud=play|body|asleep|dead&needs=<stage>&use=water|cook&hold=<id>&wounds=<kind>:<place>:<deep>,…&treated=1&fever=&foes=&dead=&fight=<moment>`. Angles in the address are in degrees. */
 export function parseShot(search: string): Shot | null {
   const query = new URLSearchParams(search);
   if (query.get('shot') !== '1') return null;
@@ -78,5 +98,6 @@ export function parseShot(search: string): Shot | null {
   const inside = query.get('building') ?? '';
   const building = inside === '' ? null : /^\d+$/.test(inside) ? Number(inside) : inside;
   const at = query.has('x') || query.has('z');
-  return { yaw, pitch, distance, quality, ui: query.get('ui') !== '0', place, x: number('x', 1, 0), z: number('z', 1, 0), at, building, floor: Math.round(number('floor', 1, 0)), doors: ([1, 2, 3] as const).find((v) => v === number('doors', 1, 0)) ?? DOORS_RULE, hour, weather, after: query.has('after') ? Math.max(0, number('after', 1, 0)) : null, open: /^[a-z-]+$/.exec(query.get('open') ?? '')?.[0] ?? null, carry: things(query.get('carry')), lay: things(query.get('lay')), choose: query.has('choose') ? number('choose', 1, 0) : null, torch: query.get('torch') === '1', lamp: query.has('lamp') ? query.get('lamp') === '1' : null, pose: (['sit', 'lie', 'worn'] as const).find((p) => p === query.get('pose')) ?? null, hud: (['play', 'body', 'asleep', 'dead'] as const).find((p) => p === query.get('hud')) ?? null, needs: STAGES.find((s) => s === query.get('needs')) ?? null, uses: (['water', 'cook'] as const).find((p) => p === query.get('use')) ?? null };
+  return { yaw, pitch, distance, quality, ui: query.get('ui') !== '0', place, x: number('x', 1, 0), z: number('z', 1, 0), at, building, floor: Math.round(number('floor', 1, 0)), doors: ([1, 2, 3] as const).find((v) => v === number('doors', 1, 0)) ?? DOORS_RULE, hour, weather, after: query.has('after') ? Math.max(0, number('after', 1, 0)) : null, open: /^[a-z-]+$/.exec(query.get('open') ?? '')?.[0] ?? null, carry: things(query.get('carry')), lay: things(query.get('lay')), choose: query.has('choose') ? number('choose', 1, 0) : null, torch: query.get('torch') === '1', lamp: query.has('lamp') ? query.get('lamp') === '1' : null, pose: (['sit', 'lie', 'worn'] as const).find((p) => p === query.get('pose')) ?? null, hud: (['play', 'body', 'asleep', 'dead'] as const).find((p) => p === query.get('hud')) ?? null, needs: STAGES.find((s) => s === query.get('needs')) ?? null, uses: (['water', 'cook'] as const).find((p) => p === query.get('use')) ?? null,
+    hold: /^[a-z-]+$/.exec(query.get('hold') ?? '')?.[0] ?? null, wounds: woundsIn(query.get('wounds')), treated: query.get('treated') === '1', fever: Math.max(0, Math.min(1, number('fever', 1, 0))), foes: Math.max(0, Math.min(40, Math.round(number('foes', 1, 0)))), dead: Math.max(0, Math.min(60, Math.round(number('dead', 1, 0)))), fight: MOMENTS.find((m) => m === query.get('fight')) ?? null };
 }

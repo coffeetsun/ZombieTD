@@ -290,6 +290,14 @@ export class Crowd {
     this.looked = this.time;
   }
 
+  /** These are there from now on, from nowhere: for looking around by hand, and for stills. */
+  bring(strays: readonly Stray[]): Body[] {
+    return strays.map((s) => {
+      this.add(s.who, s.origin, s.part, s.at, s);
+      return this.bodies.at(-1) as Body;
+    });
+  }
+
   // The floors that are there.
 
   private readFloors(): void {

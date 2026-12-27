@@ -82,7 +82,6 @@ export const WEAPONS_BY_ID: Readonly<Partial<Record<ThingId, Weapon>>> = {
   'frying-pan': w('grabbed', 'blunt', 'pan', 0.98, 1.1, 14, 0.62, 0.1, 0.03, 7, loud),
   'cooking-pot': w('grabbed', 'blunt', 'pan', 0.9, 1.25, 12, 0.6, 0.1, 0.034, 7, loud),
   kettle: w('grabbed', 'blunt', 'pan', 0.9, 1.15, 10, 0.5, 0.06, 0.028, 6, loud),
-  thermos: w('grabbed', 'blunt', 'bottle', 0.88, 0.95, 10, 0.44, 0.04, 0.022, 8),
   'wine-bottle': w('grabbed', 'blunt', 'bottle', 0.94, 1, 15, 0.56, 0.08, 0.024, 3, loud),
   'beer-bottle': w('grabbed', 'blunt', 'bottle', 0.92, 0.95, 13, 0.5, 0.06, 0.022, 2, loud),
   'spirits-bottle': w('grabbed', 'blunt', 'bottle', 0.94, 1, 15, 0.56, 0.08, 0.024, 3, loud),

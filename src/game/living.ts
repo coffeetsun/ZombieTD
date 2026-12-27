@@ -61,6 +61,10 @@ export type Using = { kind: 'water'; found: Found | null; source: Source } | { k
 export type News =
   | { say: 'woke'; why: Woken | 'noise' | 'fell'; safe: boolean; /** It would have been kept, but they are close to death: the last good morning stays. */ weak: boolean; minutes: number }
   | { say: 'fell' | 'hunted' | 'moving' | 'power-warns' | 'power-off' | 'power-cut' | 'power-back' | 'water-brown' | 'water-off' | 'ill' | 'winded' | 'batteries' | 'torch-out' | 'not-tired' | 'kept' | 'bleeds' | 'fever' | 'fester' | 'sewn-badly' }
+  /** What came of a fight: a wound, a thing that broke, how many hold them, and why they do not fight. */
+  | { say: 'hurt'; kind: GivenWound['kind']; place: GivenWound['place']; turned: boolean }
+  | { say: 'broke' | 'dull'; id: ThingId }
+  | { say: 'held' | 'freed' | 'behind-door' | 'no-way' | 'cannot-hold' }
   | { say: 'refused'; why: Refused | 'no-water' | 'no-pot' | 'no-power' | 'no-gas' | 'no-fire' | 'nothing-to-boil' | 'nothing-to-fill' | 'dry' | 'no-remedy' };
 
 export interface LivingOf {

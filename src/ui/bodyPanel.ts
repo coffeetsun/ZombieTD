@@ -3,6 +3,8 @@ import { type Effect, HEALTH, STAMINA } from '../content/body.ts';
 import { S } from '../content/strings/zh.ts';
 import { fill } from '../core/fill.ts';
 import { type Body, isIll, isWorse, type NeedName, stagesOf } from '../sim/body/body.ts';
+import { bleeding } from '../sim/body/wounds.ts';
+import { drawWounds } from './woundFigure.ts';
 import type { Look } from '../sim/person/look.ts';
 import type { Clock } from '../sim/world/clock.ts';
 import type { Tap } from '../sim/world/utilities.ts';
@@ -23,6 +25,9 @@ export function signsOf(body: Body, minute: number): Sign[] {
   const stages = stagesOf(body);
   const out: Sign[] = [];
   for (const need of ['water', 'food', 'rest'] as const) if (isWorse(stages[need], 'fine')) out.push({ icon: need, word: needWord(need, stages[need]), tone: TONE[stages[need]] });
+  if (bleeding(body, minute) > 0) out.push({ icon: 'blood', word: S.bleeding, tone: 'worst' });
+  if (isIll(body, minute, 'fever')) out.push({ icon: 'fever', word: S.fever, tone: 'bad' });
+  if (isIll(body, minute, 'fester')) out.push({ icon: 'fester', word: S.fester, tone: 'bad' });
   if (isIll(body, minute)) out.push({ icon: 'ill', word: S.ill, tone: 'bad' });
   const health = healthOf(body);
   if (health.tone !== 'good') out.push({ icon: 'health', ...health });
@@ -55,6 +60,17 @@ export function signs(open: () => void): Signs {
   };
 }
 
+/** A wound in words, and what can be done about it with what is at hand. */
+export interface WoundLine {
+  title: string;
+  tone: Tone;
+  /** How it is, and what it takes from them. */
+  states: string;
+  takes: string;
+  hint?: string | null;
+  choices: readonly { label: string; can: boolean; does(): void }[];
+}
+
 export interface BodyFacts {
   body: Body;
   minute: number;
@@ -63,6 +79,9 @@ export interface BodyFacts {
   tap: Tap;
   /** The moment that the game would go back to, or null while there is none. */
   kept: Clock | null;
+  wounds?: readonly WoundLine[];
+  /** Pills that they have which would do something now. */
+  pills?: WoundLine['choices'];
 }
 
 export interface BodyPanel {
@@ -77,17 +96,20 @@ export function bodyPanel(look: Look, close: () => void): BodyPanel {
   figure.height = 72;
   figure.setAttribute('aria-hidden', 'true');
   figure.getContext('2d')?.putImageData(new ImageData(drawCell(look, 0, 0), 48, 72), 0, 0);
+  const marks = h('canvas', 'marks');
+  marks.setAttribute('aria-hidden', 'true');
+  const hurts = h('div', 'hurts');
   const rows = h('dl', '');
   const line = h('p', '');
   const town = h('p', 'quiet');
   const shut = button(S.close, close);
-  const element = h('section', 'bodily', h('header', '', h('h2', '', S.body), shut), h('div', 'inner', figure, rows), line, town);
+  const element = h('section', 'bodily', h('header', '', h('h2', '', S.body), shut), h('div', 'inner', figure, marks, rows), line, hurts, town);
   element.setAttribute('role', 'dialog');
   element.setAttribute('aria-label', S.body);
   let shown = '';
   return {
     element,
-    show({ body, minute, effect, power, tap, kept }) {
+    show({ body, minute, effect, power, tap, kept, wounds = [], pills = [] }) {
       const stages = stagesOf(body);
       const health = healthOf(body);
       const all: [Icon, string, string, Tone][] = [
@@ -97,14 +119,28 @@ export function bodyPanel(look: Look, close: () => void): BodyPanel {
         ['breath', S.need_stamina, body.winded ? S.stamina_winded : body.stamina < 0.6 ? S.stamina_low : S.stamina_fine, body.winded ? 'bad' : body.stamina < 0.6 ? 'low' : 'good'],
         ['health', S.need_health, health.word, health.tone],
       ];
-      const ill = isIll(body, minute);
+      const [ill, fever, fester] = [isIll(body, minute), isIll(body, minute, 'fever'), isIll(body, minute, 'fester')];
       const goes = !effect.runs && !body.winded ? S.goesOnlyWalks : effect.pace < 0.97 || effect.breath > 1.2 ? S.goesSlow : S.goesAsUsual;
       const facts = [`${S.powerIs}：${S[`power_${power}`]}`, `${S.waterIs}：${S[`water_${tap}`]}`, ...(kept ? [fill(S.sleptLast, { day: kept.day, hour: hourText(kept.minute / 60) })] : [])];
-      const name = JSON.stringify([all, ill, goes, facts]);
+      const says = [...(fever ? [`${S.fever}。${S.feverLine}`] : []), ...(fester ? [`${S.fester}。${S.festerLine}`] : []), ...(ill ? [`${S.ill}。${S.illLine}`] : [])];
+      const name = JSON.stringify([all, says, goes, facts, wounds, pills]);
       if (name === shown) return;
       shown = name;
       rows.replaceChildren(...all.map(([sign, what, word, tone]) => h('div', tone, icon(sign), h('dt', '', what), h('dd', '', word))));
-      line.textContent = ill ? `${S.ill}。${S.illLine}` : goes;
+      line.textContent = says.length > 0 ? says.join(' ') : goes;
+      // Whoever is hurt sees where, in place of how they look.
+      marks.hidden = body.wounds.length === 0;
+      figure.hidden = !marks.hidden;
+      if (body.wounds.length > 0) drawWounds(marks, body.wounds, minute);
+      const buttons = (choices: WoundLine['choices']): HTMLElement | null => (choices.length === 0 ? null : h('div', 'choices', ...choices.map((c) => {
+        const b = button(c.label, c.does);
+        b.disabled = !c.can;
+        return b;
+      })));
+      hurts.replaceChildren(
+        ...wounds.map((w) => h('section', w.tone, h('h3', '', w.title, h('span', '', w.states)), h('p', 'quiet', w.takes), w.hint ? h('p', 'quiet', w.hint) : null, buttons(w.choices))),
+        ...(pills.length > 0 ? [h('section', '', buttons(pills))] : []),
+      );
       town.textContent = facts.join(' · ');
     },
   };

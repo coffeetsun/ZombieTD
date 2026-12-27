@@ -20,7 +20,11 @@ import { deathScreen, night } from '../ui/night.ts';
 import { useMenu } from '../ui/useMenu.ts';
 import { freshLiving, type Living } from '../sim/save/living.ts';
 import { isFailing } from '../sim/world/utilities.ts';
-import { inSay, knowsOf, menuOf } from './sayings.ts';
+import { FEVER } from '../content/wounds.ts';
+import { feltFever } from '../sim/body/wounds.ts';
+import { heldSign, veil, woundSign } from '../ui/woundFigure.ts';
+import { putFoes, putInHand, showFight } from './fightStill.ts';
+import { inSay, knowsOf, menuOf, pillsFor, woundLines } from './sayings.ts';
 import type { Save } from '../sim/save/shape.ts';
 import type { Hold } from '../sim/save/store.ts';
 import { showNewGame } from '../ui/newGame.ts';
@@ -83,6 +87,7 @@ function showThings(world: World, shot: Shot, ui: HTMLElement): void {
     living.use(found);
   }
   world.frame(0, { dx: 0, dz: 0 }, true);
+  showFight(world, shot);
   if (shot.hud) showDays(world, shot.hud, ui);
   if (!shot.open) return;
   const panel = thingsPanel(moves, { close: () => undefined, say: () => undefined, knows: knowsOf(living, moves, things.open(), () => undefined, () => undefined) });
@@ -101,10 +106,15 @@ function showDays(world: World, hud: NonNullable<Shot['hud']>, ui: HTMLElement):
   words.show(living.body, living.minute(), hidden);
   menu.show(hidden ? null : menuOf(living));
   dark.show(hud === 'asleep' ? now : null);
-  ui.append(h('div', 'days', hours.element, words.element), menu.element, dark.element);
+  const [marks, grip, edge] = [woundSign(nothing), heldSign(), veil()];
+  marks.show(living.body.wounds, living.minute(), hidden);
+  grip.show(world.held());
+  edge.show(hidden ? 0 : feltFever(living.body, living.minute()) * FEVER.dims);
+  ui.prepend(edge.element);
+  ui.append(h('div', 'days', hours.element, h('div', 'state', words.element, marks.element)), grip.element, menu.element, dark.element);
   if (hud === 'body') {
     const minute = living.minute();
-    body.show({ body: living.body, minute, effect: living.effect(), power: !living.power() ? 'off' : isFailing(living.utilities, minute) ? 'failing' : 'on', tap: tapAt(living.utilities, minute), kept: { day: now.day, minute: 400 } });
+    body.show({ body: living.body, minute, effect: living.effect(), power: !living.power() ? 'off' : isFailing(living.utilities, minute) ? 'failing' : 'on', tap: tapAt(living.utilities, minute), kept: { day: now.day, minute: 400 }, wounds: woundLines(living), pills: pillsFor(living, world.things.moves) });
     ui.append(body.element);
   }
   if (hud === 'dead') ui.append(deathScreen({ of: 'thirst', clock: now, back: { day: now.day - 1, minute: 430 } }, nothing, inSay));
@@ -257,6 +267,32 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
         break;
       }
       return living.doing() !== null;
+    },
+    fight() {
+      if (!world) return null;
+      const { fighting, living, things } = world;
+      const [target, at] = [fighting.target(), world.walk.at()];
+      const { crowd } = world.outbreak();
+      const held = things.moves.carry.held;
+      return { target: target && { far: Math.hypot(target.at.x - at.x, target.at.z - at.z), left: target.tough - target.taken, act: target.act?.is ?? null }, doing: fighting.doing()?.is ?? null, held: crowd?.holding.length ?? 0, dead: crowd?.dead.lying.length ?? 0, hand: held?.id ?? null, q: held?.q ?? null, skills: living.skills, wounds: living.body.wounds };
+    },
+    foes(count, far = 3) {
+      if (world) putFoes(world, count, far);
+    },
+    attack(on = true) {
+      if (world && (world.fighting.target() !== null) !== on) world.fightNearest();
+    },
+    hold(id) {
+      if (world) putInHand(world, id ?? null);
+    },
+    wound: (kind, where, deep = 0.5) => world?.living.wound({ kind, place: where, deep, luck: [0.99, 0.99] }),
+    treat: (nth, does) => world?.living.treat(nth, does),
+    fightOut(seconds) {
+      for (let i = 0; world && i < seconds * 30; i++) {
+        world.frame(1 / 30, { dx: 0, dz: 0 }, true);
+        if (!world.fighting.target() && !world.outbreak().crowd?.holding.length) break;
+      }
+      stage.frame(0);
     },
     later: (hours) => world?.later(hours),
     use(does) {
