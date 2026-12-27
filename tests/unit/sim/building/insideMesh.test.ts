@@ -188,15 +188,18 @@ test('the largest floor of a landmark is planned, walked and drawn in good time'
   const place = placeOf('sapporo-station');
   const doors = doorsOn(place, 1);
   const frames = place.buildings.map((_, i) => frameOf(place, i, 1, doors));
-  const largest = frames.reduce((a, f, i) => ((f?.storeys[1]?.area ?? 0) > (frames[a]?.storeys[1]?.area ?? 0) ? i : a), 0);
+  // The largest floor beside a ground floor: the shops of the station, which are below it since trains run over it.
+  const [first] = frames.flatMap((f, i) => (f?.storeys ?? []).filter((s) => s.floor !== 0).map((s) => ({ i, floor: s.floor, area: s.area }))).sort((a, b) => b.area - a.area);
+  if (!first) throw new Error('no floors');
+  const { i: largest, floor } = first;
   const made = open(place, largest, doors);
   made.mesh(0);
   const began = performance.now();
-  const { mesh, plan, storey } = made.mesh(1);
+  const { mesh, plan, storey } = made.mesh(floor);
   const walk = floorWalk(plan, made.frame);
   chartOf(walk);
   const took = performance.now() - began;
-  console.log(`building ${largest}, floor 1, ${Math.round(storey.area)} m²: ${plan.rooms.length} rooms, ${mesh.rooms.mesh.indexes.length / 3 + mesh.shell.mesh.indexes.length / 3} triangles, ${took.toFixed(0)} ms`);
+  console.log(`building ${largest}, floor ${floor}, ${Math.round(storey.area)} m²: ${plan.rooms.length} rooms, ${mesh.rooms.mesh.indexes.length / 3 + mesh.shell.mesh.indexes.length / 3} triangles, ${took.toFixed(0)} ms`);
   expect(mesh.rooms.mesh.indexes.length).toBeGreaterThan(1000);
   // The cloud is several times slower than the owner's iPad. This is a floor of 270 rooms: a mall over a station.
   expect(took).toBeLessThan(2600);
