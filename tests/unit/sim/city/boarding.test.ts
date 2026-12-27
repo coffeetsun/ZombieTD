@@ -14,6 +14,12 @@ import { placeOf } from '../../../helpers/places.ts';
 const OPEN = [['jurong-east', 3], ['sapporo-station', 7], ['shibuya-crossing', 4], ['digbeth', 4]] as const;
 
 describe.each(OPEN)('%s', (name, count) => {
+  test('leaves no piece of a station shut in between its tracks', () => {
+    const place = placeOf(name);
+    const shut = place.buildings.flatMap((b, i) => (isRailway(place, i) ? (frameIn(name, i)?.shut ?? []).map((s) => `${b.id.slice(0, 8)}/${s.floor}`) : []));
+    expect(shut).toEqual([]);
+  });
+
   test('has its platforms, each with a way onto it', () => {
     const { boarding } = stationsOf(name);
     expect(boarding.platforms.length).toBe(count);

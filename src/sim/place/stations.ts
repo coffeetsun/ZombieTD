@@ -23,6 +23,8 @@ const ROOM_BETWEEN = 7.6;
 const [TRAIN_HALF, CARRIES] = [2, 1.35];
 /** The lowest hall that is worth being one, and the smallest piece beside the tracks that stays: metres high, square metres, metres wide. */
 const [LOWEST, LEAST, SLIM] = [2.55, 70, 4.5];
+/** Metres from a wall to rails or a platform where there is no way along it. */
+const BESIDE = 1.5;
 /** Metres between two cuts across the tracks when a station is opened for them. */
 const COARSE = 8;
 /** So many points of the map find room along a station's hall. */
@@ -166,8 +168,11 @@ function opened(b: Building, needs: readonly Need[]): Building {
       parts.push({ rings, base: 0, height: round(Math.min(...under) - CARRIES) });
     }
   }
-  const onGround = plainer(parts);
-  parts.splice(0, parts.length, ...parts.filter((p) => p.base > 0), ...onGround);
+  const all = plainer(parts);
+  const islands = joined(all.map((p) => p.rings)).filter((s) => isIsland(s, needs));
+  const isLost = (p: Building['parts'][number]): boolean => islands.some((s) => ((spot) => spot !== null && contains(s, spot.x, spot.z))(spotIn(p.rings)));
+  const onGround = all.filter((p) => !isLost(p));
+  parts.splice(0, parts.length, ...parts.filter((p) => p.base > 0 && !isLost(p)), ...onGround);
   if (onGround.length === 0) return b;
   const height = Math.max(...parts.map((p) => p.height));
   // Floors that are cut away are not counted any more.
@@ -183,6 +188,17 @@ function opened(b: Building, needs: readonly Need[]): Building {
   // The shops that were on them are below ground, where a station with trains through it has them.
   const basements = floors.length < b.floors.length && b.shops.length > SHOPS_ABOVE ? Math.max(1, b.basements) : b.basements;
   return { ...b, basements, rings: joined(onGround.map((p) => p.rings))[0] ?? b.rings, parts: parts.map((p) => ({ ...p, rings: p.rings.map((r) => r.map(round)) })), height, floors };
+}
+
+/** Whether there are rails or platforms along every side of a piece, so that nobody could ever walk up to it. */
+function isIsland([ring = []]: Shape, needs: readonly Need[]): boolean {
+  const isBeside = (x: number, z: number): boolean => needs.some((n) => contains([n.ring], x, z) || distanceToRing(n.ring, x, z) < BESIDE);
+  for (let i = 0; i < ring.length; i += 2) {
+    const [ax, az, bx, bz] = [ring[i], ring[i + 1], ring[(i + 2) % ring.length], ring[(i + 3) % ring.length]] as [number, number, number, number];
+    const n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az)));
+    for (let k = 0; k < n; k++) if (!isBeside(ax + ((bx - ax) * (k + 0.5)) / n, az + ((bz - az) * (k + 0.5)) / n)) return false;
+  }
+  return true;
 }
 
 /** What stands on the ground, with those of one height as one, and without what lies wholly in something higher. */

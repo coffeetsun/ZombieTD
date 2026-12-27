@@ -9,8 +9,8 @@ const [JURONG, SAPPORO, SHIBUYA, DIGBETH, BOSTON, MARINA, HARVARD, ESTATE] = ['p
 
 const PAIRS: readonly Pair[] = [
   { caption: 'Jurong East, Singapore. The tracks ran into the station and were not seen again. Now they go through it, with three platforms under their roofs, 11.5 m over the street, and trains at three of the six edges.', address: `${JURONG}&x=60&z=100&yaw=60&pitch=30&distance=110` },
-  { caption: 'Sapporo station. The hall of shops stood where the trains run. Now eight tracks and seven platforms lie over the hall, and the shops of the floor that went are in passages below it.', address: `${SAPPORO}&x=-20&z=60&yaw=10&pitch=35&distance=130` },
-  { caption: 'Shibuya, the upper line: two tracks 10.4 m up, with a platform between them.', address: `${SHIBUYA}&x=160&z=90&yaw=20&pitch=32&distance=90` },
+  { caption: 'Sapporo station. The hall of shops stood where the trains run. Now eight tracks and seven platforms lie over the hall, and the shops of the floor that went are in passages below it.', address: `${SAPPORO}&x=0&z=0&yaw=10&pitch=58&distance=150` },
+  { caption: 'Shibuya, the upper line: two tracks 10.4 m up, with a platform between them.', address: `${SHIBUYA}&x=170&z=55&yaw=200&pitch=40&distance=70` },
   { caption: 'Digbeth, Birmingham: the platforms were painted slabs that nobody could climb. Now stairs lead up to them, trains stand there, and there are benches and roofs.', address: `${DIGBETH}&x=-235&z=-80&yaw=40&pitch=30&distance=80` },
   { caption: 'Bowdoin, Boston. The way down of 27 m² was all there was. Now stairs lead from it to a hall with gates, and from there down to the platform.', address: `${BOSTON}&building=150&floor=-1&pitch=45&distance=22`, was: `${BOSTON}&building=150&floor=0&pitch=45&distance=14` },
   { caption: 'Toa Payoh, Singapore: the stairs down to the trains were a shutter that said closed.', address: `${ESTATE}&building=2&floor=-2&x=-142&z=-3&distance=20&pitch=42&yaw=20`, was: `${ESTATE}&building=2&floor=0&pitch=45&distance=20` },
