@@ -12,7 +12,7 @@ import { SEXES, writeHole, writeSheet } from './portraits/store.ts';
  * Cuts the drawn portrait pictures into parts that stack. The pictures lie on the branch `portraits/full`; fetch them with
  *   git fetch origin portraits/full && mkdir -p out && git archive FETCH_HEAD art/portraits/raw | tar x -C out
  * Beside `f` and `m` it has `f-again` and `m-again` with face parts drawn once more, and `f-green` and `m-green` with long hair
- * drawn on a green vest; both are taken in place of the first drawing.
+ * drawn on a green vest, and `f-again2` and `m-again2` with the last ones drawn again; each is taken in place of what was drawn before.
  * Then: `node scripts/portraits-cut.ts [folder of the pictures] [folder for the parts] [size] [names, as a pattern]`.
  */
 const [from = 'out/art/portraits/raw', to = 'art/portraits/cut', size = '640', only = '', share] = process.argv.slice(2);
@@ -37,7 +37,7 @@ async function cutAll(sex: Sex, mine: number, of: number): Promise<void> {
   if (mine === 0) await writeSheet(`${to}/${sex}/head`, cutHead(master).front, Number(size));
   for (const name of names) {
     const kind = name.replace(/-\d+$/, '') as Kind;
-    const folder = [`${sex}-green`, `${sex}-again`].find((other) => existsSync(`${from}/${other}/${name}.png`)) ?? sex;
+    const folder = [`${sex}-again2`, `${sex}-green`, `${sex}-again`].find((other) => existsSync(`${from}/${other}/${name}.png`)) ?? sex;
     const raw = await readPicture(`${from}/${folder}/${name}.png`);
     if (folder.endsWith('green')) green ??= readMaster(sex, await readPicture(`${from}/${folder}/master.png`));
     const { cut: { front, back, hole, torn }, shift } = cutPart(kind, `${sex}/${name}`, raw, folder.endsWith('green') && green ? green : master);

@@ -37,7 +37,7 @@
 - **The owner starts a new game in their own neighbourhood** and says what is still wrong there: nobody here has seen it. Only new games have what step 10 changed.
 - **The owner plays part 1 as a whole on the iPad** (one list below, the most important first).
 - **The owner tries steps 1 and 3 of part 2** (their lists are below, first).
-- **Portrait parts.** The second batch and the redraws are cut and on `docs/look/portraits.html`. Eleven parts are still poor: `docs/portraits/again2-brief.md` is ready for the image agent.
+- **Portrait parts.** The second batch and the redraws are cut and on `docs/look/portraits.html`. Nine of the eleven poor parts were drawn again by `docs/portraits/again2-brief.md` and are in (folders `f-again2`, `m-again2`). The image agent could not make two show at the size of a portrait and left them: the woman's mark 07 and mouth 23, both scars on the lip. They stay in use as weak parts.
 - **Part 2, step 2: the body, needs, time and sleep.** The plan is `docs/superpowers/plans/2026-12-26-part2-step2-body.md`. It is being built (the owner queued it on 26 Dec 2026). What it finds ready is under "What step 2 finds" and "What step 3 leaves to step 2" below.
 - **Part 2, step 4: fighting and wounds.** It needs a plan and the owner's yes. What it finds ready is under "What step 4 finds".
 - **Portraits.** All raw pictures are on the branch `portraits/full` (386 by the owner's image agent). The tool in `scripts/portraits/` cuts, stacks and repaints them, living and dead; `docs/look/portraits.html` is for the owner to judge. Nothing of it is in the game yet.
