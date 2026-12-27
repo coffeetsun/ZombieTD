@@ -37,15 +37,15 @@ export class Corridors {
 
   private readonly apart: number;
 
-  /** `most` is how many there may be, and `apart` how many metres lie between two that run side by side. With `past` false none is laid for the sake of a stair. */
-  constructor(shape: Shape, cores: readonly Core[], { reach = REACH, most = MOST, wide = WIDE, apart = 1.5, past = true }: { reach?: number; most?: number; wide?: number; apart?: number; past?: boolean } = {}) {
+  /** `most` is how many there may be, and `apart` how many metres lie between two that run side by side. With `past` false none is laid for the sake of a stair. They go around the escalators in `around`. */
+  constructor(shape: Shape, cores: readonly Core[], { reach = REACH, most = MOST, wide = WIDE, apart = 1.5, past = true, around = [] }: { around?: readonly Core[]; reach?: number; most?: number; wide?: number; apart?: number; past?: boolean } = {}) {
     [this.reach, this.most, this.wide, this.half, this.apart] = [reach, most, wide, wide / 2, apart];
     this.cores = cores;
     const quarter = Math.PI / 2;
     const [first] = cores;
     this.ground = new Ground(shape, first ? ((first.turn % quarter) + quarter) % quarter : undefined);
     const g = this.ground;
-    this.boxes = cores.flatMap((c) => [stairBox(c), liftBox(c)].flatMap((b) => {
+    this.boxes = [...cores, ...around].flatMap((c) => [stairBox(c), liftBox(c)].flatMap((b) => {
       if (!b) return [];
       const own = corners(c, b, INNER / 2).map((p) => g.toOwn(...p));
       const [us, vs] = [own.map((p) => p[0]), own.map((p) => p[1])];
@@ -63,6 +63,19 @@ export class Corridors {
     const found = this.free(way, line).find(([a, b]) => a <= spot && b >= spot);
     if (!found || this.strips.some((s) => s.way === way && Math.abs(s.line - line) < this.wide && s.from < found[1] && s.to > found[0])) return;
     this.strips.push({ way, line, from: found[0], to: found[1] });
+  }
+
+  /** One right beside a pair of escalators, from before its one end to behind its other, on the side where it goes on further. */
+  beside(c: Core, free: number): void {
+    const way = Math.abs(Math.cos(c.turn - this.ground.turn)) > 0.5 ? 'u' : 'v';
+    let best: Strip | null = null;
+    for (const side of [1, -1]) {
+      const [u, v] = this.ground.toOwn(...at(c, longOf(c) / 2, side * (c.lane + free + this.half - 0.02)));
+      const [line, spot] = way === 'u' ? [v, u] : [u, v];
+      const found = this.free(way, line).find(([a, b]) => a <= spot && b >= spot);
+      if (found && found[1] - found[0] > longOf(c) && (!best || found[1] - found[0] > best.to - best.from)) best = { way, line, from: found[0], to: found[1] };
+    }
+    if (best) this.strips.push(best);
   }
 
   /** Where a corridor along this line has its full width. */

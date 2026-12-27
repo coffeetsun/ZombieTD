@@ -99,7 +99,7 @@ export interface Burden {
 const FREE: Burden = { share: 1, runs: true };
 
 /** The person on their feet, with no screen. They start at the free ground nearest to `start`, or right there in a building. */
-export function createWalk(map: WalkMap, start: Spot, now: () => number = () => performance.now(), ways?: Ways, burden: () => Burden = () => FREE): Walk {
+export function createWalk(map: WalkMap, start: Spot, now: () => number = () => performance.now(), ways?: Ways, burden: () => Burden = () => FREE, carried: (at: Spot) => { dx: number; dz: number } | null = () => null): Walk {
   let at = start.inside ? start : nearestFree(map, start.x, start.z, PERSON, start.level);
   let heading: Way = { x: 0, z: 1 };
   let speed = 0;
@@ -186,6 +186,9 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
   return {
     step(dt, way) {
       const time = Math.min(LONGEST, Math.max(0, dt));
+      // An escalator takes them along, whether they stand or walk.
+      const by = ways && carried(at);
+      if (by) at = moveAbout(ways, at, by.dx * time, by.dz * time, PERSON);
       const { share, runs } = burden();
       const asked = Math.hypot(way.dx, way.dz);
       const slowed = (runs || asked <= WALK ? 1 : WALK / asked) * share;

@@ -192,7 +192,8 @@ export async function openWorld(
     // What they carry slows them, those who press around them do, and so do going low, hunger and panes that nothing moves.
     const [slows, carried, able] = [outbreak.slows(toward.x, toward.z), things.burden(), living.effect()];
     return { share: carried.share * slows * able.pace * outbreak.doorways.slows() * (crouched ? CROUCHES : 1), runs: carried.runs && able.runs && !crouched && slows > 0.5 };
-  });
+    // Escalators run as long as there is power, and are stairs after that.
+  }, (at) => (at.inside?.stair && powered() ? (insides.house(at.inside.building)?.carries(at) ?? null) : null));
   const startOutbreak = (kept?: Remembered): Outbreak => createOutbreak({ spread: counts, homes, insides, outside: map, props, seed, kept, air: () => ({ night: city.night(), rain: time.shown().sky.rain }), look: () => things.moves.look, power: powered, platform: (at) => trains.near(at) });
   const city = await buildCity(stage.scene, place, quality, (done, total) => onProgress(0.5 + (0.5 * done) / total), { seed, props, doors, cars: bays });
   let person: PersonView = createPerson(stage.scene, look);

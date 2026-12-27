@@ -9,7 +9,7 @@ import type { Storey } from '../storeys.ts';
 import type { LargeWish } from './large.ts';
 import { type HallWish, wing } from './wings.ts';
 
-export const HOTEL = 1;
+export const HOTEL = 2;
 /** Floors over the ground from which on the two at the top have suites. */
 const TALL = 6;
 const clamp = (v: number, least: number, most: number): number => Math.min(most, Math.max(least, v));

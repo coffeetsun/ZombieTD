@@ -8,7 +8,7 @@ import type { Steps } from '../../core/steps.ts';
 import type { WalkMap } from '../city/walk.ts';
 import { deckOf, stiltsOf } from './bays.ts';
 import { INNER, OUTER } from './cores.ts';
-import { coresOn } from './cut.ts';
+import { allOn } from './cut.ts';
 import { meet, type Placed, type Quad, quadOf } from './fit.ts';
 import type { Frame } from './frame.ts';
 import type { Household } from './household.ts';
@@ -37,8 +37,8 @@ function* bestOf(list: readonly Ranks[], first: Ranks, lay: (spec: Ranks, view: 
 export function* laidIn(plan: FloorPlan, frame: Frame, room: Room, role: Role, people: Household, map: WalkMap, rng: Rng, tall: number, flats: readonly string[], glass: readonly Glass[]): Steps<Placed[]> {
   const gates = gatesBefore(plan, room, people);
   const out: Placed[] = [...panesBetween(plan, room), ...gates];
-  if (role === 'deck' && frame.ground === 'parking') return [...out, ...(yield* stiltsOf(plan, room, map, coresOn(frame, plan.floor), rng.fork('stilts')))];
-  if (role === 'deck') return [...out, ...(yield* deckOf(plan, room, map, coresOn(frame, plan.floor), rng.fork('deck'), { last: !frame.storeys.some((s) => s.floor > plan.floor) }))];
+  if (role === 'deck' && frame.ground === 'parking') return [...out, ...(yield* stiltsOf(plan, room, map, allOn(frame, plan.floor), rng.fork('stilts')))];
+  if (role === 'deck') return [...out, ...(yield* deckOf(plan, room, map, allOn(frame, plan.floor), rng.fork('deck'), { last: !frame.storeys.some((s) => s.floor > plan.floor) }))];
   if (role === 'void-deck') return [...out, ...columnsIn(plan, room, map, frame.pieces[0]?.brush.tint ?? [220, 215, 205])];
   const list = (RANKS[role] ?? []).filter((r) => (!r.size || (room.area >= r.size[0] && room.area <= r.size[1])) && (!r.tall || (tall >= r.tall[0] && tall < r.tall[1])));
   if (list.length === 0) return out;
@@ -47,7 +47,7 @@ export function* laidIn(plan: FloorPlan, frame: Frame, room: Room, role: Role, p
     if (is === 'engine') return rng.int(0, n - 1);
     return (wears === 'wood' || is === 'table' ? people.wood : wears === 'cloth' || is === 'seat' ? people.cloth : people.paint) % n;
   };
-  const ranks = yield* bestOf(list, rng.pick(list), (spec, view) => ranksIn(plan, room, map, coresOn(frame, plan.floor), spec, rng.fork('ranks'), finish, tall, glass, view));
+  const ranks = yield* bestOf(list, rng.pick(list), (spec, view) => ranksIn(plan, room, map, allOn(frame, plan.floor), spec, rng.fork('ranks'), finish, tall, glass, view));
   // Nobody sits in the way out of the gates.
   if (role === 'cages-hall') out.push(...numbered(ranks, flats));
   out.push(...ranks.filter((p) => !gates.some((q) => Math.hypot(p.x - q.x, p.z - q.z) < 3.4)));

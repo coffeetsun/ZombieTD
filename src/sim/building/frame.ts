@@ -10,6 +10,7 @@ import { type Region, regionOf } from '../../content/regions.ts';
 import { type Age, ageOf } from './age.ts';
 import { at, type Core, isEscalator, isStraight, isWell, placeCores, SMALL } from './cores.ts';
 import { wellsOf } from '../city/wells.ts';
+import { movingSteps } from './escalators.ts';
 import { type Metro, metroOf } from './metro.ts';
 import type { Door } from './doors.ts';
 import { groundUse, isOpen } from './ground.ts';
@@ -95,12 +96,18 @@ function* bareFrame(place: PlaceFile, building: number, seed: number, doors: rea
   const banned: Core[] = [];
   for (let tries = 0; tries < TRIES; tries++) {
     const core = yield* inTheWay(frame);
-    if (!core) return { ...frame, metro };
+    if (!core) return yield* withMoving({ ...frame, metro });
     banned.push(core);
     const next = yield* standing(b, building, all, own, banned, ramp, fixed);
     if (next.shut.length <= frame.shut.length) frame = next;
   }
-  return { ...frame, metro };
+  return yield* withMoving({ ...frame, metro });
+
+  /** With its escalators, once all stairs stand. */
+  function* withMoving(frame: Frame): Steps<Frame> {
+    const moving = yield* movingSteps(b.kind, ramp ? frame.storeys.filter((s) => s.floor >= 0) : frame.storeys, frame.cores, own);
+    return moving.length > 0 ? { ...frame, cores: [...frame.cores, ...moving.map((c, i) => ({ ...c, id: frame.cores.length + i }))] } : frame;
+  }
 }
 
 const TRIES = 16;

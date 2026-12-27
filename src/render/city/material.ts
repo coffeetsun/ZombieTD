@@ -2,7 +2,8 @@ import { POOL_CELL } from '../../sim/building/pools.ts';
 import * as THREE from 'three';
 import { FACE, PAINTED, PART, READ, SLIDES } from '../../art/trains/car.ts';
 import { DOOR_BOX, type DoorId, FRONTS, HALL_GLASS, hasWideDoor, insideIndex, STYLES, tileIndex } from '../../content/surfaces.ts';
-import { CUT, FLOOR, SURFACE, TINTED } from '../../sim/city/mesh.ts';
+import { CUT, FLOOR, MOVES, SURFACE, TINTED } from '../../sim/city/mesh.ts';
+import { CARRIES } from '../../content/escalators.ts';
 import type { LandUse } from '../../sim/city/landUse.ts';
 import { type Stack, tileStack } from './tiles.ts';
 
@@ -810,7 +811,7 @@ const ROOM = `
     int room = roomOf(vAt);
     float on;
     vec3 light = roomLight(room, on);
-    if (vMore.y == ${TINTED}) surface.rgb *= vTint;
+    if (vMore.y == ${TINTED} || vMore.y == ${MOVES}) surface.rgb *= vTint;
     shine += surface.rgb * (light * side * poolAt(vAt.xz, room, on) + torchIn(room, vAt)) + surface.rgb * max(surface.a * 2.0 - 1.0, 0.0) * 0.6 * uPower;
     if (vMore.z == ${SURFACE.wall} && vAt.y > vLevel - 0.09) shine = vec3(0.012, 0.01, 0.014);
     surface = vec4(0.0);
@@ -833,7 +834,7 @@ export function roomMaterial(radius: number, light: Light, inner: Inner, what: '
   const material = cityMaterial(radius, light, what, pick, (shader) => {
     Object.assign(shader.uniforms, poolUniforms(inner), { uLevels: { value: inner.levels } });
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float building;\nuniform highp sampler2D uLevels;\nflat varying float vLevel;\nflat varying float vInside;')
+      .replace('#include <common>', `#include <common>\nattribute float building;\nuniform highp sampler2D uLevels;\nflat varying float vLevel;\nflat varying float vInside;${what === 'stairs' ? '\nuniform float uTime;\nuniform float uPower;' : ''}`)
       .replace(
         '//cut',
         `int which = int(building + 0.5);
@@ -841,6 +842,10 @@ export function roomMaterial(radius: number, light: Light, inner: Inner, what: '
         float level = texelFetch(uLevels, ivec2(which % across, which / across), 0).r;
         vLevel = level;
         int how = int(more.w + 0.5);
+        ${what === 'stairs' ? `if (int(more.y + 0.5) == ${MOVES} && uPower > 0.5) {
+          transformed += facts.xyz * fract(uTime * ${glsl(CARRIES)} / length(facts.xyz));
+          transformed.y = min(transformed.y, facts.w);
+        }` : ''}
         vInside = how == ${CUT.cap} || how == ${CUT.gone} ? ${outside ? '0.0' : `(tiles.x == ${glsl(insideIndex('stair-side'))} ? 1.0 : 0.0)`} : 0.0;
         if (level < 1e4) {
           if (how == ${CUT.gone}) transformed = vec3(0.0, -50.0, 0.0);

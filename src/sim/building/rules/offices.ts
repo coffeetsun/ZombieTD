@@ -17,7 +17,7 @@ import { cutSuite, type Suite } from './suites.ts';
 import { type Fitted, fitOut, linesIn, shuffled, unitLeads, useIn } from './units.ts';
 import { wing } from './wings.ts';
 
-export const OFFICES = 1;
+export const OFFICES = 2;
 const RULE = ['offices', OFFICES] as const;
 const STOP = { done: 0, total: 1 };
 /** A ground floor up to so many square metres is an office behind its door. */

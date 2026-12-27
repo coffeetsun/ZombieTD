@@ -1,6 +1,6 @@
 import { insideIndex, type InsideId } from '../../content/surfaces.ts';
 import type { Colour } from '../../core/colour.ts';
-import { type Brush, CUT, FLOOR, MeshBuilder, type MeshData, plain, type Point, SURFACE, TINTED } from '../city/mesh.ts';
+import { type Brush, CUT, FLOOR, MeshBuilder, type MeshData, plain, type Point, MOVES, SURFACE, TINTED } from '../city/mesh.ts';
 import { at, type Core, isEscalator, isStraight, longOf, serves } from './cores.ts';
 import { turnHeight } from './floorWalk.ts';
 import type { Frame } from './frame.ts';
@@ -48,18 +48,19 @@ function straight(mesh: MeshBuilder, c: Core, storey: Storey): void {
   const n = stepsIn(tall);
   const [rise, deep] = [tall / n, c.run / n];
   const moving = isEscalator(c);
-  /** One lane of steps, from one side of it to the other. */
-  const lane = (v0: number, v1: number): void => {
-    for (let i = 0; i < n; i++) {
+  /** One lane of steps, from one side of it to the other. Those that move, up for more than 0, have one more at the end that they come from. */
+  const lane = (v0: number, v1: number, way = 0): void => {
+    const moves = (b: Brush): Brush => (way === 0 ? b : { ...b, more: [0, MOVES, b.more[2], b.more[3]], facts: [cos * deep * way, rise * way, sin * deep * way, base + tall + 0.004] });
+    for (let i = way > 0 ? -1 : 0; i < (way < 0 ? n + 1 : n); i++) {
       const [u, y] = [first + deep * i, base + rise * (i + 1)];
-      mesh.brush = moving ? coloured('lift-floor', [168, 170, 176]) : wears('tread');
+      mesh.brush = moving ? moves(coloured('lift-floor', [168, 170, 176])) : wears('tread');
       mesh.face([p(u, y, v0), p(u + deep, y, v0), p(u + deep, y, v1), p(u, y, v1)], [0, 1, 0], (_, q) => [q === 0 || q === 1 ? 0 : (v1 - v0) / 3, q === 0 || q === 3 ? 0.005 : 0.08]);
       if (moving) {
         // The yellow line at the edge of every step.
-        mesh.brush = coloured('wall-white', [206, 170, 82]);
+        mesh.brush = moves(coloured('wall-white', [206, 170, 82]));
         mesh.face([p(u + 0.01, y + 0.004, v0 + 0.03), p(u + 0.05, y + 0.004, v0 + 0.03), p(u + 0.05, y + 0.004, v1 - 0.03), p(u + 0.01, y + 0.004, v1 - 0.03)], [0, 1, 0], () => [0.5, 0.5]);
       }
-      mesh.brush = moving ? coloured('lift-floor', [118, 120, 128]) : wears('stair-side');
+      mesh.brush = moving ? moves(coloured('lift-floor', [118, 120, 128])) : wears('stair-side');
       mesh.face([p(u, y - rise, v0), p(u, y, v0), p(u, y, v1), p(u, y - rise, v1)], along(-1), (_, q) => [q > 1 ? (v1 - v0) / 3 : 0, q === 1 || q === 2 ? 0 : rise / 3]);
     }
   };
@@ -67,13 +68,13 @@ function straight(mesh: MeshBuilder, c: Core, storey: Storey): void {
   const board = (v: number, low: number, high: number, brush: Brush, thick = 0): void => {
     mesh.brush = brush;
     const spot = (u: number, up: number, off: number): Point => p(u, base + ((u - first) / c.run) * tall + up, v + off);
-    for (const way of [1, -1] as const) mesh.face([spot(first, low, (way * thick) / 2), spot(last, low, (way * thick) / 2), spot(last, high, (way * thick) / 2), spot(first, high, (way * thick) / 2)], across(way), (_, q) => [(q === 1 || q === 2 ? c.run : 0) / 3, q < 2 ? 0.3 : 0]);
+    for (const way of [1, -1] as const) mesh.face([spot(first, low, (way * thick) / 2), spot(last, low, (way * thick) / 2), spot(last, high, (way * thick) / 2), spot(first, high, (way * thick) / 2)], across(way), (_, q) => [(q === 1 || q === 2 ? c.run : 0) / (brush.more[2] === SURFACE.cutout ? 1 : 3), q < 2 ? 0.3 : 0]);
     if (thick > 0) mesh.face([spot(first, high, -thick / 2), spot(last, high, -thick / 2), spot(last, high, thick / 2), spot(first, high, thick / 2)], [0, 1, 0], FLAT);
   };
   if (moving) {
-    const [side, black, glass]: [Brush, Brush, Brush] = [coloured('wall-steel', [206, 210, 214]), coloured('wall-white', [52, 50, 58]), coloured('pane', [196, 214, 222])];
+    const [side, black, glass]: [Brush, Brush, Brush] = [coloured('wall-steel', [206, 210, 214]), coloured('wall-white', [52, 50, 58]), { ...coloured('pane', [214, 230, 236]), more: [0, TINTED, SURFACE.cutout, CUT.follow], facts: [base, 3, 0, 0] }];
     // Two lanes, each a metre wide, with glass and a black handrail on both sides of both.
-    for (const [v0, v1] of [[-c.lane + 0.1, -0.1], [0.1, c.lane - 0.1]] as const) lane(v0, v1);
+    for (const [v0, v1] of [[-c.lane + 0.1, -0.1], [0.1, c.lane - 0.1]] as const) lane(v0, v1, v0 < 0 ? 1 : -1);
     for (const v of [-c.lane + 0.05, 0, c.lane - 0.05]) {
       board(v, -SLAB - 0.35, 0.3, side, v === 0 ? 0.18 : 0.1);
       board(v, 0.3, RAIL, glass);
@@ -83,7 +84,7 @@ function straight(mesh: MeshBuilder, c: Core, storey: Storey): void {
         const out = u + way * 0.75;
         for (const [low, high, brush, thick] of [[0, 0.3, side, 0.1], [0.3, RAIL, glass, 0], [RAIL, RAIL + 0.08, black, 0.1]] as const) {
           mesh.brush = brush;
-          for (const face of [1, -1] as const) mesh.face([p(u, y + low, v + (face * thick) / 2), p(out, y + low, v + (face * thick) / 2), p(out, y + high, v + (face * thick) / 2), p(u, y + high, v + (face * thick) / 2)], across(face), (_, q) => [(q === 1 || q === 2 ? 0.75 : 0) / 3, q < 2 ? 0.3 : 0]);
+          for (const face of [1, -1] as const) mesh.face([p(u, y + low, v + (face * thick) / 2), p(out, y + low, v + (face * thick) / 2), p(out, y + high, v + (face * thick) / 2), p(u, y + high, v + (face * thick) / 2)], across(face), (_, q) => [(q === 1 || q === 2 ? 0.75 : 0) / (brush.more[2] === SURFACE.cutout ? 1 : 3), q < 2 ? 0.3 : 0]);
           mesh.face([p(out, y + low, v - 0.05), p(out, y + low, v + 0.05), p(out, y + high, v + 0.05), p(out, y + high, v - 0.05)], along(way), () => [0.5, 0.5]);
         }
         mesh.brush = black;

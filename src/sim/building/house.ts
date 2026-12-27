@@ -1,3 +1,4 @@
+import { CARRIES } from '../../content/escalators.ts';
 import { runAll, type Steps } from '../../core/steps.ts';
 import { heightAt, type Inside, type Spot } from '../city/levels.ts';
 import { FLOOR } from '../city/mesh.ts';
@@ -173,6 +174,17 @@ export class House {
   leadsOut({ x, z, inside }: Spot): boolean {
     const [core, storey] = [inside?.stair && this.frame.cores[inside.stair.core], inside && this.storey(inside.floor)];
     return core != null && storey != null && isWell(core) && heightOnStair(core, 1, x, z) * riseOf(core, storey.height) > storey.height - 1.2;
+  }
+
+  /** How fast an escalator that runs carries whoever is on it, in metres a second seen from above. Null for nobody on one. */
+  carries({ x, z, inside }: Spot): { dx: number; dz: number } | null {
+    const core = inside?.stair && this.frame.cores[inside.stair.core];
+    if (!core || !isEscalator(core)) return null;
+    const [u, v] = within(core, x, z);
+    if (u < core.land - 0.1 || u > core.land + core.run + 0.1) return null;
+    // Up on the one lane and down on the other. It climbs at 30 degrees.
+    const way = (v < 0 ? 1 : -1) * CARRIES * 0.866;
+    return { dx: Math.cos(core.turn) * way, dz: Math.sin(core.turn) * way };
   }
 
   /** Everywhere else that a spot belongs to: a landing is part of a floor and of its stairs. */

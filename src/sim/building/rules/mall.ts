@@ -4,9 +4,10 @@ import { isTrade } from '../../../content/units.ts';
 import { type Seg, type Shape, segsOf, sizeOf } from '../../../core/planar.ts';
 import type { Rng } from '../../../core/rng.ts';
 import type { Steps } from '../../../core/steps.ts';
-import { at, type Core, corners, INNER } from '../cores.ts';
+import { at, type Core, corners, INNER, longOf } from '../cores.ts';
 import { Corridors } from '../corridors.ts';
-import { coreLines, coresOn, coreUse, cutFloor, type Use } from '../cut.ts';
+import { coreLines, coresOn, coreUse, cutFloor, movingOn, type Use } from '../cut.ts';
+import { aroundMoving, BESIDE as BESIDE_MOVING, PAST } from '../escalators.ts';
 import { type Door, isEntrance } from '../doors.ts';
 import type { Frame } from '../frame.ts';
 import type { FloorPlan } from '../plan.ts';
@@ -26,7 +27,7 @@ import { type Fitted, fitOut, linesIn, shuffled, unitLeads, UNITS, useIn } from 
 
 /** Malls: concourses, and shops along both sides of them that stand open to whoever walks by. */
 
-export const MALL = 2;
+export const MALL = 3;
 const RULE = ['mall', MALL] as const;
 const STOP = { done: 0, total: 1 };
 /** Square metres. A floor smaller than this is let like any house of shops. */
@@ -114,7 +115,7 @@ function* floorOf(frame: Frame, storey: Storey, whole: Rng): Steps<FloorPlan> {
     const g = groundOf(shape);
     const luck = rng.fork('shape', n);
     const plan = LAY_OUTS.find((l) => g.size >= l.from) as (typeof LAY_OUTS)[number];
-    const laid = yield* concourses(frame, g, shape, cores.filter((c) => g.has(...at(c, c.land / 2, 0))), plan, floor === 0);
+    const laid = yield* concourses(frame, g, shape, cores.filter((c) => g.has(...at(c, c.land / 2, 0))), plan, floor === 0, movingOn(frame, floor).filter((c) => g.has(...at(c, longOf(c) / 2, 0))));
     ways.push({ ground: g, at: laid.at });
     lines.push(...laid.lines);
     const { turn } = laid;
@@ -231,12 +232,13 @@ interface Laid {
 }
 
 /** Concourses through a floor, with a way to every stair and every door that is nobody's own. */
-function* concourses(frame: Frame, g: Ground, shape: Shape, own: readonly Core[], { wide, deep }: (typeof LAY_OUTS)[number], ground: boolean): Steps<Laid> {
+function* concourses(frame: Frame, g: Ground, shape: Shape, own: readonly Core[], { wide, deep }: (typeof LAY_OUTS)[number], ground: boolean, moving: readonly Core[]): Steps<Laid> {
   let walks: Corridors | null = null;
   let most = 0;
   // In a floor that bends they are narrower, and in the end as they are anywhere, before the stairs.
   for (const how of [{ wide, apart: APART, past: false }, { wide: Math.max(2.8, wide * 0.7), apart: 6, past: false }, { wide: Math.min(wide, 3), apart: 4, past: true }]) {
-    const next = new Corridors(shape, own, { reach: how.wide / 2 + deep, most: 16, ...how });
+    const next = new Corridors(shape, own, { reach: how.wide / 2 + deep, most: 16, around: moving, ...how });
+    for (const c of moving) next.beside(c, BESIDE_MOVING);
     yield* next.grow(true);
     const share = next.share();
     if (walks === null || share > most * 1.15) [walks, most] = [next, share];
@@ -244,7 +246,14 @@ function* concourses(frame: Frame, g: Ground, shape: Shape, own: readonly Core[]
   }
   if (!walks) throw new Error('no way through a mall');
   const wells = own.filter((c) => c.open);
-  const open: [x: number, z: number][][] = wells.map((c) => corners(c, wellOf(c), INNER / 2));
+  // Escalators stand on the concourse's own floor.
+  const open: [x: number, z: number][][] = [...wells.map((c) => corners(c, wellOf(c), INNER / 2)), ...moving.map((c) => corners(c, aroundMoving(c)))];
+  // One gets from one end of them to the other beside them: where no concourse goes past all of them they have a way of their own.
+  for (const c of moving) {
+    const [u0, , u1] = aroundMoving(c);
+    const isBeside = (side: number): boolean => Array.from({ length: 12 }, (_, i) => at(c, u0 + ((u1 - u0) * (i + 0.5)) / 12, side * (c.lane + BESIDE_MOVING + 0.7))).every(([x, z]) => walks.has(x, z));
+    if (!isBeside(1) && !isBeside(-1)) open.push(corners(c, [u0, c.lane, u1, c.lane + PAST]));
+  }
   const isOpen = (x: number, z: number): boolean => walks.has(x, z) || open.some((b) => isIn(b, x, z));
   const turn = walks.ground.turn;
   const mains = ground ? frame.doors.filter((d, i) => d.kind === 'main' && !frame.tenants.doors.has(i)) : [];

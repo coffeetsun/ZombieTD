@@ -2,6 +2,7 @@ import { layOutSteps, type NetEdge, type Seg, type Shape, segsOf, sizeOf, spotIn
 import { contains } from '../../core/poly.ts';
 import type { Steps } from '../../core/steps.ts';
 import { at, type Core, corners, INNER, liftBox, longOf, offBox, OUTER, serves, stairBox, stepsBox, within } from './cores.ts';
+import { isMoving, seenOn } from './escalators.ts';
 import type { Frame } from './frame.ts';
 import type { FloorPlan, InnerDoor, Room, Wall } from './plan.ts';
 import { groundOf } from './room.ts';
@@ -81,7 +82,12 @@ export function coreUse(cores: readonly Core[], x: number, z: number): Use | nul
   return null;
 }
 
-export const coresOn = (frame: Frame, floor: number): Core[] => frame.cores.filter((c) => serves(c, floor));
+/** Every stair that stands on a floor, as it is. */
+export const allOn = (frame: Frame, floor: number): Core[] => frame.cores.filter((c) => serves(c, floor));
+/** The escalators of a floor that stand open in a mall. */
+export const movingOn = (frame: Frame, floor: number): Core[] => (frame.metro ? [] : allOn(frame, floor).filter((c) => c.open && isMoving(c)));
+/** The stairs as a rule sees them: without the escalators that stand open, and those of a tower by the end that they have on this floor. */
+export const coresOn = (frame: Frame, floor: number): Core[] => allOn(frame, floor).flatMap((c) => (frame.metro || !isMoving(c) ? [c] : c.open ? [] : [seenOn(c, floor)]));
 
 interface Piece {
   use: Use;
@@ -467,7 +473,7 @@ export function* cutFloor(frame: Frame, storey: Storey, { lines, useAt, order, l
     rooms,
     walls,
     doors,
-    stairs: cores.map((c) => ({ core: c.id, up: c.to > storey.floor, down: c.from < storey.floor })),
+    stairs: allOn(frame, storey.floor).map((c) => ({ core: c.id, up: c.to > storey.floor, down: c.from < storey.floor })),
     fellBack: false,
   };
 }

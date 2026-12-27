@@ -8,7 +8,7 @@ import { type Other, OTHERS, SHOP_TRACES, TABLE_TRACES, type Trace, TRACES, WITH
 import { createRng, type Rng } from '../../core/rng.ts';
 import { copyAll, type Steps } from '../../core/steps.ts';
 import type { WalkMap } from '../city/walk.ts';
-import { coresOn } from './cut.ts';
+import { allOn } from './cut.ts';
 import { Fit, type Origin, type Placed, quadOf, type Snapshot } from './fit.ts';
 import { reachSteps, walkAround, walkSteps, writeThings } from './floorWalk.ts';
 import { isWell } from './cores.ts';
@@ -329,7 +329,7 @@ class RoomJob {
     this.boarded = frame.metro !== null || frame.cores.some(isWell);
     this.tall = frame.storeys.find((s) => s.floor === plan.floor)?.height ?? 3;
     this.part = part;
-    this.fit = new Fit(plan, room, map, coresOn(frame, plan.floor), glass, this.tall, { part, leaves, ...(frame.metro?.floor === plan.floor ? { keep: edgesOf(frame.metro) } : {}), ...(firmOfRoom(role) ? { near: { pieces: DESKS, metres: DESK_LIGHT } } : {}) });
+    this.fit = new Fit(plan, room, map, allOn(frame, plan.floor), glass, this.tall, { part, leaves, ...(frame.metro?.floor === plan.floor ? { keep: edgesOf(frame.metro) } : {}), ...(firmOfRoom(role) ? { near: { pieces: DESKS, metres: DESK_LIGHT } } : {}) });
     this.area = this.fit.area;
     this.laid = new Set(laid);
     const traces = (TRACES[role] ?? (trade !== role ? [] : WITH_TABLES.has(role) ? TABLE_TRACES : SHOP_TRACES)).filter((t) => !t.who || people.habits === null || t.who.includes(people.who)).filter((t) => !t.worn || people.wear > 0.3);
