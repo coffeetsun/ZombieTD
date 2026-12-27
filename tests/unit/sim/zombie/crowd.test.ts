@@ -59,8 +59,8 @@ test('there are as many of them as were counted', () => {
 });
 
 test('a run is heard by those within reach, and behind a wall by those half as near', () => {
-  // On this side of the house 13 m off, behind it 11 m and 6 m off, and one on this side further than it carries.
-  const scene = yard([strayAt(0, at(13, 4), 1, 0), strayAt(1, at(0, -8.5), 0, -1), strayAt(2, at(-3, -7.4), 0, -1), strayAt(3, at(17.5, 4), 1, 0)], at(0, 2.5));
+  // On this side of the house 8 m off, behind it 12 m and 11 m off, and one on this side further than it carries.
+  const scene = yard([strayAt(0, at(8, 4), 1, 0), strayAt(1, at(0, -8.5), 0, -1), strayAt(2, at(-3, -7.4), 0, -1), strayAt(3, at(10.5, 4), 1, 0)], at(0, 2.5));
   scene.crowd.noise('run', at(0, 4), true);
   const state = (n: number): string | undefined => scene.crowd.bodies.find((b) => b.origin.nth === n)?.state;
   expect(state(0)).toBe('drawn');
@@ -68,13 +68,13 @@ test('a run is heard by those within reach, and behind a wall by those half as n
   expect(state(3)).toBe('still');
   const inner = yard([strayAt(2, at(0, -7), 0, -1)], at(0, 2.5));
   inner.crowd.noise('run', at(0, 0.4), true);
-  // Seven and a half metres is as far as it carries through a wall.
-  expect(inner.crowd.bodies[0]?.state).toBe('drawn');
+  // Four and a half metres is as far as it carries through a wall: not through the whole house.
+  expect(inner.crowd.bodies[0]?.state).toBe('still');
 });
 
 test('who runs is heard and who creeps is not', () => {
   for (const [speed, crouched, state] of [[3.6, false, 'drawn'], [0.7, true, 'still']] as const) {
-    const scene = yard([strayAt(0, at(10, 20), 1, 0)]);
+    const scene = yard([strayAt(0, at(8, 20), 1, 0)]);
     scene.person = { ...scene.person, speed, crouched };
     scene.play(1);
     expect(scene.crowd.bodies[0]?.state).toBe(state);
