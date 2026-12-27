@@ -353,6 +353,8 @@ export async function openWorld(
   };
   /** What a fight does to them, to what they hold, and to who hears it. */
   const suffers = (one: Told): void => {
+    const w = weaponOf(gripped()?.id ?? null);
+    worldSound.onFight(one, w.skill, w.loud);
     if (one.what === 'breath') living.spends(one.by * living.effect().breath);
     else if (one.what === 'hurt') living.hurts(one.by);
     else if (one.what === 'learns') living.learn(one.skill, one.finishes);
@@ -584,6 +586,7 @@ export async function openWorld(
     if (things.search() && rummage <= 0) {
       rummage = RUMMAGES;
       outbreak.noise('search', walk.at());
+      worldSound.onHand('hand-rummage');
     }
     // Whoever steers has changed their mind.
     if (way.dx !== 0 || way.dz !== 0) outbreak.doorways.want(null);
@@ -635,6 +638,14 @@ export async function openWorld(
         seated: posture !== null,
         riding: riding !== null,
         bodies: speed === 1 && outbreak.begun() ? outbreak.crowd?.bodies : undefined,
+        doing: speed === 1 ? (living.doing()?.what ?? null) : null,
+        lampOn: living.here().lamp,
+        torchOn: isLit,
+        stamina: living.body.stamina,
+        winded: living.body.winded,
+        health: living.body.health,
+        held: (outbreak.crowd?.holding.length ?? 0) > 0,
+        asleep: living.sleeping() !== null,
       });
     }
   };
@@ -1025,10 +1036,17 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   function tellNews(news: News): void {
     if (news.say === 'held') shutThings();
     if (news.say === 'hurt' && !news.turned) edge.struck();
+    if (news.say === 'woke') deps.sound?.playNow('ui-wake');
+    else if (news.say === 'broke') deps.sound?.playNow('weapon-break');
+    else if (news.say === 'winded') deps.sound?.playNow('breath-pant');
+    else if (news.say === 'power-off' || news.say === 'power-cut') deps.sound?.playNow('power-down');
+    else if (news.say === 'power-back') deps.sound?.playNow('power-up');
     const text = newsText(news);
     if (text) notify(text);
   }
   async function dies(of: Death): Promise<void> {
+    deps.sound?.silenceBeds();
+    deps.sound?.playNow('ui-death');
     shutThings();
     shutBody();
     const at = asItIs();
@@ -1171,6 +1189,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   /** Closes what is open, or shows what they carry. */
   const toggleBag = (): void => {
     const was = panel !== null;
+    deps.sound?.playNow('bag-zip', 1, was ? 0.92 : 1.06);
     shutThings();
     if (was) return;
     // One stands still to look into a bag: whoever was on their way anywhere stops.

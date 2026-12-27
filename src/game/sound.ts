@@ -1,5 +1,7 @@
 import type { HoldKind } from '../content/holds.ts';
 import { HEAR_FAR, type SoundId } from '../content/sounds.ts';
+import type { WeaponSkill } from '../content/weapons.ts';
+import type { NoiseKind } from '../content/zombies.ts';
 import { contains } from '../core/poly.ts';
 import { type Listener, type SoundEngine } from '../render/sound/index.ts';
 import { isEscalator, isStraight } from '../sim/building/cores.ts';
@@ -7,6 +9,7 @@ import type { HungDoor } from '../sim/building/shutting.ts';
 import { isOnPlatform } from '../sim/city/boarding.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import { indexAt, type WalkMap } from '../sim/city/walk.ts';
+import type { Told } from '../sim/fight/fight.ts';
 import type { PlaceFile } from '../sim/place/shape.ts';
 import type { Body } from '../sim/zombie/body.ts';
 import type { Happening } from '../sim/zombie/crowd.ts';
@@ -24,6 +27,7 @@ const CREEP_RATE = 4.5;
 const RUNNING = 2.5;
 const CREEP_CELLS = 4;
 const CROWD_SCAN_EVERY = 0.45;
+const HAND_REPEAT = 0.85;
 
 const CARPET_USES = new Set(['bedroom', 'office', 'hotel-room', 'suite', 'library', 'theatre', 'mosque', 'meeting', 'lounge', 'living']);
 const TILE_USES = new Set(['bathroom', 'kitchen', 'toilet', 'lobby', 'corridor', 'hall', 'ward', 'shop', 'market', 'balcony', 'void', 'pool', 'station', 'mall']);
@@ -51,6 +55,16 @@ export function doorSound(kind: HoldKind, open: boolean): SoundId {
   if (kind === 'steel' || kind === 'bars') return open ? 'door-metal-open' : 'door-metal-shut';
   if (kind === 'inner-glass' || kind === 'shop') return open ? 'door-glass-open' : 'door-glass-shut';
   return open ? 'door-wood-open' : 'door-wood-shut';
+}
+
+/** Maps a `Living.doing().what` action to its quiet close hand sound. */
+export function doingSound(what: string): SoundId | null {
+  if (what === 'eat' || what === 'pill') return 'hand-eat';
+  if (what === 'drink') return 'hand-drink';
+  if (what === 'fill') return 'hand-pour';
+  if (what === 'cook' || what === 'boil') return 'hand-stove';
+  if (what === 'clean' || what === 'bind' || what === 'sew' || what === 'splint') return 'hand-bandage';
+  return null;
 }
 
 /** Determines the footstep sound id for what is underfoot at `spot`. */
@@ -86,26 +100,37 @@ export function surfaceSound(spot: Spot, place: PlaceFile, map: WalkMap, insides
   return 'step-pavement';
 }
 
+export interface WorldSoundState {
+  spot: Spot;
+  speed: number;
+  crouched: boolean;
+  yaw: number;
+  seated: boolean;
+  riding: boolean;
+  bodies?: readonly Body[] | undefined;
+  doing?: string | null | undefined;
+  lampOn?: boolean | undefined;
+  torchOn?: boolean | undefined;
+  stamina?: number | undefined;
+  winded?: boolean | undefined;
+  health?: number | undefined;
+  held?: boolean | undefined;
+  asleep?: boolean | undefined;
+}
+
 export interface WorldSound {
-  /** Updates listener, footsteps, nearby turned cadence, and flushes queued sounds for one frame. */
-  step(
-    dt: number,
-    state: {
-      spot: Spot;
-      speed: number;
-      crouched: boolean;
-      yaw: number;
-      seated: boolean;
-      riding: boolean;
-      bodies?: readonly Body[] | undefined;
-    },
-  ): void;
+  /** Updates listener, footsteps, nearby turned cadence, hands, body beds, and flushes queued sounds. */
+  step(dt: number, state: WorldSoundState): void;
   /** Called when a door is opened or pushed shut. */
   onDoor(door: HungDoor, open: boolean, at: Spot): void;
   /** Called when a lift ride starts or arrives. */
   onLift(what: 'start' | 'arrive', at: Spot): void;
   /** Called with `outbreak.happened()` after each normal-speed step. */
   onHappened(list: readonly Happening[], playerSpot: Spot): void;
+  /** Called with each `Fight` `Told` event. */
+  onFight(one: Told, weaponSkill: WeaponSkill, weaponLoud: NoiseKind): void;
+  /** Called for quiet close hand sounds like rummaging. */
+  onHand(id: SoundId): void;
 }
 
 export function createWorldSound(audio: SoundEngine | undefined, place: PlaceFile, map: WalkMap, insides: Insides): WorldSound {
@@ -114,6 +139,10 @@ export function createWorldSound(audio: SoundEngine | undefined, place: PlaceFil
   let nextScan = 0;
   let lastCell = -1;
   let stepToggle = false;
+  let lastDoing: string | null = null;
+  let handTimer = 0;
+  let prevLamp: boolean | null = null;
+  let prevTorch: boolean | null = null;
   const timers = new WeakMap<Body, { groan: number; step: number }>();
 
   /** Reusable listener object to avoid per-frame allocations. */
@@ -154,13 +183,43 @@ export function createWorldSound(audio: SoundEngine | undefined, place: PlaceFil
   };
 
   return {
-    step(dt, { spot, speed, crouched, yaw, seated, riding, bodies }) {
+    step(dt, { spot, speed, crouched, yaw, seated, riding, bodies, doing = null, lampOn, torchOn, stamina = 1, winded = false, health = 1, held = false, asleep = false }) {
       if (!audio) return;
       listener.x = spot.x;
       listener.z = spot.z;
       listener.floor = spot.inside ? spot.inside.floor : null;
       listener.building = spot.inside ? spot.inside.building : null;
       listener.yaw = yaw;
+
+      // Lamp and torch switch clicks.
+      if (lampOn !== undefined) {
+        if (prevLamp !== null && prevLamp !== lampOn && spot.inside) audio.queue({ id: 'switch-click', pitch: lampOn ? 1.06 : 0.92 });
+        prevLamp = lampOn;
+      }
+      if (torchOn !== undefined) {
+        if (prevTorch !== null && prevTorch !== torchOn) audio.queue({ id: 'switch-click', pitch: torchOn ? 1.12 : 0.95 });
+        prevTorch = torchOn;
+      }
+
+      // Quiet close hand sounds while eating, drinking, pouring, cooking, bandaging.
+      if (doing !== lastDoing) {
+        lastDoing = doing;
+        handTimer = 0;
+      }
+      if (dt > 0 && doing) {
+        handTimer -= dt;
+        if (handTimer <= 0) {
+          const sid = doingSound(doing);
+          if (sid) audio.queue({ id: sid });
+          handTimer = HAND_REPEAT;
+        }
+      }
+
+      // Body beds: out of breath after running; heartbeat when held or badly hurt.
+      const breathGain = asleep ? 0 : winded ? 0.22 : stamina < 0.35 ? ((0.35 - stamina) / 0.35) * 0.18 : 0;
+      const heartGain = held ? 0.30 : !asleep && health < 0.45 ? ((0.45 - health) / 0.45) * 0.24 : 0;
+      audio.setBed('breath', breathGain);
+      audio.setBed('heartbeat', heartGain);
 
       if (dt > 0 && speed >= 0.05 && !seated && !riding) {
         walkClock += dt;
@@ -257,6 +316,28 @@ export function createWorldSound(audio: SoundEngine | undefined, place: PlaceFil
         else if (h.what === 'lurch' || h.what === 'grabbed') queueAt('turned-lurch', h.at, playerSpot, playerRoom, pitch);
         else if (h.what === 'fell' || h.what === 'died') queueAt('body-fall', h.at, playerSpot, playerRoom, 0.9 + (pitch - 0.84) * 0.4);
       }
+    },
+    onFight(one, weaponSkill, weaponLoud) {
+      if (!audio) return;
+      if (one.what === 'swings') {
+        const id: SoundId = one.how === 'shove' ? 'shove' : one.how === 'kick' ? 'kick' : one.blow.weapon.both || one.takes >= 1.35 ? 'swing-heavy' : 'swing-light';
+        audio.queue({ id });
+      } else if (one.what === 'lands') {
+        const id: SoundId = one.how === 'shove' ? 'hit-shove' : one.how === 'kick' ? 'hit-kick' : weaponLoud === 'clang' ? 'hit-clang' : weaponSkill === 'blade' ? 'hit-blade' : 'hit-blunt';
+        audio.queue({ id });
+      } else if (one.what === 'held') {
+        audio.queue({ id: 'held-grab' });
+      } else if (one.what === 'freed') {
+        audio.queue({ id: 'held-free' });
+      } else if (one.what === 'noise' && one.kind === 'struggle') {
+        audio.queue({ id: 'struggle' });
+      } else if (one.what === 'wound') {
+        audio.queue({ id: one.wound.kind === 'bite' ? 'wound-bite' : 'wound-hit' });
+      }
+    },
+    onHand(id) {
+      if (!audio) return;
+      audio.queue({ id });
     },
   };
 }

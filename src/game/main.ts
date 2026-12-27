@@ -355,7 +355,13 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
     stage.start();
   }
   const audio = createSoundEngine();
-  if (!shot) audio.attach(window);
+  if (!shot) {
+    audio.attach(window);
+    ui.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement | null)?.closest?.('button');
+      if (btn && !btn.disabled) audio.playNow('ui-tick');
+    });
+  }
   if (shot?.ui !== false && !shot?.place) {
     const store = await openSaves();
     const holds = createHolds();
