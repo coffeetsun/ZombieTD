@@ -205,7 +205,7 @@ test('of those at a station one sees who is on the platform and at the head of i
   for (const list of [spread.turned, spread.bitten]) list.fill(0);
   const insides = createInsides(station, own.map, own.doors, 1);
   const strays = [onStair, platform(well, 9), hall(well, 6)].map((at, n) => strayAt(n, at));
-  const kept = { began: 540, strays, shifts: new Map(), doors: {}, homes: {}, waiting: {}, dead: NOBODY_DEAD };
+  const kept = { rule: 2 as const, began: 540, strays, shifts: new Map(), doors: {}, homes: {}, waiting: {}, dead: NOBODY_DEAD };
   const outbreak = createOutbreak({ spread, homes: new KnownHomes(), insides, outside: own.map, props: own.props, seed: 1, kept, air: () => ({ night: 0, rain: 0 }), look: defaultLook, now: () => 0 });
   const seen = (at: Spot, floor: number | null): string[] => {
     insides.settle(at);

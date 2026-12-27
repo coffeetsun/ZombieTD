@@ -15,7 +15,7 @@ import { NOBODY_DEAD } from '../sim/outbreak/dead.ts';
 import type { KnownHomes } from '../sim/outbreak/homes.ts';
 import type { Remembered } from '../sim/outbreak/kept.ts';
 import { brokenPanes, isOnGlass, leftInStreet, leftOn, shardsAt } from '../sim/outbreak/aftermath.ts';
-import { beginSteps, beginsAt, type Spread, spreadTo } from '../sim/outbreak/spread.ts';
+import { beginSteps, beginsAt, SPREAD_RULE, type Spread, type SpreadRule, spreadTo } from '../sim/outbreak/spread.ts';
 import { storiesOf } from '../sim/outbreak/story.ts';
 import type { Look } from '../sim/person/look.ts';
 import type { PlaceFile } from '../sim/place/shape.ts';
@@ -34,8 +34,8 @@ import { lookFor } from '../sim/person/crowd.ts';
 export const minutesOf = ({ day, minute }: Clock): number => (day - 1) * 1440 + minute;
 
 /** The outbreak as it stands at an hour, worked out in steps: a new game and one that is opened again do the same. */
-export function* outbreakSteps(place: PlaceFile, seed: number, clock: Clock, began = beginsAt(seed)): Steps<Spread> {
-  const spread = yield* beginSteps(place, seed, began);
+export function* outbreakSteps(place: PlaceFile, seed: number, clock: Clock, began = beginsAt(seed), rule: SpreadRule = SPREAD_RULE): Steps<Spread> {
+  const spread = yield* beginSteps(place, seed, began, rule);
   yield* spreadTo(spread, minutesOf(clock));
   return spread;
 }
@@ -310,7 +310,7 @@ export function createOutbreak({ spread, homes, insides, outside, props, seed, k
     light(at) {
       if (begun) crowd?.light(at);
     },
-    kept: () => ({ began: spread?.began ?? 0, strays: begun && crowd ? crowd.kept() : (kept?.strays ?? []), shifts: crowd?.shifts ?? new Map(), doors: doors.kept(), homes: homes.kept(), waiting: begun && crowd ? crowd.waiting() : (kept?.waiting ?? {}), dead: crowd?.dead.kept() ?? kept?.dead ?? NOBODY_DEAD }),
+    kept: () => ({ rule: spread?.rule ?? kept?.rule ?? SPREAD_RULE, began: spread?.began ?? 0, strays: begun && crowd ? crowd.kept() : (kept?.strays ?? []), shifts: crowd?.shifts ?? new Map(), doors: doors.kept(), homes: homes.kept(), waiting: begun && crowd ? crowd.waiting() : (kept?.waiting ?? {}), dead: crowd?.dead.kept() ?? kept?.dead ?? NOBODY_DEAD }),
   };
 }
 

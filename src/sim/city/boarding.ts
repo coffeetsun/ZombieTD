@@ -81,6 +81,9 @@ const known = new WeakMap<PlaceFile, Boarding>();
 /** What `boardSteps` found out. Whoever asks before a walk map was made gets nothing. */
 export const boardingOf = (place: PlaceFile): Boarding => known.get(place) ?? NOTHING;
 
+/** Whether the walk map of a place was made, so that it is known which of its platforms and trains there are. */
+export const isBoarded = (place: PlaceFile): boolean => place.formatVersion < 4 || known.has(place);
+
 /** Finds the ways onto all platforms and puts them on the walk map, which is finished but for this. */
 export function* boardSteps(map: WalkMap, place: PlaceFile): Steps<void> {
   if (place.formatVersion < 4) return;

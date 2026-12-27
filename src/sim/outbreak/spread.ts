@@ -1,10 +1,10 @@
 import {
-  AT_HOME_RULES, BEGINS_AT, COMES_HOME, CROWD, CROWDED, DAILY, DIES, FIRST, NEWS, ON_THE_WAY, PACKED, PULL, RATES, SPREAD_IN, STARTS, STEPS_OF, STREET, TURNS_IN,
+  AT_HOME_RULES, BEGINS_AT, COMES_HOME, CROWD, CROWDED, DAILY, DIES, FIRST, NEWS, ON_THE_WAY, PACKED, PULL, RATES, SPREAD_IN, STARTS, STEPS_OF, STREET, TRAIN, TURNS_IN, type KindRates,
 } from '../../content/outbreak.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
 import { partOf, runAll, type Steps } from '../../core/steps.ts';
 import type { PlaceFile } from '../place/shape.ts';
-import { type Census, censusSteps } from './census.ts';
+import { type Aboard, aboardOf, type Census, censusSteps } from './census.ts';
 import { passersOn, type Streets, streetSteps } from './streets.ts';
 
 /**
@@ -21,7 +21,7 @@ export interface Counts {
   children: Int32Array;
   bitten: Int32Array;
   turned: Int32Array;
-  /** Of each: how many went away from here, and how many died here. */
+  /** Of each: how many went away from here, and how many died here. Trains come behind the stretches, by the second way. */
   left: Int32Array;
   died: Int32Array;
   /** Of a building the homes that hold or held somebody who turned there, and of a stretch of street how many were bitten on it. */
@@ -30,11 +30,13 @@ export interface Counts {
 
 export interface Spread extends Counts {
   /** The version of the rule and its tables that a save was begun with. */
-  readonly rule: number;
+  readonly rule: SpreadRule;
   readonly seed: number;
   readonly place: PlaceFile;
   readonly census: Census;
   readonly streets: Streets;
+  /** The trains that stood at platforms, whose people are counted. None by the first way. */
+  readonly trains: readonly Aboard[];
   /** The minute of the first day at which it begins, and the buildings it begins in. */
   readonly began: number;
   readonly starts: readonly number[];
@@ -51,8 +53,13 @@ export interface Spread extends Counts {
   nearby: number;
 }
 
-/** A change that games already begun would notice means a new number, and the old way has to stay for them. */
-export const SPREAD_RULE = 1;
+/**
+ * A change that games already begun would notice means a new number, and the old way has to stay for them. By the first
+ * nobody is in a train; the second counts who was, and moves them like the people of a building.
+ */
+export const SPREAD_RULES = [1, 2] as const;
+export type SpreadRule = (typeof SPREAD_RULES)[number];
+export const SPREAD_RULE: SpreadRule = 2;
 
 /** When it begins with this seed, as a minute of the first day. */
 export const beginsAt = (seed: number): number => createRng(seed).fork('outbreak', 'begins').int(...BEGINS_AT);
@@ -87,20 +94,27 @@ function startsOf(place: PlaceFile, { lots }: Census, luck: Rng): number[] {
 }
 
 /** Everybody where they are at the minute it begins. `began` is that minute, when a game says another than its seed. */
-export function* beginSteps(place: PlaceFile, seed: number, began = beginsAt(seed)): Steps<Spread> {
+export function* beginSteps(place: PlaceFile, seed: number, began = beginsAt(seed), rule: SpreadRule = SPREAD_RULE): Steps<Spread> {
   const now = { done: 0, total: 1 };
   const census = yield* partOf(censusSteps(place, seed, began), now);
   const streets = yield* partOf(streetSteps(place), now);
-  const [houses, all] = [place.buildings.length, place.buildings.length + streets.stretches.length];
+  const trains = rule >= 2 ? aboardOf(place, seed, began, streets) : [];
+  const [houses, stretches] = [place.buildings.length, streets.stretches.length];
+  const all = houses + stretches + trains.length;
   const luck = createRng(seed).fork('outbreak');
   const list = (): Int32Array => new Int32Array(all);
   const spread: Spread = {
-    rule: SPREAD_RULE, seed, place, census, streets, began, starts: startsOf(place, census, luck.fork('starts')), minute: began, step: 0,
+    rule, seed, place, census, streets, trains, began, starts: startsOf(place, census, luck.fork('starts')), minute: began, step: 0,
     living: list(), children: list(), bitten: list(), turned: list(), left: list(), died: list(), hit: list(),
     gone: census.away.grown + census.away.children, dead: 0, outside: Math.round(census.away.grown * COMES_HOME.share), nearby: census.nearby,
   };
   for (const [i, lot] of census.lots.entries()) [spread.living[i], spread.children[i]] = [lot.grown, lot.children];
   for (const [i, n] of passersOn(streets, census, seed).entries()) spread.living[houses + i] = n;
+  for (const [i, t] of trains.entries()) {
+    const own = luck.fork('on train', t.train.id);
+    const bitten = own.next() < TRAIN.bitten.often ? Math.min(t.people, own.int(1, TRAIN.bitten.most)) : 0;
+    [spread.living[houses + stretches + i], spread.bitten[houses + stretches + i]] = [t.people - bitten, bitten];
+  }
   const first = luck.fork('first');
   for (const i of spread.starts) {
     const there = spread.living[i] as number;
@@ -171,6 +185,8 @@ class Mover {
   private readonly busy: number[] = [];
   /** For drawing a home to come back to: how many live in all of them up to this one. */
   private readonly upTo: number[] = [];
+  /** The first of the trains in the lists. */
+  private readonly trains: number;
   /** Of each stretch how much each of its buildings draws them in, and how much a street with such buildings keeps them. */
   private readonly draws: number[][];
   private readonly keeps: number[];
@@ -178,6 +194,7 @@ class Mover {
   constructor(s: Spread) {
     this.s = s;
     this.houses = s.place.buildings.length;
+    this.trains = this.houses + s.streets.stretches.length;
     let sum = 0;
     for (const lot of s.census.lots) {
       if (lot.homes > 0) {
@@ -192,8 +209,8 @@ class Mover {
     this.keeps = this.draws.map((own) => 1 + Math.min(PULL.most, own.reduce((a, b) => a + b, 0) * PULL.each));
   }
 
-  private rates(i: number) {
-    return RATES[this.s.place.buildings[i]?.kind ?? 'misc'];
+  private rates(i: number): KindRates {
+    return i >= this.trains ? TRAIN : RATES[this.s.place.buildings[i]?.kind ?? 'misc'];
   }
 
   step(hours: number, since: number): void {
@@ -206,6 +223,12 @@ class Mover {
       this.homeward(hours);
     }
     this.about(hours, since);
+    if (this.s.trains.length === 0) return;
+    // Trains have luck of their own: whether one stands somewhere changes nothing for a house at the other end of the place.
+    this.luck = createRng(this.s.seed).fork('outbreak', 'trains', this.s.step);
+    const aboard = this.s.trains.map((_, i) => this.trains + i);
+    if (since < SPREAD_IN) this.inside(aboard, hours, since);
+    this.getOut(aboard, hours, since);
   }
 
   /** How dangerous a way over this stretch is. */
@@ -216,7 +239,7 @@ class Mover {
   }
 
   private streetOf(building: number): number {
-    const own = this.s.streets.beside[building] ?? [];
+    const own = (building >= this.trains ? this.s.trains[building - this.trains]?.beside : this.s.streets.beside[building]) ?? [];
     return own.length === 0 ? -1 : (own[Math.floor(this.luck.next() * own.length)] as number);
   }
 
@@ -308,13 +331,18 @@ class Mover {
 
   /** Shops, offices, stations: they bite, and people get out as well as they can. */
   private inHouses(hours: number, since: number): void {
-    const { s, luck } = this;
-    const heard = Math.min(1, since / NEWS.hours) * NEWS.share;
+    const { s } = this;
     let out = 0;
     for (const i of this.busy) out += s.living[i] as number;
-    for (let i = this.houses; i < s.living.length; i++) out += s.living[i] as number;
+    for (let i = this.houses; i < this.trains; i++) out += s.living[i] as number;
     this.localShare = out > 0 ? Math.min(1, s.nearby / out) : 0;
-    for (const i of this.busy) {
+    this.inside(this.busy, hours, since);
+  }
+
+  private inside(list: readonly number[], hours: number, since: number): void {
+    const { s, luck } = this;
+    const heard = Math.min(1, since / NEWS.hours) * NEWS.share;
+    for (const i of list) {
       const { bites, flees } = this.rates(i);
       const [living, children] = [s.living[i] as number, s.children[i] as number];
       if (living + children + (s.bitten[i] as number) + (s.turned[i] as number) === 0) continue;
@@ -379,7 +407,7 @@ class Mover {
   private onStreets(hours: number, since: number): void {
     const { s, luck } = this;
     const heard = Math.min(1, since / NEWS.hours);
-    for (let i = this.houses; i < s.living.length; i++) {
+    for (let i = this.houses; i < this.trains; i++) {
       if ((s.living[i] as number) + (s.bitten[i] as number) === 0) continue;
       this.turnThose(i, hours);
       this.bite(i, STREET.bites, hours);
@@ -399,13 +427,16 @@ class Mover {
     for (let k = 0; k < come; k++) this.goHome(COMES_HOME.bitten, -1);
   }
 
-  /** The turned go about: out of buildings, along streets, into others. */
-  private about(hours: number, since: number): void {
+  /** How day and night move them, once it has spread. */
+  private dayOf(since: number): { leaks: number; enters: number; moves: number } {
+    return since < SPREAD_IN ? { leaks: 1, enters: 1, moves: 1 } : isNight(this.s.minute) ? DAILY.night : DAILY.day;
+  }
+
+  /** Those who find a way out into the street. */
+  private getOut(list: readonly number[], hours: number, since: number): void {
     const { s, luck } = this;
-    const { stretches } = s.streets;
-    const later = since >= SPREAD_IN;
-    const day = !later ? { leaks: 1, enters: 1, moves: 1 } : isNight(s.minute) ? DAILY.night : DAILY.day;
-    for (const list of [this.busy, this.homes]) for (const i of list) {
+    const day = this.dayOf(since);
+    for (const i of list) {
       const turned = s.turned[i] as number;
       if (turned === 0) continue;
       const out = some(luck, turned, within(this.rates(i).leaks * day.leaks, hours));
@@ -416,6 +447,14 @@ class Mover {
         s.turned[this.houses + street] = (s.turned[this.houses + street] as number) + 1;
       }
     }
+  }
+
+  /** The turned go about: out of buildings, along streets, into others. */
+  private about(hours: number, since: number): void {
+    const { s, luck } = this;
+    const { stretches } = s.streets;
+    const day = this.dayOf(since);
+    for (const list of [this.busy, this.homes]) this.getOut(list, hours, since);
     // They follow whoever runs, and later only drift. By turns from either end, so that no side of the place is first.
     const count = stretches.length;
     for (let n = 0; n < count; n++) {

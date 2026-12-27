@@ -38,7 +38,7 @@ test('forty that are put down in a street are forty fewer there after leaving an
   // Nobody else is missing: the same as were there before, less those.
   expect(crowd.bodies.map(nameOf).sort()).toEqual(others);
 
-  const kept = packOutbreak({ began: 0, strays: crowd.kept(), shifts: crowd.shifts, homes: {}, waiting: crowd.waiting(), dead: crowd.dead.kept() });
+  const kept = packOutbreak({ rule: 2, began: 0, strays: crowd.kept(), shifts: crowd.shifts, homes: {}, waiting: crowd.waiting(), dead: crowd.dead.kept() });
   const { strays, dead } = unpackOutbreak(copy(kept), {});
   const again = sceneIn(PLACE, HERE, { empty: true, before: full(30), kept: { strays, dead } });
   expect(again.crowd.dead.lying.map((d) => [nameOf(d), Math.round(d.at.x * 100), Math.round(d.at.z * 100)])).toEqual(fell);
@@ -84,7 +84,7 @@ describe('how many lie there', () => {
   test('two hundred of them cost a save little', () => {
     const dead = new Dead();
     for (let n = 0; n < 200; n++) dead.add({ ...fallen(n, n * 0.37), who: { id: `s12,-7/${n}`, wardrobe: 'street', old: false }, origin: { from: 's12,-7', nth: n } }, HERE);
-    const size = JSON.stringify(packOutbreak({ began: 0, strays: [], shifts: new Map(), homes: {}, waiting: {}, dead: dead.kept() })).length;
+    const size = JSON.stringify(packOutbreak({ rule: 2, began: 0, strays: [], shifts: new Map(), homes: {}, waiting: {}, dead: dead.kept() })).length;
     console.log(`two hundred dead: ${(size / 1000).toFixed(1)} KB`);
     expect(size).toBeLessThan(16_000);
   });

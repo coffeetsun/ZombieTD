@@ -2,6 +2,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 import { runAll } from '../src/core/steps.ts';
 import { beginSteps, spreadUntil } from '../src/sim/outbreak/spread.ts';
+import { CAR } from '../src/content/trains.ts';
+import { propsAndMap } from '../src/sim/city/props.ts';
+import { inCar } from '../src/sim/city/trains.ts';
 import { SQUARE } from '../src/sim/outbreak/streets.ts';
 import type { Landmark } from '../tests/helpers/landmarks.ts';
 import { placeOf } from '../tests/helpers/places.ts';
@@ -23,6 +26,8 @@ const browser = await chromium.launch();
 mkdirSync(folder, { recursive: true });
 for (const name of names.split(',') as Landmark[]) {
   const place = placeOf(name, seed);
+  // Where trains stand is known once this was made.
+  propsAndMap(place, seed);
   const spread = runAll(beginSteps(place, seed));
   const houses = place.buildings.length;
   const floors = spread.census.lots.map((l) => l.floors.reduce((sum, f) => sum + f.area, 1));
@@ -36,6 +41,11 @@ for (const name of names.split(',') as Landmark[]) {
       parts.push(`<rect x="${s.col * SQUARE + 1}" y="${s.row * SQUARE + 1}" width="${SQUARE - 2}" height="${SQUARE - 2}" fill="${n === 0 ? STREET : colour(n, s.area)}"/>`);
     }
     for (const [i, b] of place.buildings.entries()) parts.push(`<path d="${path(b.rings)}" fill="${colour(spread.turned[i] as number, floors[i] as number)}" stroke="${GROUND}" stroke-width="1"/>`);
+    for (const [i, { train }] of spread.trains.entries()) {
+      const n = spread.turned[houses + spread.streets.stretches.length + i] as number;
+      const box = (c: (typeof train.cars)[number]): number[] => ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).flatMap(([u, v]) => inCar(c, (u * CAR.long) / 2, v * CAR.half));
+      parts.push(`<path d="${path(train.cars.map(box))}" fill="${colour(n, train.cars.length * CAR.long * CAR.half * 2)}" stroke="${QUIET}" stroke-width="0.6"/>`);
+    }
     for (const i of spread.starts) parts.push(`<path d="${path(place.buildings[i]?.rings ?? [])}" fill="none" stroke="${INK}" stroke-width="${place.radius / 130}"/>`);
     const sum = (from: number, to: number): number => spread.turned.slice(from, to).reduce((a, b) => a + b, 0);
     const homes = place.buildings.flatMap((b, i) => (b.kind === 'flats' || b.kind === 'house' ? [i] : [])).reduce((n, i) => n + (spread.turned[i] as number), 0);

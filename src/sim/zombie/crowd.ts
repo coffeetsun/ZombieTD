@@ -12,10 +12,11 @@ import type { FloorPlan } from '../building/plan.ts';
 import { climb } from '../building/route.ts';
 import { closedBy, type DoorStates, type HungDoor, shutOn, type Stories } from '../building/shutting.ts';
 import { heightAt, type Spot } from '../city/levels.ts';
+import { carAt, type Train } from '../city/trains.ts';
 import { indexAt, isFree, type WalkMap } from '../city/walk.ts';
 import type { Hit } from '../fight/blow.ts';
 import { Dead, type KeptDead } from '../outbreak/dead.ts';
-import { type Found, floorNameOf, floorsOf, inStreet, onFloor, stretchName } from '../outbreak/gather.ts';
+import { BELOW_GROUND, type Found, floorNameOf, floorsOf, inStreet, inTrain, onFloor, stretchName, trainName } from '../outbreak/gather.ts';
 import { homeAt, type KnownHomes, livedOn } from '../outbreak/homes.ts';
 import type { Spread } from '../outbreak/spread.ts';
 import { lookFor } from '../person/crowd.ts';
@@ -422,6 +423,14 @@ export class Crowd {
       const name = floorNameOf(frame.id, floor);
       wants.push({ name, far: 0, count: floorsOf(spread, building, spread.turned[building] as number).get(floor) ?? 0, map, list: (n) => onFloor(spread, plan, frame, n, map) });
     }
+    // Those of trains: in the open like in a street, and below ground when its platform is there.
+    for (const [i, { train }] of spread.trains.entries()) {
+      const far = Math.min(...train.cars.map(away));
+      const map = train.building === null ? ways.outside : this.floors.get(whereIs(train.building, BELOW_GROUND))?.map;
+      if (!map || far > NEAR.within) continue;
+      const name = trainName(train);
+      wants.push({ name, far: train.building === null ? far : 0, count: this.count(houses + spread.streets.stretches.length + i, name), map, list: (n) => inTrain(spread, train, n, map) });
+    }
     wants.sort((a, b) => a.far - b.far);
     const counts = new Map(wants.map((w) => [w.name, w.count]));
     for (const b of this.bodies) {
@@ -476,7 +485,7 @@ export class Crowd {
           continue;
         }
         // Furniture may have come to that spot since, or another of them.
-        if (!isFree(want.map, own.at.x, own.at.z, BODY.round) || this.bodies.some((o) => whereOf(o.at) === whereOf(own.at) && Math.hypot(o.at.x - own.at.x, o.at.z - own.at.z) < BODY.apart)) continue;
+        if (!isFree(want.map, own.at.x, own.at.z, BODY.round, own.at.level) || this.bodies.some((o) => whereOf(o.at) === whereOf(own.at) && o.at.level === own.at.level && Math.hypot(o.at.x - own.at.x, o.at.z - own.at.z) < BODY.apart)) continue;
         room--;
         this.add(own.who, { from: want.name, nth }, own.part, own.at, null);
       }
@@ -587,9 +596,18 @@ export class Crowd {
     const { spread } = this.world;
     // One that was struck is remembered, or its wounds would be gone.
     if (b.climb || b.taken > 0) return false;
+    const own = this.trainOf(b.origin.from);
+    if (own) return carAt(own, b.at.x, b.at.z) !== null && (b.at.inside?.building ?? null) === own.building;
     if (b.at.inside) return floorNameOf(spread.place.buildings[b.at.inside.building]?.id ?? '', b.at.inside.floor) === b.origin.from;
     const at = spread.streets.at(b.at.x, b.at.z);
     return at !== undefined && stretchName(spread.streets.stretches[at] as { col: number; row: number }) === b.origin.from;
+  }
+
+  private readonly aboard = new Map<string, Train>();
+  /** The train that a count is of. */
+  private trainOf(name: string): Train | undefined {
+    if (this.aboard.size === 0) for (const { train } of this.world.spread.trains) this.aboard.set(trainName(train), train);
+    return this.aboard.get(name);
   }
 
   private fold(b: Body): void {

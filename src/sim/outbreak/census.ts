@@ -1,11 +1,16 @@
-import { AT_HOME, BELOW, BELOW_ELSE, CROWDS, type Group, HOME_EACH, HOME_FROM, HOME_MEAN, type Morning, OFFICES_FROM, OUT_NEARBY, SCHOOLS, SORT_CROWDS } from '../../content/people.ts';
+import { ABOARD, AT_HOME, BELOW, BELOW_ELSE, CROWDS, type Group, HOME_EACH, HOME_FROM, HOME_MEAN, type Morning, OFFICES_FROM, OUT_NEARBY, SCHOOLS, SORT_CROWDS } from '../../content/people.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
 import type { Steps } from '../../core/steps.ts';
 import { groundUse } from '../building/ground.ts';
 import { schoolOf } from '../building/schools.ts';
 import { type Storey, storeysIn } from '../building/storeys.ts';
 import type { Building, PlaceFile } from '../place/shape.ts';
-import { sortOf } from '../place/sort.ts';
+import { metroOf } from '../building/metro.ts';
+import { boardingOf, isBoarded } from '../city/boarding.ts';
+import { regionOf } from '../../content/regions.ts';
+import { type Train, trainsAt, trainsBelow } from '../city/trains.ts';
+import { isRailway, sortOf } from '../place/sort.ts';
+import type { Streets } from './streets.ts';
 
 /**
  * Who is in every building when it begins: worked out from the building alone, before anybody has planned its floors.
@@ -126,4 +131,38 @@ export function* censusSteps(place: PlaceFile, seed: number, minute: number): St
   const pupils = total(lots.filter((l) => l.homes === 0)).children;
   const outChildren = live.children - home.children;
   return { minute, lots, nearby, away: { grown: out - nearby, children: Math.max(0, outChildren - pupils) } };
+}
+
+/** A train with everybody who was in it. */
+export interface Aboard {
+  train: Train;
+  /** All of them are grown: whoever brought a child was the first to get it out. */
+  people: number;
+  /** The stretches of street that they get out to. */
+  beside: readonly number[];
+}
+
+/** Metres from a train to the street that whoever gets off it comes out on. */
+const TO_STREET = 90;
+
+/**
+ * Who was in each train that stood at a platform at a minute of the first morning. Which trains there are is known once
+ * the walk map of the place was made: whoever asks before that would be told of none, and a game would not be the same
+ * when it is opened again.
+ */
+export function aboardOf(place: PlaceFile, seed: number, minute: number, streets: Streets): Aboard[] {
+  if (!isBoarded(place)) throw new Error('the walk map of a place comes before its outbreak: it says where trains stand');
+  const below = place.formatVersion < 4 ? [] : place.buildings.flatMap((b, building) => (isRailway(place, building) ? trainsBelow({ metro: metroOf(place, building), id: b.id, building, region: regionOf(place.centre) }) : []));
+  const rng = createRng(seed).fork('aboard');
+  return [...trainsAt(place, boardingOf(place)), ...below].map((train): Aboard => {
+    const luck = rng.fork(train.id);
+    const full = shareAt(ABOARD.car, minute) * (1 - ABOARD.spread / 2 + ABOARD.spread * luck.next());
+    // Out by the station of one below ground, and else to the streets around.
+    const own = train.building === null ? [] : (streets.beside[train.building] ?? []);
+    const { x, z } = train.cars[train.cars.length >> 1] as Train['cars'][number];
+    const near = (within: number): number[] => streets.stretches.flatMap((s, i) => (s.area > 0 && Math.min(...train.cars.map((c) => Math.hypot(s.x - c.x, s.z - c.z))) < within ? [i] : []));
+    const around = own.length > 0 ? own : near(TO_STREET);
+    const nearest = around.length > 0 ? around : streets.stretches.map((s, i) => ({ i, off: s.area > 0 ? Math.hypot(s.x - x, s.z - z) : Infinity })).sort((a, b) => a.off - b.off).slice(0, 1).map(({ i }) => i);
+    return { train, people: Math.round(full * train.cars.length), beside: nearest };
+  });
 }

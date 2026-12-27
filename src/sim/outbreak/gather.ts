@@ -5,7 +5,9 @@ import { contains } from '../../core/poly.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
 import type { Frame } from '../building/frame.ts';
 import type { FloorPlan } from '../building/plan.ts';
+import { CAR } from '../../content/trains.ts';
 import { chartOf } from '../city/chart.ts';
+import { inCar, type Train } from '../city/trains.ts';
 import type { Spot } from '../city/levels.ts';
 import { indexAt, isFree, type WalkMap } from '../city/walk.ts';
 import type { Who } from '../zombie/body.ts';
@@ -26,6 +28,7 @@ export interface Found {
 }
 
 export const stretchName = ({ col, row }: Pick<Stretch, 'col' | 'row'>): string => `s${col},${row}`;
+export const trainName = ({ id }: Pick<Train, 'id'>): string => `t${id}`;
 export const floorNameOf = (building: string, floor: number): string => `b${building}/${floor}`;
 
 /** Which floor of a building each of its turned is on: the more people were there, the more of them, and those who came in from the street are low down. */
@@ -91,6 +94,32 @@ export function inStreet(spread: Spread, stretch: number, count: number, map: Wa
     return { who: { id: `${stretchName(s)}/${n}`, wardrobe: WARDROBE_OF[part], old: own.next() < 0.14 }, part, at: { x: best.x, z: best.z, level: 0 }, home: null };
   });
 }
+
+/** Who goes by train in the morning. */
+const ABOARD: readonly Part[] = ['traveller', 'traveller', 'worker', 'worker', 'student', 'customer', 'visitor'];
+
+/** The first `count` of the turned in a train, through all of its cars. `map` is the one that it stands on. */
+export function inTrain(spread: Spread, train: Train, count: number, map: WalkMap): (Found | null)[] {
+  const luck = createRng(spread.seed).fork('in train', train.id);
+  const level = train.building === null ? 1 : 0;
+  const inside = train.building === null ? {} : { inside: { building: train.building, floor: BELOW_GROUND, stair: null } };
+  const taken: { x: number; z: number }[] = [];
+  return Array.from({ length: count }, (_, n): Found | null => {
+    const own = luck.fork(n);
+    const part = own.pick(ABOARD);
+    const old = own.next() < 0.14;
+    for (let tries = 0; tries < TRIES * 3; tries++) {
+      const car = own.pick(train.cars);
+      const [x, z] = inCar(car, (own.next() - 0.5) * CAR.long, (own.next() - 0.5) * 2 * CAR.within);
+      if (!isFree(map, x, z, 0.26, level) || taken.some((t) => Math.hypot(t.x - x, t.z - z) < APART)) continue;
+      taken.push({ x, z });
+      return { who: { id: `${trainName(train)}/${n}`, wardrobe: WARDROBE_OF[part], old }, part, at: { x, z, level, ...inside }, home: null };
+    }
+    return null;
+  });
+}
+/** The floor of a station that its trains below ground stand on. */
+export const BELOW_GROUND = -2;
 
 /** A free spot of a room, or null when there is none that others can be got to from. */
 function spotIn(plan: FloorPlan, map: WalkMap, id: number, luck: Rng, taken: readonly { x: number; z: number }[]): { x: number; z: number } | null {

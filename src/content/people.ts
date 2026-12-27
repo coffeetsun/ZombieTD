@@ -83,6 +83,9 @@ export const OFFICES_FROM = 9;
 export const BELOW: Readonly<Partial<Record<Kind, number>>> = { mall: 0.7, station: 1, supermarket: 0.6, hospital: 0.35, food: 0.4 };
 export const BELOW_ELSE = 0.04;
 
+/** In each car of a train that stood at a platform when it began, and how much fuller or emptier one is than the next. */
+export const ABOARD: { car: Morning; spread: number } = { car: [30, 21, 12, 10], spread: 0.5 };
+
 /** On the streets: square metres of street for each who walks there when nothing busy is near, and how many more there are for each hundred people in the houses along it. */
 export const PASSERS = { each: 620, perHundred: 2.6, most: 0.035 } as const;
 

@@ -8,7 +8,7 @@ import { STATES } from '../zombie/body.ts';
 import type { Stray } from '../zombie/crowd.ts';
 import type { Fallen, KeptDead } from './dead.ts';
 import type { KeptHomes } from './homes.ts';
-import { beginsAt, SPREAD_RULE } from './spread.ts';
+import { beginsAt, SPREAD_RULE, type SpreadRule } from './spread.ts';
 
 /**
  * What a save keeps of the outbreak. Who turned where follows again from the seed and the hour, so only this is kept:
@@ -39,8 +39,8 @@ const DeadSchema = z.tuple([
   SpotSchema, z.number(), z.union([z.literal(0), z.literal(1)]),
 ]);
 export const OutbreakSchema = z.object({
-  /** The version of the rule and its tables. */
-  rule: z.literal(SPREAD_RULE),
+  /** The version of the rule and its tables: 1 in saves from before there were people on trains. */
+  rule: z.union([z.literal(1), z.literal(2)]),
   /** Minutes from the first midnight. */
   began: z.number().min(0),
   strays: z.array(StraySchema),
@@ -68,6 +68,7 @@ const packSpot = ({ x, z: south, level, inside }: Spot): StoredSpot => (inside ?
 const unpackSpot = ([x, south, level, building, floor]: StoredSpot): Spot => ({ x, z: south, level, ...(building === undefined || floor === undefined ? {} : { inside: { building, floor, stair: null } }) });
 
 export interface Remembered {
+  rule: SpreadRule;
   began: number;
   strays: readonly Stray[];
   shifts: ReadonlyMap<string, number>;
@@ -77,9 +78,9 @@ export interface Remembered {
   dead: KeptDead;
 }
 
-export function packOutbreak({ began, strays, shifts, homes, waiting, dead }: Omit<Remembered, 'doors'>): StoredOutbreak {
+export function packOutbreak({ rule, began, strays, shifts, homes, waiting, dead }: Omit<Remembered, 'doors'>): StoredOutbreak {
   return {
-    rule: SPREAD_RULE,
+    rule,
     began,
     strays: strays.map((s) => [
       s.who.id, WARDROBES.indexOf(s.who.wardrobe), s.who.old ? 1 : 0, s.origin.from, s.origin.nth, s.part === null ? null : PARTS.indexOf(s.part),
@@ -103,8 +104,9 @@ function onlyStains({ lying, slain }: KeptDead): Record<string, number[]> {
   }));
 }
 
-export function unpackOutbreak({ began, strays, shifts, homes, waiting, dead, stains, slain }: StoredOutbreak, doors: KeptDoors): Remembered {
+export function unpackOutbreak({ rule, began, strays, shifts, homes, waiting, dead, stains, slain }: StoredOutbreak, doors: KeptDoors): Remembered {
   return {
+    rule,
     began,
     strays: strays.map(([id, wardrobe, old, from, nth, part, at, angle, state, after, knew, taken]): Stray => ({
       who: { id, wardrobe: WARDROBES[wardrobe] as (typeof WARDROBES)[number], old: old === 1 },

@@ -49,6 +49,11 @@ export const RATES: Readonly<Record<Kind, KindRates>> = {
   flats: rates(0, 0, 0.0015, 0.0015),
   house: rates(0, 0, 0.003, 0.0015),
 };
+/**
+ * A train at a platform: they stand close, and get out as soon as somebody finds how a door opens. Nobody comes into one
+ * later. Now and then one was bitten further up the line: how often, and how many then at most.
+ */
+export const TRAIN = { bites: 1.7, flees: 1.7, leaks: 0.006, enters: 0, bitten: { often: 0.55, most: 3 } } as const satisfies KindRates & { bitten: unknown };
 export const STREET = { bites: 1.3, flees: 1.1, /** How fast they go on to the next stretch while there is somebody to follow, and later. */ moves: 0.9, wanders: 0.16 } as const;
 
 /** So many people around one of them are enough for it to bite as often as it can. */

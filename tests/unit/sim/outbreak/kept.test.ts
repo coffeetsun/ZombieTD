@@ -7,6 +7,7 @@ import { parseSave } from '../../../../src/sim/save/migrate.ts';
 import { newSave } from '../../../../src/sim/save/shape.ts';
 
 const kept: Remembered = {
+  rule: 1,
   began: 571,
   strays: [
     { who: { id: 's3,-4/12', wardrobe: 'street', old: false }, origin: { from: 's3,-4', nth: 12 }, part: 'passer', at: { x: 10.123, z: -4.567, level: 1 }, hx: 0, hz: -1, state: 'still', after: null, knew: null },
@@ -22,6 +23,12 @@ const kept: Remembered = {
     slain: { 's3,-4': [2, 9], 'bb/2': [1] },
   },
 };
+
+test('a save says by which way its outbreak goes on: old ones by the first, new games by the second', () => {
+  expect(newSave('a', 'x', 5).outbreak.rule).toBe(2);
+  expect(unpackOutbreak(packOutbreak(kept), {}).rule).toBe(1);
+  expect(unpackOutbreak(packOutbreak({ ...kept, rule: 2 }), {}).rule).toBe(2);
+});
 
 test('what is kept of the outbreak goes into a save and comes back, to the centimetre', () => {
   const save = { ...newSave('a', 'x', 5), outbreak: packOutbreak(kept), doors: kept.doors };

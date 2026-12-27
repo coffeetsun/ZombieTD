@@ -208,7 +208,7 @@ export async function openWorld(
   onProgress: (share: number) => void,
 ): Promise<World> {
   const { props, map, doors, cars: bays } = await spread(propSteps(place, seed, doorsRule), (done, total) => onProgress((0.42 * done) / Math.max(1, total)));
-  let counts = own && (await spread(outbreakSteps(place, seed, clock, own.kept?.began ?? own.began), (done, total) => onProgress(0.42 + (0.08 * done) / Math.max(1, total))));
+  let counts = own && (await spread(outbreakSteps(place, seed, clock, own.kept?.began ?? own.began, own.kept?.rule), (done, total) => onProgress(0.42 + (0.08 * done) / Math.max(1, total))));
   let homes = new KnownHomes(own?.kept?.homes);
   const time = createWorldTime(clock, seed);
   /** Asked before anybody lives there: doors that slide are hung with the floors. */
@@ -694,7 +694,7 @@ export async function openWorld(
     insides,
     outbreak: () => outbreak,
     beginAt(minute) {
-      counts = runAll(outbreakSteps(place, seed, time.clock(), minute));
+      counts = runAll(outbreakSteps(place, seed, time.clock(), minute, counts?.rule));
       homes = new KnownHomes();
       outbreak = startOutbreak();
       insides.forget();
@@ -704,7 +704,7 @@ export async function openWorld(
       const minute = minutesOf(time.clock()) + hours * 60;
       time.set({ day: 1 + Math.floor(minute / 1440), minute: minute % 1440 });
       living.pass(0);
-      if (counts) counts = runAll(outbreakSteps(place, seed, time.clock(), counts.began));
+      if (counts) counts = runAll(outbreakSteps(place, seed, time.clock(), counts.began, counts.rule));
       const { doors: _, ...rest } = outbreak.kept();
       outbreak = startOutbreak({ ...rest, doors: outbreak.doors.kept() });
       insides.forget();

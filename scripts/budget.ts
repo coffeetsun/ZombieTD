@@ -6,7 +6,7 @@ import type { Quality } from '../src/render/quality.ts';
 import { runAll } from '../src/core/steps.ts';
 import { outbreakSteps } from '../src/game/outbreak.ts';
 import { floorsOf } from '../src/sim/outbreak/gather.ts';
-import { frameIn } from '../tests/helpers/city.ts';
+import { cityOf, frameIn } from '../tests/helpers/city.ts';
 import { type Landmark, RECORDED } from '../tests/helpers/landmarks.ts';
 import { placeOf } from '../tests/helpers/places.ts';
 import { onPlatform, stationsOf } from '../tests/helpers/boarding.ts';
@@ -74,6 +74,7 @@ const AFTER = 4;
 /** Where most of the turned are after some hours: the stretch of street with the most around it, and the floors of the building that holds the most. */
 function crowded(name: Landmark): { street: { x: number; z: number }; halls: { building: number; floor: number }[] } {
   const place = placeOf(name);
+  cityOf(name);
   const now = runAll(outbreakSteps(place, 1, { day: 1, minute: 540 + AFTER * 60 }, 540));
   const houses = place.buildings.length;
   const all = now.streets.stretches.map((s, i) => ({ x: s.x, z: s.z, n: now.turned[houses + i] as number }));
