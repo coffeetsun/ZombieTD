@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { parseShot } from '../../../src/game/shotMode.ts';
 import { rad } from '../../../src/render/orbit.ts';
 
-const DEFAULTS = { yaw: 0.6, pitch: rad(50), distance: 14.5, quality: 'high', ui: true, place: null, x: 0, z: 0, at: false, building: null, floor: 0, doors: 4, hour: 12, weather: 'clear', after: null, open: null, carry: [], lay: [], choose: null };
+const DEFAULTS = { yaw: 0.6, pitch: rad(50), distance: 14.5, quality: 'high', ui: true, place: null, x: 0, z: 0, at: false, building: null, floor: 0, doors: 4, hour: 12, weather: 'clear', after: null, open: null, carry: [], lay: [], choose: null, torch: false, lamp: null, pose: null };
 
 test('the city of an older save', () => {
   expect(parseShot('?shot=1&doors=2')?.doors).toBe(2);
@@ -52,4 +52,9 @@ test('hours since it began ask for the outbreak, and nothing else does', () => {
 
 test('what a still shows of things: a piece that stands open, what they carry and what lies about', () => {
   expect(parseShot('?shot=1&open=wall-cupboard&carry=rucksack,tin-beans:12&lay=axe,no%20thing:3,book:2&choose=4')).toEqual({ ...DEFAULTS, open: 'wall-cupboard', carry: [['rucksack', 1], ['tin-beans', 12]], lay: [['axe', 1], ['book', 2]], choose: 4 });
+});
+
+test('what a still shows of the days: a lamp, a torch and how they are', () => {
+  expect(parseShot('?shot=1&torch=1&lamp=0&pose=lie')).toEqual({ ...DEFAULTS, torch: true, lamp: false, pose: 'lie' });
+  expect(parseShot('?shot=1&lamp=1&pose=fly')).toEqual({ ...DEFAULTS, lamp: true });
 });

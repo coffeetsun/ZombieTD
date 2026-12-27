@@ -14,6 +14,7 @@ import { spread } from '../render/spread.ts';
 import type { Stage } from '../render/stage.ts';
 import { TurnedView } from '../render/turned.ts';
 import { Litter } from '../render/litter.ts';
+import { LampSwitch, SWITCH_HIGH } from '../render/lampSwitch.ts';
 import { createPathMark } from '../render/pathMark.ts';
 import { Lying, type LyingOn } from '../render/lying.ts';
 import { type DoorsRule, outsideOf } from '../sim/building/doors.ts';
@@ -39,6 +40,7 @@ import { floorName } from '../sim/building/stored.ts';
 import { FLOOR } from '../sim/city/mesh.ts';
 import { type Carry, startingCarry } from '../sim/things/carry.ts';
 import { STREET } from '../sim/things/contents.ts';
+import { intoBox } from '../sim/things/point.ts';
 import type { Kept, Pile } from '../sim/things/stuff.ts';
 import type { Save } from '../sim/save/shape.ts';
 import type { Hold } from '../sim/save/store.ts';
@@ -136,6 +138,8 @@ export interface World {
   enter(building: number, floor: number, near?: { x: number; z: number }): boolean;
   /** The lift that the person stands in, with the floors it goes to. Null elsewhere, while they walk and while it goes. */
   lift(): { floors: number[]; floor: number } | null;
+  /** Whether they stand in a lift that does not go for want of power. */
+  stuckLift(): boolean;
   /** Where the car is that they ride in, and which way it goes. Null while nobody rides. */
   rides(): { at: number; way: -1 | 0 | 1 } | null;
   /** Rides the lift they are in to another floor of it. */
@@ -163,7 +167,7 @@ export interface World {
 export async function openWorld(
   stage: Stage,
   view: View,
-  { place, look, start, quality, seed, clock, visited, doorsRule, carry, kept, outbreak: own = {}, living: days = freshLiving(), onNews = () => undefined, onSafe = () => undefined, onDied = () => undefined, onShort = () => undefined, onPicked = () => undefined, onOpened = () => undefined, onLooks = () => undefined }: { place: PlaceFile; carry?: Carry; kept?: Kept; doorsRule?: DoorsRule; outbreak?: { began?: number; kept?: Remembered } | null; look: Look; start: Spot; visited?: Visited; quality: Quality; seed: number; clock: Clock; living?: KeptLiving; onNews?: (news: News) => void; onSafe?: () => void; onDied?: (of: 'thirst' | 'hunger') => void; onShort?: () => void; onPicked?: (pile: Pile, taken: number) => void; onOpened?: (found: ReturnType<Things['open']>) => void; onLooks?: (look: Look) => void },
+  { place, look, start, quality, seed, clock, visited, doorsRule, carry, kept, outbreak: own = {}, plain = false, living: days = freshLiving(), onNews = () => undefined, onSafe = () => undefined, onDied = () => undefined, onShort = () => undefined, onPicked = () => undefined, onOpened = () => undefined, onLooks = () => undefined }: { place: PlaceFile; carry?: Carry; kept?: Kept; doorsRule?: DoorsRule; outbreak?: { began?: number; kept?: Remembered } | null; look: Look; start: Spot; visited?: Visited; quality: Quality; seed: number; clock: Clock; /** A still that shows nothing which only somebody who plays needs. */ plain?: boolean; living?: KeptLiving; onNews?: (news: News) => void; onSafe?: () => void; onDied?: (of: 'thirst' | 'hunger') => void; onShort?: () => void; onPicked?: (pile: Pile, taken: number) => void; onOpened?: (found: ReturnType<Things['open']>) => void; onLooks?: (look: Look) => void },
   onProgress: (share: number) => void,
 ): Promise<World> {
   const { props, map, doors, cars: bays } = await spread(propSteps(place, seed, doorsRule), (done, total) => onProgress((0.42 * done) / Math.max(1, total)));
@@ -273,6 +277,9 @@ export async function openWorld(
     if (Math.hypot(x - looked.x, z - looked.z) > 0.25) [wet, looked] = [waterBeside(place, props, x, z), { x, z }];
     return wet;
   };
+  /** They were sent to the switch: it is turned once they are there. */
+  let toSwitch = false;
+  const plate = new LampSwitch(stage.scene);
   /** Seconds until those outside may see the light again. */
   let shining = 0;
   /** A lamp in the hand, or one behind the window of the room that they are in, is seen from the street at night. */
@@ -386,6 +393,11 @@ export async function openWorld(
     else walk.step(dt, way);
     // Before anything is used at the end of a way: whoever still walked in this frame has let go of what they were at.
     living.step(dt, steers);
+    if (steers) toSwitch = false;
+    if (toSwitch && !walk.busy()) {
+      toSwitch = false;
+      if (living.lampSwitch()?.near) living.turnLamp();
+    }
     things.step(dt);
     // Whoever looks through cupboards is heard.
     rummage = things.search() ? rummage - dt : 0;
@@ -411,6 +423,8 @@ export async function openWorld(
     if (posture?.how === 'lie' && on) person.lay(on);
     else if (on) person.place(on, { x: on.wx, z: on.wz }, 0, dt, view.orbit(), true);
     else person.place(at, walk.heading(), walk.speed(), dt, view.orbit(), crouched);
+    const wall = plain ? null : living.lampSwitch();
+    plate.update(wall, hand.y, dimmed(room, dark, isLit), living.power());
     const path = walk.path();
     // Only as far as it can be seen: the rest is on other floors.
     const atStreet = (p: Spot, on: number | null): boolean => !p.inside || (on === 0 && !isIndoors(p));
@@ -545,6 +559,7 @@ export async function openWorld(
       const core = riding || walk.busy() || !living.power() ? null : liftHere();
       return core && { floors: Array.from({ length: core.to - core.from + 1 }, (_, i) => core.from + i), floor: walk.at().inside?.floor ?? 0 };
     },
+    stuckLift: () => !living.power() && !walk.busy() && liftHere() !== null,
     rides: () => {
       const { inside } = walk.at();
       return riding && inside ? carAt(inside.building, riding.core) : null;
@@ -571,6 +586,13 @@ export async function openWorld(
       outbreak.doorways.want(null);
       const line = lineAt(right, up);
       const here = walk.at();
+      toSwitch = false;
+      const wall = living.lampSwitch();
+      if (wall && intoBox(line, { x: wall.x, z: wall.z, turn: Math.atan2(wall.nz, wall.nx), halfDeep: 0.1, halfWide: 0.17, foot: standing().y + SWITCH_HIGH - 0.19, top: standing().y + SWITCH_HIGH + 0.19 }) !== null) {
+        if (wall.near) return living.turnLamp();
+        toSwitch = true;
+        return walk.send({ ...here, x: wall.x + wall.nx * 0.55, z: wall.z + wall.nz * 0.55 }, { run, face: { x: -wall.nx, z: -wall.nz } });
+      }
       const [house, floor] = [here.inside && insides.house(here.inside.building), floorOf(here)];
       const live = house && insides.floors().find((f) => f.building === house.frame.building && f.floor === floor);
       const shown = house && floor !== null ? rooms.shownOn(house.frame.building, floor) : null;
@@ -604,6 +626,7 @@ export async function openWorld(
     frame: (dt, way, sure) => frame(dt, way, false, sure),
     dispose() {
       mark.dispose();
+      plate.dispose();
       turned.dispose();
       litter.dispose();
       lying.dispose();
@@ -893,7 +916,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     else if (e.code === 'Space') (e.preventDefault(), living.pause(!living.isPaused()));
     else if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3' || e.code === 'Digit4') living.hurry(RATES[Number(e.code.slice(5)) - 1] as number);
     else if (e.code === 'KeyR') world.useIt();
-    else if (e.code === 'KeyL') living.lampSwitch() && living.turnLamp();
+    else if (e.code === 'KeyL') living.lampSwitch()?.near && living.turnLamp();
     else if (e.code === 'KeyT') living.torch() && living.turnTorch();
     else if (e.code === 'KeyH') toggleBody();
     else if (e.code === 'KeyB' || e.code === 'KeyI') toggleBag();
@@ -941,6 +964,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   if (hours && told_ && menu && dark) ui.append(h('div', 'days', hours.element, told_.element), menu.element, dark.element);
   /** What they were doing in the last frame: when it is done the screen of things shows what is left. */
   let busyWith = false;
+  let stuck = false;
   /** Whether they know that it has begun. */
   let told = world?.outbreak().begun() ?? true;
 
@@ -966,8 +990,12 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
       const usable = panel ? null : (world?.usable() ?? null);
       const torch = days?.torch() ?? null;
       const { dark: gloom } = days?.here() ?? { dark: 0 };
-      const lamp = days?.power() && !panel ? days.lampSwitch() : null;
+      const wall = days?.power() && !panel ? days.lampSwitch() : null;
+      const lamp = wall?.near ? wall : null;
       thumb?.show({ door: door && { open: door.open, free: door.free }, crouched: world?.crouched() ?? false, loud: outbreak?.loud() ?? 0, use: usable ? S[`use_${usable.does}`] : null, lamp: lamp ? lamp.on : null, torch: torch && (torch.on || gloom > 0.3) ? torch.on : null, breath: days ? breathShown(days.body) : null });
+      const isStuck = world?.stuckLift() ?? false;
+      if (isStuck && !stuck) notify(S.liftDead);
+      stuck = isStuck;
       if (days && world) {
         const asleep = days.sleeping() !== null;
         const now = world.time.clock();

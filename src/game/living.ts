@@ -107,8 +107,8 @@ export interface Living {
   /** From 0 to 1, how bright what runs on the mains is at this very moment. */
   glow(): number;
   switchedOn(floor: Pick<LiveFloor, 'frame' | 'floor'>): Readonly<Record<string, 0 | 1>> | undefined;
-  /** The lamp switch that they stand beside, and turning it. */
-  lampSwitch(): { x: number; z: number; on: boolean } | null;
+  /** The lamp switch of the room that they are in, on its wall, and whether it is in reach. Null for none. */
+  lampSwitch(): (Switch & { on: boolean; near: boolean }) | null;
   turnLamp(): void;
   /** Their own lamp: what it is, whether it is on, and the hours that are left in it. Null when they carry none. */
   torch(): { id: ThingId; on: boolean; hours: number } | null;
@@ -349,7 +349,7 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
   };
 
   /** Where the lamp of a room is switched: beside the door that one comes in by, on the inside. */
-  const switchOf = ({ live, room }: { live: LiveFloor; room: number }): { x: number; z: number } | null => switchIn(live.mesh.plan, room);
+  const switchOf = ({ live, room }: { live: LiveFloor; room: number }): Switch | null => switchIn(live.mesh.plan, room);
 
   /** What changed since they were told last. */
   const tell = (): void => {
@@ -453,7 +453,7 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
       const own = liveHere();
       const at = own && switchOf(own);
       const { x, z } = walk().at();
-      return own && at && Math.hypot(at.x - x, at.z - z) < SWITCH ? { ...at, on: lightIn_(own.live)[own.room]?.on ?? false } : null;
+      return own && at ? { ...at, on: lightIn_(own.live)[own.room]?.on ?? false, near: Math.hypot(at.x - x, at.z - z) < SWITCH } : null;
     },
     turnLamp() {
       const own = liveHere();
@@ -609,20 +609,27 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
   }
 }
 
-const known = new WeakMap<object, Map<number, { x: number; z: number } | null>>();
+/** On which spot of its wall a switch is, and which way it looks. */
+export interface Switch {
+  x: number;
+  z: number;
+  nx: number;
+  nz: number;
+}
+const known = new WeakMap<object, Map<number, Switch | null>>();
 /** Beside the first door of a room, a hand's width from its frame, on the inside. The door is known by the plan, so the switch never moves. */
-export function switchIn(plan: LiveFloor['mesh']['plan'], room: number): { x: number; z: number } | null {
-  const had = known.get(plan) ?? new Map<number, { x: number; z: number } | null>();
+export function switchIn(plan: LiveFloor['mesh']['plan'], room: number): Switch | null {
+  const had = known.get(plan) ?? new Map<number, Switch | null>();
   known.set(plan, had);
   const own = had.get(room);
   if (own !== undefined) return own;
   const all = plan.doors.filter((d) => d.a === room || d.b === room);
   const d = all.find((o) => o.outer !== null) ?? all[0];
-  let at: { x: number; z: number } | null = null;
+  let at: Switch | null = null;
   if (d) {
     const into = d.b === room ? 1 : -1;
     const side = d.width / 2 + 0.22;
-    at = { x: d.x + d.nx * into * 0.1 - d.nz * side, z: d.z + d.nz * into * 0.1 + d.nx * side };
+    at = { x: d.x + d.nx * into * 0.09 - d.nz * side, z: d.z + d.nz * into * 0.09 + d.nx * side, nx: d.nx * into, nz: d.nz * into };
   }
   had.set(room, at);
   return at;

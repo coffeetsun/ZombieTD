@@ -300,7 +300,7 @@ export function createThings({ place, seed, outside, props, insides, walk, floor
       const near = house.things(floor).flatMap((p) => {
         const use = anywhere || p.room === room ? useOf(p.piece) : null;
         const far = Math.hypot(p.x - at.x, p.z - at.z) - Math.min(...pieceOf(p.piece).size.slice(0, 2)) / 2;
-        return use && far < within && (!does || use.does === does) ? [{ p, far: far + (use.does === 'sit' ? 0.4 : 0) }] : [];
+        return use && far < within && (!does || use.does === does) ? [{ p, far: far + (use.does === 'sit' ? 0.4 : use.does === 'water' && use.dirty ? 1 : 0) }] : [];
       }).sort((a, b) => a.far - b.far);
       for (const { p } of near) {
         const found = pieceFound(p, at.inside.building, floor);

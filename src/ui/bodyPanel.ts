@@ -90,11 +90,11 @@ export function bodyPanel(look: Look, close: () => void): BodyPanel {
     show({ body, minute, effect, power, tap, kept }) {
       const stages = stagesOf(body);
       const health = healthOf(body);
-      const all: [Icon | null, string, string, Tone][] = [
+      const all: [Icon, string, string, Tone][] = [
         ['food', S.need_food, needWord('food', stages.food), TONE[stages.food]],
         ['water', S.need_water, needWord('water', stages.water), TONE[stages.water]],
         ['rest', S.need_rest, needWord('rest', stages.rest), TONE[stages.rest]],
-        [null, S.need_stamina, body.winded ? S.stamina_winded : body.stamina < 0.6 ? S.stamina_low : S.stamina_fine, body.winded ? 'bad' : body.stamina < 0.6 ? 'low' : 'good'],
+        ['breath', S.need_stamina, body.winded ? S.stamina_winded : body.stamina < 0.6 ? S.stamina_low : S.stamina_fine, body.winded ? 'bad' : body.stamina < 0.6 ? 'low' : 'good'],
         ['health', S.need_health, health.word, health.tone],
       ];
       const ill = isIll(body, minute);
@@ -103,7 +103,7 @@ export function bodyPanel(look: Look, close: () => void): BodyPanel {
       const name = JSON.stringify([all, ill, goes, facts]);
       if (name === shown) return;
       shown = name;
-      rows.replaceChildren(...all.map(([sign, what, word, tone]) => h('div', tone, sign ? icon(sign) : h('i', 'icon none'), h('dt', '', what), h('dd', '', word))));
+      rows.replaceChildren(...all.map(([sign, what, word, tone]) => h('div', tone, icon(sign), h('dt', '', what), h('dd', '', word))));
       line.textContent = ill ? `${S.ill}。${S.illLine}` : goes;
       town.textContent = facts.join(' · ');
     },

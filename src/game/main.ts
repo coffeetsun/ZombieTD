@@ -205,6 +205,8 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
       const minute = living.minute();
       return { body: living.body, minute, power: living.power(), tap: tapAt(living.utilities, minute), rate: living.rate(), paused: living.isPaused(), sleeping: living.sleeping() !== null, posture: living.posture()?.how ?? null, using: living.using()?.kind ?? null, doing: living.doing()?.what ?? null, torch: living.torch()?.on ?? false, closed: living.closed() };
     },
+    sleep: (nap = false) => world?.living.sleep(nap),
+    hurry: (rate) => world?.living.hurry(rate),
     setBody: (change) => world?.living.setBody(change),
     later: (hours) => world?.later(hours),
     use(does) {
@@ -244,7 +246,7 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
     if (shot.place !== null) {
       grey.show(false);
       place = await recorded(shot.place);
-      world = await openWorld(stage, view, { place, look: defaultLook(), start: { x: shot.x, z: shot.z, level: 0 }, doorsRule: shot.doors, quality: shot.quality, seed: 1, ...(shot.pose === 'worn' ? { living: { ...freshLiving(), body: { ...freshLiving().body, rest: -20 } } } : {}), clock: shot.after === null ? { day: 1, minute: 720 } : clockAt(BEGAN + shot.after * 60), outbreak: shot.after === null ? null : { began: BEGAN } }, () => undefined);
+      world = await openWorld(stage, view, { place, look: defaultLook(), start: { x: shot.x, z: shot.z, level: 0 }, doorsRule: shot.doors, quality: shot.quality, seed: 1, plain: shot.lamp === null, ...(shot.pose === 'worn' ? { living: { ...freshLiving(), body: { ...freshLiving().body, rest: -20 } } } : {}), clock: shot.after === null ? { day: 1, minute: 720 } : clockAt(BEGAN + shot.after * 60), outbreak: shot.after === null ? null : { began: BEGAN } }, () => undefined);
       world.time.show({ hour: shot.hour, weather: shot.weather }, true);
       world.frame(0, { dx: 0, dz: 0 });
       if (shot.building !== null) world.enter(indexOf(shot.building) ?? -1, shot.floor, shot.at ? { x: shot.x, z: shot.z } : undefined);

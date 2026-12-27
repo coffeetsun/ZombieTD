@@ -1092,9 +1092,6 @@ progress::-webkit-progress-value {
   mask: var(--icon) center / contain no-repeat;
   image-rendering: pixelated;
 }
-.icon.none {
-  visibility: hidden;
-}
 :is(.sign, .bodily dl > div).low {
   color: #f4cb7f;
 }
@@ -1183,7 +1180,10 @@ progress::-webkit-progress-value {
   font-size: 15px;
 }
 
-/* What can be done at a bed, a tap or a stove. */
+/* What can be done at a bed, a tap or a stove. What is said meanwhile stands over it. */
+body:has(.using:not([hidden])) .notices {
+  bottom: calc(env(safe-area-inset-bottom) + 230px);
+}
 .using {
   position: absolute;
   bottom: max(24px, env(safe-area-inset-bottom));

@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { createSqueezer } from '../../../../src/game/squeeze.ts';
 import { toFile } from '../../../../src/sim/save/file.ts';
 import { newSave } from '../../../../src/sim/save/shape.ts';
+import { morningOf } from '../../../../src/sim/save/morning.ts';
 import { parseSave } from '../../../../src/sim/save/migrate.ts';
 import { createRng } from '../../../../src/core/rng.ts';
 import { THING_IDS, type ThingId } from '../../../../src/content/things.ts';
@@ -47,6 +48,12 @@ test('a save with 5,000 opened cupboards and 2,000 piles put down is a few hundr
   process.stdout.write(`5,000 opened and 2,000 put down: ${Math.round(inStorage / 1024)} KB more in storage, ${Math.round((large - small) / 1024)} KB more as a file of ${Math.round(large / 1024)} KB\n`);
   expect(inStorage).toBeLessThan(500_000);
   expect(large - small).toBeLessThan(150_000);
+  // The morning beside it: everything but the place and the floors, once more.
+  const morning = morningOf(after);
+  const withMorning = (await toFile(after, squeezer, morning)).byteLength;
+  process.stdout.write(`the morning beside it: ${Math.round(JSON.stringify(morning).length / 1024)} KB in storage, ${Math.round((withMorning - large) / 1024)} KB more as a file; beside a fresh game ${Math.round(JSON.stringify(morningOf(before)).length / 102.4) / 10} KB\n`);
+  expect(JSON.stringify(morning).length).toBeLessThan(inStorage + 10_000);
+  expect(withMorning - large).toBeLessThan(150_000);
   const back = parseSave(JSON.parse(JSON.stringify(after)));
   if (!back.ok) throw new Error(back.error);
   const again = createStuff(1, { opened: back.value.opened, lying: back.value.lying });

@@ -53,7 +53,9 @@ test('two days by touch: eat, drink from a tap, sleep behind a shut door, wake t
   expect(await goUse(page, 'sit')).toBe(true);
   const from = (await days(page))?.minute ?? 0;
   await page.locator('.clock').getByRole('button', { name: '60倍' }).tap();
-  await expect.poll(async () => ((await days(page))?.minute ?? 0) - from, { timeout: 60_000 }).toBeGreaterThan(120);
+  expect((await days(page))?.rate).toBe(60);
+  await page.evaluate(() => window.__debug?.play(4));
+  expect(((await days(page))?.minute ?? 0) - from).toBeGreaterThan(120);
   await page.locator('.clock').getByRole('button', { name: S.pause }).tap();
   const stood = (await days(page))?.minute;
   await page.waitForTimeout(400);

@@ -1,9 +1,10 @@
 import { IDBDatabase as FakeDatabase, IDBFactory, IDBObjectStore } from 'fake-indexeddb';
 import { gunzipSync } from 'node:zlib';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { err, ok } from '../../../src/core/result.ts';
 import { type ListedSave, openSaves, type SaveStore } from '../../../src/game/saves.ts';
 import { defaultLook } from '../../../src/sim/person/look.ts';
+import { freshLiving } from '../../../src/sim/save/living.ts';
 import { freshOutbreak } from '../../../src/sim/outbreak/kept.ts';
 import { startingCarry } from '../../../src/sim/things/carry.ts';
 import { newSave, SAVE_VERSION, type Save } from '../../../src/sim/save/shape.ts';
@@ -114,7 +115,7 @@ test('a file that is refused changes nothing', async () => {
 test('an old file as text is brought up to date on import', async () => {
   const store = await openSaves(new IDBFactory());
   const r = await store.importFile(new TextEncoder().encode(JSON.stringify({ game: 'moshi', version: 0, save: { ...v0Fixture, id: 'b' } })), 'c', 2);
-  expect(r).toEqual(ok({ ...v0Fixture, id: 'b', version: SAVE_VERSION, carry: startingCarry(defaultLook()), thingsRule: 1, opened: {}, lying: {}, clock: { day: 1, minute: 480 }, outbreak: freshOutbreak(v0Fixture.seed), doors: {}, backup: { at: 0, remind: true }, doorsRule: 1, player: { ...v0Fixture.player, building: null, stair: null }, person: defaultLook(), floors: {}, stairs: {}, playedSeconds: 0 }));
+  expect(r).toEqual(ok({ ...v0Fixture, id: 'b', version: SAVE_VERSION, carry: startingCarry(defaultLook()), thingsRule: 1, opened: {}, lying: {}, clock: { day: 1, minute: 480 }, outbreak: freshOutbreak(v0Fixture.seed), doors: {}, living: freshLiving(), backup: { at: 0, remind: true }, doorsRule: 1, player: { ...v0Fixture.player, building: null, stair: null }, person: defaultLook(), floors: {}, stairs: {}, playedSeconds: 0 }));
 });
 
 test('that a save was taken out is written down, and its place in the list stays', async () => {
@@ -517,4 +518,40 @@ test('the browser is asked once to keep our storage, after the first save', asyn
   const throwing = { persist: () => { throw new Error('no'); } };
   expect(await (await openSaves(new IDBFactory(), throwing)).write(saveA, 1)).toEqual(ok(undefined));
   expect(await (await openSaves(new IDBFactory(), {})).write(saveA, 1)).toEqual(ok(undefined));
+});
+
+describe('the morning that a game goes back to', () => {
+  const floors = { 'b:0': { rule: 'house', version: 1, fellBack: false, uses: [], data: 'aaaa' }, 'b:1': { rule: 'house', version: 1, fellBack: false, uses: [], data: 'bbbb' } };
+  const early: Save = { ...withPlace, clock: { day: 2, minute: 400 }, floors: { 'b:0': floors['b:0'] as Save['floors'][string] }, playedSeconds: 100 };
+  const late: Save = { ...early, clock: { day: 3, minute: 900 }, floors, playedSeconds: 5000, living: { ...early.living, body: { ...early.living.body, water: -5000 } }, backup: { at: 4000, remind: true } };
+
+  test('it is kept beside the running save, stays as it was, and comes back whole', async () => {
+    const store = await openSaves(new IDBFactory());
+    expect(await store.write(early, 1)).toEqual(ok(undefined));
+    expect(await store.morningAt('a')).toBeNull();
+    expect(await store.loadMorning('a')).toEqual(err('missing'));
+    await store.write(early, 2, true);
+    await store.write(late, 3);
+    expect(await store.morningAt('a')).toEqual({ day: 2, minute: 400 });
+    // What was played and taken out as a file does not go back.
+    expect(await store.loadMorning('a')).toEqual(ok({ ...early, playedSeconds: 5000, backup: late.backup }));
+    expect(await store.load('a')).toEqual(ok(late));
+    await store.remove('a');
+    expect(await store.morningAt('a')).toBeNull();
+  });
+
+  test('it goes out with the file and comes back with it, under another id too', async () => {
+    const store = await openSaves(new IDBFactory());
+    await store.write(early, 1, true);
+    await store.write(late, 2);
+    const file = await store.exportFile('a');
+    if (!file.ok) throw new Error('no file');
+    const other = await openSaves(new IDBFactory());
+    await other.importFile(file.value, 'c', 5);
+    expect(await other.morningAt('a')).toEqual({ day: 2, minute: 400 });
+    const again = await other.importFile(file.value, 'c', 6);
+    expect(again.ok && again.value.id).toBe('c');
+    const back = await other.loadMorning('c');
+    expect(back.ok && [back.value.id, back.value.clock, Object.keys(back.value.floors), back.value.place]).toEqual(['c', early.clock, ['b:0'], early.place]);
+  });
 });

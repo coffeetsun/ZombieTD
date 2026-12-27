@@ -71,6 +71,9 @@ export interface Debug {
   /** The days: the body, the minute from the first midnight, power and taps, and what they are at. Null outside a game with a place. */
   days(): { body: Body; minute: number; power: boolean; tap: string; rate: number; paused: boolean; sleeping: boolean; posture: string | null; using: string | null; doing: string | null; torch: boolean; closed: boolean | null } | null;
   setBody(change: Partial<Body>): void;
+  /** Falls asleep where they lie, and hurries time so many times. */
+  sleep(nap?: boolean): void;
+  hurry(rate: number): void;
   /** So many hours later at once. */
   later(hours: number): void;
   /** Goes to the nearest thing on the floor that can be used that way, and uses it. False when there is none. */

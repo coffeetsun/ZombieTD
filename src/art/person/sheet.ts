@@ -36,6 +36,7 @@ function cellOf(person: Person, row: number, col: number, worn = false): Uint8Ar
   else if (row > 2) fromCorner(cell, person, pose, row === 4);
   else fromFront(cell, person, pose, row === 1);
   if (running && row > 1) lean(cell, row === 2 ? 0.09 : 0.055);
+  if (worn) hang(cell);
   if (worn && row > 1) lean(cell, row === 2 ? STOOPS : STOOPS * 0.6, 40);
   cell.outline(NOSE);
   return cell.slots;
@@ -63,6 +64,14 @@ function crouchedCell(person: Person, row: number, col: number): Uint8Array {
 /** Every drawing of one person who crouches. */
 export function drawCrouched(look: Look): Pick<Sheet, 'width' | 'height' | 'pixels' | 'cell' | 'rows'> {
   return lay(look, CROUCHED.still + CROUCHED.walk, crouchedCell);
+}
+
+/** Their head sinks between their shoulders: everything down to the neck comes so many pixels lower. */
+function hang(c: Pixels, neck = 29, by = 2): void {
+  for (let y = neck; y >= 0; y--) for (let x = 0; x < W; x++) {
+    const above = y >= by ? (c.slots[(y - by) * W + x] as number) : 0;
+    if (above > 0 || y < neck - 4) c.slots[y * W + x] = above;
+  }
 }
 
 /** A runner leans into the way they go. */

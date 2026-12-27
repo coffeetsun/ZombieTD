@@ -88,7 +88,7 @@ export function lightOf(plan: FloorPlan, lamps: readonly number[], glass: readon
   return plan.rooms.map((r) => {
     const day = below ? 0 : seesOut.has(r.id) || r.use === 'balcony' || r.use === 'void-deck' || r.use === 'deck' ? 1 : 0.35;
     const own = switched?.[r.id];
-    // Where nobody lives and no window looks out, on a corridor and a stair, the lamps burn by themselves.
+    // Where nobody lives and no pane looks out, on a corridor and a stair, the lamps burn by themselves.
     const rule = below || (lamps[r.id] ?? 1) <= lit || (lamps[r.id] ?? 1) >= 1 || r.core !== null || r.use === 'corridor' || (night < 0.5 && (day < 1 || r.area > HALL));
     return { on: power && (own === undefined ? rule : own === 1), day };
   });

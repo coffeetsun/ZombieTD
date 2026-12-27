@@ -156,3 +156,15 @@ test('while somebody rides the car passes every floor in between, and stands at 
   expect([...seen]).toEqual([0, 1, 2, 3, 4, 5, 6]);
   expect(cars.at(3, 0, 0, 6).at).toBe(6);
 });
+
+test('a lift that loses its power stops at the nearest floor, and its doors open', () => {
+  const ride = createRide(0, 10);
+  for (let i = 0; i < 60; i++) ride.step(1 / 60);
+  const at = ride.at();
+  expect(at).toBeGreaterThan(0.5);
+  expect(at).toBeLessThan(9.5);
+  ride.halt();
+  expect(ride.step(1 / 60)).toBe(true);
+  expect(ride.to).toBe(Math.round(at));
+  expect(ride.done()).toBe(true);
+});

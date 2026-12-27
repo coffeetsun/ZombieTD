@@ -106,7 +106,7 @@ export function blendSky(a: Sky, b: Sky, share: number): Sky {
   };
 }
 
-/** The same sky over a place without power: no window is lit, and at night the glow that a town throws up is gone. `power` is from 0 to 1. */
+/** The same sky over a place without power: all panes are dark, and at night the glow that a town throws up is gone. `power` is from 0 to 1. */
 export function withoutPower(sky: Sky, night: number, power: number): Sky {
   if (power >= 1) return sky;
   const gone = (1 - power) * night;

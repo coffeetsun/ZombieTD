@@ -6,6 +6,7 @@ import { parseSave } from '../../../../src/sim/save/migrate.ts';
 import { defaultLook, type Look } from '../../../../src/sim/person/look.ts';
 import type { StoredFloor } from '../../../../src/sim/building/stored.ts';
 import type { PlaceFile } from '../../../../src/sim/place/shape.ts';
+import { freshLiving } from '../../../../src/sim/save/living.ts';
 import { freshOutbreak } from '../../../../src/sim/outbreak/kept.ts';
 import { beginsAt } from '../../../../src/sim/outbreak/spread.ts';
 import { lookWith, startingCarry, wornIn } from '../../../../src/sim/things/carry.ts';
@@ -20,9 +21,9 @@ import v3Fixture from './fixtures/v3.json' with { type: 'json' };
 /** What every save from before there were things gets: what its look carries, and nothing opened or put down. */
 const unpacked = { carry: startingCarry(defaultLook()), thingsRule: 1, opened: {}, lying: {} };
 /** What every save from before the outbreak gets: the morning it begins, with nothing touched. */
-const morning = (seed: number) => ({ clock: { day: 1, minute: 480 }, outbreak: freshOutbreak(seed), doors: {} });
+const morning = (seed: number) => ({ clock: { day: 1, minute: 480 }, outbreak: freshOutbreak(seed), doors: {}, living: freshLiving() });
 /** What every save from before there were insides gets: outside, and no floor visited. */
-const now = <T extends { player: object; seed: number }>(old: T) => ({ version: 10, ...unpacked, ...morning(old.seed), backup: { at: 0, remind: true }, doorsRule: 1, player: { ...old.player, building: null, stair: null }, floors: {}, stairs: {} });
+const now = <T extends { player: object; seed: number }>(old: T) => ({ version: 11, ...unpacked, ...morning(old.seed), backup: { at: 0, remind: true }, doorsRule: 1, player: { ...old.player, building: null, stair: null }, floors: {}, stairs: {} });
 
 /** What a place from before step 10 says since: nothing. */
 const lessKnown = <T extends { buildings: object[]; streets: object[]; ground: object[] }>(place: T) => ({
@@ -84,7 +85,7 @@ test('version 4 keeps its doors, its floors and its stairs, and its points have 
   const old = v4();
   const r = parseSave(old);
   if (!r.ok) throw new Error(r.error);
-  expect(r.value).toEqual({ ...v4(), version: 10, ...unpacked, ...morning(old.seed as number), backup: { at: 0, remind: true }, doorsRule: 1, place: lessKnown({ ...old.place, buildings: old.place.buildings.map((b) => ({ ...b, sort: null })), points: old.place.points.map((p) => ({ ...p, trade: null })) }) });
+  expect(r.value).toEqual({ ...v4(), version: 11, ...unpacked, ...morning(old.seed as number), backup: { at: 0, remind: true }, doorsRule: 1, place: lessKnown({ ...old.place, buildings: old.place.buildings.map((b) => ({ ...b, sort: null })), points: old.place.points.map((p) => ({ ...p, trade: null })) }) });
   expect(old).toEqual(v4());
   expect(newSave('a', 'x', 5).doorsRule).toBe(4);
 });
@@ -96,7 +97,7 @@ test('version 5 keeps everything, and its buildings have no sort', () => {
   const old = v5();
   const r = parseSave(old);
   if (!r.ok) throw new Error(r.error);
-  expect(r.value).toEqual({ ...v5(), version: 10, ...unpacked, ...morning(old.seed as number), backup: { at: 0, remind: true }, place: lessKnown({ ...old.place, buildings: old.place.buildings.map((b) => ({ ...b, sort: null })) }) });
+  expect(r.value).toEqual({ ...v5(), version: 11, ...unpacked, ...morning(old.seed as number), backup: { at: 0, remind: true }, place: lessKnown({ ...old.place, buildings: old.place.buildings.map((b) => ({ ...b, sort: null })) }) });
   expect(old).toEqual(v5());
   expect(Object.keys(old.floors).length).toBeGreaterThan(8);
 });
@@ -108,7 +109,7 @@ test('version 7 keeps its place, its doors and its floors, and its place says no
   const old = v7();
   const r = parseSave(old);
   if (!r.ok) throw new Error(r.error);
-  expect(r.value).toEqual({ ...v7(), version: 10, ...unpacked, ...morning(old.seed as number), place: lessKnown(old.place) });
+  expect(r.value).toEqual({ ...v7(), version: 11, ...unpacked, ...morning(old.seed as number), place: lessKnown(old.place) });
   expect([r.value.place?.formatVersion, r.value.doorsRule]).toEqual([2, 3]);
   expect(old).toEqual(v7());
   // It is the place that the second way still makes.
@@ -124,7 +125,7 @@ test('version 8 keeps everything, and the person has the bags that they were dra
   const r = parseSave(old);
   if (!r.ok) throw new Error(r.error);
   const bag = (id: string) => ({ id, n: 1, in: [] });
-  expect(r.value).toEqual({ ...v8(), version: 10, ...morning(old.seed as number), carry: { worn: {}, hands: [], pockets: [], back: bag('rucksack'), shoulder: bag('messenger-bag'), hand: null }, thingsRule: 1, opened: {}, lying: {} });
+  expect(r.value).toEqual({ ...v8(), version: 11, ...morning(old.seed as number), carry: { worn: {}, hands: [], pockets: [], back: bag('rucksack'), shoulder: bag('messenger-bag'), hand: null }, thingsRule: 1, opened: {}, lying: {} });
   expect(old).toEqual(v8());
   expect(r.value.place).toEqual(placeOf('levittown'));
   // What they wear is still told by their look.
@@ -150,16 +151,29 @@ test('version 9 opens on the morning it begins, where the person stands, with al
   const r = parseSave(old);
   if (!r.ok) throw new Error(r.error);
   expect(old.clock).toEqual({ day: 3, minute: 1130 });
-  expect(r.value).toEqual({ ...v9(), version: 10, ...morning(1) });
+  expect(r.value).toEqual({ ...v9(), version: 11, ...morning(1) });
   expect(r.value.player.building).not.toBeNull();
   expect(r.value.outbreak.began).toBe(beginsAt(1));
   expect(old).toEqual(v9());
   expect(r.value.place).toEqual(placeOf('lalibela'));
 });
 
+/** Lalibela on the sixth day, as saved before anybody was hungry: a house was searched, doors were shut, and there is milk in their hand. */
+const v10 = (): Record<string, unknown> => JSON.parse(gunzipSync(readFileSync(new URL('./fixtures/v10-lalibela.json.gz', import.meta.url))).toString());
+
+test('version 10 goes on where it was, at its hour, with a person who is rested and fed', () => {
+  const old = v10();
+  const r = parseSave(old);
+  if (!r.ok) throw new Error(r.error);
+  expect(r.value).toEqual({ ...v10(), version: 11, living: freshLiving() });
+  expect(r.value.clock).toEqual({ day: 6, minute: 860 });
+  expect(old).toEqual(v10());
+  expect(r.value.place).toEqual(placeOf('lalibela'));
+});
+
 test('a save keeps its place', () => {
   const s = { ...newSave('a', 'x', 5), place: twoBuildings() };
-  expect(s.version).toBe(10);
+  expect(s.version).toBe(11);
   expect(parseSave(JSON.parse(JSON.stringify(s)))).toEqual(ok(s));
 });
 
