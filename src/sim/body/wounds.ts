@@ -73,6 +73,16 @@ const between = ([from, to]: readonly [number, number], share: number): number =
 /** Another number from the same luck, for when something comes and not whether. */
 const other = (luck: number): number => (luck * 7919) % 1;
 
+/** A wound as it is given. What may come of it is drawn at once, and is not told. */
+export interface GivenWound {
+  kind: WoundKind;
+  place: Place;
+  /** From 0 to 1. */
+  deep: number;
+  /** Luck for whether it infects, and whether it festers. */
+  luck: readonly [number, number];
+}
+
 type Wounded = Pick<Body, 'wounds' | 'ill' | 'pills'>;
 
 /** Somebody gets a wound. With more than there is room for it makes the nearest one worse. */

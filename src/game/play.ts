@@ -82,7 +82,7 @@ import { type BodyPanel, bodyPanel, breathShown, signs } from '../ui/bodyPanel.t
 import { clockPanel } from '../ui/clockPanel.ts';
 import { deathScreen, night } from '../ui/night.ts';
 import { useMenu } from '../ui/useMenu.ts';
-import { FEVER } from '../content/wounds.ts';
+import { FEVER, type Place } from '../content/wounds.ts';
 import { feltFever } from '../sim/body/wounds.ts';
 import { heldSign, veil, woundSign } from '../ui/woundFigure.ts';
 import { inSay, knowsOf, menuOf, newsText, pillsFor, woundLines } from './sayings.ts';
@@ -96,6 +96,7 @@ import type { SaveStore } from './saves.ts';
 import { createSqueezer } from './squeeze.ts';
 import { createKeeper } from './keeper.ts';
 import { createLiving, type Living, type News, placeOn } from './living.ts';
+import { createMishaps, type Mishaps } from './mishaps.ts';
 import { createThings, DECK, type Things } from './things.ts';
 import { createTrains, type Pointed, type Trains } from './trains.ts';
 import { createWalk, LONGEST, type Walk } from './walker.ts';
@@ -220,7 +221,7 @@ export async function openWorld(
   const walk: Walk = createWalk(map, sound(start, insides), undefined, insides, () => {
     // What they carry slows them, those who press around them do, and so do going low, hunger and panes that nothing moves.
     const [slows, carried, able] = [outbreak.slows(toward.x, toward.z), things.burden(), living.effect()];
-    return { share: carried.share * slows * able.pace * outbreak.doorways.slows() * (crouched ? CROUCHES : 1), runs: carried.runs && able.runs && !crouched && slows > 0.5 };
+    return { share: (mishaps.isDown() ? 0 : 1) * carried.share * slows * able.pace * outbreak.doorways.slows() * (crouched ? CROUCHES : 1), runs: carried.runs && able.runs && !crouched && slows > 0.5 };
     // Escalators run as long as there is power, and are stairs after that.
   }, (at) => (at.inside?.stair && powered() ? (insides.house(at.inside.building)?.carries(at) ?? null) : null));
   const startOutbreak = (kept?: Remembered): Outbreak => createOutbreak({ spread: counts, homes, insides, outside: map, props, seed, kept, air: () => ({ night: city.night(), rain: time.shown().sky.rain }), look: () => things.moves.look, power: powered, platform: (at) => trains.near(at), trainDoors: () => trains.all() });
@@ -356,13 +357,16 @@ export async function openWorld(
     else if (one.what === 'noise') outbreak.noise(one.kind, walk.at());
     else if (one.what === 'wound') {
       living.wound(one.wound);
-      onNews({ say: 'hurt', kind: one.wound.kind, place: one.wound.place, turned: one.turned });
+      onNews({ say: 'hurt', kind: one.wound.kind, place: one.wound.place, turned: one.turned, ...(typeof one.by === 'string' ? { by: one.by } : {}) });
     } else if (one.what === 'swings' || one.what === 'held') {
       // Whoever sat, searched or ate is on their feet.
       things.stop();
       living.startled();
       if (one.what === 'held') onNews({ say: 'held' });
-    } else if (one.what === 'freed') onNews({ say: 'freed' });
+    } else if (one.what === 'freed') {
+      onNews({ say: 'freed' });
+      mishaps.freed();
+    }
     else if (one.what === 'worn') {
       const was = things.moves.carry.held;
       if (!was) return;
@@ -372,6 +376,11 @@ export async function openWorld(
     }
   };
   let guard: { look: Look | null; worn: Carry['worn'] | null; of: ReturnType<typeof guardOf> } = { look: null, worn: null, of: () => 0 };
+  const guards = (place_: Place): number => {
+    const { look: own, carry: has } = things.moves;
+    if (guard.look !== own || guard.worn !== has.worn) guard = { look: own, worn: has.worn, of: guardOf(own, has.worn) };
+    return guard.of(place_);
+  };
   /** What is in their hand, if it can still hold it. */
   const gripped = (): Stack | null => {
     const { held } = things.moves.carry;
@@ -384,6 +393,26 @@ export async function openWorld(
     if (now && !gripless) onNews({ say: 'cannot-hold' });
     gripless = now;
   };
+  const mishaps: Mishaps = createMishaps({
+    seed: createRng(seed).fork('mishaps', Math.round(minutesOf(clock))).int(0, 0xffffffff),
+    ways: insides, walk: () => walk, body: () => living.body, crouched: () => crouched,
+    carried: () => riding !== null || living.sleeping() !== null || (outbreak.crowd?.holding.length ?? 0) > 0,
+    outbreak: { isOnGlass: (at) => outbreak.isOnGlass(at), paneAt: (at) => outbreak.paneAt(at) },
+    guard: (place_) => guards(place_),
+    on: {
+      wound(one, by) {
+        living.wound(one);
+        onNews({ say: 'hurt', kind: one.kind, place: one.place, turned: false, by });
+      },
+      fell(breath) {
+        walk.put(walk.at());
+        things.stop();
+        living.startled();
+        living.spends(breath);
+        outbreak.noise('fall', walk.at());
+      },
+    },
+  });
   /** At one of them. Whoever has something in a hand that does not hold it any more is told so: they fight without it. */
   const goFor = (target: Body | null, run = false): void => {
     if (target && gripless) onNews({ say: 'cannot-hold' });
@@ -398,11 +427,7 @@ export async function openWorld(
       const { carry: has } = things.moves;
       return { held: gripped(), blows: living.effect().blows, stamina: living.body.stamina, winded: living.body.winded, skills: living.skills, handFull: has.hand !== null };
     },
-    guard(place_) {
-      const { look: own, carry: has } = things.moves;
-      if (guard.look !== own || guard.worn !== has.worn) guard = { look: own, worn: has.worn, of: guardOf(own, has.worn) };
-      return guard.of(place_);
-    },
+    guard: guards,
     free: () => !riding && !living.sleeping(),
     isShutAhead,
     on: { told: suffers, stopped: (why) => onNews({ say: why === 'door' ? 'behind-door' : 'no-way' }) },
@@ -564,6 +589,7 @@ export async function openWorld(
     toward = way.dx !== 0 || way.dz !== 0 ? { x: way.dx, z: way.dz } : walk.heading();
     if (riding) go(riding, dt);
     else walk.step(dt, way);
+    mishaps.step(dt);
     // Before anything is used at the end of a way: whoever still walked in this frame has let go of what they were at.
     living.step(dt, steers);
     if (steers) toSwitch = false;
@@ -597,7 +623,7 @@ export async function openWorld(
     else if (on) person.place(on, { x: on.wx, z: on.wz }, 0, dt, view.orbit(), true);
     else {
       if (inHand() !== holds) redraw(things.moves.look);
-      person.place(at, walk.heading(), walk.speed(), dt, view.orbit(), crouched, fightPose());
+      person.place(at, walk.heading(), walk.speed(), dt, view.orbit(), crouched || mishaps.isDown(), fightPose());
     }
     const wall = plain ? null : living.lampSwitch();
     plate.update(wall, hand.y, dimmed(room, dark, isLit), living.power());

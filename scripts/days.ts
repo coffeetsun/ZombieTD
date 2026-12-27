@@ -1,6 +1,6 @@
 import { liveDays, type Routine, routineOf } from '../src/sim/body/routine.ts';
 import { type Body, effectsOf, feverOf, freshBody, stagesOf } from '../src/sim/body/body.ts';
-import { bind, bleeding, clean, medicate, isSoaked, sew, stageOf, type Wound, wounded } from '../src/sim/body/wounds.ts';
+import { bind, bleeding, clean, medicate, isSoaked, sew, splint, stageOf, type Wound, wounded } from '../src/sim/body/wounds.ts';
 
 /**
  * Lives days by a written routine and prints the body at eight each morning, for tuning `src/content/body.ts` and
@@ -39,6 +39,10 @@ const HURT: readonly (readonly [string, readonly Given[], ((body: Body) => Body)
   ['A deep wound in the leg, bound', [wound('deep', 'leg-left', 0.6)], treated],
   ['A deep wound in the leg, sewn and bound', [wound('deep', 'leg-left', 0.6)], (b) => sew(treated(b), 0, true, 500)],
   ['A deep wound in the leg, and nothing done about it', [wound('deep', 'leg-left', 0.6)], null],
+  ['A foot cut on glass, bound', [wound('cut', 'foot-left', 0.5)], treated],
+  ['A foot cut on glass, and nothing done about it', [wound('cut', 'foot-left', 0.5)], null],
+  ['A sprained foot after a fall, held still', [wound('sprain', 'foot-right', 0.5), wound('bruise', 'arm-left', 0.4)], (b) => splint(b, 0, 500)],
+  ['A sprained foot after a fall, and nothing done about it', [wound('sprain', 'foot-right', 0.5), wound('bruise', 'arm-left', 0.4)], null],
   ['Scratches, a bruise and a cut hand', [wound('scratch', 'arm-right', 0.5), wound('bruise', 'chest', 0.5), wound('cut', 'hand-left', 0.5)], treated],
 ];
 for (const [name, given, treat] of HURT) {

@@ -34,7 +34,7 @@ const NEWS: Readonly<Record<Exclude<News, { why: unknown } | { say: 'hurt' | 'br
 export function newsText(news: News): string {
   if (news.say === 'woke') return `${S[`woke_${news.why}`]}${news.safe ? S.dayKept : news.weak ? S.dayNotKept : ''}`;
   if (news.say === 'refused') return S[`no_${news.why}`];
-  if (news.say === 'hurt') return fill(news.turned ? S.hurtTurned : S[`hurt_${news.kind}`], { place: S[`place_${news.place}`] });
+  if (news.say === 'hurt') return `${news.by ? S[`by_${news.by}`] : ''}${fill(news.turned ? S.hurtTurned : S[`hurt_${news.kind}`], { place: S[`place_${news.place}`] })}`;
   if (news.say === 'broke' || news.say === 'dull') return fill(news.say === 'broke' ? S.weaponBroke : S.weaponDull, { name: nameOf({ id: news.id }) });
   return NEWS[news.say];
 }

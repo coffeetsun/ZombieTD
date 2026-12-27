@@ -42,7 +42,7 @@ export const WOUNDS: Readonly<Record<WoundKind, WoundFacts>> = {
   deep: facts([0.08, 0.16], 0.11, 20, [9, 15], 1, ['clean', 'sew', 'bind'], 0.5),
   bite: facts([0.05, 0.11], 0.05, 5, [5, 10], 0.75, ['clean', 'bind'], 0.38),
   sprain: facts([0.01, 0.02], 0, 0, [3, 6], 0.7, ['splint'], 0),
-  /** Nothing gives one yet: falls come later. */
+  /** Nothing gives one yet: a fall on stairs sprains, and falls from high up come later. */
   break: facts([0.08, 0.14], 0, 0, [28, 42], 1.3, ['splint'], 0),
 };
 
@@ -124,3 +124,53 @@ export const BITTEN: Readonly<Record<'before' | 'behind', readonly (readonly [Pl
   before: [['arm-left', 24], ['arm-right', 24], ['hand-left', 13], ['hand-right', 13], ['chest', 9], ['head', 7], ['belly', 4], ['leg-left', 3], ['leg-right', 3]],
   behind: [['head', 26], ['chest', 26], ['arm-left', 20], ['arm-right', 20], ['belly', 4], ['leg-left', 2], ['leg-right', 2]],
 };
+
+/**
+ * Broken glass: where a pane gave to those who beat on it, and where some was strewn on the morning it began. How often
+ * one stride on it goes through to a foot in bare feet (shoes turn what `guards.ts` says), and how often the edges in the
+ * frame catch whoever goes through a doorway whose pane broke. Whoever goes low looks where they step.
+ */
+export const GLASS = {
+  /** Metres of a stride, from the middle of what lies there within which one steps on it, and how wide a doorway may be to have edges on both sides. */
+  stride: 0.7,
+  lies: 0.45,
+  narrow: 2.2,
+  step: { creeps: 0.008, walks: 0.05, runs: 0.16, where: [['foot-left', 1], ['foot-right', 1]] },
+  pane: { creeps: 0.01, walks: 0.03, runs: 0.12, where: [['hand-left', 4], ['hand-right', 4], ['arm-left', 5], ['arm-right', 5], ['leg-left', 3], ['leg-right', 3], ['head', 1]] },
+  /** How often such a cut is a deep one. */
+  goesDeep: { creeps: 0.03, walks: 0.08, runs: 0.2 },
+} as const satisfies { step: Cuts; pane: Cuts; [more: string]: unknown };
+type Cuts = Readonly<Record<'creeps' | 'walks' | 'runs', number>> & { where: readonly (readonly [Place, number])[] };
+
+/**
+ * Stairs, for whoever cannot trust their legs. How often they fall for each metre of it: running with less than `breath`
+ * left, out of breath, and after days without sleep. Rested, nobody does. And how often somebody does who was thrown
+ * about by those who held them there. A floor of stairs is some eight metres.
+ */
+export const FALLS_ON_STAIRS = {
+  breath: 0.2,
+  runs: 0.022,
+  spent: 0.006,
+  unslept: 0.007,
+  down: 1.6,
+  limping: 1.5,
+  shaken: 0.3,
+  /** What comes of it, by how often, and how often there is a second thing. */
+  comes: [['sprain', 'foot-left', 12], ['sprain', 'foot-right', 12], ['sprain', 'leg-left', 4], ['sprain', 'leg-right', 4], ['sprain', 'hand-left', 7], ['sprain', 'hand-right', 7], ['bruise', 'leg-left', 7], ['bruise', 'leg-right', 7], ['bruise', 'arm-left', 6], ['bruise', 'arm-right', 6], ['bruise', 'head', 4], ['cut', 'head', 3], ['cut', 'leg-left', 3], ['cut', 'leg-right', 3]],
+  twice: 0.35,
+  /** Seconds until they are on their feet again, and the share of all breath that it costs. */
+  lies: 1.7,
+  takes: 0.08,
+} as const satisfies { comes: readonly (readonly [WoundKind, Place, number])[]; [more: string]: unknown };
+
+/**
+ * A fight that goes badly. Nails tear instead of scratching: this share of scratches is a cut or a deep wound, for
+ * somebody who is held by one with breath left (`held`), and who has none left or is held by more (`badly`). And what is in
+ * their own hand hurts it: a blade that misses when they are tired (`slips`), and a thing that breaks, by how it is drawn.
+ */
+export const GOES_BADLY = {
+  held: { cut: 0.03, deep: 0 },
+  badly: { cut: 0.13, deep: 0.03 },
+  slips: { tired: 0.5, often: 0.045, deep: 0.12 },
+  breaks: { bottle: 0.2, other: 0.03 },
+} as const;

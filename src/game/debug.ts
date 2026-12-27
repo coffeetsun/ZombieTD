@@ -43,6 +43,8 @@ export interface Debug {
   doors(): { name: string; kind: string; x: number; z: number; open: boolean; broken: boolean }[];
   /** Shuts or opens the door they stand beside, as its button does. */
   turnDoor(): void;
+  /** Beats in the panes of glass among those doors that are so near, in metres. */
+  breakPanes(within?: number): void;
   /** The outbreak: the minutes from the first midnight at which it begins and that it is now, how many have turned in the whole place, who of them is near by what they are about, and who is drawn. Null where there is none. */
   outbreak(): { begins: number; now: number; turned: number; near: Partial<Record<State, number>>; reaching: number; /** Metres that the person is heard. */ loud: number; drawn: number; figures: number } | null;
   /** Everybody of the turned who is near: where, on which floor (null outside), and what they are about. */

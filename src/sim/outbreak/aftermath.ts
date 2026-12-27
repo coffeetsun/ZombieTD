@@ -1,13 +1,15 @@
 import { type Left, LEFT_AT_HOME, LEFT_IN, LEFT_IN_STREET, MOST_ON_FLOOR } from '../../content/aftermath.ts';
 import { pieceOf } from '../../content/furniture.ts';
+import { holdOf } from '../../content/holds.ts';
+import { GLASS } from '../../content/wounds.ts';
 import { contains } from '../../core/poly.ts';
-import { createRng, type Rng } from '../../core/rng.ts';
+import { createRng, hash32, type Rng } from '../../core/rng.ts';
 import type { Frame } from '../building/frame.ts';
 import type { Placed } from '../building/furnish.ts';
 import { homesOf } from '../building/home.ts';
 import { hasHomes } from '../building/household.ts';
 import type { FloorPlan, Room } from '../building/plan.ts';
-import type { Stories } from '../building/shutting.ts';
+import type { DoorStates, HungDoor, Stories } from '../building/shutting.ts';
 import { isFree, type WalkMap } from '../city/walk.ts';
 import { stretchName } from './gather.ts';
 import type { Spread } from './spread.ts';
@@ -93,3 +95,19 @@ export function leftInStreet(spread: Spread, stretch: number, map: WalkMap): Pla
   }
   return out;
 }
+
+/** The doors among these whose panes were beaten in. */
+export const brokenPanes = (doors: readonly HungDoor[], states: Pick<DoorStates, 'isBroken'>): HungDoor[] => doors.filter((d) => holdOf(d.kind).glass === true && states.isBroken(d));
+
+/** Metres that glass lies before a door that gave, and that one heap of it is wide. */
+const [BEFORE, HEAP] = [0.5, 0.95];
+/** What lies on one side of a door whose pane gave: all along it. Side 1 is the one that its normal points to. */
+export const shardsAt = (d: HungDoor, side: 1 | -1, y = 0): Placed[] =>
+  Array.from({ length: Math.max(1, Math.round(d.width / HEAP)) }, (_, k, count = Math.max(1, Math.round(d.width / HEAP))) => {
+    const along = ((k + 0.5) / count - 0.5) * d.width;
+    const luck = hash32(d.name, k, side);
+    return { piece: 'glass-strewn', x: d.x + d.nx * BEFORE * side - d.nz * along, z: d.z + d.nz * BEFORE * side + d.nx * along, y, turn: ((luck % 628) / 100), room: 0, finish: luck % pieceOf('glass-strewn').finishes.length };
+  });
+
+/** Whether glass lies where somebody stands. */
+export const isOnGlass = (list: readonly Placed[], { x, z }: { x: number; z: number }): boolean => list.some((p) => p.piece === 'glass-strewn' && Math.hypot(p.x - x, p.z - z) < GLASS.lies);

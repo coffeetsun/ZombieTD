@@ -1,8 +1,9 @@
 import { BLOWS } from '../../content/weapons.ts';
-import { BITTEN, type Place, type WoundKind } from '../../content/wounds.ts';
+import { BITTEN, GOES_BADLY, type Place } from '../../content/wounds.ts';
 import { BESIDE, HOLD, type NoiseKind, SPARE } from '../../content/zombies.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
 import type { Spot } from '../city/levels.ts';
+import type { GivenWound } from '../body/wounds.ts';
 import type { Stack } from '../things/stack.ts';
 import { isDown } from '../zombie/body.ts';
 import type { Body, Crowd } from '../zombie/crowd.ts';
@@ -27,16 +28,6 @@ export interface Me {
   free: boolean;
 }
 
-/** A wound as it is given. What may come of it is drawn at once, and is not told. */
-export interface GivenWound {
-  kind: WoundKind;
-  place: Place;
-  /** From 0 to 1. */
-  deep: number;
-  /** Luck for whether it infects, and whether it festers. */
-  luck: readonly [number, number];
-}
-
 export type Told =
   | { what: 'swings'; how: How; takes: number; blow: Blow }
   | { what: 'lands'; how: How; hit: Hit; body: Body }
@@ -45,7 +36,8 @@ export type Told =
   | { what: 'done' | 'gone' }
   | { what: 'held'; by: number }
   | { what: 'freed'; from: number }
-  | { what: 'wound'; wound: GivenWound; by: Body; /** It would have been worse without what they wear. */ turned: boolean }
+  /** By one of them, or by what they held themselves: it slipped, or broke in their hand. */
+  | { what: 'wound'; wound: GivenWound; by: Body | 'slip' | 'broke'; /** It would have been worse without what they wear. */ turned: boolean }
   /** A share of all breath that it cost, and of health that is gone. */
   | { what: 'breath' | 'hurt'; by: number }
   /** What is in their hand now: a little more worn, or nothing any more. */
@@ -169,18 +161,32 @@ export class Fight {
     const hit = there ? lands(blow, { away, lies: isDown(at.act) }, this.draw()) : null;
     if (!hit) {
       this.tell({ what: 'misses', body: at });
-      return this.tell({ what: 'noise', kind: 'scuffle' });
+      this.tell({ what: 'noise', kind: 'scuffle' });
+      const { slips } = GOES_BADLY;
+      if (how === 'blow' && blow.weapon.skill === 'blade' && tiredness(me.striker) > slips.tired) this.cutsHand('slip', slips.often, slips.deep);
+      return;
     }
     const became = crowd.strike(at, hit, me.at, how === 'shove');
     this.tell({ what: 'lands', how, hit, body: at });
     this.tell({ what: 'noise', kind: blow.weapon.loud });
     this.tell({ what: 'learns', skill: blow.weapon.skill, finishes: became === 'dies' });
     const { held } = me.striker;
-    if (how === 'blow' && held && blow.weapon.lasts !== Infinity) this.tell({ what: 'worn', held: worn(held) });
+    if (how === 'blow' && held && blow.weapon.lasts !== Infinity) {
+      const left = worn(held);
+      this.tell({ what: 'worn', held: left });
+      if (!left) this.cutsHand('broke', GOES_BADLY.breaks[blow.weapon.shape === 'bottle' ? 'bottle' : 'other'], 0);
+    }
     if (became === 'dies' && this.target === at) {
       this.target = null;
       this.tell({ what: 'done' });
     }
+  }
+
+  /** What they hold themselves cuts the hand that holds it. Its luck is apart from that of the blows. */
+  private cutsHand(by: 'slip' | 'broke', often: number, deep: number): void {
+    const luck = this.luck.fork(by, this.nth);
+    const [comes, goes, side, how, ...rest] = [luck.next(), luck.next(), luck.next(), luck.next(), luck.next(), luck.next()] as const;
+    if (comes < often) this.tell({ what: 'wound', wound: { kind: goes < deep ? 'deep' : 'cut', place: side < 0.65 ? 'hand-right' : 'hand-left', deep: how, luck: rest }, by, turned: false });
   }
 
   // Being held.
@@ -227,6 +233,9 @@ export class Fight {
     const turned = stops < me.guard(place);
     // A scratch that does not go through a sleeve is nothing.
     if (turned && !bites) return;
-    this.tell({ what: 'wound', wound: { kind: turned ? 'bruise' : bites ? 'bite' : 'scratch', place, deep: turned ? HOLD.turned[0] + (HOLD.turned[1] - HOLD.turned[0]) * deep : deep, luck: rest }, by: b, turned });
+    // Nails go deeper into somebody who cannot turn away any more.
+    const { cut, deep: tears } = GOES_BADLY[me.striker.winded || this.crowd.holding.length > 1 ? 'badly' : 'held'];
+    const torn = bites || turned ? 1 : luck.next();
+    this.tell({ what: 'wound', wound: { kind: turned ? 'bruise' : bites ? 'bite' : torn < tears ? 'deep' : torn < tears + cut ? 'cut' : 'scratch', place, deep: turned ? HOLD.turned[0] + (HOLD.turned[1] - HOLD.turned[0]) * deep : deep, luck: rest }, by: b, turned });
   }
 }

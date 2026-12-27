@@ -134,6 +134,28 @@ describe('with nobody chosen', () => {
   });
 });
 
+test('a bottle that breaks and a blade that slips from a tired hand cut the one who holds them, now and then', () => {
+  const hurt = (held: ThingId, striker: Partial<Me['striker']>): { by: string[]; places: Set<string> } => {
+    const by: string[] = [];
+    const places = new Set<string>();
+    for (let seed = 0; seed < 160; seed++) {
+      const { scene, fight, told, play } = ring(alone(), held, striker, seed);
+      play(0.2);
+      fight.send(scene.crowd.bodies[0] ?? null);
+      play(6, () => told.some((o) => o.what === 'lands' || o.what === 'held'));
+      for (const o of told) if (o.what === 'wound' && typeof o.by === 'string') [by.push(o.by), places.add(o.wound.place)];
+    }
+    return { by, places };
+  };
+  const bottle = hurt('beer-bottle', {});
+  expect(new Set(bottle.by)).toEqual(new Set(['broke']));
+  expect(bottle.by.length).toBeGreaterThan(10);
+  expect(bottle.by.length).toBeLessThan(55);
+  expect([...bottle.places].every((p) => p.startsWith('hand'))).toBe(true);
+  expect(hurt('kitchen-knife', {}).by).toEqual([]);
+  expect(new Set(hurt('kitchen-knife', { stamina: 0, winded: true }).by)).toEqual(new Set(['slip']));
+}, 60_000);
+
 describe('held', () => {
   test('they get free by themselves at a cost of breath, later when there are more of them, and later still without breath', () => {
     const frees = (count: number, striker: Partial<Me['striker']> = {}): number => {
@@ -165,6 +187,22 @@ describe('held', () => {
     expect(bare.filter((k) => k === 'scratch').length).toBeGreaterThan(20);
     expect(thick.filter((k) => k === 'bite').length).toBeLessThan(bare.filter((k) => k === 'bite').length * 0.45);
     expect(thick.filter((k) => k === 'bruise').length).toBeGreaterThan(bare.filter((k) => k === 'bruise').length);
+  }, 30_000);
+
+  test('nails tear more often into somebody who is held by several than by one, and now and then deep', () => {
+    const kinds_ = (count: number, times: number): string[] => Array.from({ length: times }, (_, seed) => {
+      const { me, told, play } = ring(Array.from({ length: count }, (_o, i) => strayAt(i, at(Math.cos(i * 2) * 1.4, 60 + Math.sin(i * 2) * 1.4), -Math.cos(i * 2), -Math.sin(i * 2))), null, { stamina: count === 1 ? 1 : 0.1 }, seed);
+      me.guard = () => 0;
+      play(12);
+      return told.flatMap((o) => (o.what === 'wound' ? [o.wound.kind] : []));
+    }).flat();
+    const [one, three] = [kinds_(1, 260), kinds_(3, 60)];
+    const torn = (all: string[]): number => all.filter((k) => k === 'cut' || k === 'deep').length / Math.max(1, all.filter((k) => k !== 'bite').length);
+    expect(torn(three)).toBeGreaterThan(0.09);
+    expect(torn(three)).toBeLessThan(0.28);
+    expect(torn(one)).toBeLessThan(torn(three) * 0.6);
+    expect(three).toContain('deep');
+    expect(one).not.toContain('deep');
   }, 30_000);
 
   test('by three with no breath left somebody goes down under them', () => {

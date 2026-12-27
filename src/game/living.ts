@@ -18,7 +18,8 @@ import { windowsOf } from '../sim/building/windows.ts';
 import { type Act, type Body, type Death, diedOf, effectsOf, hurt, isDead, isIll, passed, roomForWater, spend, stagesOf, swallow } from '../sim/body/body.ts';
 import { bind, bleeding, clean, ease, medicate, painOf, sew, splint, type Wound, wounded } from '../sim/body/wounds.ts';
 import { practised, type Skill, type Skills } from '../sim/fight/blow.ts';
-import type { GivenWound } from '../sim/fight/fight.ts';
+import type { Mishap } from '../sim/body/accidents.ts';
+import type { GivenWound } from '../sim/body/wounds.ts';
 import { createRng } from '../core/rng.ts';
 import { bestFor, isBandage, pillOf, type Treating, usedOnce, wantsNow } from '../sim/things/treat.ts';
 import { counts, isTired, type Sleep, softness, type Woken, wokenBy } from '../sim/body/sleep.ts';
@@ -62,7 +63,7 @@ export type News =
   | { say: 'woke'; why: Woken | 'noise' | 'fell'; safe: boolean; /** It would have been kept, but they are close to death: the last good morning stays. */ weak: boolean; minutes: number }
   | { say: 'fell' | 'hunted' | 'moving' | 'power-warns' | 'power-off' | 'power-cut' | 'power-back' | 'water-brown' | 'water-off' | 'ill' | 'winded' | 'batteries' | 'torch-out' | 'not-tired' | 'kept' | 'bleeds' | 'fever' | 'fester' | 'sewn-badly' }
   /** What came of a fight: a wound, a thing that broke, how many hold them, and why they do not fight. */
-  | { say: 'hurt'; kind: GivenWound['kind']; place: GivenWound['place']; turned: boolean }
+  | { say: 'hurt'; kind: GivenWound['kind']; place: GivenWound['place']; turned: boolean; /** What it came of, when it was not one of them. */ by?: Mishap | 'slip' | 'broke' }
   | { say: 'broke' | 'dull'; id: ThingId }
   | { say: 'held' | 'freed' | 'behind-door' | 'no-way' | 'cannot-hold' }
   | { say: 'refused'; why: Refused | 'no-water' | 'no-pot' | 'no-power' | 'no-gas' | 'no-fire' | 'nothing-to-boil' | 'nothing-to-fill' | 'dry' | 'no-remedy' };

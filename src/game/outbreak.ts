@@ -3,15 +3,18 @@ import { MIND } from '../content/zombies.ts';
 import { contains } from '../core/poly.ts';
 import type { Steps } from '../core/steps.ts';
 import type { Drawn, Placed } from '../render/turned.ts';
+import { GLASS } from '../content/wounds.ts';
 import { heightIn } from '../sim/building/house.ts';
+import { inDoorway } from '../sim/building/passing.ts';
 import { DoorStates, type HungDoor, QUIET } from '../sim/building/shutting.ts';
 import type { Spot } from '../sim/city/levels.ts';
+import { FLOOR } from '../sim/city/mesh.ts';
 import type { Prop } from '../sim/city/props.ts';
 import type { WalkMap } from '../sim/city/walk.ts';
 import { NOBODY_DEAD } from '../sim/outbreak/dead.ts';
 import type { KnownHomes } from '../sim/outbreak/homes.ts';
 import type { Remembered } from '../sim/outbreak/kept.ts';
-import { leftInStreet, leftOn } from '../sim/outbreak/aftermath.ts';
+import { brokenPanes, isOnGlass, leftInStreet, leftOn, shardsAt } from '../sim/outbreak/aftermath.ts';
 import { beginSteps, beginsAt, type Spread, spreadTo } from '../sim/outbreak/spread.ts';
 import { storiesOf } from '../sim/outbreak/story.ts';
 import type { Look } from '../sim/person/look.ts';
@@ -68,6 +71,9 @@ export interface Outbreak {
   lying(at: { x: number; z: number }, within: number): readonly Lying[];
   /** What is under the dead of a floor of a building, `base` metres high. The same list until something changes there. */
   pools(building: number, floor: number, base: number): readonly Lying[];
+  /** Whether broken glass lies where somebody stands, and the doorway with a broken pane that they stand in, by its name. */
+  isOnGlass(at: Spot): boolean;
+  paneAt(at: Spot): string | null;
   /** Metres that the person can be heard just now. */
   loud(): number;
   /** Something that the person did is heard. */
@@ -183,6 +189,17 @@ export function createOutbreak({ spread, homes, insides, outside, props, seed, k
       ...stains.flatMap((at, nth) => (isThere(at) ? [poolAt(at, nth, y)] : [])),
     ];
   };
+  /** The panes of the street that gave, with what lies before them: of the ground floors that are there, and of trains, where it lies on both sides. */
+  const shardsOutside = (): { name: string; list(): Lying[] } => {
+    const street = brokenPanes(insides.floors().flatMap((f) => (f.floor === 0 ? f.doors.filter((d) => d.outer !== null) : [])), doors);
+    const carriages = brokenPanes(trainDoors?.() ?? [], doors);
+    return {
+      name: [...street, ...carriages].map((d) => d.name).join(),
+      list: () => [...street.flatMap((d) => shardsAt(d, 1)), ...carriages.flatMap((d) => ([1, -1] as const).flatMap((side) => shardsAt(d, side, heightIn(insides, { x: d.x + d.nx * 0.5, z: d.z + d.nz * 0.5, level: 1 }))))],
+    };
+  };
+  const doorsHere = (at: Spot): readonly HungDoor[] =>
+    at.inside ? (at.inside.stair ? [] : (insides.floors().find((f) => f.building === at.inside?.building && f.floor === at.inside.floor)?.doors ?? [])) : at.level === 1 ? (platform?.(at) ?? []) : insides.floors().flatMap((f) => (f.floor === 0 ? f.doors.filter((d) => d.outer !== null) : []));
   let pooled: { name: string; list: readonly Lying[] } = { name: '', list: [] };
   /** The dead as they are drawn, the same for as long as they lie there. */
   const corpses = new WeakMap<Fallen, Drawn>();
@@ -205,7 +222,8 @@ export function createOutbreak({ spread, homes, insides, outside, props, seed, k
     const near = spread.streets.stretches.flatMap((s, i) => (Math.hypot(s.x - at.x, s.z - at.z) < within ? [i] : []));
     // What lies somewhere changes with the first hours, and then no more.
     const minute = Math.min(spread.minute, spread.began + LIES_UNTIL);
-    const name = `${minute} ${near.join()} ${crowd?.dead.version ?? 0}`;
+    const shards = shardsOutside();
+    const name = `${minute} ${near.join()} ${crowd?.dead.version ?? 0} ${shards.name}`;
     if (name === around.name) return around.list;
     const list = near.flatMap((i) => {
       let own = lies.get(i);
@@ -213,16 +231,27 @@ export function createOutbreak({ spread, homes, insides, outside, props, seed, k
       return own.list;
     });
     list.push(...poolsOf((o) => !o.inside && o.level === 0 && Math.hypot(o.x - at.x, o.z - at.z) < within + 20));
+    list.push(...shards.list().filter((o) => Math.hypot(o.x - at.x, o.z - at.z) < within + 20));
     around = { name, list };
     return list;
   };
+  const pools = (building: number, floor: number, base: number): readonly Lying[] => {
+    const panes = brokenPanes(insides.floors().find((f) => f.building === building && f.floor === floor)?.doors ?? [], doors);
+    const name = `${building} ${floor} ${crowd?.dead.version ?? 0} ${begun} ${panes.map((d) => d.name).join()}`;
+    // What was beaten in from the street lies inside, and of a door between two rooms on both sides.
+    if (name !== pooled.name) pooled = { name, list: begun ? [...poolsOf((o) => o.inside?.building === building && o.inside.floor === floor, base), ...panes.flatMap((d) => [...shardsAt(d, -1, base), ...(d.outer === null ? shardsAt(d, 1, base) : [])])] : [] };
+    return pooled.list;
+  };
   return {
-    spread, doors, doorways, crowd, noise, lying,
-    pools(building, floor, base) {
-      const name = `${building} ${floor} ${crowd?.dead.version ?? 0} ${begun}`;
-      if (name !== pooled.name) pooled = { name, list: begun ? poolsOf((o) => o.inside?.building === building && o.inside.floor === floor, base) : [] };
-      return pooled.list;
+    spread, doors, doorways, crowd, noise, lying, pools,
+    isOnGlass(at) {
+      const { inside } = at;
+      if (inside?.stair) return false;
+      if (!inside) return isOnGlass(around.list.filter((p) => Math.abs(p.y - (at.level === 1 ? heightIn(insides, at) : 0)) < 0.6), at);
+      const live = insides.floors().find((f) => f.building === inside.building && f.floor === inside.floor);
+      return live !== undefined && (isOnGlass(live.left, at) || isOnGlass(pools(inside.building, inside.floor, live.base + FLOOR), at));
     },
+    paneAt: (at) => brokenPanes(doorsHere(at), doors).find((d) => d.width <= GLASS.narrow && inDoorway(d, at.x, at.z))?.name ?? null,
     begun: () => begun,
     step(dt, clock, person, heading, busy) {
       doorways.step(person.at, heading, person.speed, busy, dt);

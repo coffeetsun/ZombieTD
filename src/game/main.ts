@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { holdOf } from '../content/holds.ts';
 import { pieceOf } from '../content/furniture.ts';
 import { S } from '../content/strings/zh.ts';
 import { isThing, THINGS } from '../content/things.ts';
@@ -188,6 +189,16 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
       return [...floors.flatMap((f) => f.doors), ...(world?.trains.near(world.walk.at()) ?? [])].map((d) => ({ name: d.name, kind: d.kind, x: d.x, z: d.z, open: world?.outbreak().doors.isOpen(d) ?? false, broken: world?.outbreak().doors.isBroken(d) ?? false }));
     },
     turnDoor: () => world?.turnDoor(),
+    breakPanes(within = 6) {
+      const at = world?.walk.at();
+      const states = world?.outbreak().doors;
+      if (!at || !world || !states) return;
+      const near = [...world.insides.floors().filter((f) => (at.inside ? f.building === at.inside.building && f.floor === at.inside.floor : f.floor === 0)).flatMap((f) => f.doors), ...world.trains.near(at)].filter((d) => holdOf(d.kind).glass === true && Math.hypot(d.x - at.x, d.z - at.z) < within);
+      for (const d of near) {
+        states.set(d, false);
+        states.hit(d, holdOf(d.kind).blows);
+      }
+    },
     outbreak() {
       const now = world?.outbreak();
       if (!world || !now?.spread || !now.crowd) return null;
