@@ -1,6 +1,7 @@
 import { runAll } from '../../src/core/steps.ts';
 import { createInsides, type Insides, type LiveFloor } from '../../src/game/insides.ts';
 import { heldFloor } from '../../src/game/outbreak.ts';
+import { createTrains } from '../../src/game/trains.ts';
 import { DoorStates } from '../../src/sim/building/shutting.ts';
 import type { Spot } from '../../src/sim/city/levels.ts';
 import { propsAndMap } from '../../src/sim/city/props.ts';
@@ -58,7 +59,8 @@ export function sceneIn(place: PlaceFile, at: Spot, { strays, empty, states = ne
   before?.(spread);
   const insides = createInsides(place, city.map, city.doors, 1, undefined, undefined, { stories: (plan, frame) => storiesOf(spread, plan, frame, homes), power: () => true, left: () => [] });
   const air: Air = { night: 0, rain: 0 };
-  const world: Surroundings = { ways: insides, spread, doors: states, homes, outside: coverOutside(city.map, city.props), floors: () => insides.floors().map(held), air: () => air, player: defaultLook };
+  const trains = createTrains({ place, insides, spread: () => null, isOpen: (d) => states.isOpen(d) });
+  const world: Surroundings = { trainDoors: () => trains.all(), ways: insides, spread, doors: states, homes, outside: coverOutside(city.map, city.props), floors: () => insides.floors().map(held), air: () => air, player: defaultLook };
   const crowd = new Crowd(world, 1, kept ?? { strays });
   const scene: Scene = {
     crowd, world, spread, insides, states, air, person: { at, speed: 0, crouched: false },

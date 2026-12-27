@@ -36,6 +36,8 @@ export interface Trains {
   seen(at: Spot, floor: number | null): readonly Standing[];
   /** The doors that somebody on a platform or in a train may come to. */
   near(at: Spot): readonly HungDoor[];
+  /** The doors of all trains in the open, the same list until something happened at one of them. */
+  all(): readonly HungDoor[];
   /** Whether a door stands open. */
   isOpen(door: Pick<TrainDoor, 'name'>): boolean;
   /** `most` is the share of the line after which something else is in the way. */
@@ -97,6 +99,7 @@ export function createTrains({ place, insides, spread, isOpen }: { place: PlaceF
     }
     return open.flatMap(({ doors }, n) => outside(n).map((d, i) => ({ hung: d, y: (doors[i] as TrainDoor).y })));
   };
+  let every: { of: readonly (readonly HungDoor[])[]; doors: readonly HungDoor[] } = { of: [], doors: [] };
   const names = new Map<string, () => HungDoor | undefined>(open.flatMap(({ doors }, n) => doors.map((d, i) => [d.name, () => outside(n)[i]] as const)));
   return {
     seen(at, floor) {
@@ -104,6 +107,11 @@ export function createTrains({ place, insides, spread, isOpen }: { place: PlaceF
       return at.inside && floor !== null && floor < 0 ? below(at) : open;
     },
     near: ({ x, z, inside, level }) => (inside || level !== 1 ? [] : open.flatMap(({ train }, n) => (train.cars.some((c) => Math.hypot(c.x - x, c.z - z) < NEAR) ? outside(n) : []))),
+    all() {
+      const of = open.map((_, n) => outside(n));
+      if (of.some((doors, n) => doors !== every.of[n])) every = { of, doors: of.flat() };
+      return every.doors;
+    },
     isOpen({ name }) {
       const own = names.get(name)?.() ?? insides.floors().flatMap((f) => f.doors).find((d) => d.name === name);
       return own !== undefined && isOpen(own);

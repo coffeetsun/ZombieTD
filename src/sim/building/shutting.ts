@@ -151,10 +151,12 @@ export function shutOn(map: WalkMap, doors: readonly HungDoor[], states: DoorSta
   const shut = doors.filter((d) => !states.isOpen(d));
   if (shut.length === 0) return null;
   const out = new Uint8Array(map.clear.length);
-  const deep = Math.max(DEEP, map.cell * 0.75);
-  for (const d of shut) for (const i of squaresOf(map, d, deep)) out[i] = 1;
+  for (const i of closedBy(map, shut)) out[i] = 1;
   return out;
 }
+
+/** The squares of a map that these doors close when they are shut. */
+export const closedBy = (map: WalkMap, doors: readonly HungDoor[]): number[] => doors.flatMap((d) => [...squaresOf(map, d, Math.max(DEEP, map.cell * 0.75))]);
 
 function* squaresOf(map: WalkMap, d: HungDoor, deep: number): Generator<number> {
   const reach = d.width / 2 + SIDE + deep;

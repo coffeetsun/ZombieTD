@@ -41,11 +41,12 @@ const BASKETS = 1024;
 /** Squares that one looks ahead. */
 const FAR = 6;
 
-export function* fieldSteps(map: WalkMap, shut: Uint8Array | null, sources: readonly Source[], middle: { x: number; z: number }, reach: number, share?: (field: Field) => void): Steps<Field> {
+/** `shut` are the squares that shut doors close, on the level `doorsOn`. */
+export function* fieldSteps(map: WalkMap, shut: Uint8Array | null, sources: readonly Source[], middle: { x: number; z: number }, reach: number, share?: (field: Field) => void, doorsOn: 0 | 1 = 0): Steps<Field> {
   const field = new Flow(map, middle, reach);
   // Whoever is in a hurry may look at it while it grows.
   share?.(field);
-  yield* field.fill(shut, sources);
+  yield* field.fill(shut, doorsOn, sources);
   return field;
 }
 
@@ -73,7 +74,7 @@ class Flow implements Field {
     this.far = new Uint32Array(this.size * (map.decks ? 2 : 1)).fill(NONE);
   }
 
-  *fill(shut: Uint8Array | null, sources: readonly Source[]): Steps<void> {
+  *fill(shut: Uint8Array | null, doorsOn: 0 | 1, sources: readonly Source[]): Steps<void> {
     const { map, wide, high, size, far, c0, r0 } = this;
     const { decks, width, cell, clear } = map;
     const door = Math.min(BASKETS - 64, Math.round((SHUT / DEEP) * STRAIGHT));
@@ -134,7 +135,7 @@ class Flow implements Field {
           // Slantwise only where both squares beside the way are free.
           if (k >= 4 && ((room[i + dc] as number) < PASS || (room[i + dr * width] as number) < PASS)) continue;
           if (level === 1 && decks && Math.abs((decks.high[i] as number) - (decks.high[j] as number)) > STEP) continue;
-          const price = (k < 4 ? STRAIGHT : SLANT) + ((room[j] as number) < NARROW_BELOW ? NARROW : 0) + (level === 0 && shut !== null && shut[j] === 1 ? door : 0);
+          const price = (k < 4 ? STRAIGHT : SLANT) + ((room[j] as number) < NARROW_BELOW ? NARROW : 0) + (level === doorsOn && shut !== null && shut[j] === 1 ? door : 0);
           push(node + dr * wide + dc, now + price);
         }
         if (decks && joins(map, i)) {

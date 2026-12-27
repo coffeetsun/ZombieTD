@@ -3,6 +3,12 @@ import { runAll } from '../../../../src/core/steps.ts';
 import { at as inCore, type Core, isEscalator, longOf } from '../../../../src/sim/building/cores.ts';
 import type { Frame } from '../../../../src/sim/building/frame.ts';
 import type { Spot } from '../../../../src/sim/city/levels.ts';
+import type { Body } from '../../../../src/sim/zombie/body.ts';
+import { DoorStates, type HungDoor } from '../../../../src/sim/building/shutting.ts';
+import { hungOn } from '../../../../src/sim/building/trainDoors.ts';
+import { carAt, type Train, trainsAt } from '../../../../src/sim/city/trains.ts';
+import { isFree } from '../../../../src/sim/city/walk.ts';
+import type { Landmark } from '../../../helpers/landmarks.ts';
 import type { Stray } from '../../../../src/sim/zombie/crowd.ts';
 import { hallOf, stationsOf } from '../../../helpers/boarding.ts';
 import { sceneAt, type Scene, strayAt } from '../../../helpers/crowd.ts';
@@ -75,6 +81,56 @@ test('over a hall they see somebody on the same platform, though the walls of th
   scene.play(12);
   expect(scene.crowd.bodies[0]?.state).toBe('hunting');
   expect(far(scene, a)).toBeLessThan(1.1);
+}, 60_000);
+
+/** A car of a train in the open with its doors shut, somebody in it, and a spot on the platform before one of its doors. */
+function aboard(name: Landmark): { door: HungDoor; within: Spot; before(off: number, aside?: number): Spot; doors: readonly HungDoor[]; train: Train } {
+  const { place, boarding, insides } = stationsOf(name);
+  for (const train of trainsAt(place, boarding)) {
+    const doors = hungOn(train, 'none');
+    for (const door of doors) {
+      const spot = (off: number, aside = 0): Spot => ({ x: door.x + door.nx * off - door.nz * aside, z: door.z + door.nz * off + door.nx * aside, level: 1 });
+      if ([-1, 1, 1.8, 2.4].every((off) => isFree(insides.outside, spot(off).x, spot(off).z, 0.3, 1))) return { door, within: spot(-1), before: spot, doors, train };
+    }
+  }
+  throw new Error('no such door');
+}
+
+test.each(['jurong-east', 'digbeth'] as const)('%s: the shut doors of a train in the open hold them out, and once they give or stand open they come in', (name) => {
+  const { door, within, before, doors, train } = aboard(name);
+  const inCars = (at: Spot): boolean => carAt(train, at.x, at.z) !== null;
+  const states = new DoorStates();
+  const scene = sceneAt(name, within, { empty: true, states, strays: [after(0, before(1.8), within), after(1, before(2.4, 0.6), within)] });
+  scene.play(20);
+  // They see somebody through the glass, and beat on it.
+  expect(scene.crowd.bodies.map((b) => b.state)).toContain('beating');
+  expect(scene.crowd.bodies.some((b) => inCars(b.at) && Math.hypot(b.at.x - within.x, b.at.z - within.z) < 0.8)).toBe(false);
+  expect(Math.max(...doors.map((d) => states.wear(d)))).toBeGreaterThan(0.05);
+  expect(scene.crowd.isAtHand(scene.crowd.bodies[0] as Body, 1.6)).toBe(false);
+  // One alone needs four minutes for a door.
+  scene.play(290);
+  expect(doors.some((d) => states.isBroken(d))).toBe(true);
+  expect(scene.crowd.bodies.filter((b) => inCars(b.at)).length).toBeGreaterThan(0);
+  expect(far(scene, within)).toBeLessThan(1.1);
+
+  const open = new DoorStates();
+  open.set(door, true);
+  const other = sceneAt(name, within, { empty: true, states: open, strays: [after(0, before(1.8), within)] });
+  other.play(8);
+  expect(far(other, within)).toBeLessThan(1.1);
+}, 60_000);
+
+test('one that is shut into a train stays there, and what they did to its doors is kept', () => {
+  const { within, before, doors, train, door } = aboard('jurong-east');
+  const states = new DoorStates();
+  const scene = sceneAt('jurong-east', before(2.4), { empty: true, states, strays: [after(0, within, before(2.4))] });
+  scene.play(20);
+  const b = scene.crowd.bodies[0] as Body;
+  expect([b.state, carAt(train, b.at.x, b.at.z) !== null]).toEqual(['beating', true]);
+  expect(Object.keys(states.kept()).every((name) => doors.some((d) => d.name === name))).toBe(true);
+  states.set(door, true);
+  scene.play(12);
+  expect(far(scene, before(2.4))).toBeLessThan(1.1);
 }, 60_000);
 
 test('below ground they come down from the hall to the platform, and up again', () => {

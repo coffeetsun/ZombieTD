@@ -223,7 +223,7 @@ export async function openWorld(
     return { share: carried.share * slows * able.pace * outbreak.doorways.slows() * (crouched ? CROUCHES : 1), runs: carried.runs && able.runs && !crouched && slows > 0.5 };
     // Escalators run as long as there is power, and are stairs after that.
   }, (at) => (at.inside?.stair && powered() ? (insides.house(at.inside.building)?.carries(at) ?? null) : null));
-  const startOutbreak = (kept?: Remembered): Outbreak => createOutbreak({ spread: counts, homes, insides, outside: map, props, seed, kept, air: () => ({ night: city.night(), rain: time.shown().sky.rain }), look: () => things.moves.look, power: powered, platform: (at) => trains.near(at) });
+  const startOutbreak = (kept?: Remembered): Outbreak => createOutbreak({ spread: counts, homes, insides, outside: map, props, seed, kept, air: () => ({ night: city.night(), rain: time.shown().sky.rain }), look: () => things.moves.look, power: powered, platform: (at) => trains.near(at), trainDoors: () => trains.all() });
   const city = await buildCity(stage.scene, place, quality, (done, total) => onProgress(0.5 + (0.5 * done) / total), { seed, props, doors, cars: bays });
   /** What is drawn in their hand. */
   const inHand = (): WeaponShape | null => {
@@ -328,7 +328,8 @@ export async function openWorld(
   /** Whether the next two steps of their way go through a door that is shut. */
   const isShutAhead = (): boolean => {
     const at = walk.at();
-    const shut = insides.floors().filter((f) => (at.inside ? f.building === at.inside.building && f.floor === at.inside.floor : f.floor === 0)).flatMap((f) => f.doors).filter((d) => !outbreak.doors.isOpen(d) && Math.hypot(d.x - at.x, d.z - at.z) < d.width / 2 + SHUT_AHEAD);
+    const around = !at.inside && at.level === 1 ? trains.near(at) : insides.floors().filter((f) => (at.inside ? f.building === at.inside.building && f.floor === at.inside.floor : f.floor === 0)).flatMap((f) => f.doors);
+    const shut = around.filter((d) => !outbreak.doors.isOpen(d) && Math.hypot(d.x - at.x, d.z - at.z) < d.width / 2 + SHUT_AHEAD);
     if (shut.length === 0) return false;
     let left = SHUT_AHEAD;
     let from: { x: number; z: number } = at;
