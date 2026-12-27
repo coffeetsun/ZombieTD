@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { centroid } from '../../../src/core/poly.ts';
 import { runAll } from '../../../src/core/steps.ts';
 import { createInsides } from '../../../src/game/insides.ts';
 import { APPEARS_INSIDE } from '../../../src/content/zombies.ts';
@@ -169,8 +170,10 @@ test('at the minute it begins nobody is there out of nowhere before the eyes of 
   const [first] = spread.starts.flatMap((building) => [...floorsOf(spread, building, spread.turned[building] as number)].map(([floor, count]) => ({ building, floor, count }))).sort((a, b) => b.count - a.count);
   if (!first) throw new Error('it begins nowhere');
   const on = (x: number, z: number): Spot => ({ x, z, level: 0, inside: { building: first.building, floor: first.floor, stair: null } });
-  const look = startWith(clockAt(began + 5), began, undefined, on(0, 0));
-  look[0].settle(clockAt(began + 5), person(on(0, 0)));
+  // Whoever looks stands in that building.
+  const heart = centroid(place.buildings[first.building]?.rings[0] ?? []);
+  const look = startWith(clockAt(began + 5), began, undefined, on(heart.x, heart.z));
+  look[0].settle(clockAt(began + 5), person(on(heart.x, heart.z)));
   const one = look[0].crowd?.bodies.find((b) => b.at.inside?.building === first.building && b.at.inside.floor === first.floor);
   if (!one) throw new Error('nobody on that floor');
   const at = on(one.at.x + 1.5, one.at.z);

@@ -106,15 +106,25 @@ function needsOver(b: Building, runs: readonly Run[], platforms: readonly Platfo
     const ring = [...acrossAt(a, side, a0), ...acrossAt(c, side, c0), ...acrossAt(c, side, c1), ...acrossAt(a, side, a1)];
     if ([0, 2, 4, 6].some((i) => isIn(ring[i] as number, ring[i + 1] as number)) || isIn((a.x + c.x) / 2, (a.z + c.z) / 2)) out.push({ ring, y: Math.min(a.y, c.y) });
   };
+  /** What a strip leaves of the building beside it is taken too where it is too slim for a room with a door. */
+  const reach = (c: Pick<Cut, 'x' | 'z' | 'dx' | 'dz'>, side: 1 | -1, off: number, way: 1 | -1): number => {
+    if (!isIn(...acrossAt(c, side, off + way * 0.1))) return off;
+    for (let t = 0.5; t < SLIM; t += 0.5) if (!isIn(...acrossAt(c, side, off + way * t))) return off + way * (t + 0.3);
+    return off;
+  };
   for (const run of runs) {
     const n = Math.max(1, Math.ceil(run.long / COARSE));
-    for (let i = 0; i < n; i++) quad(spotOn(run, (run.long * i) / n), spotOn(run, (run.long * (i + 1)) / n), 1, [-TRAIN_HALF, TRAIN_HALF], [-TRAIN_HALF, TRAIN_HALF]);
+    const wide = (c: ReturnType<typeof spotOn>): [number, number] => [reach(c, 1, -TRAIN_HALF, -1), reach(c, 1, TRAIN_HALF, 1)];
+    for (let i = 0; i < n; i++) {
+      const [a, c] = [spotOn(run, (run.long * i) / n), spotOn(run, (run.long * (i + 1)) / n)];
+      quad(a, c, 1, wide(a), wide(c));
+    }
   }
   for (const p of platforms) {
     const step = Math.max(1, Math.round(COARSE / 2));
     for (let i = 0; i < p.cuts.length - 1; i += step) {
       const [a, c] = [p.cuts[i], p.cuts[Math.min(p.cuts.length - 1, i + step)]] as [Cut, Cut];
-      quad(a, c, p.side, [a.near - 0.1, a.far + 0.1], [c.near - 0.1, c.far + 0.1]);
+      quad(a, c, p.side, [a.near - 0.1, reach(a, p.side, a.far + 0.1, 1)], [c.near - 0.1, reach(c, p.side, c.far + 0.1, 1)]);
     }
   }
   return out;
