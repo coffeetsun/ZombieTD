@@ -214,6 +214,127 @@ Working out three days takes 0.8 s at Marina Bay and under 0.5 s elsewhere, in s
 - `noise('shot', at)`, `'glass'`, `'force'` and `'car'` have their reach in `NOISES` and are used by nobody yet.
 - Doors keep how much they have taken (`DoorStates`), so a weapon or a shoulder can use the same blows.
 
+## Part 2 step 4, before anything was changed
+
+`npm run check` passed; `npm test`: 3,532 tests in 201 files passed, 6 min 48 s here (commit 5d4aba8). Fourteen days of eight routines are recorded in `tests/unit/sim/body/fixtures/days-without-a-fight.json`: whoever is in no fight must still come out so.
+
+**What there is to fight and to treat with** (`node scripts/arms.ts`): the share of homes, shops, pharmacies and floors of hospitals that hold at least one thing with such a tag. Thirty homes of each landmark (or as many as there are), at most two of one building.
+
+| | Of | to hit with | to cut with | bandage | cleans | stitches | antibiotics | against pain | protects |
+|---|---|---|---|---|---|---|---|---|---|
+| home, marina-bay-sands | 12 | 50% | 33% | 92% | 33% | 17% | 0% | 25% | 17% |
+| home, shibuya-crossing | 30 | 57% | 57% | 83% | 13% | 10% | 0% | 0% | 7% |
+| home, sapporo-station | 30 | 53% | 53% | 90% | 20% | 10% | 0% | 17% | 30% |
+| home, levittown | 30 | 77% | 87% | 100% | 57% | 47% | 0% | 17% | 30% |
+| home, bowdoin-square | 30 | 60% | 40% | 100% | 33% | 3% | 0% | 17% | 10% |
+| home, harvard-yard | 30 | 70% | 67% | 87% | 30% | 17% | 0% | 7% | 37% |
+| home, digbeth | 5 | 60% | 60% | 100% | 40% | 20% | 0% | 20% | 40% |
+| home, lalibela | 30 | 43% | 47% | 73% | 23% | 10% | 0% | 17% | 20% |
+| home, kansas-crossroads | 1 | 100% | 0% | 100% | 0% | 100% | 0% | 0% | 0% |
+| home, toa-payoh | 30 | 67% | 53% | 83% | 37% | 3% | 0% | 20% | 7% |
+| home, jurong-east | 30 | 53% | 53% | 93% | 40% | 7% | 0% | 10% | 17% |
+| **home, all** | 258 | 60% | 56% | 89% | 32% | 14% | 0% | 14% | 20% |
+| **shop, all** | 267 | 69% | 58% | 61% | 35% | 10% | 1% | 13% | 18% |
+| **pharmacy, all** | 26 | 69% | 77% | 100% | 100% | 31% | 42% | 96% | 8% |
+| **hospital, all** | 63 | 87% | 87% | 98% | 95% | 83% | 87% | 90% | 73% |
+
+| Thing | Tags | home (258) | shop (267) | pharmacy (26) | hospital (63) |
+|---|---|---|---|---|---|
+| vinegar 醋 | cook clean | 9% | 9% | 0% | 14% |
+| beer-bottle 瓶装啤酒 | drink trade hit | 4% | 14% | 0% | 14% |
+| wine-bottle 红酒 | drink trade hit | 9% | 19% | 4% | 41% |
+| spirits-bottle 烈酒 | drink trade clean burn | 4% | 19% | 0% | 35% |
+| bandage-roll 绷带 | bandage | 2% | 1% | 96% | 87% |
+| plaster-box 创可贴 | bandage | 7% | 2% | 96% | 89% |
+| gauze-pack 无菌纱布 | bandage clean | 3% | 2% | 100% | 89% |
+| medical-tape 医用胶布 | bandage | 5% | 2% | 100% | 86% |
+| disinfectant 消毒水 | clean | 5% | 1% | 96% | 87% |
+| rubbing-alcohol 医用酒精 | clean burn | 3% | 2% | 96% | 90% |
+| cotton-wool 棉花球 | bandage | 9% | 13% | 96% | 94% |
+| painkillers 止痛药 | pain fever medicine | 14% | 13% | 96% | 90% |
+| antibiotics 抗生素 | infection medicine | 0% | 1% | 42% | 87% |
+| ointment 药膏 | clean medicine | 7% | 1% | 92% | 86% |
+| medical-scissors 绷带剪 | cut | 1% | 1% | 38% | 86% |
+| suture-kit 缝合包 | stitch | 0% | 1% | 31% | 83% |
+| first-aid-kit 急救箱 | bandage clean | 0% | 5% | 0% | 5% |
+| crutch 拐杖 | hit | 0% | 1% | 19% | 84% |
+| sanitary-pads 卫生巾 | bandage | 12% | 13% | 92% | 67% |
+| towel 毛巾 | wash bandage | 57% | 42% | 77% | 87% |
+| bleach 漂白水 | clean water | 7% | 11% | 65% | 65% |
+| hammer 羊角锤 | hit fix build | 0% | 7% | 0% | 0% |
+| wrench 扳手 | fix hit | 0% | 6% | 0% | 0% |
+| adjustable-spanner 活动扳手 | fix hit | 0% | 6% | 0% | 0% |
+| wire-cutters 剪线钳 | fix cut | 0% | 6% | 0% | 0% |
+| crowbar 撬棍 | pry hit | 0% | 6% | 0% | 0% |
+| axe 斧头 | hit cut saw | 0% | 4% | 0% | 0% |
+| hatchet 短斧 | hit cut saw | 0% | 3% | 0% | 0% |
+| sledgehammer 大锤 | hit pry | 0% | 5% | 0% | 0% |
+| shovel 铁锹 | dig hit | 1% | 2% | 0% | 0% |
+| pickaxe 十字镐 | dig hit | 0% | 0% | 0% | 0% |
+| garden-fork 园艺叉 | dig hit | 0% | 0% | 0% | 0% |
+| hoe 锄头 | dig hit | 0% | 1% | 0% | 0% |
+| garden-shears 园艺剪 | cut | 1% | 1% | 0% | 0% |
+| broom 扫帚 | hit | 2% | 3% | 0% | 0% |
+| mop 拖把 | hit | 1% | 2% | 0% | 0% |
+| plank 木板 | build burn hit | 0% | 3% | 0% | 0% |
+| sewing-kit 针线包 | fix stitch | 14% | 10% | 0% | 22% |
+| scissors 剪刀 | cut | 38% | 38% | 69% | 68% |
+| kitchen-knife 菜刀 | cut cooking | 19% | 22% | 12% | 35% |
+| cleaver 砍骨刀 | cut hit cooking | 11% | 16% | 8% | 25% |
+| frying-pan 平底锅 | cooking hit | 6% | 18% | 0% | 3% |
+| baseball-bat 棒球棍 | hit | 1% | 1% | 0% | 29% |
+| nail-bat 钉棍 | hit | 0% | 1% | 0% | 0% |
+| cricket-bat 板球拍 | hit | 0% | 0% | 0% | 17% |
+| golf-club 高尔夫球杆 | hit | 0% | 1% | 0% | 24% |
+| hockey-stick 曲棍球棍 | hit | 0% | 1% | 0% | 33% |
+| metal-pipe 铁管 | hit build | 0% | 1% | 0% | 0% |
+| table-leg 桌腿 | hit burn | 0% | 1% | 0% | 0% |
+| machete 砍刀 | cut hit | 0% | 1% | 0% | 0% |
+| hunting-knife 猎刀 | cut | 0% | 1% | 0% | 8% |
+| pocket-knife 折叠刀 | cut | 0% | 3% | 0% | 22% |
+| homemade-spear 自制长矛 | cut | 0% | 0% | 0% | 0% |
+| police-baton 警棍 | hit | 0% | 0% | 0% | 0% |
+| leather-jacket 皮夹克 | wear warm protect | 10% | 6% | 0% | 11% |
+| socks 袜子 | bandage | 62% | 12% | 0% | 78% |
+| work-boots 劳保鞋 | wear protect | 9% | 16% | 8% | 60% |
+| scarf 围巾 | warm bandage | 47% | 37% | 12% | 59% |
+| work-gloves 工作手套 | protect | 1% | 6% | 0% | 2% |
+| bike-helmet 自行车头盔 | protect | 0% | 1% | 0% | 37% |
+| motorcycle-helmet 摩托车头盔 | protect | 2% | 0% | 0% | 0% |
+| hard-hat 安全帽 | protect | 0% | 4% | 0% | 0% |
+| police-vest 防护背心 | wear protect | 0% | 0% | 0% | 0% |
+| firefighter-jacket 消防服 | protect | 0% | 0% | 0% | 0% |
+| knee-pads 护膝 | protect | 0% | 5% | 0% | 32% |
+| gas-mask 防毒面具 | protect | 0% | 0% | 0% | 0% |
+| umbrella 雨伞 | rain hit | 40% | 46% | 65% | 79% |
+
+So one flat in two has something to cut with, but that is mostly scissors: a kitchen knife lies in one in five, a cleaver in one in nine, a frying pan in one in sixteen, and an umbrella in two of five. Bats are in one home of a hundred. A real bandage is in one home of fifty; towels, socks and scarves, which can be torn, are in nine of ten. Needle and thread are in one of seven, painkillers in one of seven, and antibiotics in none: those are in pharmacies (two of five) and on nearly every floor of a hospital. Hammers, crowbars and axes are in one shop of fifteen, which are the hardware shops. What lies where is fixed (`thingsRule` 1), so step 4 takes it as it is.
+
+**What the turned cost to draw** (`node scripts/budget.ts shibuya-crossing,marina-bay-sands high,medium,low http://localhost:4173 turned`), at High and Medium:
+
+| Where | View | Quality | Triangles | Calls | Script | Textures |
+|---|---|---|---|---|---|---|
+| marina-bay-sands, a street, 15 of the turned | 14.5 m | medium | 84,639 | 45 | 2.9 ms | 29 MB |
+| marina-bay-sands, a street, 62 of the turned | level | medium | 87,130 | 50 | 4.0 ms | 29 MB |
+| marina-bay-sands, a street, 80 of the turned | 60 m | medium | 89,425 | 45 | 2.1 ms | 29 MB |
+| marina-bay-sands, a hall (building 4, floor 0), 24 of the turned | 14.5 m | medium | 115,077 | 58 | 3.7 ms | 31 MB |
+| marina-bay-sands, a hall (building 4, floor 0), 35 of the turned | 30 m | medium | 128,929 | 66 | 2.8 ms | 31 MB |
+| marina-bay-sands, a street, 15 of the turned | 14.5 m | high | 154,120 | 67 | 6.9 ms | 64 MB |
+| marina-bay-sands, a street, 62 of the turned | level | high | 156,750 | 77 | 5.1 ms | 64 MB |
+| marina-bay-sands, a street, 150 of the turned | 60 m | high | 175,605 | 79 | 4.0 ms | 64 MB |
+| marina-bay-sands, a hall (building 4, floor 0), 24 of the turned | 14.5 m | high | 197,345 | 88 | 3.1 ms | 66 MB |
+| marina-bay-sands, a hall (building 4, floor 0), 35 of the turned | 30 m | high | 216,700 | 101 | 2.8 ms | 66 MB |
+| shibuya-crossing, a street, 9 of the turned | 14.5 m | high | 154,162 | 92 | 4.7 ms | 64 MB |
+| shibuya-crossing, a street, 116 of the turned | level | high | 168,909 | 104 | 2.5 ms | 64 MB |
+| shibuya-crossing, a street, 139 of the turned | 60 m | high | 177,672 | 106 | 2.4 ms | 64 MB |
+| shibuya-crossing, a hall (building 115, floor 0), 20 of the turned | 14.5 m | high | 160,171 | 93 | 2.7 ms | 65 MB |
+| shibuya-crossing, a hall (building 115, floor 0), 40 of the turned | 30 m | high | 172,427 | 99 | 6.5 ms | 65 MB |
+| shibuya-crossing, a street, 9 of the turned | 14.5 m | medium | 78,179 | 60 | 6.8 ms | 29 MB |
+| shibuya-crossing, a street, 80 of the turned | level | medium | 86,810 | 67 | 1.9 ms | 29 MB |
+| shibuya-crossing, a street, 80 of the turned | 60 m | medium | 88,089 | 66 | 1.7 ms | 29 MB |
+| shibuya-crossing, a hall (building 115, floor 0), 20 of the turned | 14.5 m | medium | 91,057 | 59 | 2.1 ms | 30 MB |
+| shibuya-crossing, a hall (building 115, floor 0), 40 of the turned | 30 m | medium | 101,304 | 62 | 2.1 ms | 30 MB |
+
 ## Part 2 step 3, before anything was changed
 
 **What the plans already say about the people of each landmark.** Made with seed 1 from the plans of the ground floor, the first floor and the middle floor of every building (homes are reckoned for all floors from these; shops, firms and rooms are those of the floors looked at). Only `household.ts` says who somebody is: of 3,740 flats 49% are of one person, 22% of a couple, 18% of old people, 10% of a family, 2% shared; of 312 houses 46% are of a family. `shop.ts`, `firm.ts` and `wing.ts` say trades, types of firm and what rooms are for, and nothing of how many work there.
