@@ -1,232 +1,37 @@
-import type { Kind, Sex } from './face.ts';
+import { bloody, cutAdded, found, hasIris, isAdded, likeSkin, LIPS, lipShares, PALE, skinHue, unpale } from './added.ts';
+import type { Kind } from './face.ts';
 import {
-  at, blur, clamp, fillHoles, grow, keepPatches, luma, moved, paintOver, patches, PIXELS, plane, planeOf, ramp, shiftBetween, SIZE,
+  AREAS, boxes, browsOf, chroma, far, greenness, inside, paintBetween, paintMap, settle, solid, warmth, withoutMagenta,
+  type Cut, type Master,
+} from './master.ts';
+import {
+  at, blur, clamp, fillHoles, grow, keepPatches, luma, paintOver, patches, PIXELS, plane, planeOf, ramp, SIZE,
   type Box, type Picture, type Plane,
 } from './raster.ts';
 
-/**
- * Cuts the drawn parts out of their pictures. How:
- *
- * 1. A part's picture is moved and tinted until what should not have changed is the same as on its master.
- * 2. The master is made into a blank: a bald head with no brows, eyes, nose and mouth. So no part has to cover another.
- * 3. A part is what differs from the master without that part, inside the area where the part may be. What differs a little
- *    (shading) becomes thin paint, what differs much becomes solid.
- * 4. Every part says of each spot how much of it is skin, hair, or iris or hat, for repainting.
- */
-export interface Sheet {
-  /** Colour, not multiplied with `alpha`. */
-  readonly colour: Picture;
-  readonly alpha: Plane;
-  /** Shares of skin, hair, and iris (in eyes) or hat (in hair), from 0 to 1. */
-  readonly paint: Picture;
-}
-/** `back` goes behind the body: hair that hangs down behind the neck. */
-export interface Cut { readonly front: Sheet; readonly back?: Sheet }
-
-interface Areas {
-  /** Where the master's own parts are, to be painted over for the blank. */
-  readonly own: Readonly<Record<'eyes' | 'nose' | 'mouth', readonly Box[]>>;
-  /** Where a part of a kind may differ from the master. */
-  readonly may: Readonly<Record<'eyes' | 'brows' | 'nose' | 'mouth' | 'beard', readonly Box[]>>;
-  /** What stays the same whatever the part, for measuring shifts: with hair or clothes, and with a face part. */
-  readonly still: { readonly face: Box; readonly body: Box };
-  readonly browBand: readonly [top: number, bottom: number];
-  /** From here down clothes hold everything, the skin too, and the head ends. */
-  readonly neck: { readonly clothesFrom: number; readonly headTo: number };
-}
-
-const AREAS: Readonly<Record<Sex, Areas>> = {
-  f: {
-    own: { eyes: [[362, 338, 500, 420], [524, 338, 664, 420]], nose: [[474, 392, 552, 508]], mouth: [[450, 513, 576, 574]] },
-    may: { eyes: [[350, 300, 505, 462], [519, 300, 676, 462]], brows: [[350, 262, 676, 384]], nose: [[424, 412, 602, 513], [470, 336, 554, 430]], mouth: [[424, 440, 606, 596]], beard: [[0, 0, 1, 1]] },
-    still: { face: [330, 370, 700, 625], body: [80, 700, 950, 1010] },
-    browBand: [300, 376],
-    neck: { clothesFrom: 640, headTo: 664 },
-  },
-  m: {
-    own: { eyes: [[380, 338, 507, 393], [380, 393, 487, 426], [517, 338, 650, 393], [540, 393, 650, 426]], nose: [[507, 345, 517, 393], [487, 393, 540, 440], [468, 428, 558, 508]], mouth: [[446, 517, 580, 572]] },
-    may: { eyes: [[368, 306, 511, 470], [513, 306, 662, 470]], brows: [[366, 270, 662, 386]], nose: [[424, 424, 602, 516], [480, 340, 548, 440]], mouth: [[420, 440, 610, 600]], beard: [[300, 340, 730, 1000]] },
-    still: { face: [330, 380, 700, 625], body: [60, 700, 960, 1010] },
-    browBand: [306, 384],
-    neck: { clothesFrom: 616, headTo: 640 },
-  },
-};
-
-/** How far from the edge of an area a part may still be thin, so that nothing ends in a line. */
-const FEATHER = 12;
-
-export interface Master {
-  readonly sex: Sex;
-  readonly picture: Picture;
-  /** 0 on the magenta, 1 on the person. */
-  readonly alpha: Plane;
-  readonly skin: Plane;
-  readonly brows: Plane;
-  readonly withoutBrows: Picture;
-  readonly without: Readonly<Record<'eyes' | 'nose' | 'mouth', Picture>>;
-  readonly blank: Picture;
-  /** How steep the picture is at a spot: edges there may differ without meaning anything. */
-  readonly slope: Plane;
-}
-
-const chroma = (p: Picture, i: number): number => at(p, 3 * i) - at(p, 3 * i + 2);
-const far = (a: Picture, b: Picture, i: number): number =>
-  Math.max(Math.abs(at(a, 3 * i) - at(b, 3 * i)), Math.abs(at(a, 3 * i + 1) - at(b, 3 * i + 1)), Math.abs(at(a, 3 * i + 2) - at(b, 3 * i + 2)));
-const inBox = (x: number, y: number, [l, t, r, b]: Box): boolean => x >= l && x < r && y >= t && y < b;
-const boxes = (list: readonly Box[]): Plane => planeOf((_, x, y) => (list.some((box) => inBox(x, y, box)) ? 1 : 0));
-
-/** How warm a spot is: 0 for greys, 1 for skin of any shade. */
-const warmth = (p: Picture, i: number): number => ramp(chroma(p, i) / Math.max(24, at(p, 3 * i)), 0.13, 0.27);
-
-/** What share of a spot is not the magenta behind. */
-function solid(p: Picture): Plane {
-  const raw = planeOf((i) => 1 - clamp((Math.min(at(p, 3 * i), at(p, 3 * i + 2)) - at(p, 3 * i + 1)) / 240));
-  const behind = planeOf((i) => (at(raw, i) < 0.12 ? 1 : 0));
-  const near = grow(behind, 7);
-  // Purples and pinks inside the person are their own colour. Only what is near the magenta can have some of it.
-  return planeOf((i) => (at(near, i) > 0.5 ? clamp((at(raw, i) - 0.08) / 0.84) : 1));
-}
-
-const MAGENTA = [248, 1, 249];
-function withoutMagenta(p: Picture, alpha: Plane): Picture {
-  const out = Float32Array.from(p);
-  for (let i = 0; i < PIXELS; i++) {
-    const a = at(alpha, i);
-    if (a >= 1 || a <= 0) continue;
-    for (let c = 0; c < 3; c++) out[3 * i + c] = clamp((at(p, 3 * i + c) - (1 - a) * at(MAGENTA, c)) / Math.max(a, 0.1), 0, 255);
-    // What is left of it would show as a pink line.
-    const limit = at(out, 3 * i + 1) + 6;
-    if (Math.min(at(out, 3 * i), at(out, 3 * i + 2)) > limit) for (const c of [0, 2]) out[3 * i + c] = Math.min(at(out, 3 * i + c), limit);
-  }
-  return out;
-}
-
-const slopeOf = (p: Picture): Plane => {
-  const raw = planeOf((i, x, y) => (x < 1 || y < 1 || x > SIZE - 2 || y > SIZE - 2 ? 0
-    : Math.hypot(luma(p, i + 1) - luma(p, i - 1), luma(p, i + SIZE) - luma(p, i - SIZE)) / 2));
-  return blur(raw, 1);
-};
-
-/** The dark patches of a picture where the brows are, with their soft edges. */
-function browsOf(picture: Picture, sex: Sex, near?: Plane): Plane {
-  const [top, bottom] = AREAS[sex].browBand;
-  const [left, right] = sex === 'f' ? [362, 664] : [374, 652];
-  const dark = planeOf((i, x, y) => (y >= top && y < bottom && x > left && x < right && luma(picture, i) < 118 ? 1 : 0));
-  return grow(keepPatches(dark, ({ pixels, box }) =>
-    near ? pixels.filter((i) => at(near, i) > 0.5).length > 0.35 * pixels.length && pixels.length > 12
-      : pixels.length > 150 && box[1] < (sex === 'f' ? 345 : 350)), 6);
-}
-
-export function readMaster(sex: Sex, picture: Picture): Master {
-  const alpha = solid(picture);
-  const { own } = AREAS[sex];
-  const brows = browsOf(picture, sex);
-  const areas = { eyes: boxes(own.eyes), nose: boxes(own.nose), mouth: boxes(own.mouth) };
-  const withoutBrows = paintOver(picture, brows, 3);
-  const every = planeOf((i) => Math.max(at(brows, i), at(areas.eyes, i), at(areas.nose, i), at(areas.mouth, i)));
-  const blank = paintOver(picture, every, 3);
-  const without = (kind: 'eyes' | 'nose' | 'mouth'): Picture => {
-    const source = kind === 'eyes' ? withoutBrows : picture;
-    const out = Float32Array.from(source);
-    for (let i = 0; i < PIXELS; i++) {
-      if (at(areas[kind], i) > 0.5 || (kind === 'eyes' && at(brows, i) > 0.5)) for (let c = 0; c < 3; c++) out[3 * i + c] = at(blank, 3 * i + c);
-    }
-    return out;
-  };
-  return {
-    sex, picture, alpha, brows, withoutBrows, blank,
-    skin: planeOf((i) => (at(alpha, i) > 0.9 && warmth(picture, i) > 0.6 && luma(picture, i) > 95 ? 1 : 0)),
-    without: { eyes: without('eyes'), nose: without('nose'), mouth: without('mouth') },
-    slope: slopeOf(picture),
-  };
-}
-
-/** A part's picture, moved and tinted to lie on its master. The model draws each picture a little redder or paler. */
-export function settle(kind: Kind, raw: Picture, master: Master): { readonly picture: Picture; readonly shift: readonly [number, number] } {
-  const { still, may } = AREAS[master.sex];
-  const shift = shiftBetween(master.picture, raw, kind === 'hair' || kind === 'clothes' ? still.face : still.body);
-  const picture = moved(raw, ...shift);
-  const changed = kind === 'hair' || kind === 'clothes' ? plane() : grow(boxes(may[kind]), 4);
-  const counts = planeOf((i) => (at(master.skin, i) > 0.5 && at(changed, i) < 0.5 && at(master.slope, i) < 6 && far(picture, master.picture, i) < 14 ? 1 : 0));
-  const share = blur(counts, 32, 2);
-  const out = Float32Array.from(picture);
-  for (let c = 0; c < 3; c++) {
-    const off = planeOf((i) => (at(counts, i) > 0 ? at(picture, 3 * i + c) - at(master.picture, 3 * i + c) : 0));
-    let [sum, count] = [0, 0];
-    for (let i = 0; i < PIXELS; i++) { sum += at(off, i); count += at(counts, i); }
-    const mean = count > 0 ? sum / count : 0;
-    const near = blur(off, 32, 2);
-    for (let i = 0; i < PIXELS; i++) {
-      const d = (at(near, i) + 0.05 * mean) / (at(share, i) + 0.05);
-      out[3 * i + c] = clamp(at(picture, 3 * i + c) - d * warmth(picture, i), 0, 255);
-    }
-  }
-  return { picture: out, shift };
-}
-
-/** 1 inside the areas, falling to 0 at their edges. */
-function inside(list: readonly Box[], feather = FEATHER): Plane {
-  return planeOf((_, x, y) => {
-    let most = 0;
-    for (const [l, t, r, b] of list) most = Math.max(most, clamp(Math.min(x - l, r - x, y - t, b - y) / feather));
-    return ramp(most, 0, 1);
-  });
-}
-
-/**
- * The paint that turns `under` into `picture`: as thin as it can be, so that shading stays shading over whatever comes to lie
- * under it. Differences within the grain of the drawing are nothing, and more is allowed where the master has a line.
- */
-function paintBetween(picture: Picture, under: Picture, where: Plane, slope: Plane, thick: number): { colour: Picture; alpha: Plane } {
-  const rough = blur(planeOf((i) => (at(where, i) > 0 ? far(picture, under, i) / (1 + 0.12 * at(slope, i)) : 0)), 2);
-  const colour = Float32Array.from(picture);
-  const alpha = plane();
-  for (let i = 0; i < PIXELS; i++) {
-    const keep = at(where, i) * ramp(at(rough, i), 2.5, 7);
-    if (keep <= 0) continue;
-    let a = clamp((far(picture, under, i) * keep) / thick);
-    // Thin paint cannot be darker than black or lighter than white.
-    for (let c = 0; c < 3; c++) {
-      const [to, from] = [at(picture, 3 * i + c), at(under, 3 * i + c)];
-      const d = (to - from) * keep;
-      a = Math.max(a, d < 0 ? -d / Math.max(from, 1) : d / Math.max(255 - from, 1));
-    }
-    a = clamp(a);
-    if (a < 0.004) continue;
-    alpha[i] = a;
-    for (let c = 0; c < 3; c++) {
-      const from = at(under, 3 * i + c);
-      colour[3 * i + c] = clamp(from + ((at(picture, 3 * i + c) - from) * keep) / a, 0, 255);
-    }
-  }
-  return { colour, alpha };
-}
-
-const paintMap = (make: (i: number) => readonly [skin: number, hair: number, other: number]): Picture => {
-  const out = new Float32Array(3 * PIXELS);
-  for (let i = 0; i < PIXELS; i++) out.set(make(i), 3 * i);
-  return out;
-};
-
-function cutEyes(picture: Picture, master: Master): Cut {
+function cutEyes(id: string, picture: Picture, master: Master): Cut {
   const { may } = AREAS[master.sex];
   // The brows go with the brows. Under them the lid goes on. Where a brow touches the lashes, it ends near the master's.
   const reach = grow(master.brows, 5);
-  const found = browsOf(picture, master.sex, grow(master.brows, 2));
+  // The dead were drawn with the master's own brows.
+  const dead = id.includes('dead');
+  const found = dead ? master.brows : browsOf(picture, master.sex, grow(master.brows, 2));
   const bare = paintOver(picture, planeOf((i) => at(found, i) * at(reach, i)), 3);
   const { colour, alpha } = paintBetween(bare, master.without.eyes, inside(may.eyes), plane(), 60);
-  const blue = planeOf((i, x, y) => (y > 340 && y < 425 && x > 380 && x < 650
+  const blue = planeOf((i, x, y) => (hasIris(id) && y > 340 && y < 425 && x > 380 && x < 650
     && at(bare, 3 * i + 2) - at(bare, 3 * i) > 0.3 * Math.max(40, at(bare, 3 * i + 2)) ? 1 : 0));
   // An iris is one disc: the pupil and the dark ring are part of it, the shine in it is not.
   const disc = grow(grow(keepPatches(blue, (p) => p.pixels.length > 100), 5), -4);
   const iris = blur(fillHoles(disc, (p) => p.pixels.length < 600), 1);
+  // The grain of thin paint has any hue, so what is skin is asked of a spot and its neighbours.
+  const skin = blur(planeOf((i) => warmth(colour, i) * (dead ? skinHue(bare, i) : 1)), 1);
   return { front: { colour, alpha, paint: paintMap((i) => {
     const light = luma(bare, i);
     const shine = ramp(light, 185, 225);
     const lid = warmth(bare, i) * ramp(light, 70, 110);
     const eye = at(iris, i) * (1 - Math.max(shine, lid));
     // The whites are grey, or a little blue; everything warm is skin and its lines.
-    return [(1 - eye) * warmth(colour, i), 0, eye];
+    return [(1 - eye) * at(skin, i), 0, eye];
   }) } };
 }
 
@@ -264,17 +69,31 @@ function cutBrows(picture: Picture, master: Master): Cut {
   return { front: { colour, alpha, paint: paintMap(() => [0, 1, 0]) } };
 }
 
-function cutFeature(kind: 'nose' | 'mouth', picture: Picture, master: Master): Cut {
+/** Parts that reach further than others of their kind: freckles beside a nose, blood below a mouth. */
+const WIDER: Readonly<Record<string, Box>> = {
+  'f/nose-22': [380, 392, 652, 470],
+  'f/dead-mouth-04': [440, 500, 580, 640], 'f/dead-mouth-05': [416, 490, 612, 650], 'm/dead-mouth-04': [440, 500, 580, 640], 'm/dead-mouth-05': [416, 470, 612, 650],
+};
+/** Where a face part, or what stands in the place of one, may differ from the master. */
+const areaOf = (kind: 'nose' | 'mouth', id: string, master: Master): readonly Box[] => [...AREAS[master.sex].may[kind], ...(WIDER[id] ? [WIDER[id]] : [])];
+
+function cutFeature(kind: 'nose' | 'mouth', id: string, picture: Picture, master: Master): Cut {
   const areas = AREAS[master.sex];
   const own = grow(boxes(areas.own[kind]), 2);
   // On lines of the master outside this part (the jaw, the eyes) small differences mean nothing.
-  const { colour, alpha } = paintBetween(picture, master.without[kind], inside(areas.may[kind]), planeOf((i) => (at(own, i) > 0.5 ? 0 : at(master.slope, i))), 60);
+  const { colour, alpha } = paintBetween(picture, master.without[kind], inside(areaOf(kind, id, master)), planeOf((i) => (at(own, i) > 0.5 || bloody(picture, i) > 0.5 ? 0 : at(master.slope, i))), 60);
+  if (PALE.has(id)) {
+    // Of a pale face only the lips.
+    const lips = blur(grow(planeOf((i) => (bloody(picture, i) > 0.5 ? 1 : 0)), 5), 2);
+    for (let i = 0; i < PIXELS; i++) alpha[i] = at(alpha, i) * at(lips, i);
+  }
   if (kind === 'nose') {
     // Beside the bridge a nose may add shadow, but not wipe away that of the eyes.
     const bridge = areas.may.nose[0]?.[1] ?? 0;
     for (let i = 0; i < bridge * SIZE; i++) if (Math.abs((i % SIZE) - 512) > 14 && luma(colour, i) > luma(master.without.nose, i)) alpha[i] = 0;
   }
-  return { front: { colour, alpha, paint: paintMap((i) => [ramp(chroma(colour, i) / Math.max(24, at(colour, 3 * i)), 0.05, 0.16), 0, 0]) } };
+  const skin = lipShares(id, colour, picture);
+  return { front: { colour: likeSkin(id, colour, master.sex), alpha, paint: paintMap((i) => [at(skin, i), 0, 0]) } };
 }
 
 /** Beards of a few days: grey thinly over skin, with no edge. */
@@ -297,6 +116,8 @@ function strands(picture: Picture, alphaIn: Plane, master: Master, where: Plane,
   const clean = withoutMagenta(picture, alphaIn);
   const changed = blur(planeOf((i) => (at(where, i) > 0 ? far(picture, master.picture, i) / (1 + 0.12 * at(master.slope, i)) : 0)), 1);
   const skin = grow(master.skin, 3);
+  // On the green vest whatever is not green is hair, but for the vest's own outline.
+  const notGreen = (i: number): number => (at(changed, i) > 9 ? 1 - ramp(greenness(picture, i), 0.12, 0.5) : 0);
   const vest = planeOf((i, _, y) => (y > clothesFrom && at(skin, i) < 0.5 && at(master.alpha, i) > 0.95 ? 1 : 0));
   const grey = planeOf((i) => (at(where, i) > 0 ? greyness(picture, i) : 0));
   const onSkin = planeOf((i) => (at(where, i) > 0.5 && at(skin, i) > 0.5 && at(master.alpha, i) > 0.5 && at(changed, i) > 9 && at(grey, i) > 0.4 ? 1 : 0));
@@ -304,14 +125,15 @@ function strands(picture: Picture, alphaIn: Plane, master: Master, where: Plane,
   const elsewhere = planeOf((i) => {
     if (at(where, i) < 0.5 || (at(skin, i) > 0.5 && at(master.alpha, i) > 0.5)) return 0;
     if (at(master.alpha, i) < 0.5) return at(alphaIn, i) > 0.5 ? 1 : 0;
-    return at(vest, i) > 0.5 ? (at(beyond, i) > 5 ? 1 : 0) : at(changed, i) > 9 ? 1 : 0;
+    if (at(vest, i) > 0.5) return (master.green ? notGreen(i) > 0.5 : at(beyond, i) > 5) ? 1 : 0;
+    return at(changed, i) > 9 ? 1 : 0;
   });
   // Strands on the vest have flat places of its very grey. Close them, and let the edge run smoothly.
   const lines = keepPatches(elsewhere, (p) => p.pixels.length > 60);
   const closed = grow(grow(lines, 4), -4);
   const smooth = blur(closed, 2, 2);
   // Thin leftovers along the master's own lines are not hair; they vanish when the mask is made smaller and grown again.
-  const all = planeOf((i) => Math.max(at(onSkin, i), at(vest, i) > 0.5 ? (at(smooth, i) > 0.55 ? 1 : 0) : at(elsewhere, i)));
+  const all = planeOf((i) => Math.max(at(onSkin, i), at(vest, i) > 0.5 && !master.green ? (at(smooth, i) > 0.55 ? 1 : 0) : at(elsewhere, i)));
   const core = grow(grow(all, -1), 2);
   const seed = planeOf((i, _, y) => (at(all, i) > 0.5 && (at(core, i) > 0.5 || (at(onSkin, i) > 0.5 && y < clothesFrom)) ? 1 : 0));
   const groups = keepPatches(grow(seed, 2), ({ pixels, box }) => pixels.length > (box[1] > clothesFrom - 30 ? 2500 : 120));
@@ -325,9 +147,9 @@ function strands(picture: Picture, alphaIn: Plane, master: Master, where: Plane,
     }
     return open < 0.2 * pixels.length && (pixels.length < 12 || onVest > 0.5 * pixels.length);
   });
-  const peeled = fillHoles(peel(whole, planeOf((i) => (at(vest, i) > 0.5 && at(beyond, i) < 4 ? 1 : 0)), 16), ({ pixels }) => pixels.length < 150 && pixels.every((i) => at(vest, i) > 0.5));
+  const peeled = master.green ? whole : fillHoles(peel(whole, planeOf((i) => (at(vest, i) > 0.5 && at(beyond, i) < 4 ? 1 : 0)), 16), ({ pixels }) => pixels.length < 150 && pixels.every((i) => at(vest, i) > 0.5));
   const evened = blur(peeled, 2);
-  const filled = planeOf((i) => (at(vest, i) > 0.5 ? (at(evened, i) > 0.5 ? 1 : 0) : at(peeled, i)));
+  const filled = master.green ? whole : planeOf((i) => (at(vest, i) > 0.5 ? (at(evened, i) > 0.5 ? 1 : 0) : at(peeled, i)));
   const deep = grow(filled, -2);
   const edge = blur(filled, 1);
   const reach = grow(filled, 3);
@@ -338,6 +160,7 @@ function strands(picture: Picture, alphaIn: Plane, master: Master, where: Plane,
   const hair = planeOf((i, _, y) => {
     if (at(where, i) <= 0) return 0;
     if (at(master.alpha, i) < 0.05) return at(body, i) > 0.5 ? at(reach, i) : 1;
+    if (master.green && at(vest, i) > 0.5) return at(reach, i) * notGreen(i);
     if (at(deep, i) > 0.5) return 1;
     if (at(skin, i) < 0.5 || at(master.alpha, i) < 0.95) return at(edge, i);
     // Shaved sides, stubble and single hairs fade out; the drawn line around hair is dark, not grey.
@@ -411,7 +234,7 @@ const bandEnd = arch([0, 254], [60, 259], [110, 284], [150, 313], [170, 336], [1
 const capEnd = arch([0, 313], [80, 327], [130, 353], [148, 359], [156, 347], [185, 339], [186, 0]);
 const hatEnd = arch([0, 305], [60, 309], [110, 327], [140, 345], [165, 363], [200, 372]);
 /** Which parts of a hair picture are cloth and not hair. Read off the pictures, by hand. */
-const HATS: Readonly<Record<string, (x: number, y: number) => boolean>> = {
+export const HATS: Readonly<Record<string, (x: number, y: number) => boolean>> = {
   'f/hair-19': (x, y) => y > bandTop(x) && y < bandEnd(x),
   'f/hair-33': (x, y) => y < capEnd(x),
   'f/hair-34': (x, y) => y < hatEnd(x),
@@ -426,6 +249,11 @@ const BEHIND_FROM = 440;
 
 function cutHair(id: string, picture: Picture, master: Master): Cut {
   const { hair, colour, alpha } = strands(picture, solid(picture), master, planeOf(() => 1), 'hair');
+  // A speck that lies wholly in an eye is the eye drawn anew. On white dead eyes it would be seen.
+  const eyes = AREAS[master.sex].may.eyes;
+  for (const { pixels, box: [l, t, r, b] } of patches(planeOf((i) => (at(alpha, i) > 0.02 ? 1 : 0)))) {
+    if (eyes.some((eye) => l >= eye[0] && t >= eye[1] && r < eye[2] && b < eye[3])) for (const i of pixels) alpha[i] = 0;
+  }
   const hat = HATS[id];
   const paint = paintMap((i) => {
     const h = at(hair, i);
@@ -553,14 +381,34 @@ export function cutHead(master: Master): Cut {
   return { front: { colour, alpha: planeOf((i, _, y) => at(master.alpha, i) * (1 - ramp(y, neck.headTo - 8, neck.headTo + 8))), paint: paintMap(() => [1, 0, 0]) } };
 }
 
-/** `id` is the sex and the file's name, as in `f/hair-05`. The picture must be settled. */
-export function cutPart(kind: Kind, id: string, picture: Picture, master: Master): Cut {
+/** `id` is the sex and the file's name, as in `f/hair-05`. The picture is the raw one. */
+export function cutPart(kind: Kind, id: string, raw: Picture, master: Master): { readonly cut: Cut; readonly shift: readonly [number, number] } {
+  const settled = settleFor(kind, id, raw, master);
+  return { cut: cutSettled(kind, id, settled.picture, master, settled.where), shift: settled.shift };
+}
+
+function settleFor(kind: Kind, id: string, raw: Picture, master: Master): { picture: Picture; shift: readonly [number, number]; where: Plane } {
+  if (kind === 'hair' || kind === 'clothes') return { ...settle('face', plane(), raw, master), where: plane() };
+  if (!isAdded(kind) || LIPS.has(id)) {
+    const like = kind === 'dead-eyes' ? 'eyes' : isAdded(kind) || kind === 'dead-mouth' ? 'mouth' : kind;
+    const may = like === 'nose' || like === 'mouth' ? areaOf(like, id, master) : AREAS[master.sex].may[like];
+    return { ...settle('body', grow(boxes(may), 4), PALE.has(id) ? unpale(raw, master) : raw, master), where: plane() };
+  }
+  // Something added may be anywhere: first look where it is, then tint by all the rest.
+  const first = found(id, settle('body', plane(), raw, master).picture, master);
+  const settled = settle('body', grow(planeOf((i) => (at(first, i) > 0 ? 1 : 0)), 4), raw, master);
+  return { ...settled, where: found(id, settled.picture, master) };
+}
+
+function cutSettled(kind: Kind, id: string, picture: Picture, master: Master, where: Plane): Cut {
   switch (kind) {
-    case 'eyes': return cutEyes(picture, master);
+    case 'eyes': case 'dead-eyes': return cutEyes(id, picture, master);
     case 'brows': return cutBrows(picture, master);
-    case 'nose': case 'mouth': return cutFeature(kind, picture, master);
+    case 'nose': case 'mouth': return cutFeature(kind, id, picture, master);
+    case 'dead-mouth': return cutFeature('mouth', id, picture, master);
     case 'beard': return cutBeard(id, picture, master);
     case 'hair': return cutHair(id, picture, master);
     case 'clothes': return cutClothes(id, picture, master);
+    default: return LIPS.has(id) ? cutFeature('mouth', id, picture, master) : cutAdded(kind, id, picture, master, where);
   }
 }

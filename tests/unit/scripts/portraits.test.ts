@@ -1,6 +1,12 @@
+import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../../../src/core/rng.ts';
-import { COUNTS, KINDS, nameOf, ORDER, pickFace, repaint, SKINS, type Face, type Tones } from '../../../scripts/portraits/face.ts';
+import {
+  COUNTS, DEAD_KINDS, deadSkin, EXTRA_KINDS, FACE_KINDS, HATTED, isBare, KINDS, layersOf, LIVING_KINDS, makeDead, nameOf, pickFace, repaint, SKINS,
+  type Face, type Kind, type Layer, type Tones,
+} from '../../../scripts/portraits/face.ts';
+import { HATS } from '../../../scripts/portraits/cut.ts';
+import { ALIKE, POOR } from '../../../scripts/portraits/poor.ts';
 
 const faces = (sex: 'f' | 'm', without?: ReadonlySet<string>): Face[] =>
   Array.from({ length: 300 }, (_, i) => pickFace(sex, createRng(7).fork(sex, i), without));
@@ -14,7 +20,7 @@ describe('choosing a face', () => {
   it('takes only parts that are drawn, and in time every one of them', () => {
     for (const sex of ['f', 'm'] as const) {
       const all = faces(sex);
-      for (const kind of KINDS) {
+      for (const kind of FACE_KINDS) {
         const seen = new Set(all.map((face) => face.parts[kind]));
         for (const n of seen) expect(n >= (kind === 'beard' ? 0 : 1) && n <= COUNTS[sex][kind], `${sex} ${kind} ${n}`).toBe(true);
         expect(seen.size, `${sex} ${kind}`).toBe(COUNTS[sex][kind] + (sex === 'm' && kind === 'beard' ? 1 : 0) || 1);
@@ -29,17 +35,119 @@ describe('choosing a face', () => {
   });
 });
 
-it('stacks clothes over hair that hangs behind, and under hair that hangs in front', () => {
-  const place = (layer: (typeof ORDER)[number]): number => ORDER.indexOf(layer);
-  expect(new Set(ORDER)).toEqual(new Set([...KINDS, 'head', 'back']));
-  expect(place('back')).toBeLessThan(place('head'));
-  expect(place('head')).toBeLessThan(place('clothes'));
-  for (const kind of ['eyes', 'nose', 'mouth', 'brows', 'beard'] as const) {
-    expect(place(kind)).toBeGreaterThan(place('head'));
-    expect(place(kind)).toBeLessThan(place('hair'));
-  }
-  expect(place('beard')).toBeGreaterThan(place('mouth'));
-  expect(place('clothes')).toBeLessThan(place('beard'));
+const many = (sex: 'f' | 'm'): Face[] => Array.from({ length: 1500 }, (_, i) => pickFace(sex, createRng(9).fork(sex, i)));
+
+describe('what a face may have besides', () => {
+  it('is there for some and not for others, and in time all of it', () => {
+    for (const sex of ['f', 'm'] as const) {
+      const all = many(sex);
+      for (const kind of EXTRA_KINDS) {
+        const with_ = all.filter((face) => face.parts[kind] > 0);
+        expect(new Set(with_.map((face) => face.parts[kind])).size, `${sex} ${kind}`).toBe(COUNTS[sex][kind]);
+        if (COUNTS[sex][kind] > 0) expect(with_.length / all.length).toBeGreaterThan(0.15);
+        expect(with_.length / all.length).toBeLessThan(0.6);
+      }
+    }
+  });
+
+  it('puts nothing on a hat, and hangs nothing where the clothes hide it', () => {
+    expect([...HATTED].sort()).toEqual(Object.keys(HATS).sort());
+    for (const { sex, parts } of [...many('f'), ...many('m')]) {
+      if (HATTED.has(nameOf(sex, 'hair', parts.hair))) expect(nameOf(sex, 'wear', parts.wear)).not.toBe('f/wear-06');
+      expect(isBare(parts.clothes, nameOf(sex, 'ornament', parts.ornament))).toBe(true);
+    }
+  });
+
+  it('makes hair grey more often for whoever has the lines of age', () => {
+    const grey = (all: Face[]): number => all.filter(({ tones }) => tones.hair === 7 || tones.hair === 8).length / all.length;
+    const lined = many('f').filter(({ parts }) => parts.mark === 12 || parts.mark === 13);
+    expect(grey(lined)).toBeGreaterThan(0.4);
+    expect(grey(many('f').filter(({ parts }) => parts.mark < 12))).toBeLessThan(0.25);
+  });
+});
+
+describe('the same person dead', () => {
+  const pairs = (['f', 'm'] as const).flatMap((sex) => many(sex).map((face, i) => [face, makeDead(face, createRng(3).fork(sex, i))] as const));
+
+  it('keeps their own face, hair, clothes and colours', () => {
+    for (const [face, dead] of pairs) {
+      for (const kind of [...FACE_KINDS, 'ornament', 'mark'] as const) expect(dead.parts[kind]).toBe(face.parts[kind]);
+      expect(dead.tones).toEqual(face.tones);
+    }
+    const [face] = pairs[0] ?? [];
+    if (face) expect(makeDead(face, createRng(1))).toEqual(makeDead(face, createRng(1)));
+  });
+
+  it('has eyes, a mouth, skin and one or two wounds that are seen, never two in one place', () => {
+    const seen = new Set<string>();
+    for (const [{ sex, parts }, { dead }] of pairs) {
+      if (!dead) throw new Error('not dead');
+      expect(Math.min(dead.eyes, dead.mouth, dead.skin)).toBeGreaterThan(0);
+      expect([1, 2]).toContain(dead.wounds.length);
+      expect(new Set(dead.wounds).size).toBe(dead.wounds.length);
+      expect(dead.wounds).not.toEqual([2, 5]);
+      for (const n of dead.wounds) { seen.add(nameOf(sex, 'dead-wound', n)); expect(isBare(parts.clothes, nameOf(sex, 'dead-wound', n))).toBe(true); }
+    }
+    expect(seen.size).toBe(20);
+  });
+
+  it('shows the mouth: masks are lost, and some keep their glasses', () => {
+    const worn = pairs.map(([, { sex, parts }]) => nameOf(sex, 'wear', parts.wear));
+    for (const mask of ['f/wear-07', 'f/wear-08', 'f/wear-10', 'm/wear-04', 'm/wear-05']) expect(worn).not.toContain(mask);
+    expect(worn).toContain('f/wear-01');
+  });
+});
+
+describe('the order of the layers', () => {
+  const none = { wear: 0, ornament: 0, makeup: 0, mark: 0 };
+  const face = (sex: 'f' | 'm', extra: Partial<Face['parts']>, dead?: Face['dead']): Face => ({
+    sex, parts: { eyes: 1, brows: 1, nose: 1, mouth: 1, hair: 1, beard: sex === 'm' ? 1 : 0, clothes: 1, ...none, ...extra },
+    tones: { skin: 0, hair: 0, eyes: 0, hat: 0 }, ...(dead ? { dead } : {}),
+  });
+  const order = (of: Face): Layer[] => layersOf(of).map(({ layer }) => layer);
+  const inOrder = (of: Face, ...these: Layer[]): void => { const all = order(of); expect(all.filter((layer) => these.includes(layer))).toEqual(these); };
+
+  it('puts clothes over hair behind, the face over the head, and hair over the face', () => {
+    inOrder(face('m', {}), 'back', 'head', 'clothes', 'eyes', 'nose', 'mouth', 'brows', 'beard', 'hair');
+  });
+
+  it('puts marks and make-up on the skin, and worn things over the face and under the hair', () => {
+    const all = face('f', { wear: 1, ornament: 1, makeup: 1, mark: 1 });
+    inOrder(all, 'clothes', 'eyes', 'mouth', 'mark', 'makeup', 'brows', 'ornament', 'wear', 'hair');
+    expect(layersOf(all).filter(({ on }) => on === 'skin').map(({ layer }) => layer)).toEqual(['mark', 'makeup']);
+    // Sunglasses pushed up lie on the hair, and a scar goes through its brow.
+    inOrder(face('f', { wear: 6, mark: 5 }), 'brows', 'mark', 'hair', 'wear');
+  });
+
+  it('gives lipstick in place of the mouth', () => {
+    expect(order(face('f', { makeup: 8 }))).not.toContain('mouth');
+    expect(order(face('f', { makeup: 8 })).filter((layer) => layer === 'makeup')).toHaveLength(1);
+  });
+
+  it('gives the dead their eyes and mouth in place of their own, and wounds over their skin', () => {
+    const dead = face('m', { wear: 1 }, { eyes: 2, mouth: 3, skin: 1, wounds: [1, 2] });
+    inOrder(dead, 'head', 'clothes', 'dead-eyes', 'nose', 'dead-mouth', 'dead-skin', 'brows', 'dead-wound', 'dead-wound', 'beard', 'wear', 'hair');
+    expect(order(dead)).not.toContain('eyes');
+    expect(order(dead)).not.toContain('mouth');
+  });
+
+  it('shows a bite in the shoulder through torn cloth, unless the shoulder is bare', () => {
+    const bitten = (clothes: number): string | undefined => layersOf(face('f', { clothes }, { eyes: 1, mouth: 1, skin: 1, wounds: [4] })).find(({ layer }) => layer === 'dead-wound')?.name;
+    expect(bitten(1)).toBe('f/dead-wound-04.torn');
+    expect(bitten(20)).toBe('f/dead-wound-04');
+  });
+});
+
+it('has every part of these lists cut', () => {
+  expect(KINDS).toEqual([...LIVING_KINDS, ...DEAD_KINDS]);
+  const has = (name: string): boolean => existsSync(`art/portraits/cut/${name}.webp`) && existsSync(`art/portraits/cut/${name}.paint.webp`);
+  for (const sex of ['f', 'm'] as const) for (const kind of KINDS) for (let n = 1; n <= COUNTS[sex][kind]; n++) expect(has(nameOf(sex, kind, n)), nameOf(sex, kind, n)).toBe(true);
+  for (const name of ['f/dead-wound-04.torn', 'm/dead-wound-04.torn']) expect(has(name)).toBe(true);
+});
+
+it('names only parts that there are among the poor and the alike', () => {
+  const all: readonly (readonly ['f' | 'm', Kind, number])[] = [...POOR.map(({ sex, kind, n }) => [sex, kind, n] as const), ...ALIKE.flatMap(({ sex, kind, groups }) => groups.flat().map((n) => [sex, kind, n] as const))];
+  for (const [sex, kind, n] of all) expect(n >= 1 && n <= COUNTS[sex][kind], nameOf(sex, kind, n)).toBe(true);
 });
 
 describe('repainting', () => {
@@ -61,5 +169,16 @@ describe('repainting', () => {
       expect(greens).toEqual([...greens].sort((a, b) => a - b));
       expect(new Set(greens).size).toBe(5);
     }
+  });
+
+  it('makes the skin of the dead greyer and darker, light skin still lighter than dark', () => {
+    const warm = ([r, , b]: readonly [number, number, number]): number => r - b;
+    const light = SKINS.map((skin) => deadSkin(skin)[1]);
+    SKINS.forEach((skin, n) => {
+      expect(warm(deadSkin(skin))).toBeLessThan(0.6 * warm(skin));
+      const dead = repaint('head', 'f', { ...tones, skin: n }, [221, 177, 145], 1, 0, 0, true);
+      dead.forEach((v, i) => expect(v).toBeCloseTo(deadSkin(skin)[i] ?? 0));
+    });
+    expect(light).toEqual([...light].sort((a, b) => b - a));
   });
 });
