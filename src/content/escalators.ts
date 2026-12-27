@@ -18,7 +18,7 @@ export interface Moving {
   each?: { area: number; apart: number };
 }
 export const MOVING_IN: Readonly<Partial<Record<Kind, Moving>>> = {
-  mall: { from: -1, to: 8, area: 620, storeys: 2, open: true, each: { area: 9000, apart: 45 } },
+  mall: { from: -1, to: 8, area: 620, storeys: 2, open: true, each: { area: 14_000, apart: 45 } },
   hotel: { from: 0, to: 1, area: 520, storeys: 9, open: false },
   office: { from: 0, to: 1, area: 620, storeys: 11, open: false },
 };
