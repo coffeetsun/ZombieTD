@@ -6,6 +6,7 @@ import { planFloor } from '../../../../src/sim/building/rules/index.ts';
 import { frameIn } from '../../../helpers/city.ts';
 import type { Spot } from '../../../../src/sim/city/levels.ts';
 import { heightIn, moveAbout } from '../../../../src/sim/building/house.ts';
+import { findRoute } from '../../../../src/sim/building/route.ts';
 import { platformsIn } from '../../../../src/sim/city/platforms.ts';
 import { inStreet, onPlatform, stationsOf, walkThere } from '../../../helpers/boarding.ts';
 import { placeOf } from '../../../helpers/places.ts';
@@ -98,3 +99,16 @@ test('a station that tracks run through keeps its floors under them, walked and 
     }
   }
 }, 60_000);
+
+test('out of a station one takes the door from which it is near, not the one that is near as the crow flies', () => {
+  const { insides } = stationsOf('shibuya-crossing');
+  const frame = frameIn('shibuya-crossing', 44);
+  const main = frame?.doors.find((d) => d.kind === 'main' && d.x > 150);
+  if (!main) throw new Error('no door');
+  const from: Spot = { x: 217.2, z: 44.3, level: 0, inside: { building: 44, floor: 2, stair: null } };
+  insides.settle(from);
+  // From the back door it is 340 metres around to this one.
+  const route = runAll(findRoute(insides, from, { x: main.x + main.nx * 0.65, z: main.z + main.nz * 0.65, level: 0 }));
+  expect(route.reached).toBe(true);
+  expect(route.length).toBeLessThan(110);
+});
