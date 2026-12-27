@@ -14,7 +14,7 @@ import { placeOf } from '../tests/helpers/places.ts';
  * What the picture costs where a place is fullest, in the largest insides, and four hours after it began where the
  * turned stand closest, in a street and in a hall:
  * `node scripts/budget.ts [landmarks, by commas] [medium,low,high] [address of a preview] [turned|night]`:
- * with the last word only the views with the turned, or only those at night without power and with a torch, on the sixth day.
+ * with the last word only the views with the turned, and with a fight among them, or only those at night without power and with a torch, on the sixth day.
  * Start `npm run preview` first. The budget is 400,000 triangles, 150 calls, 4 ms of script and 64 MB of textures at
  * High, and half of the first two at Medium.
  */
@@ -162,6 +162,10 @@ for (const name of wanted) {
     await page.goto(`${server}/?shot=1&debug=1&ui=0&quality=${quality}&place=${name}&x=${full.street.x}&z=${full.street.z}&${when}`);
     await page.locator('body[data-ready="1"]').waitFor({ timeout: 300_000 });
     await seen(only === 'night' ? 'a street by torchlight' : 'a street', [['14.5 m', 14.5, rad(50)], ['level', 24, rad(16)], ['60 m', 60, rad(50)]]);
+    // Four of them hold the person there, and sixty more lie about.
+    await page.goto(`${server}/?shot=1&debug=1&ui=0&quality=${quality}&place=${name}&x=${full.street.x}&z=${full.street.z}&${when}&hold=baseball-bat&dead=60&foes=4&fight=held`);
+    await page.locator('body[data-ready="1"]').waitFor({ timeout: 300_000 });
+    await seen('a fight in that street with 60 of the dead', [['14.5 m', 14.5, rad(50)], ['60 m', 60, rad(50)]]);
     for (const { building, floor } of full.halls) {
       const there = await page.evaluate(([b, f]) => {
         const debug = window.__debug;
