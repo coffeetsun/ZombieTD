@@ -74,6 +74,13 @@ test('by touch: a tap on one of the turned sends them there, they fight by thems
   expect(after?.dead).toBe(before + 1);
   expect(after?.skills.blunt).toBeGreaterThan(0);
   expect(after?.target).toBeNull();
+  // With both hands torn open they hold nothing any more, and are told so.
+  await page.evaluate(() => {
+    for (const hand of ['hand-left', 'hand-right'] as const) window.__debug?.wound('deep', hand, 1);
+    window.__debug?.foes(1, 4);
+    window.__debug?.attack();
+  });
+  await expect(page.getByText(S.cannotHold)).toBeVisible();
 });
 
 test('by touch: something is taken in the hand from the bag, and a wound is bound from the panel of the body', async ({ page }) => {

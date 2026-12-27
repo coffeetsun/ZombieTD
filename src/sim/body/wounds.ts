@@ -127,6 +127,12 @@ export function gripOf({ wounds }: Pick<Body, 'wounds'>): { both: boolean; any: 
   return { both: Math.max(...hands) < GRIP.both, any: Math.min(...hands) < GRIP.any };
 }
 
+/** Whether hands that are hurt so still hold a thing to fight with, which may want both of them. */
+export function canHold(body: Pick<Body, 'wounds'>, { both = false }: { both?: boolean }): boolean {
+  const grip = gripOf(body);
+  return grip.any && (grip.both || !both);
+}
+
 /** How much it hurts, from 0 to 1. */
 export const painOf = ({ wounds, pills }: Wounded, minute: number): number => Math.min(1, Math.max(0, ...wounds.map(weightOf)) * (minute < pills.pain ? PAIN.eased : 1));
 

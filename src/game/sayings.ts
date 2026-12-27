@@ -11,7 +11,7 @@ import { hourText } from '../ui/lookPanel.ts';
 import type { WoundLine } from '../ui/bodyPanel.ts';
 import { inWords, type Knows, nameOf } from '../ui/thingsPanel.ts';
 import { BLEEDS } from '../content/wounds.ts';
-import { bleedsOf, effectOf, gripOf, isSoaked, stageOf, type Wound } from '../sim/body/wounds.ts';
+import { bleedsOf, canHold, effectOf, gripOf, isSoaked, stageOf, type Wound } from '../sim/body/wounds.ts';
 import { isIll } from '../sim/body/body.ts';
 import { weaponOf, isWeapon } from '../sim/fight/blow.ts';
 import { HOLDS, listIn } from '../sim/things/carry.ts';
@@ -156,9 +156,8 @@ export function knowsOf(living: Living, moves: Moves, found: Found | null, close
       }
       if (living.isPill(s.id)) out.push({ label: S.takePill, primary: ref.from !== 'source', does: () => living.takePill(ref) });
       if (isWeapon(s.id)) {
-        const grip = gripOf(living.body);
         if (ref.from === 'held') out.push({ label: S.putAway, primary: true, does: () => (moves.unhold(), refresh()) });
-        else out.push({ label: S.holdIt, primary: !does, can: grip.any && (grip.both || !weaponOf(s.id).both), does: () => (moves.hold(ref), refresh()) });
+        else out.push({ label: S.holdIt, primary: !does, can: canHold(living.body, weaponOf(s.id)), does: () => (moves.hold(ref), refresh()) });
       }
       if (s.w && living.canPurify()) out.push({ label: S.purify, does: () => living.purify(ref) });
       if (ref.from === 'source') return out;

@@ -3,7 +3,7 @@ import { FRESH } from '../../../../src/content/body.ts';
 import { FEVER, HEALS, INFECTION, MOST_WOUNDS, type Place, WOUND_KINDS, type WoundKind, WOUNDS } from '../../../../src/content/wounds.ts';
 import { type Act, type Body, BodySchema, diedOf, effectsOf, feverOf, freshBody, isDead, passed, stagesOf } from '../../../../src/sim/body/body.ts';
 import { softness, wokenBy } from '../../../../src/sim/body/sleep.ts';
-import { bind, bleeding, bleedsOf, clean, ease, gripOf, medicate, painOf, sew, splint, stageOf, type Wound, wounded } from '../../../../src/sim/body/wounds.ts';
+import { bind, bleeding, bleedsOf, canHold, clean, ease, gripOf, medicate, painOf, sew, splint, stageOf, type Wound, wounded } from '../../../../src/sim/body/wounds.ts';
 
 const EIGHT = 8 * 60;
 const [HOUR, DAY] = [60, 1440];
@@ -54,6 +54,11 @@ describe('a wound', () => {
     expect(gripOf(give('scratch', 'hand-left', 1))).toEqual({ both: true, any: true });
     expect(gripOf(give('bite', 'hand-left', 0.7))).toEqual({ both: false, any: true });
     expect(gripOf(give('deep', 'hand-right', 1, [1, 1], give('deep', 'hand-left', 1)))).toEqual({ both: false, any: false });
+    // What wants both of them goes first.
+    const both = { both: true };
+    expect([canHold(freshBody(), both), canHold(freshBody(), {})]).toEqual([true, true]);
+    expect([canHold(give('bite', 'hand-left', 0.7), both), canHold(give('bite', 'hand-left', 0.7), {})]).toEqual([false, true]);
+    expect(canHold(give('deep', 'hand-right', 1, [1, 1], give('deep', 'hand-left', 1)), {})).toBe(false);
   });
 
   test('one more than there is room for makes the nearest worse', () => {

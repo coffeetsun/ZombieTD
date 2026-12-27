@@ -27,7 +27,8 @@ import { inLift, type Meant, pickAlong } from '../sim/building/pickInside.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import type { Body, Someone } from '../sim/zombie/crowd.ts';
 import { someoneAt } from '../sim/zombie/point.ts';
-import { gripOf } from '../sim/body/wounds.ts';
+import { canHold } from '../sim/body/wounds.ts';
+import type { Stack } from '../sim/things/stack.ts';
 import { weaponOf } from '../sim/fight/blow.ts';
 import type { Told } from '../sim/fight/fight.ts';
 import { guardOf } from '../sim/things/guard.ts';
@@ -354,6 +355,16 @@ export async function openWorld(
     }
   };
   let guard: { look: Look | null; worn: Carry['worn'] | null; of: ReturnType<typeof guardOf> } = { look: null, worn: null, of: () => 0 };
+  /** What is in their hand, if it can still hold it. */
+  const gripped = (): Stack | null => {
+    const { held } = things.moves.carry;
+    return held && canHold(living.body, weaponOf(held.id)) ? held : null;
+  };
+  /** At one of them. Whoever has something in a hand that does not hold it any more is told so: they fight without it. */
+  const goFor = (target: Body | null, run = false): void => {
+    if (target && things.moves.carry.held && !gripped()) onNews({ say: 'cannot-hold' });
+    fighting.send(target, run);
+  };
   const fighting: Fighting = createFighting({
     crowd: () => (outbreak.begun() ? outbreak.crowd : null),
     // Another fight than the last time that this game was opened, and the same for the same moves.
@@ -361,9 +372,7 @@ export async function openWorld(
     walk: () => walk,
     striker() {
       const { carry: has } = things.moves;
-      const grip = gripOf(living.body);
-      const held = has.held && grip.any && (grip.both || !weaponOf(has.held.id).both) ? has.held : null;
-      return { held, blows: living.effect().blows, stamina: living.body.stamina, winded: living.body.winded, skills: living.skills, handFull: has.hand !== null };
+      return { held: gripped(), blows: living.effect().blows, stamina: living.body.stamina, winded: living.body.winded, skills: living.skills, handFull: has.hand !== null };
     },
     guard(place_) {
       const { look: own, carry: has } = things.moves;
@@ -662,14 +671,14 @@ export async function openWorld(
       things.stop();
       outbreak.doorways.want(null);
       if (walk.busy()) walk.put(walk.at());
-      fighting.send(target, run);
+      goFor(target, run);
     },
     fightNearest() {
       if (riding || !outbreak.crowd || !outbreak.begun()) return;
       if (fighting.target()) return fighting.send(null);
       const { crowd } = outbreak;
       const near = crowd.bodies.filter((b) => crowd.isAtHand(b, NEAREST)).sort((a, b) => Math.hypot(a.at.x - walk.at().x, a.at.z - walk.at().z) - Math.hypot(b.at.x - walk.at().x, b.at.z - walk.at().z))[0];
-      if (near) fighting.send(near);
+      if (near) goFor(near);
     },
     held() {
       const doing = fighting.doing();
@@ -768,7 +777,7 @@ export async function openWorld(
       const foe = foeAt(line);
       if (foe) {
         if (walk.busy()) walk.put(here);
-        return fighting.send(foe, run);
+        return goFor(foe, run);
       }
       fighting.send(null);
       const wall = living.lampSwitch();
