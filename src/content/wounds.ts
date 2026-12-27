@@ -46,6 +46,13 @@ export const WOUNDS: Readonly<Record<WoundKind, WoundFacts>> = {
   break: facts([0.08, 0.14], 0, 0, [28, 42], 1.3, ['splint'], 0),
 };
 
+/** How much of what its kind does a wound does that is hardly deep: how much it weighs, bleeds and festers, as shares of what the deepest does. No wound weighs over `most`. */
+export const DEEP = { weighs: 0.45, bleeds: 0.4, festers: [0.6, 1.4], most: 1.3 } as const;
+/** What is left of the bleeding when it is sewn, or bound with what is made for it or with a rag, how much sooner it stops by itself then, and what sewing leaves of it at once. Less than `least`, health in an hour, is nothing that anybody notices. */
+export const BLEEDS = { sewn: 0.1, bandage: 0.06, rag: 0.22, sooner: { bound: 6, sewn: 6 }, sews: 0.3, least: 0.004 } as const;
+/** With as many wounds as are kept, one more makes the nearest so much deeper. */
+export const DEEPER = 0.15;
+
 /** What a wound takes from somebody at its worst, by where it is: the share of their pace that is left, whether they still run, how much sooner they are out of breath, how much longer their hands take, and what is left of their blows. */
 export interface Takes {
   pace: number;
@@ -88,7 +95,7 @@ export const OPEN_HEALS = 0.5;
 export const SOAKED = 2;
 
 /** Hours after which a wound that nobody cleaned or bound may fester, what it does then, and what it takes of the health an hour. */
-export const FESTER = { after: [20, 44], lasts: [48, 84], takes: 0.0035, worse: 1.5, /** Cleaned and bound it is over within so many hours, and with the right medicine sooner. */ treated: 26, medicine: 10, /** What it does to all of them, beside what the wound takes. */ does: { pace: 0.94, runs: true, breath: 1.2, hands: 1.1, blows: 0.94 } } as const;
+export const FESTER = { after: [20, 44], lasts: [48, 84], takes: 0.0035, worse: 1.5, /** Cleaned and bound it is over within so many hours, and with the right medicine sooner. */ treated: 26, medicine: 10, /** How often it still does that when it was cleaned, and when it was bound. */ cleaned: 0.2, bound: 0.6, /** What it does to all of them, beside what the wound takes. */ does: { pace: 0.94, runs: true, breath: 1.2, hands: 1.1, blows: 0.94 } } as const;
 
 /**
  * Infection by a bite: how often, from the shallowest to the deepest. Cleaned within the hour it falls to a small part,

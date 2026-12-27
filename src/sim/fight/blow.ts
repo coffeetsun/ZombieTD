@@ -69,12 +69,12 @@ export function blowOf(how: How, { held, blows, stamina, winded, skills, beside,
   const skill = skills[weapon.skill];
   const tired = tiredness({ stamina, winded });
   const { sure } = BLOWS;
-  const steady = sure[weapon.rank] * between(1, BLOWS.tired.sure, tired) * (0.5 + 0.5 * blows) * (weapon.both && handFull ? BLOWS.handFull : 1) + PRACTICE.sure * skill - BLOWS.beside.sure * beside;
-  const takes = (weapon.takes * between(1, BLOWS.tired.takes, tired) * (1 + BLOWS.beside.takes * beside) * (1 - PRACTICE.takes * skill)) / Math.max(0.3, blows);
+  const steady = sure[weapon.rank] * between(1, BLOWS.tired.sure, tired) * between(BLOWS.hurt.sure, 1, blows) * (weapon.both && handFull ? BLOWS.handFull : 1) + PRACTICE.sure * skill - BLOWS.beside.sure * beside;
+  const takes = (weapon.takes * between(1, BLOWS.tired.takes, tired) * (1 + BLOWS.beside.takes * beside) * (1 - PRACTICE.takes * skill)) / Math.max(BLOWS.hurt.pace, blows);
   return {
     how, weapon, takes,
     lands: takes * BLOWS.lands,
-    harm: weapon.harm * between(1, BLOWS.tired.harm, tired) * (0.6 + 0.4 * blows) * (1 + PRACTICE.harm * skill) * edge(weapon, held?.q ?? 1000),
+    harm: weapon.harm * between(1, BLOWS.tired.harm, tired) * between(BLOWS.hurt.harm, 1, blows) * (1 + PRACTICE.harm * skill) * edge(weapon, held?.q ?? 1000),
     tires: weapon.tires * (1 - PRACTICE.tires * skill),
     sureOn: ({ away, lies }) => Math.max(BLOWS.least, Math.min(BLOWS.most, lies || away ? Math.max(steady, BLOWS[lies ? 'lying' : 'unseen'].sure * between(1, BLOWS.tired.sure, tired * 0.5)) : steady)),
   };

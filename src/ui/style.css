@@ -1239,7 +1239,7 @@ progress::-webkit-progress-value {
 /* Held by them: what matters most just now, in the upper middle. */
 .held {
   position: absolute;
-  top: 21%;
+  top: 11%;
   left: 50%;
   transform: translateX(-50%);
   min-width: 220px;
@@ -1248,6 +1248,8 @@ progress::-webkit-progress-value {
   border-radius: 6px;
   background: rgb(20 22 26 / 86%);
   text-align: center;
+}
+#ui > .held {
   pointer-events: none;
 }
 .held[hidden] {
@@ -1262,7 +1264,7 @@ progress::-webkit-progress-value {
 }
 
 /* What fever and a blow do to what they see. */
-.veil,
+#ui > .veil,
 .veil i {
   position: absolute;
   inset: 0;

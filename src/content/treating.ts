@@ -25,6 +25,8 @@ export const CLEANS: Remedies = {
 /** Soap wants water beside it. Millilitres that washing takes, and how good water alone is. */
 export const WASHES: ReadonlySet<ThingId> = new Set<ThingId>(['soap']);
 export const WATER_CLEANS = { ml: 250, good: 0.5 } as const;
+/** From so good on it is clean at once. Below, it is as if it had been done after the first hour. */
+export const CLEAN = 0.75;
 
 /** Binds it: from 0.6 on it is a real bandage, below that a rag. A plaster is only for what is shallow. */
 export const BINDS: Remedies = {
@@ -49,7 +51,7 @@ export const SHALLOW: Readonly<Partial<Record<ThingId, number>>> = { 'plaster-bo
 
 /** Sews it: how often it goes well for somebody who never did it, and what practice adds. */
 export const SEWS: Remedies = { 'suture-kit': r(0.72, 3), 'first-aid-kit': r(0.6, 6), 'sewing-kit': r(0.45, 8) };
-export const SEWN = { skill: 0.4, inPain: 0.8 } as const;
+export const SEWN = { skill: 0.4, inPain: 0.8, /** What one that goes wrong makes it deeper by, and the health it costs. */ wrong: { deeper: 0.08, hurts: 0.02 } } as const;
 
 /** Holds a sprain or a break still. */
 export const SPLINTS: Remedies = { splint: r(1, 1), 'table-leg': r(0.6, 1), umbrella: r(0.5, 1), crutch: r(0.6, 1) };

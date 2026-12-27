@@ -23,6 +23,7 @@ import { isFailing } from '../sim/world/utilities.ts';
 import { FEVER } from '../content/wounds.ts';
 import { feltFever } from '../sim/body/wounds.ts';
 import { heldSign, veil, woundSign } from '../ui/woundFigure.ts';
+import { searchRing } from '../ui/searchRing.ts';
 import { putFoes, putInHand, showFight } from './fightStill.ts';
 import { inSay, knowsOf, menuOf, pillsFor, woundLines } from './sayings.ts';
 import type { Save } from '../sim/save/shape.ts';
@@ -112,6 +113,12 @@ function showDays(world: World, hud: NonNullable<Shot['hud']>, ui: HTMLElement):
   edge.show(hidden ? 0 : feltFever(living.body, living.minute()) * FEVER.dims);
   ui.prepend(edge.element);
   ui.append(h('div', 'days', hours.element, h('div', 'state', words.element, marks.element)), grip.element, menu.element, dark.element);
+  const [doing, seen] = [living.doing(), world.onScreen(world.over())];
+  if (doing && seen) {
+    const ring = searchRing();
+    ring.show({ share: doing.share, x: ((seen.right + 1) / 2) * innerWidth, y: ((1 - seen.up) / 2) * innerHeight });
+    ui.append(ring.element);
+  }
   if (hud === 'body') {
     const minute = living.minute();
     body.show({ body: living.body, minute, effect: living.effect(), power: !living.power() ? 'off' : isFailing(living.utilities, minute) ? 'failing' : 'on', tap: tapAt(living.utilities, minute), kept: { day: now.day, minute: 400 }, wounds: woundLines(living), pills: pillsFor(living, world.things.moves) });

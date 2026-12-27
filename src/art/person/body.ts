@@ -1,7 +1,7 @@
 import { bagFromFront, bigPackFromBehind, Brush, heldBag, LONG, packFromBehind, sideOf, straps, topFromBehind, topFromFront } from './clothes.ts';
 import { head } from './head.ts';
 import { between, type Pixels, type Ramp, type Row, type Spot } from './pixels.ts';
-import { BAG, GOLD, LEGS, MIDDLE, PACK, type Person, type Pose, SHIRT, SHOE, SKIN, SOLE, type Strikes, TOP, WHITE } from './slots.ts';
+import { BAG, GOLD, LEGS, MIDDLE, PACK, type Person, type Pose, SHIRT, SHOE, SKIN, SOLE, type Strikes, TOP, W, WHITE } from './slots.ts';
 import { carryWeapon } from './weapon.ts';
 
 /** How far the turned step, as a share of a walk, and how far they drag the other leg behind. */
@@ -32,6 +32,13 @@ function strikesWith(strikes: Strikes, elbow: Spot, hand: Spot): void {
 }
 /** An arm of one that lies: one up beside the head, the other out from the side. */
 const flung = (shoulder: Spot, side: number): [Spot, Spot] => (side < 0 ? [[shoulder[0] - 7, shoulder[1] - 2.5], [shoulder[0] - 9.5, shoulder[1] - 10]] : [[shoulder[0] + 6, shoulder[1] + 5.8], [shoulder[0] + 9.4, shoulder[1] + 12]]);
+
+/** The same arm of somebody so broad that it would go over the edge of their drawing: it is held nearer. */
+const kept = ([elbow, hand]: [Spot, Spot], thick: number): [Spot, Spot] => {
+  const room = 2 + 3.4 * thick;
+  const nearer = ([x, y]: Spot): Spot => [Math.max(room, Math.min(W - 1 - room, x)), y];
+  return [nearer(elbow), nearer(hand)];
+};
 
 /** Toward the camera, or away from it. */
 export function fromFront(c: Pixels, p: Person, pose: Pose, away: boolean): void {
@@ -76,7 +83,7 @@ export function fromFront(c: Pixels, p: Person, pose: Pose, away: boolean): void
     for (const side of [-1, 1]) {
       const raised = turned?.arms[side < 0 ? 0 : 1] ?? 0;
       const shoulder: Spot = [MIDDLE + side * (build.shoulder + 0.2), y(28) + up + SLUMPS + (side > 0 ? 0.8 : 0)];
-      const [elbow, hand]: [Spot, Spot] = turned?.flung ? flung(shoulder, side) : raised > 1.4 ? thrownUp(shoulder, side) : reaching(shoulder, raised, -side * 0.07, away ? -0.45 : 1, side * (1.6 - raised * 0.7));
+      const [elbow, hand]: [Spot, Spot] = turned?.flung ? kept(flung(shoulder, side), thick) : raised > 1.4 ? kept(thrownUp(shoulder, side), thick) : reaching(shoulder, raised, -side * 0.07, away ? -0.45 : 1, side * (1.6 - raised * 0.7));
       arm(c, p, shoulder, elbow, hand, thick * (away ? 1 : 1 + raised * 0.18), false);
       if (!away && raised > 0.6 && raised < 1.4) {
         // An open hand that comes toward whoever looks: the palm, and the shade between its fingers.

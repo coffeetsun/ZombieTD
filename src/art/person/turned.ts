@@ -135,9 +135,18 @@ function mark(c: Pixels, rng: Rng, row: number, bob: number, hands: readonly [nu
 function reel(c: Pixels, row: number, by: number): void {
   const before = c.slots.slice();
   // Seen from in front it goes to one side.
-  const share = (row === 2 ? -0.2 : row > 2 ? -0.14 : row === 0 ? -0.1 : 0.1) * by;
+  let share = (row === 2 ? -0.2 : row > 2 ? -0.14 : row === 0 ? -0.1 : 0.1) * by;
+  let forward = row > 1 ? 3.5 * by : 0;
+  const offAt = (y: number): number => Math.round(Math.max(0, 58 - y) * share + forward * Math.min(1, Math.max(0, 70 - y) / 14));
+  // Whoever is broad or holds an arm far out does not go so far: nothing may be cut off, nor the line around them.
+  const isOut = (from: number, to: number): boolean => before.some((s, i) => {
+    const x = (i % W) + offAt(Math.floor(i / W));
+    return s > 0 && (x < from || x > to);
+  });
+  while (forward > 0 && isOut(-W, W - 2)) forward -= 0.5;
+  for (let n = 9; n >= 0 && isOut(1, W - 2); n--) share *= n === 0 ? 0 : 0.8;
   for (let y = 0; y < H; y++) {
-    const off = Math.round(Math.max(0, 58 - y) * share + (row > 1 ? 3.5 * by : 0) * Math.min(1, Math.max(0, 70 - y) / 14));
+    const off = offAt(y);
     for (let x = 0; x < W; x++) c.slots[y * W + x] = x - off >= 0 && x - off < W ? (before[y * W + x - off] as number) : 0;
   }
 }

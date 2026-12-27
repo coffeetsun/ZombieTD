@@ -131,6 +131,25 @@ export const BLOWS = {
   spread: 0.22,
   /** A two-handed one with a bag in one hand. */
   handFull: 0.8,
+  /** Hurt so that nothing is left of their blows (`blows` of the body): what is left of how sure and how hard one is, and the share of its pace below which it never falls. */
+  hurt: { sure: 0.5, harm: 0.6, pace: 0.3 },
+  /** Metres that one still reaches further than it is begun from, and seconds of the way of one that comes that are counted as near already. */
+  leans: 0.16,
+  comes: 0.4,
+  /** Seconds that somebody takes to see a lurch coming, before they shove by themselves. */
+  sees: 0.18,
+} as const;
+
+/** How somebody goes after the one that they were sent at. */
+export const GOES = {
+  /** Metres within which they wait for one that comes at them, and seconds that they do so at most. */
+  waits: 2.7,
+  patient: 2.2,
+  /** From so near they go right up to it, in metres, and stand at this share of what their weapon reaches. */
+  close: 4,
+  stands: 0.84,
+  /** Seconds between two looks at where it is by now. */
+  again: 0.3,
 } as const;
 
 /** What practice does, at all of it: 1. */

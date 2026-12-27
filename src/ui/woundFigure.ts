@@ -1,6 +1,6 @@
 import { S } from '../content/strings/zh.ts';
 import { fill } from '../core/fill.ts';
-import type { Place } from '../content/wounds.ts';
+import { BLEEDS, type Place } from '../content/wounds.ts';
 import { bleedsOf, stageOf, type Wound } from '../sim/body/wounds.ts';
 import { button, h } from './dom.ts';
 
@@ -22,7 +22,7 @@ const COLOURS = { body: '#8d8a83', bleeds: '#e0523f', fresh: '#c0503f', closing:
 /** How a wound is marked: what is worst about it says the colour. */
 export function markOf(w: Wound, minute: number): string {
   if (w.festers) return COLOURS.festers;
-  if (bleedsOf(w, minute) > 0.004) return COLOURS.bleeds;
+  if (bleedsOf(w, minute) > BLEEDS.least) return COLOURS.bleeds;
   return COLOURS[stageOf(w)];
 }
 

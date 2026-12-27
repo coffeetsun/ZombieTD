@@ -10,6 +10,7 @@ import type { Source } from '../sim/world/taps.ts';
 import { hourText } from '../ui/lookPanel.ts';
 import type { WoundLine } from '../ui/bodyPanel.ts';
 import { inWords, type Knows, nameOf } from '../ui/thingsPanel.ts';
+import { BLEEDS } from '../content/wounds.ts';
 import { bleedsOf, effectOf, gripOf, isSoaked, stageOf, type Wound } from '../sim/body/wounds.ts';
 import { isIll } from '../sim/body/body.ts';
 import { weaponOf, isWeapon } from '../sim/fight/blow.ts';
@@ -83,7 +84,7 @@ export function woundLines(living: Living): WoundLine[] {
   const minute = living.minute();
   const free = living.doing() === null;
   return living.body.wounds.map((w, nth) => {
-    const bleeds = bleedsOf(w, minute) > 0.004;
+    const bleeds = bleedsOf(w, minute) > BLEEDS.least;
     const bandaged = w.bound ? (isSoaked(w, minute) ? S.is_soaked : w.bound.with === 'bandage' ? S.is_bandaged : S.is_ragged) : null;
     const open = w.kind === 'scratch' || w.kind === 'cut' || w.kind === 'deep' || w.kind === 'bite';
     const states = [S[`stage_${stageOf(w)}`], bleeds ? S.is_bleeding : null, w.festers ? S.is_festering : null, open ? (w.clean === null ? S.is_dirty : S.is_clean) : null, w.sewn ? (open ? S.is_sewn : S.is_splinted) : null, bandaged].filter((o) => o !== null);

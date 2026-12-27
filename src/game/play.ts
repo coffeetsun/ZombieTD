@@ -182,6 +182,8 @@ export interface World {
   sendTo(x: number, z: number, level?: 0 | 1, run?: boolean): void;
   /** Sends them to what is seen at a place on the screen: from -1 to 1 across it, and from the bottom up. */
   sendToSeen(right: number, up: number, run: boolean): void;
+  /** Whether one of the turned is at that place on the screen. */
+  isFoeAt(right: number, up: number): boolean;
   /** The person looks like this from now on. */
   setLook(look: Look): void;
   /** One frame: the clock goes on, the person walks, the camera follows, the city keeps up. */
@@ -754,6 +756,7 @@ export async function openWorld(
       outbreak.doorways.want(null);
       walk.send({ x, z, level }, { doorAt, found, run });
     },
+    isFoeAt: (right, up) => foeAt(lineAt(right, up)) !== null,
     sendToSeen(right, up, run) {
       if (riding) return;
       things.stop();
@@ -1170,6 +1173,9 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     // A hold says what lies there.
     const piles = world?.liesAt(across(x), upward(y)) ?? [];
     if (piles.length > 0) notify(piles.map(inWords).join('、'));
+  }, (x, y) => {
+    // The thumb has its corner, but one of the turned may stand there on the screen too.
+    if (world?.isFoeAt(across(x), upward(y))) world.sendToSeen(across(x), upward(y), false);
   });
   deps.setStick(stick);
   deps.setWorld(world);

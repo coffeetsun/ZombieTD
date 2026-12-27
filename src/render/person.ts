@@ -71,9 +71,11 @@ const IN = 0.02;
 export const cellBox = ({ width, height, cell: { w, h } }: { width: number; height: number; cell: { w: number; h: number } }, row: number, col: number): { left: number; right: number; top: number; bottom: number } =>
   ({ left: (col * w + IN) / width, right: ((col + 1) * w - IN) / width, top: (row * h + IN) / height, bottom: ((row + 1) * h - IN) / height });
 
-/** A drawing that stands on its feet, without the uppermost of its `rows` of pixels: that is empty, and what is above it on the sheet would show as a line. */
+/** The share of a row of pixels that is left out at the top of a drawing: or what is above it on the sheet would show as a line over their head. The line around high hair may be there, so it is not a whole one. */
+const SPARED = 0.5;
+/** A drawing of so many rows of pixels that stands on its feet. */
 const upright = (wide: number, tall: number, rows: number): THREE.PlaneGeometry => {
-  const high = (tall * (rows - 1)) / rows;
+  const high = (tall * (rows - SPARED)) / rows;
   return new THREE.PlaneGeometry(wide, high).translate(0, high / 2, 0);
 };
 
@@ -139,7 +141,7 @@ export function createPerson(scene: THREE.Scene, look: Look, weapon: WeaponShape
   const show = (from: Drawn, row: number, col: number, flip: boolean, on: THREE.BufferGeometry = geometry): void => {
     const uv = on.getAttribute('uv') as THREE.BufferAttribute;
     const { left, right, top: edge, bottom } = cellBox(from, row, col);
-    const top = edge + 1 / from.height;
+    const top = edge + SPARED / from.height;
     const [a, b] = flip ? [right, left] : [left, right];
     uv.setXY(0, a, top);
     uv.setXY(1, b, top);

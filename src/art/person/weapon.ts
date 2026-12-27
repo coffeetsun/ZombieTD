@@ -22,9 +22,9 @@ export const DRAWN: Readonly<Record<Exclude<WeaponShape, 'none'>, Drawn>> = {
   pan: { long: 18, behind: 2 },
   bottle: { long: 12, behind: 1 },
   pole: { long: 46, behind: 12, both: true },
-  spear: { long: 62, behind: 24, both: true, thrust: true },
+  spear: { long: 62, behind: 32, both: true, thrust: true },
   fork: { long: 50, behind: 16, both: true, thrust: true },
-  shovel: { long: 50, behind: 15, both: true },
+  shovel: { long: 50, behind: 18, both: true },
   tool: { long: 11, behind: 1 },
 };
 const [WOOD, STEEL, IRON, GLASS]: Ramp[] = [BAG, MASK, CASE, PACK] as const;

@@ -1,3 +1,4 @@
+import { GOES } from '../content/weapons.ts';
 import type { Place } from '../content/wounds.ts';
 import type { Striker } from '../sim/fight/blow.ts';
 import { weaponOf } from '../sim/fight/blow.ts';
@@ -40,15 +41,6 @@ export interface FightingOf {
   };
 }
 
-/** Metres within which they wait for one that comes at them, and seconds that they do so at most. */
-const [WAITS, PATIENT] = [2.7, 2.2];
-/** From so near they go right up to somebody, in metres. */
-const CLOSE = 4;
-/** The share of what their weapon reaches at which they like to stand. */
-const STANDS = 0.84;
-/** Seconds between two looks at where the one that they go to is by now. */
-const AGAIN = 0.3;
-
 export function createFighting({ crowd, seed, walk, striker, guard, free, isShutAhead = () => false, on }: FightingOf): Fighting {
   let known: Crowd | null = null;
   let fight: Fight | null = null;
@@ -86,24 +78,24 @@ export function createFighting({ crowd, seed, walk, striker, guard, free, isShut
       waited = 0;
       return looks();
     }
-    const comes = target.state === 'hunting' && !target.act && far < WAITS && now.isAtHand(target, WAITS);
-    if ((comes && waited < PATIENT) || target.climb) {
+    const comes = target.state === 'hunting' && !target.act && far < GOES.waits && now.isAtHand(target, GOES.waits);
+    if ((comes && waited < GOES.patient) || target.climb) {
       waited += dt;
       return looks();
     }
     if (sent) sent.ago += dt;
     if (walk().path() && isShutAhead()) return breakOff('door');
-    const near = far < CLOSE && now.isAtHand(target, CLOSE);
-    const by = near ? Math.max(0, far - reach * STANDS) / Math.max(far, 1e-6) : 1;
+    const near = far < GOES.close && now.isAtHand(target, GOES.close);
+    const by = near ? Math.max(0, far - reach * GOES.stands) / Math.max(far, 1e-6) : 1;
     const to = { x: at.x + dx * by, z: at.z + dz * by };
-    if (sent && (sent.ago < AGAIN || (Math.hypot(sent.x - to.x, sent.z - to.z) < Math.max(0.3, far * 0.15) && walk().busy()))) return;
+    if (sent && (sent.ago < GOES.again || (Math.hypot(sent.x - to.x, sent.z - to.z) < Math.max(0.3, far * 0.15) && walk().busy()))) return;
     sent = { ...to, ago: 0 };
     const spot = near ? { ...at, ...to } : { ...target.at, ...(target.at.inside ? { inside: { ...target.at.inside, stair: null } } : {}) };
     walk().send(spot, {
       run: runs && !isDown(target.act),
       face: { x: dx / Math.max(far, 1e-6), z: dz / Math.max(far, 1e-6) },
       found: ({ reached }) => {
-        if (!reached && far > CLOSE) breakOff('way');
+        if (!reached && far > GOES.close) breakOff('way');
       },
     });
   };

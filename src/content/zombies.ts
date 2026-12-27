@@ -112,6 +112,12 @@ export const HOLD = {
   draws: 0.5,
   bites: 0.085,
   scratches: 0.09,
+  /** How deep the bruise of one is that clothes turned, from least to most. */
+  turned: [0.2, 0.6],
+  /** What is left of their strength when nothing is left of their blows. */
+  hurt: 0.6,
+  /** Seconds between two times that the struggle is heard. */
+  heard: 1.6,
   /** The share of them that fall when they are thrown off. The others stagger. */
   falls: 0.28,
   /** Held by so many with no breath left, somebody goes down under them: health a second, for each of them. */

@@ -1,3 +1,4 @@
+import { BLOWS } from '../../content/weapons.ts';
 import { BITTEN, type Place, type WoundKind } from '../../content/wounds.ts';
 import { BESIDE, HOLD, type NoiseKind, SPARE } from '../../content/zombies.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
@@ -51,11 +52,6 @@ export type Told =
   | { what: 'worn'; held: Stack | null }
   | { what: 'learns'; skill: Skill; finishes: boolean }
   | { what: 'noise'; kind: NoiseKind };
-
-/** Seconds that somebody takes to see a lurch coming, and between two times that a struggle is heard. */
-const [SEES, HEARD] = [0.18, 1.6];
-/** Metres that a blow still reaches further than it is begun from. */
-const LEANS = 0.16;
 
 export class Fight {
   /** Whom they were sent at. */
@@ -146,12 +142,12 @@ export class Fight {
     if (target) {
       const { reach } = weaponOf(me.striker.held?.id ?? null);
       // One that comes nearer is in reach by the time that it lands.
-      const comes = target.state === 'hunting' && !target.act ? target.speed * 0.4 : 0;
+      const comes = target.state === 'hunting' && !target.act ? target.speed * BLOWS.comes : 0;
       if (crowd.isAtHand(target, reach + comes)) this.begin(me.striker.held ? 'blow' : isDown(target.act) ? 'kick' : 'shove', target, me);
       return;
     }
     if (!this.spare) return;
-    const reaches = crowd.bodies.find((b) => b.act?.is === 'winds' && crowd.time - b.act.from > SEES && !crowd.isBehind(b));
+    const reaches = crowd.bodies.find((b) => b.act?.is === 'winds' && crowd.time - b.act.from > BLOWS.sees && !crowd.isBehind(b));
     if (!reaches) return;
     this.spare = false;
     this.begin('shove', reaches, me);
@@ -167,7 +163,7 @@ export class Fight {
 
   private comesDown(how: How, blow: Blow, at: Body, me: Me): void {
     const { crowd } = this;
-    const there = crowd.bodies.includes(at) && crowd.isAtHand(at, blow.weapon.reach + LEANS);
+    const there = crowd.bodies.includes(at) && crowd.isAtHand(at, blow.weapon.reach + BLOWS.leans);
     const [dx, dz] = [me.at.x - at.at.x, me.at.z - at.at.z];
     const away = at.state !== 'hunting' && at.hx * dx + at.hz * dz < 0;
     const hit = there ? lands(blow, { away, lies: isDown(at.act) }, this.draw()) : null;
@@ -198,12 +194,12 @@ export class Fight {
       this.tell({ what: 'held', by: holding.length });
     }
     const { hold } = this;
-    if (time - hold.heard > HEARD) {
+    if (time - hold.heard > HOLD.heard) {
       hold.heard = time;
       this.tell({ what: 'noise', kind: 'struggle' });
     }
     const tired = tiredness(me.striker);
-    const strong = (HOLD.weak + (1 - HOLD.weak) * (1 - tired)) * (0.6 + 0.4 * me.striker.blows);
+    const strong = (HOLD.weak + (1 - HOLD.weak) * (1 - tired)) * (HOLD.hurt + (1 - HOLD.hurt) * me.striker.blows);
     const behind = holding.some((b) => crowd.isBehind(b));
     hold.out += (dt * strong) / (HOLD.free * (1 + HOLD.each * (holding.length - 1)) * (behind ? HOLD.behind : 1));
     this.tell({ what: 'breath', by: HOLD.breath * dt });
@@ -231,6 +227,6 @@ export class Fight {
     const turned = stops < me.guard(place);
     // A scratch that does not go through a sleeve is nothing.
     if (turned && !bites) return;
-    this.tell({ what: 'wound', wound: { kind: turned ? 'bruise' : bites ? 'bite' : 'scratch', place, deep: turned ? 0.2 + 0.4 * deep : deep, luck: rest }, by: b, turned });
+    this.tell({ what: 'wound', wound: { kind: turned ? 'bruise' : bites ? 'bite' : 'scratch', place, deep: turned ? HOLD.turned[0] + (HOLD.turned[1] - HOLD.turned[0]) * deep : deep, luck: rest }, by: b, turned });
   }
 }

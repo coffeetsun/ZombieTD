@@ -63,6 +63,10 @@ export function showFight(world: World, shot: Shot): void {
     const minute = living.minute();
     living.setBody({ ill: [{ kind: 'fever', from: minute - shot.fever * 6 * 60, until: minute + INFECTION.lasts[0] * 60 }] });
   }
+  if (shot.treats) {
+    living.treat(0, shot.treats);
+    until(world, 20, () => (living.doing()?.share ?? 1) > 0.6);
+  }
   const { crowd } = world.outbreak();
   if (crowd && shot.dead > 0) {
     const at = walk.at();

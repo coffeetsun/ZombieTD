@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { FESTER, FEVER, GRIP, HEALING, type Healing, HEALS, INFECTION, MOST_WOUNDS, OPEN_HEALS, PAIN, partOf, type Place, PLACES, SOAKED, TAKES_FROM, WOUND_KINDS, type WoundKind, WOUNDS } from '../../content/wounds.ts';
+import { BLEEDS, DEEP, DEEPER, FESTER, FEVER, GRIP, HEALING, type Healing, HEALS, INFECTION, MOST_WOUNDS, OPEN_HEALS, PAIN, partOf, type Place, PLACES, SOAKED, TAKES_FROM, WOUND_KINDS, type WoundKind, WOUNDS } from '../../content/wounds.ts';
+import { CLEAN, SEWN } from '../../content/treating.ts';
 import type { Effect } from '../../content/body.ts';
 import type { Body } from './body.ts';
 
@@ -86,7 +87,7 @@ export function wounded(body: Body, { kind, place, deep, luck }: Pick<Wound, 'ki
   const worse: Wound = {
     ...nearest,
     kind: WOUNDS[kind].weighs > WOUNDS[nearest.kind].weighs ? kind : nearest.kind,
-    deep: Math.min(1, Math.max(nearest.deep, deep) + 0.15),
+    deep: Math.min(1, Math.max(nearest.deep, deep) + DEEPER),
     at: minute,
     left: 1,
     blood: Math.max(nearest.blood, one.blood),
@@ -108,7 +109,7 @@ export const isSoaked = ({ bound }: Pick<Wound, 'bound'>, minute: number): boole
 /** How much of what a part of the body loses at most a wound takes just now. */
 export function weightOf(w: Wound): number {
   const stage = HEALING.findLast((h) => w.left < h.below) ?? HEALING[0];
-  return Math.min(1.3, WOUNDS[w.kind].weighs * (0.45 + 0.55 * w.deep) * stage.takes * (w.festers ? FESTER.worse : 1));
+  return Math.min(DEEP.most, WOUNDS[w.kind].weighs * between([DEEP.weighs, 1], w.deep) * stage.takes * (w.festers ? FESTER.worse : 1));
 }
 /** What it takes from somebody. */
 export function effectOf(w: Wound, eased = 1): Effect {
@@ -131,16 +132,14 @@ export const painOf = ({ wounds, pills }: Wounded, minute: number): number => Ma
 
 /** Health that a wound takes in an hour just now. */
 export function bleedsOf(w: Wound, minute: number): number {
-  const rate = WOUNDS[w.kind].bleeds * (0.4 + 0.6 * w.deep) * w.blood;
+  const rate = WOUNDS[w.kind].bleeds * between([DEEP.bleeds, 1], w.deep) * w.blood;
   if (rate === 0) return 0;
   const bound = w.bound && !isSoaked(w, minute) ? w.bound.with : null;
-  return rate * (w.sewn ? 0.1 : 1) * (bound === 'bandage' ? 0.06 : bound === 'rag' ? 0.22 : 1);
+  return rate * (w.sewn ? BLEEDS.sewn : 1) * (bound ? BLEEDS[bound] : 1);
 }
-/** Less than this, health in an hour, is nothing that anybody notices. */
-const TRICKLE = 0.004;
 export const bleeding = ({ wounds }: Pick<Body, 'wounds'>, minute = 0): number => {
   const all = wounds.reduce((s, w) => s + bleedsOf(w, minute), 0);
-  return all < TRICKLE ? 0 : all;
+  return all < BLEEDS.least ? 0 : all;
 };
 
 /** How far a fever is on, from 0 for none to 1. */
@@ -172,7 +171,7 @@ export function woundsPassed(body: Wounded, { hours, minute, asleep, exerts, nee
     const bound = w.bound && !isSoaked(w, minute) ? w.bound.with : null;
     lost += bleedsOf(w, minute) * hours;
     let one = w;
-    if (w.blood > 0) one = { ...one, blood: Math.max(0, w.blood - (hours / facts.stops) * (bound ? 6 : 1) * (w.sewn ? 6 : 1)) };
+    if (w.blood > 0) one = { ...one, blood: Math.max(0, w.blood - (hours / facts.stops) * (bound ? BLEEDS.sooner.bound : 1) * (w.sewn ? BLEEDS.sooner.sewn : 1)) };
     // A bite that is due.
     if (w.taint) {
       const due = w.at + between(INFECTION.after, other(w.luck[0])) * HOUR;
@@ -187,7 +186,7 @@ export function woundsPassed(body: Wounded, { hours, minute, asleep, exerts, nee
     if (w.dirt) {
       const due = w.at + between(FESTER.after, other(w.luck[1])) * HOUR;
       if (now >= due) {
-        const chance = facts.festers * (w.clean === null ? 1 : 0.2) * (w.bound ? 0.6 : 1) * (0.6 + 0.8 * w.deep);
+        const chance = facts.festers * (w.clean === null ? 1 : FESTER.cleaned) * (w.bound ? FESTER.bound : 1) * between(DEEP.festers, w.deep);
         one = { ...one, dirt: false, ...(w.luck[1] < chance ? { festers: [due, due + between(FESTER.lasts, other(w.luck[1] + 0.37)) * HOUR] as const } : {}) };
       }
     }
@@ -200,7 +199,7 @@ export function woundsPassed(body: Wounded, { hours, minute, asleep, exerts, nee
     // What bleeds or may still turn bad is no scar yet.
     return left > 0 ? [{ ...one, left }] : one.taint ? [{ ...one, left: 0.001 }] : [];
   });
-  const open = next.some((w) => w.festers !== null || bleedsOf(w, now) > TRICKLE);
+  const open = next.some((w) => w.festers !== null || bleedsOf(w, now) > BLEEDS.least);
   const wide = next.some((w) => stageOf(w) === 'fresh' && WOUNDS[w.kind].bleeds > 0 && !w.bound);
   return { wounds: next, ill: festering(illness.filter((i) => minute < i.until), next), pills, lost, mends: open ? 0 : wide ? OPEN_HEALS : 1 };
 }
@@ -236,16 +235,16 @@ export function clean(body: Body, nth: number, good: number, minute: number): Bo
   return change(body, nth, (w) => {
     if (!wants(w, 'clean')) return w;
     // Half clean is as if it had been done later.
-    const at = good >= 0.75 ? minute : Math.max(minute, w.at + INFECTION.cleaned.within * HOUR + 1);
+    const at = good >= CLEAN ? minute : Math.max(minute, w.at + INFECTION.cleaned.within * HOUR + 1);
     return treated({ ...w, clean: w.clean === null || w.festers ? at : Math.min(w.clean, at), bound: null }, minute);
   });
 }
 export const bind = (body: Body, nth: number, by: 'bandage' | 'rag', minute: number): Body => change(body, nth, (w) => (wants(w, 'bind') ? treated({ ...w, bound: { with: by, at: minute } }, minute) : w));
 /** Sews it. One that goes wrong makes it worse. */
 export function sew(body: Body, nth: number, good: boolean, _minute: number): Body {
-  if (good) return change(body, nth, (w) => (wants(w, 'sew') ? { ...w, sewn: true, blood: w.blood * 0.3 } : w));
-  const next = change(body, nth, (w) => (wants(w, 'sew') ? { ...w, deep: Math.min(1, w.deep + 0.08) } : w));
-  return next === body ? body : { ...next, health: within(body.health - 0.02, 0, 1) };
+  if (good) return change(body, nth, (w) => (wants(w, 'sew') ? { ...w, sewn: true, blood: w.blood * BLEEDS.sews } : w));
+  const next = change(body, nth, (w) => (wants(w, 'sew') ? { ...w, deep: Math.min(1, w.deep + SEWN.wrong.deeper) } : w));
+  return next === body ? body : { ...next, health: within(body.health - SEWN.wrong.hurts, 0, 1) };
 }
 export const splint = (body: Body, nth: number, _minute: number): Body => change(body, nth, (w) => (wants(w, 'splint') ? { ...w, sewn: true } : w));
 

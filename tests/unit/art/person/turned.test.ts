@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { drawMarks, MARK_CELLS } from '../../../../src/art/person/marks.ts';
 import { CROUCHED, drawCrouched, drawSheet } from '../../../../src/art/person/sheet.ts';
-import { COLUMNS, FIGURE, figureSteps, HURTS, INKS, REACHES, ROWS, STANDS, turnedCell, turnedInks, WALKS } from '../../../../src/art/person/turned.ts';
+import { COLUMNS, FIGURE, figureSteps, HURTS, INKS, LIE, LIES, REACHES, REELS, ROWS, STANDS, turnedCell, turnedInks, WALKS, WINDS } from '../../../../src/art/person/turned.ts';
 import { WARDROBES } from '../../../../src/content/wear.ts';
 import { createRng } from '../../../../src/core/rng.ts';
 import { runAll } from '../../../../src/core/steps.ts';
@@ -14,6 +14,11 @@ test('every drawing of a figure stands on the last row, fills its cell and is no
   for (const look of looks) for (let row = 0; row < ROWS; row++) for (let col = 0; col < COLUMNS; col++) {
     const cell = turnedCell(look, row, col);
     const drawn = cell.reduce((n, s) => n + (s > 0 ? 1 : 0), 0);
+    // Whoever lies does so on the back or on the face: there are no more drawings than these two.
+    if (col === LIE && row > 1) {
+      expect(drawn).toBe(0);
+      continue;
+    }
     expect(drawn).toBeGreaterThan(300);
     expect(drawn).toBeLessThan(2800);
     expect(cell.subarray((H - 1) * W).some((s) => s > 0), `row ${row} column ${col}`).toBe(true);
@@ -26,12 +31,12 @@ test('every drawing of a figure stands on the last row, fills its cell and is no
 test('they stand, walk and reach in drawings of their own, from every side, and not as the living do', () => {
   const [look] = looks as [(typeof looks)[number]];
   for (let row = 0; row < ROWS; row++) {
-    const cells = Array.from({ length: COLUMNS }, (_, col) => turnedCell(look, row, col).join());
+    const cells = Array.from({ length: COLUMNS - (row > 1 ? LIES : 0) }, (_, col) => turnedCell(look, row, col).join());
     // Seen from in front the two halves of a step in which the legs pass each other look the same.
-    expect(new Set(cells).size).toBeGreaterThanOrEqual(COLUMNS - 1);
+    expect(new Set(cells).size).toBeGreaterThanOrEqual(cells.length - 1);
     expect(cells[STANDS + WALKS]).not.toBe(cells[0]);
   }
-  expect(STANDS + WALKS + REACHES).toBe(COLUMNS);
+  expect(STANDS + WALKS + REACHES + WINDS + REELS + LIES).toBe(COLUMNS);
 });
 
 test('a figure is laid out as one picture, a drawing a step', () => {
