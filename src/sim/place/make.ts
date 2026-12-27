@@ -24,8 +24,8 @@ const FEWEST_BUILDINGS = 30;
 /** With fewer than this the player is told that there is little here. */
 export const FEW_BUILDINGS = 30;
 /** The ways there are to make a place. A place in a save keeps the one it was made by, and is never made again. */
-export type Making = 1 | 2 | 3 | 4;
-const MAKING: Making = 4;
+export type Making = 1 | 2 | 3 | 4 | 5;
+const MAKING: Making = 5;
 /** Shops the map is less sure of than this are dropped. */
 const SURE = 0.75;
 /** Two pieces that share more than this of the smaller are two copies of one. */

@@ -2,6 +2,7 @@ import { BoxGrid } from '../../core/grid.ts';
 import { contains, distanceToRing } from '../../core/poly.ts';
 import { fillAll, partOf, type Steps } from '../../core/steps.ts';
 import type { PlaceFile } from '../place/shape.ts';
+import { liftBox } from '../building/cores.ts';
 import { aroundOf } from './around.ts';
 import { type Chart, chartSteps } from './chart.ts';
 import { JOIN } from './levels.ts';
@@ -34,6 +35,8 @@ export interface OpenStair {
   high: number;
   /** Whether it goes down through the platform, or beside it. */
   through: boolean;
+  /** Steps across a low platform, down through its near or its far edge to planks over the rails. Only since the fifth way. */
+  across?: 'near' | 'far';
 }
 
 /** Planks over rails, from one side to the other. */
@@ -70,6 +73,8 @@ const KEPT = 60;
 const [WIDTHS, BESIDE] = [[2.4, 1.7], 1.15];
 /** Metres that the rails of a stair stand further out on the walk map than they are drawn, so that a stair across its squares is as wide as any. */
 const AIR = 0.15;
+/** Since the fifth way, for a platform that has only one way or none: an end may come down from higher, and steps lead across a low one to planks. How high it may be, how wide they are, how far the planks go, and how far from another way. */
+const [LOW_AT_LAST, ACROSS] = [3, { high: 1.8, wide: 2, planks: 30, apart: 9, beside: 1.6 }] as const;
 /** Metres of ground before the foot of a stair, and between two ways onto one platform. */
 const [BEFORE, APART] = [1.4, 18];
 /** How many ways a platform has, where there is room for them. */
@@ -145,8 +150,12 @@ class Finder {
     for (const w of out.wells) if (w.platform === p.id) count(w.at);
     const isApart = (s: number, by = APART): boolean => at.every((o) => Math.abs(o - s) > by);
     const now = (): Platform => out.platforms[p.id] as Platform;
+    const down = new Set<0 | 1>();
     for (const end of [0, 1] as const) {
-      if (at.length < ENOUGH && (yield* this.endComesDown(now(), end))) count((now().cuts.at(end === 0 ? 0 : -1) as Cut).s);
+      if (at.length < ENOUGH && (yield* this.endComesDown(now(), end))) {
+        count((now().cuts.at(end === 0 ? 0 : -1) as Cut).s);
+        down.add(end);
+      }
       yield STOP;
     }
     if (at.length >= ENOUGH) return;
@@ -158,6 +167,49 @@ class Finder {
       out.stairs.push(o.stair);
       count(o.s);
     }
+    if (this.place.formatVersion < 5) return;
+    for (const end of [0, 1] as const) {
+      const last = now().cuts.at(-end) as Cut;
+      // Its slope reaches no other way.
+      const slope = ((out.tops[p.id] as number[]).at(-end) as number) / SLOPE;
+      if (at.length < ENOUGH && !down.has(end) && at.every((o) => Math.abs(o - last.s) > slope + 4) && (yield* this.endComesDown(now(), end, LOW_AT_LAST))) count((now().cuts.at(-end) as Cut).s);
+      yield STOP;
+    }
+    if (at.length >= ENOUGH) return;
+    for (const o of this.acrossFrom(now())) {
+      if (at.length >= ENOUGH) break;
+      if (!isApart(o.s, ACROSS.apart)) continue;
+      out.stairs.push(o.stair);
+      out.planks.push(o.planks);
+      count(o.s);
+    }
+  }
+
+  /** Every place for steps down through an edge of a low platform, from where one gets away over planks. The shortest come first. */
+  private acrossFrom(p: Platform): { s: number; stair: OpenStair; planks: Planks; cost: number }[] {
+    const out: { s: number; stair: OpenStair; planks: Planks; cost: number }[] = [];
+    const tops = this.out.tops[p.id] as number[];
+    for (const [i, c] of p.cuts.entries()) {
+      const high = tops[i] as number;
+      const long = Math.ceil((high / STAIR) * 10) / 10;
+      if (i < 2 || i > p.cuts.length - 3 || high < 0.6 || high > ACROSS.high || c.far - c.near < long + ACROSS.beside) continue;
+      for (const edge of ['near', 'far'] as const) {
+        if (edge === 'far' && !c.island) continue;
+        const way = edge === 'near' ? -1 : 1;
+        const spot = (t: number): [number, number] => acrossAt(c, p.side, c[edge] + way * t);
+        for (let t = 0.6; t < ACROSS.planks; t += 0.25) {
+          const [x, z] = spot(t);
+          if (this.isOut(x, z)) {
+            const [[fx, fz], [ax, az]] = [spot(0), spot(0.75)];
+            const [dx, dz] = [-c.dz * p.side * way, c.dx * p.side * way];
+            out.push({ s: c.s, cost: t, planks: { ax, az, bx: x, bz: z, wide: PLANK }, stair: { platform: p.id, x: fx, z: fz, dx, dz, long, wide: ACROSS.wide, high, through: true, across: edge } });
+            break;
+          }
+          if (!this.canBeCrossed(x, z)) break;
+        }
+      }
+    }
+    return out.sort((a, b) => a.cost - b.cost || a.s - b.s);
   }
 
   /** Whether somebody who stands here gets to the streets. */
@@ -167,15 +219,15 @@ class Finder {
   }
 
   /** Lets an end slope down to the ground, when from there one gets away: at once, or over rails. */
-  private *endComesDown(p: Platform, end: 0 | 1): Steps<boolean> {
+  private *endComesDown(p: Platform, end: 0 | 1, low = LOW): Steps<boolean> {
     const tops = this.out.tops[p.id] as number[];
     const [k0, way] = end === 0 ? [0, 1] : [p.cuts.length - 1, -1];
     // Where one cannot get away from its end the platform ends earlier, as long as a train still fits beside it.
-    for (let k = k0; Math.abs((p.cuts[k] as Cut).s - (p.cuts[k0] as Cut).s) <= Math.max(0, p.long - KEPT); k += way) {
+    for (let k = k0; Math.abs((p.cuts[k] as Cut).s - (p.cuts[k0] as Cut).s) <= (low > LOW ? 0 : Math.max(0, p.long - KEPT)); k += way) {
       if (k % 4 === 0) yield STOP;
       const cut = p.cuts[k] as Cut;
       const top = tops[k] as number;
-      if (top > LOW || top / SLOPE > p.long * 0.4) return false;
+      if (top > low || top / SLOPE > p.long * 0.4) return false;
       const middle = acrossAt(cut, p.side, (cut.near + cut.far) / 2);
       const foot = { x: middle[0] - cut.dx * way * 1.6, z: middle[1] - cut.dz * way * 1.6 };
       const planks = this.leads(foot, cut);
@@ -413,6 +465,12 @@ function* lay(map: WalkMap, place: PlaceFile, found: Boarding): Steps<void> {
     const at = hole(c.x + dx * c.land, c.z + dz * c.land, dx, dz, c.run, c.lane * 2 + 0.1);
     fill(map, [[...at(0, -c.lane), ...at(c.run, -c.lane), ...at(c.run, c.lane), ...at(0, c.lane)]], (i) => (decks.clear[i] = -SEES));
     write(map, ...at(c.run, -c.lane), ...at(c.run, c.lane), decks.clear);
+    // The lift beside it stands on the platform with three of its sides shut. One gets in from where the stair begins below.
+    const box = liftBox(c);
+    if (!box) continue;
+    const spotOf = (u: number, v: number): [number, number] => [c.x + dx * u - dz * v, c.z + dz * u + dx * v];
+    const [u0, v0, u1, v1] = box;
+    for (const [a, b] of [[spotOf(u0, v0), spotOf(u1, v0)], [spotOf(u1, v0), spotOf(u1, v1)], [spotOf(u1, v1), spotOf(u0, v1)]] as const) write(map, ...a, ...b, decks.clear);
   }
   for (const s of stairs) {
     yield STOP;
@@ -462,6 +520,18 @@ function* lay(map: WalkMap, place: PlaceFile, found: Boarding): Steps<void> {
   yield STOP;
   for (const o of platformThings(place, found)) stop(decks.clear, o.x, o.z, TAKES[o.kind as keyof typeof TAKES][0], TAKES[o.kind as keyof typeof TAKES][1], o.kind === 'vending' ? o.turn + Math.PI / 2 : o.turn);
   yield STOP;
+  // Where steps go down through an edge, nothing shuts the ground before them: the platform's own side does not go on there.
+  for (const s of stairs) if (s.across) {
+    const at = (u: number, v: number): [number, number] => [s.x + s.dx * u - s.dz * v, s.z + s.dz * u + s.dx * v];
+    const h = s.wide / 2;
+    fill(map, [[...at(-2, -h), ...at(0.4, -h), ...at(0.4, h), ...at(-2, h)]], (i) => {
+      const [x, z] = spot(i);
+      const cm = Math.min(SEES, Math.floor((h + 0.1 - Math.abs((z - s.z) * s.dx - (x - s.x) * s.dz)) * 100));
+      map.blocked[i] = 0;
+      map.clear[i] = Math.max(map.clear[i] as number, cm);
+      if ((decks.high[i] as number) >= 0 && (decks.high[i] as number) < JOIN) decks.clear[i] = Math.max(decks.clear[i] as number, cm);
+    });
+  }
   map.boarded = true;
   aprons(map, foots);
   map.version++;

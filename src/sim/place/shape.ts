@@ -84,7 +84,7 @@ const PointSchema = z.object({
 
 export const PlaceSchema = z.object({
   /** Which way of making it was used: see `makePlace`. Places from before it had a second one stay as they are. */
-  formatVersion: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
+  formatVersion: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
   centre: z.object({ lat: z.number(), lon: z.number() }),
   radius: z.number().positive(),
   source: z.object({ name: z.literal('overture'), release: z.string() }),

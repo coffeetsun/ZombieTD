@@ -223,7 +223,7 @@ export class House {
     if (!inside || inside.stair) return null;
     return this.frame.cores.find((c) => {
       const box = liftBox(c);
-      return box !== null && c.from <= inside.floor && c.to >= inside.floor && offBox(c, box, x, z) < 0.01;
+      return box !== null && serves(c, inside.floor) && offBox(c, box, x, z) < 0.01;
     }) ?? null;
   }
 }
@@ -257,6 +257,23 @@ export interface WellAt {
 /** The stair of a known house that has its head there. */
 export const wellAt = (house: House, { x, z }: Pick<WellAt, 'x' | 'z'>): Core | undefined => house.frame.cores.find((c) => isWell(c) && Math.hypot(...minus(at(c, longOf(c) - c.land / 2, 0), x, z)) < 0.3);
 const minus = ([a, b]: readonly [number, number], x: number, z: number): [number, number] => [a - x, b - z];
+
+/** The lift that somebody stands in, on a floor of a known house or on the platform that it goes up to. */
+export function liftOn(ways: Ways, s: Spot): { building: number; core: Core } | null {
+  if (s.inside) {
+    const core = ways.house(s.inside.building)?.liftAt(s);
+    return core ? { building: s.inside.building, core } : null;
+  }
+  if (s.level !== 1) return null;
+  for (const { building } of ways.wellsNear?.(s.x, s.z, 24) ?? []) {
+    const core = ways.house(building)?.frame.cores.find((c) => {
+      const box = liftBox(c);
+      return box !== null && isWell(c) && offBox(c, box, s.x, s.z) < 0.01;
+    });
+    if (core) return { building, core };
+  }
+  return null;
+}
 
 /** The stairs of known houses whose head on a platform is right here. */
 function headsAt(ways: Ways, x: number, z: number): Spot[] {

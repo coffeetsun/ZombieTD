@@ -5,7 +5,13 @@ import { isRailway } from '../../../../src/sim/place/sort.ts';
 import { planFloor } from '../../../../src/sim/building/rules/index.ts';
 import { frameIn } from '../../../helpers/city.ts';
 import type { Spot } from '../../../../src/sim/city/levels.ts';
-import { heightIn, moveAbout } from '../../../../src/sim/building/house.ts';
+import { headOf, heightIn, liftOn, moveAbout } from '../../../../src/sim/building/house.ts';
+import { inLift } from '../../../../src/sim/building/pickInside.ts';
+import { boardingOf, platformAt } from '../../../../src/sim/city/boarding.ts';
+import { findPath } from '../../../../src/sim/city/path.ts';
+import { propSteps } from '../../../../src/sim/city/props.ts';
+import { trainsAt } from '../../../../src/sim/city/trains.ts';
+import { isFree } from '../../../../src/sim/city/walk.ts';
 import { findRoute } from '../../../../src/sim/building/route.ts';
 import { platformsIn } from '../../../../src/sim/city/platforms.ts';
 import { inStreet, onPlatform, stationsOf, walkThere } from '../../../helpers/boarding.ts';
@@ -112,3 +118,62 @@ test('out of a station one takes the door from which it is near, not the one tha
   expect(route.reached).toBe(true);
   expect(route.length).toBeLessThan(110);
 });
+
+describe('since the fifth way', () => {
+  test('two platforms that had one way have a second, by a longer slope and by steps across the rails', () => {
+    const before = (name: 'digbeth' | 'shibuya-crossing'): number => {
+      const place = placeOf(name, 1, 4);
+      runAll(propSteps(place, 1));
+      return boardingOf(place).ways.filter((n) => n === 1).length;
+    };
+    const [digbeth, shibuya] = [stationsOf('digbeth').boarding, stationsOf('shibuya-crossing').boarding];
+    expect([before('digbeth'), digbeth.ways.filter((n) => n === 1).length]).toEqual([1, 0]);
+    // The last one lies between raised tracks and walls, and its one gap to the street is the way that it has.
+    expect([before('shibuya-crossing'), shibuya.ways.filter((n) => n === 1).length]).toEqual([2, 1]);
+    expect(shibuya.stairs.filter((s) => s.across).length).toBe(1);
+  }, 60_000);
+
+  test('steps across lead from the platform over the rails, and no train stands in their way', () => {
+    const { place, boarding, insides } = stationsOf('shibuya-crossing');
+    const s = boarding.stairs.find((o) => o.across);
+    if (!s) throw new Error('no steps');
+    let at: Spot = { x: s.x + s.dx * (s.long + 1), z: s.z + s.dz * (s.long + 1), level: 1 };
+    expect(heightIn(insides, at)).toBeCloseTo(s.high, 1);
+    for (let k = 0; k < 60; k++) at = moveAbout(insides, at, -s.dx * 0.1, -s.dz * 0.1, 0.3);
+    expect((at.x - s.x) * s.dx + (at.z - s.z) * s.dz).toBeLessThan(-2);
+    expect(heightIn(insides, at)).toBeLessThan(0.1);
+    expect(trainsAt(place, boarding).every((t) => t.cars.every((c) => Math.hypot(c.x - s.x, c.z - s.z) > 3))).toBe(true);
+  });
+
+  test.each([['jurong-east', 3], ['sapporo-station', 5]] as const)('%s: each platform over the hall has a lift, in the hall and on the platform', (name, count) => {
+    const { place, boarding, insides } = stationsOf(name);
+    const lifts = boarding.wells.filter((w) => w.core.lift !== 0);
+    expect(new Set(lifts.map((w) => w.platform)).size).toBe(count);
+    expect(lifts.length).toBe(count);
+    for (const { building, core: c } of lifts) {
+      const house = runAll(insides.houseSteps(building));
+      const plan = house && runAll(house.floorSteps(c.from));
+      const core = house?.frame.cores.find((o) => o.lift !== 0 && Math.hypot(o.x - c.x, o.z - c.z) < 0.01);
+      if (!house || !plan || !core) throw new Error('no such stair');
+      // Below it is a room with a door, as every lift has.
+      const room = plan.rooms.find((r) => r.use === 'lift' && r.core === core.id);
+      expect(plan.doors.some((d) => d.a === room?.id || d.b === room?.id)).toBe(true);
+      const [x, z] = inLift(core);
+      const spot: Spot = { x, z, level: 1 };
+      expect(isFree(insides.outside, x, z, 0.3, 1)).toBe(true);
+      expect(liftOn(insides, spot)).toEqual({ building, core });
+      expect(liftOn(insides, { x, z, level: 0, inside: { building, floor: c.from, stair: null } })).toEqual({ building, core });
+      // Out of it one walks to the stair's head on the same platform.
+      const path = runAll(findPath(insides.outside, spot, { ...spotOf(headOf(core)), level: 1 }));
+      expect([path.reached, path.length < 40]).toEqual([true, true]);
+      expect(platformAt(place, x, z)).toBe(platformAt(place, ...headOf(core)));
+    }
+  }, 60_000);
+
+  test('a station below ground has a lift between its hall and its platform', () => {
+    const { insides } = stationsOf('bowdoin-square');
+    const frame = runAll(insides.houseSteps(150))?.frame;
+    expect(frame?.cores.filter((c) => c.lift !== 0).map((c) => [c.from, c.to])).toEqual([[-2, -1]]);
+  });
+});
+const spotOf = ([x, z]: readonly [number, number]): { x: number; z: number } => ({ x, z });

@@ -27,6 +27,8 @@ const LEFT_OVER = 4.5;
 const STEP = 2;
 /** Metres that a platform is long at least and at most, a gap in it that the map only forgot, and how fast its far side may come nearer. */
 const [SHORTEST, LONGEST, GAP, SLANT] = [30, 230, 9, 0.28];
+/** Since the fifth way one that the map draws shorter than this grows along its track up to it, where nothing is in the way: two cars stop at it then, and stairs find room. */
+const GROWS = 60;
 /** How thick a platform is that stands on columns, and from which height over the ground of its track one does. */
 export const [THICK, STANDS_FROM] = [0.85, 3.9];
 
@@ -190,7 +192,8 @@ function* laySteps(place: PlaceFile, runs: readonly Run[], areas: readonly (read
     const isLaid = (l: Look): boolean => [l.near + 0.3, (l.near + l.far) / 2, l.far - 0.3].some((off) => out.some((p) => contains([p.ring], ...acrossAt(l, side, off))));
     const free = looks.filter((l) => !isTaken(run.id, side, l.s) && !isLaid(l));
     yield STOP;
-    for (const own of stretches(free)) {
+    for (const short of stretches(free)) {
+      const own = place.formatVersion < 5 ? short : grown(run, side, short);
       const made = platformOf(out.length, run, side, own, runs);
       if (!made) continue;
       out.push(made);
@@ -198,6 +201,35 @@ function* laySteps(place: PlaceFile, runs: readonly Run[], areas: readonly (read
     }
   }
   return out;
+
+  /** The same platform, longer at both of its ends by turns: between the same two tracks, or as wide as it was beside one. */
+  function grown(run: Run, side: 1 | -1, own: readonly Look[]): Look[] {
+    const looks = [...own];
+    const goesOn = [true, true];
+    while (lengthOf(looks) < GROWS && (goesOn[0] || goesOn[1])) {
+      for (const end of [0, 1] as const) {
+        if (!goesOn[end] || lengthOf(looks) >= GROWS) continue;
+        const last = looks.at(-end) as Look;
+        const s = last.s + (end === 0 ? -STEP : STEP);
+        const next = s < 0 || s > run.long || isTaken(run.id, side, s) ? null : onward(run, side, s, last);
+        const isLaid = next && [next.near + 0.3, (next.near + next.far) / 2, next.far - 0.3].some((off) => out.some((p) => contains([p.ring], ...acrossAt(next, side, off))));
+        if (!next || isLaid) goesOn[end] = false;
+        else if (end === 0) looks.unshift(next);
+        else looks.push(next);
+      }
+    }
+    return looks;
+  }
+  function onward(run: Run, side: 1 | -1, s: number, last: Look): Look | null {
+    const { x, y, z, dx, dz } = spotOn(run, s);
+    const other = beside.next(run.id, x, z, dz * side, -dx * side);
+    const room = other ? other.off - EDGE : Infinity;
+    if (last.island && !(other && other.run === last.other?.run && other.off < ISLAND && Math.abs(other.y - y) < 0.5)) return null;
+    const far = last.island ? room : Math.min(last.far, room);
+    if (far - EDGE < NARROW) return null;
+    const cut: Cut = { s, x, y, z, dx, dz, near: EDGE, far, island: last.island };
+    return stands.isFree(cut, side) ? { ...cut, other: last.island && other ? { run: other.run, at: other.at } : null } : null;
+  }
 
   function lookAt(run: Run, side: 1 | -1, s: number): Look | null {
     const { x, y, z, dx, dz } = spotOn(run, s);

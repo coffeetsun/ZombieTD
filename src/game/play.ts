@@ -22,8 +22,8 @@ import { LampSwitch, SWITCH_HIGH } from '../render/lampSwitch.ts';
 import { createPathMark } from '../render/pathMark.ts';
 import { Lying, type LyingOn } from '../render/lying.ts';
 import { type DoorsRule, outsideOf } from '../sim/building/doors.ts';
-import { isWell } from '../sim/building/cores.ts';
-import { footOf, headOf, heightIn, offOf } from '../sim/building/house.ts';
+import { type Core, isWell, serves } from '../sim/building/cores.ts';
+import { footOf, headOf, heightIn, liftOn, offOf } from '../sim/building/house.ts';
 import { freeIn } from '../sim/building/floorWalk.ts';
 import { toDoor, WITHIN } from '../sim/building/passing.ts';
 import { inLift, type Meant, pickAlong } from '../sim/building/pickInside.ts';
@@ -172,7 +172,7 @@ export interface World {
   /** Puts the person into a building at once, near a spot of a floor or in the middle of it. False when there is no such floor. */
   enter(building: number, floor: number, near?: { x: number; z: number }): boolean;
   /** The lift that the person stands in, with the floors it goes to. Null elsewhere, while they walk and while it goes. */
-  lift(): { floors: number[]; floor: number } | null;
+  lift(): { floors: number[]; floor: number; /** Which of them is a platform out of doors. */ platform?: number } | null;
   /** Whether they stand in a lift that does not go for want of power. */
   stuckLift(): boolean;
   /** Where the car is that they ride in, and which way it goes. Null while nobody rides. */
@@ -510,7 +510,7 @@ export async function openWorld(
   };
   /** Metres from the middle of a lift at which its car is called. */
   const CALLED = 5.5;
-  let riding: (Ride & { core: number }) | null = null;
+  let riding: (Ride & { building: number; core: Core }) | null = null;
   const cars = createCars(seed);
   /** The lifts whose doors somebody is near: their cars come. */
   const calling = ({ x, z, inside }: Spot): Calls | null => {
@@ -518,7 +518,7 @@ export async function openWorld(
     if (!house || !inside) return null;
     const calls = house.frame.cores.filter((c) => {
       const [lx, lz] = inLift(c);
-      return c.lift !== 0 && c.from <= inside.floor && c.to >= inside.floor && Math.hypot(lx - x, lz - z) < CALLED;
+      return c.lift !== 0 && serves(c, inside.floor) && Math.hypot(lx - x, lz - z) < CALLED;
     });
     return { building: inside.building, floor: inside.floor, calls: calls.map((c) => ({ core: c.id, from: c.from, to: c.to })) };
   };
@@ -526,18 +526,18 @@ export async function openWorld(
     const c = insides.house(building)?.frame.cores.find((o) => o.id === core);
     return cars.at(building, core, c?.from ?? 0, c?.to ?? 0);
   };
-  const go = (ride: Ride, dt: number): void => {
-    const at = walk.at();
-    if (!at.inside) return void (riding = null);
+  /** Over the hall of a station a lift comes out on the platform, which is no floor of it. */
+  const isOutside = (core: Core, floor: number): boolean => isWell(core) && floor === core.to;
+  const go = (ride: Ride & { building: number; core: Core }, dt: number): void => {
+    const { x, z, inside, level: on } = walk.at();
+    if (!inside && on !== 1) return void (riding = null);
     if (!living.power()) ride.halt();
-    if (ride.step(dt)) walk.put({ ...at, inside: { ...at.inside, floor: ride.to, stair: null } });
+    const isOut = isOutside(ride.core, ride.to);
+    if (ride.step(dt)) walk.put(isOut ? { x, z, level: 1 } : { x, z, level: 0, inside: { building: ride.building, floor: ride.to, stair: null } });
     // The doors stay shut until there is something behind them.
-    else if (ride.done() && insides.floors().some((f) => f.building === at.inside?.building && f.floor === ride.to)) riding = null;
+    else if (ride.done() && (isOut || insides.floors().some((f) => f.building === ride.building && f.floor === ride.to))) riding = null;
   };
-  const liftHere = () => {
-    const at = walk.at();
-    return at.inside ? (insides.house(at.inside.building)?.liftAt(at) ?? null) : null;
-  };
+  const liftHere = () => liftOn(insides, walk.at());
   /** Seconds until the next sound of a search. */
   let rummage = 0;
   /** What goes on with the clock of the game: the hour, those who turned, the body. So many seconds of play at once, never more than a tenth where time is hurried. */
@@ -606,8 +606,7 @@ export async function openWorld(
     }
     // Whoever steers has changed their mind.
     if (way.dx !== 0 || way.dz !== 0) outbreak.doorways.want(null);
-    const rider = walk.at().inside;
-    cars.step(settle ? 1e6 : Math.min(dt, LONGEST), calling(walk.at()), riding && rider ? { building: rider.building, core: riding.core, at: riding.at() } : null);
+    cars.step(settle ? 1e6 : Math.min(dt, LONGEST), calling(walk.at()), riding ? { building: riding.building, core: riding.core.id, at: riding.at() } : null);
     if (sure) insides.settle(walk.at());
     else insides.update(walk.at());
     if (settle) outbreak.settle(time.clock(), someone());
@@ -633,7 +632,7 @@ export async function openWorld(
     const hidden = path?.points.findIndex((p) => floorOf(p) !== floor && !((floor === 0 || floor === null) && atStreet(p, floorOf(p)))) ?? -1;
     mark.show(path ? (hidden < 0 ? path.points : path.points.slice(0, hidden)) : null, path?.reached ?? true, height);
     mark.update(dt, view.orbit().distance);
-    rooms.update(insides.floors(), stage.camera.position, { ...at, inside: spot.inside && floor !== null ? { building: spot.inside.building, floor } : null }, settle ? Infinity : dt, { car: living.power() ? carAt : () => ({ at: walk.at().inside?.floor ?? 0, way: 0 }), riding: riding?.core ?? null }, standOf, (f) => ({ power: living.power(), lit: sky.windowsLit, night, switched: living.switchedOn(f) }));
+    rooms.update(insides.floors(), stage.camera.position, { ...at, inside: spot.inside && floor !== null ? { building: spot.inside.building, floor } : null }, settle ? Infinity : dt, { car: living.power() ? carAt : () => ({ at: walk.at().inside?.floor ?? 0, way: 0 }), riding: riding?.core.id ?? null }, standOf, (f) => ({ power: living.power(), lit: sky.windowsLit, night, switched: living.switchedOn(f) }));
     city.setOnPlatform(!spot.inside && spot.level === 1 && isOnPlatform(place, spot.x, spot.z));
     city.update(stage.camera, at, settle ? Infinity : dt);
     carriages.update(trains.seen(spot, floor), at, stage.camera, trains.isOpen, settle ? Infinity : dt);
@@ -807,21 +806,21 @@ export async function openWorld(
       return true;
     },
     lift() {
-      const core = riding || walk.busy() || !living.power() ? null : liftHere();
-      return core && { floors: Array.from({ length: core.to - core.from + 1 }, (_, i) => core.from + i), floor: walk.at().inside?.floor ?? 0 };
+      const { core } = (riding || walk.busy() || !living.power() ? null : liftHere()) ?? {};
+      return core ? { floors: Array.from({ length: core.to - core.from + 1 }, (_, i) => core.from + i), floor: walk.at().inside?.floor ?? core.to, ...(isWell(core) ? { platform: core.to } : {}) } : null;
     },
     stuckLift: () => !living.power() && !walk.busy() && liftHere() !== null,
-    rides: () => {
-      const { inside } = walk.at();
-      return riding && inside ? carAt(inside.building, riding.core) : null;
-    },
+    rides: () => (riding ? carAt(riding.building, riding.core.id) : null),
     ride(floor) {
-      const [core, at] = [liftHere(), walk.at()];
-      if (riding || !living.power() || !core || !at.inside || floor === at.inside.floor || floor < core.from || floor > core.to || outbreak.crowd?.holding.length) return;
+      const [here, at] = [liftHere(), walk.at()];
+      if (riding || !living.power() || !here || outbreak.crowd?.holding.length) return;
+      const { building, core } = here;
+      const now = at.inside?.floor ?? core.to;
+      if (floor === now || floor < core.from || floor > core.to) return;
       // Whomever they fought stays behind.
       fighting.send(null);
       walk.put(at);
-      riding = { ...createRide(at.inside.floor, floor), core: core.id };
+      riding = Object.assign(createRide(now, floor), { building, core });
     },
     sendInto(building, floor, x, z) {
       fighting.send(null);

@@ -140,13 +140,14 @@ function dig(place: PlaceFile, b: Building): Metro | null {
   ];
   // Down from the hall: stairs near both of its ends with their feet away from each other, and escalators between them.
   const turn = Math.atan2(dz, dx);
-  const down = (u: number, way_: 1 | -1, moving: boolean): Omit<Core, 'id'> => {
+  const down = (u: number, way_: 1 | -1, moving: boolean, lift: 0 | 1 = 0): Omit<Core, 'id'> => {
     const [lane, land] = [1.2, 1.5];
     const run = Math.round(DEEP * (moving ? 1.732 : 1.6) * 20) / 20;
     const [cx, cz] = spot(u - way_ * (run / 2 + land), 0);
-    return { x: cx, z: cz, turn: way_ > 0 ? turn : turn + Math.PI, lane, run, land, climb: moving ? MOVING : STRAIGHT, lift: 0, from: -2, to: -1, open: true };
+    return { x: cx, z: cz, turn: way_ > 0 ? turn : turn + Math.PI, lane, run, land, climb: moving ? MOVING : STRAIGHT, lift, from: -2, to: -1, open: true };
   };
-  const stairs = [down(over - 17, 1, false), down(over, 1, true), down(over + 17, -1, false)];
+  // Since the fifth way a lift goes down beside the first of them.
+  const stairs = [down(over - 17, 1, false, place.formatVersion > 4 ? 1 : 0), down(over, 1, true), down(over + 17, -1, false)];
   return { x, z, dx, dz, long, half: HALF, hall: -1, floor: -2, storeys, stairs, rails: -HALL_HIGH - DEEP + FLOOR - PLATFORM_UP, gates: Math.max(0.25, 1 - ((HALL_WIDE + TO_GATES) * HALL_LONG * 2) / areaOf(above)) };
 }
 

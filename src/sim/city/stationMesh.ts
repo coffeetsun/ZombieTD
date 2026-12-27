@@ -5,6 +5,7 @@ import { area, distanceToRing } from '../../core/poly.ts';
 import { hash32 } from '../../core/rng.ts';
 import type { PlaceFile } from '../place/shape.ts';
 import { isRailway } from '../place/sort.ts';
+import { at, type Core, liftBox } from '../building/cores.ts';
 import { aroundOf } from './around.ts';
 import { type Boarding, boardingOf, type OpenStair, type Planks } from './boarding.ts';
 import type { SignSpot } from './buildings.ts';
@@ -49,6 +50,8 @@ export interface Hole {
   v1: number;
   /** Which end of it is open, where the stair arrives: 1 at the greater `s`. */
   head: 1 | -1;
+  /** Of steps across the platform the edge that they go down through. */
+  edge?: 'near' | 'far';
 }
 
 /** Metres that a piece may be long, and by how much what lies between its ends may be off it. */
@@ -104,12 +107,19 @@ export function holesOf(p: Platform, b: Boarding): Hole[] {
     const middle = (v0 + v1) / 2;
     return { s0: Math.min(s0, s1), s1: Math.max(s0, s1), v0: middle - half, v1: middle + half, head: s1 > s0 ? 1 : -1 };
   };
+  /** Steps across it: as wide along the track as they are, and from the edge as deep as they go. */
+  const notch = (s: OpenStair): Hole => {
+    const [[at, v0], [, v1]] = [inOwn(p, s.x, s.z), inOwn(p, s.x + s.dx * s.long, s.z + s.dz * s.long)];
+    const edge = s.across === 'near' ? Math.min(v0, v1) - 0.02 : Math.max(v0, v1) + 0.02;
+    return { s0: at - s.wide / 2 - 0.05, s1: at + s.wide / 2 + 0.05, v0: s.across === 'near' ? edge : Math.min(v0, v1), v1: s.across === 'near' ? Math.max(v0, v1) : edge, head: 1, edge: s.across as 'near' | 'far' };
+  };
   return [
     ...b.wells.filter((w) => w.platform === p.id).map(({ core: c }) => {
       const [dx, dz] = [Math.cos(c.turn), Math.sin(c.turn)];
       return hole(c.x + dx * c.land, c.z + dz * c.land, c.x + dx * (c.land + c.run), c.z + dz * (c.land + c.run), c.lane + 0.05);
     }),
-    ...b.stairs.filter((s) => s.platform === p.id && s.through).map((s) => hole(s.x, s.z, s.x + s.dx * s.long, s.z + s.dz * s.long, s.wide / 2 + 0.05)),
+    ...b.stairs.filter((s) => s.platform === p.id && s.across).map(notch),
+    ...b.stairs.filter((s) => s.platform === p.id && s.through && !s.across).map((s) => hole(s.x, s.z, s.x + s.dx * s.long, s.z + s.dz * s.long, s.wide / 2 + 0.05)),
   ];
 }
 
@@ -121,7 +131,7 @@ export function* drawStations(mesh: MeshBuilder, place: PlaceFile): Steps<void> 
     const slices = slicesOf(p, b.tops[p.id] as number[], [...holes.flatMap((h) => [h.s0, h.s1]), roofOf(p).from, roofOf(p).to, ...headsBeside(p, b.stairs).flatMap((s) => [s - HEAD, s + HEAD])]);
     slab(mesh, p, slices, holes);
     yield STOP;
-    lines(mesh, p, slices, headsBeside(p, b.stairs));
+    lines(mesh, p, slices, headsBeside(p, b.stairs), holes);
     for (const h of holes) well(mesh, p, slices, h);
     yield STOP;
     columns(mesh, place, p, b.tops[p.id] as number[]);
@@ -139,6 +149,7 @@ export function* drawStations(mesh: MeshBuilder, place: PlaceFile): Steps<void> 
     // The upper half of it, as it is seen from the platform; whoever is in the hall sees the whole stair of the building.
     flight(mesh, { x: c.x + dx * c.land, z: c.z + dz * c.land, dx, dz, long: c.run, half: c.lane, low: head - rise, high: head });
   }
+  for (const w of b.wells) if (w.core.lift !== 0) cabin(mesh, w.core, b);
   for (const w of b.planks) planks(mesh, w);
 }
 const STOP = { done: 0, total: 1 };
@@ -167,6 +178,7 @@ function slab(mesh: MeshBuilder, p: Platform, slices: readonly Slice[], holes: r
     strip(na, nb, a.far, b.far);
     // Its sides, and its underside where it stands on columns.
     for (const [ka, kb, way] of [[a.near, b.near, -1], [a.far, b.far, 1]] as const) {
+      if (own.some((h) => h.edge === (way < 0 ? 'near' : 'far'))) continue;
       mesh.brush = paint('deck', shade(CONCRETE, 0.94));
       const out: Point = [a.dz * side * way, 0, -a.dx * side * way];
       mesh.face([at3(a, side, ka, footAt(a)), at3(b, side, kb, footAt(b)), at3(b, side, kb, b.top), at3(a, side, ka, a.top)], out, UV);
@@ -197,7 +209,7 @@ const headsBeside = (p: Platform, stairs: readonly OpenStair[]): number[] => sta
 const HEAD = 0.9;
 
 /** The pale lip and the yellow line along every edge that trains stop at, and a railing along the others. */
-function lines(mesh: MeshBuilder, p: Platform, slices: readonly Slice[], beside: readonly number[]): void {
+function lines(mesh: MeshBuilder, p: Platform, slices: readonly Slice[], beside: readonly number[], holes: readonly Hole[]): void {
   const { side } = p;
   for (let i = 1; i < slices.length; i++) {
     const [a, b] = [slices[i - 1], slices[i]] as [Slice, Slice];
@@ -207,6 +219,7 @@ function lines(mesh: MeshBuilder, p: Platform, slices: readonly Slice[], beside:
       mesh.face([at3(a, side, at(a, from), a.top + lift), at3(b, side, at(b, from), b.top + lift), at3(b, side, at(b, to), b.top + lift), at3(a, side, at(a, to), a.top + lift)], [0, 1, 0], DOWN);
     };
     for (const edge of ['near', 'far'] as const) {
+      if (holes.some((h) => h.edge === edge && h.s0 < (a.s + b.s) / 2 && h.s1 > (a.s + b.s) / 2)) continue;
       if (edge === 'near' || (a.island && b.island)) {
         band(0, LIP, edge, PALE);
         if (p.up > 0.5) band(LINE, LINE + WIDE, edge, YELLOW);
@@ -220,6 +233,15 @@ function well(mesh: MeshBuilder, p: Platform, slices: readonly Slice[], h: Hole)
   const near = (s: number): Slice => slices.reduce((best, c) => (Math.abs(c.s - s) < Math.abs(best.s - s) ? c : best));
   const [a, b] = [near(h.s0), near(h.s1)];
   const corner = (c: Slice, v: number, y = c.top): Point => at3(c, p.side, v, y);
+  if (h.edge) {
+    // Down through an edge: a wall and a railing on both sides of the steps, and nothing at either of their ends.
+    for (const [c, way] of [[a, 1], [b, -1]] as const) {
+      mesh.brush = paint('render', shade(CONCRETE, 0.86));
+      mesh.face([corner(c, h.v0, footAt(c)), corner(c, h.v1, footAt(c)), corner(c, h.v1), corner(c, h.v0)], [c.dx * way, 0, c.dz * way], UV);
+      railing(mesh, corner(c, h.v0 + 0.1), corner(c, h.v1));
+    }
+    return;
+  }
   const [low, high] = [footAt(a), footAt(b)];
   mesh.brush = paint('render', shade(CONCRETE, 0.86));
   for (const [v, way] of [[h.v0, 1], [h.v1, -1]] as const) mesh.face([corner(a, v, low), corner(b, v, high), corner(b, v), corner(a, v)], [a.dz * p.side * way, 0, -a.dx * p.side * way], UV);
@@ -248,8 +270,38 @@ function flight(mesh: MeshBuilder, { x, z, dx, dz, long, half, low, high }: { x:
   mesh.face([at(0, -half, low), at(long, -half, high - 0.35), at(long, half, high - 0.35), at(0, half, low)], [0, -1, 0], DOWN);
 }
 
+/** Metres: how high the sides of a lift stand on its platform, how high its frame, and how thick that is. */
+const [SOLID, FRAME, BEAM] = [0.95, 2.35, 0.09];
+/** A lift on a platform: sides that one looks over, a frame of steel above them, and nothing on the side where one gets in. */
+function cabin(mesh: MeshBuilder, c: Omit<Core, 'id'>, b: Boarding): void {
+  const box = liftBox(c);
+  if (!box) return;
+  const [u0, v0, u1, v1] = box;
+  const spot = (u: number, v: number): [number, number] => at(c, u, v);
+  const [x, z] = spot((u0 + u1) / 2, (v0 + v1) / 2);
+  const y = b.platforms.flatMap((p) => p.cuts.map((o, i) => ({ off: Math.hypot(o.x - x, o.z - z), top: (b.tops[p.id] as number[])[i] as number }))).sort((p, q) => p.off - q.off)[0]?.top ?? 0;
+  const point = ([px, pz]: [number, number], up: number): Point => [px, y + up, pz];
+  mesh.brush = paint('render', shade(STEEL, 0.9));
+  const middle: Point = [x, y, z];
+  const wall = (p: [number, number], q: [number, number], low: number, high: number): void => {
+    const [nx, nz] = [q[1] - p[1], p[0] - q[0]];
+    const long = Math.hypot(nx, nz) || 1;
+    const out = (nx * ((p[0] + q[0]) / 2 - middle[0]) + nz * ((p[1] + q[1]) / 2 - middle[2]) > 0 ? 1 : -1) / long;
+    // Seen from both sides.
+    for (const way of [1, -1]) mesh.face([point(p, low), point(q, low), point(q, high), point(p, high)], [nx * out * way, 0, nz * out * way], UV);
+  };
+  const [a, d, e, f] = [spot(u0, v0), spot(u1, v0), spot(u1, v1), spot(u0, v1)];
+  for (const [p, q] of [[a, d], [d, e], [e, f]] as const) wall(p, q, 0, SOLID);
+  mesh.brush = paint('render', STEEL);
+  for (const [p, q] of [[a, d], [d, e], [e, f], [f, a]] as const) wall(p, q, FRAME - BEAM * 2, FRAME);
+  for (const [px, pz] of [a, d, e, f]) post(mesh, [px, 0, pz], BEAM / 2, y, y + FRAME);
+  mesh.brush = paint('deck', shade(CONCRETE, 0.72));
+  mesh.face([point(a, HAIR), point(d, HAIR), point(e, HAIR), point(f, HAIR)], [0, 1, 0], DOWN);
+}
+
 /** The railings of a stair in the open, and the landing of one beside its platform. */
 function sides(mesh: MeshBuilder, s: OpenStair, b: Boarding): void {
+  if (s.across) return;
   const half = s.wide / 2;
   const at = (u: number, v: number, y: number): Point => [s.x + s.dx * u - s.dz * v, y, s.z + s.dz * u + s.dx * v];
   const p = b.platforms[s.platform] as Platform;

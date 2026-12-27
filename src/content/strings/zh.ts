@@ -460,6 +460,7 @@ export const S = {
   itBegins: '{way}边远远传来尖叫声。',
   ways: '北 东北 东 东南 南 西南 西 西北',
   lift: '电梯',
+  platformFloor: '站台',
   quality: '画质',
   quality_high: '高',
   quality_medium: '中',

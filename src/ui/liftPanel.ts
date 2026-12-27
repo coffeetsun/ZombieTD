@@ -10,7 +10,7 @@ export interface LiftPanel {
    * Shows the floors of the lift that somebody is in, the highest first, or nothing. While one rides there are no
    * buttons, only which floor goes by and which way.
    */
-  show(lift: { floors: readonly number[]; floor: number } | null, ride?: { at: number; way: -1 | 0 | 1 } | null): void;
+  show(lift: { floors: readonly number[]; floor: number; platform?: number } | null, ride?: { at: number; way: -1 | 0 | 1 } | null): void;
 }
 
 /** The buttons in a lift. */
@@ -36,7 +36,7 @@ export function liftPanel(onChoose: (floor: number) => void): LiftPanel {
       element.hidden = lift === null;
       if (!lift) return;
       const buttons = lift.floors.toSorted((a, b) => b - a).map((floor) => {
-        const key = button(floorLabel(floor), () => onChoose(floor));
+        const key = button(floor === lift.platform ? S.platformFloor : floorLabel(floor), () => onChoose(floor));
         // The floor one is on cannot be ridden to.
         key.disabled = floor === lift.floor;
         if (key.disabled) key.ariaCurrent = 'true';
