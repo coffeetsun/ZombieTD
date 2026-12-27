@@ -40,6 +40,9 @@
 
 ## Next
 
+- **Until Tuesday 29 Dec 2026, 4:00 in Singapore, easy work goes to the owner's Antigravity** (the owner, 27 Dec 2026: usage here is low). Its prompts are in `docs/handoff/antigravity-prompts.md`; it works on branches `antigravity/…` and writes a report into `docs/handoff/`. The main session checks and merges.
+- **Part 2, step 6: sound** is with Antigravity: `docs/superpowers/plans/2026-12-27-part2-step6-sound.md`.
+- **Mending after step 4 and the stations**: `docs/superpowers/plans/2026-12-27-mending-after-step4.md`. Part A (easy) is with Antigravity; part B (the turned on platform stairs, train doors, people on trains, more ways onto platforms, lifts, causes of cuts) waits for a session here and the owner's yes.
 - **The owner tries the stations** (the list "Stations, trains and escalators" below), in a new game: older ones have none of it but the escalators.
 
 - **The owner tries the fight by touch** (its list is the first below) and says what to turn: every number is in a table, named under "The tables of the fight".
