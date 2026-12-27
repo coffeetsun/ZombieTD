@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { expect, test } from 'vitest';
+import { drawWoundsOverlay } from '../../../src/art/person/sheet.ts';
 import { type Weather, WEATHERS } from '../../../src/content/sky.ts';
+import { PLACES } from '../../../src/content/wounds.ts';
 import { skyAt } from '../../../src/sim/world/sun.ts';
 import { cellBox, cellFor, personLight, createPerson, rowFor } from '../../../src/render/person.ts';
 import { defaultLook } from '../../../src/sim/person/look.ts';
@@ -74,5 +76,20 @@ test('a drawing never shows a line of the one beside it on the sheet, even as a 
     const { left, right, top, bottom } = cellBox(sheet, row, col);
     const pixel = (share: number, of: number): number => Math.floor(Math.fround(share) * of);
     expect([pixel(left, sheet.width), pixel(right, sheet.width), pixel(top, sheet.height), pixel(bottom, sheet.height)]).toEqual([col * 48, col * 48 + 47, row * 72, row * 72 + 71]);
+  }
+});
+
+test('wound and bandage overlays draw marks for every place without rebuilding the base sheet', () => {
+  const empty = drawWoundsOverlay([]);
+  expect(empty.width).toBe(48);
+  expect(empty.height).toBe(360);
+  expect(empty.pixels.some((v) => v !== 0)).toBe(false);
+
+  for (const place of PLACES) {
+    const raw = drawWoundsOverlay([{ place, bound: false }]);
+    const bound = drawWoundsOverlay([{ place, bound: true }]);
+    expect(raw.pixels.some((v) => v !== 0)).toBe(true);
+    expect(bound.pixels.some((v) => v !== 0)).toBe(true);
+    expect(raw.pixels.some((v, i) => v !== bound.pixels[i])).toBe(true);
   }
 });

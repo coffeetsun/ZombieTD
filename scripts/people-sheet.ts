@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
-import { drawCell, drawSheet } from '../src/art/person/sheet.ts';
+import { drawCell, drawSheet, drawWoundsOverlay, type WoundMark } from '../src/art/person/sheet.ts';
+import { PLACES } from '../src/content/wounds.ts';
 import { BOTTOMS, BUILDS, CARRIED, EYE_COLOURS, FACE_SHAPES, type Gender, HAIRS, MARKS, SHOES, TOPS } from '../src/content/looks.ts';
 import { createRng } from '../src/core/rng.ts';
 import { defaultLook, type Look, randomLook } from '../src/sim/person/look.ts';
@@ -66,3 +67,32 @@ const twelve = [...men.slice(0, 6), ...women.slice(0, 6)];
 const order = ['down', 'near', 'side', 'far', 'up'];
 const rows: string[] = drawSheet(defaultLook()).rows;
 sheet('twelve', order.filter((way) => rows.includes(way)).map((way) => twelve.map((look) => [look, rows.indexOf(way), 0])));
+
+// Wounds (top rows) and bandages (bottom rows) overlaid on the base person across all 5 views.
+const sampleMarks: readonly WoundMark[][] = [
+  ...PLACES.map((place) => [{ place, bound: false }]),
+  ...PLACES.map((place) => [{ place, bound: true }]),
+];
+const woundsPng = new PNG({ width: PLACES.length * W * scale, height: 10 * (H + 4) * scale });
+for (let i = 0; i < woundsPng.data.length; i += 4) woundsPng.data.set([...GROUND, 255], i);
+const baseLook = of('male');
+for (let band = 0; band < 2; band++) {
+  for (let r = 0; r < 5; r++) {
+    const rowIdx = [0, 3, 2, 4, 1][r] as number;
+    const baseCell = drawCell(baseLook, rowIdx, 0);
+    for (let c = 0; c < PLACES.length; c++) {
+      const ov = drawWoundsOverlay(sampleMarks[band * PLACES.length + c] as WoundMark[]);
+      for (let y = 0; y < H * scale; y++) {
+        for (let x = 0; x < W * scale; x++) {
+          const [px, py] = [Math.floor(x / scale), Math.floor(y / scale)];
+          const bAt = (py * W + px) * 4;
+          const oAt = ((rowIdx * H + py) * W + px) * 4;
+          const dst = (((band * 5 + r) * (H + 4) * scale + y) * woundsPng.width + c * W * scale + x) * 4;
+          if (ov.pixels[oAt + 3]) woundsPng.data.set(ov.pixels.slice(oAt, oAt + 4), dst);
+          else if (baseCell[bAt + 3]) woundsPng.data.set(baseCell.slice(bAt, bAt + 4), dst);
+        }
+      }
+    }
+  }
+}
+writeFileSync(`${folder}/wounds.png`, PNG.sync.write(woundsPng));

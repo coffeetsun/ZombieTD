@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { drawFight, FIGHT_COLUMNS, type FightPose, type FightSheet, fightColumn } from '../art/person/fight.ts';
-import { CROUCHED, drawCrouched, drawSheet, type Sheet } from '../art/person/sheet.ts';
+import { CROUCHED, drawCrouched, drawSheet, drawWoundsOverlay, type Sheet, type WoundMark } from '../art/person/sheet.ts';
 import type { WeaponShape } from '../content/weapons.ts';
 import type { Colour } from '../core/colour.ts';
 import type { Look } from '../sim/person/look.ts';
@@ -59,6 +59,8 @@ export interface PersonView {
   lay(at: LiesAt): void;
   /** Whether they hang their head and drag their feet from now on. */
   setWorn(worn: boolean): void;
+  /** Visible wounds and bandages drawn as an overlay without rebuilding any sheet. */
+  setWounds(marks: readonly WoundMark[]): void;
   /** The light they stand in, white in full day, and how far it is night, from 0 to 1. */
   setLight(light: Colour, night: number): void;
   setVisible(visible: boolean): void;
@@ -134,8 +136,24 @@ export function createPerson(scene: THREE.Scene, look: Look, weapon: WeaponShape
   };
 
   const shadow = softShadow();
+  // Lightweight overlay for wounds and bandages so changing wounds never rebuilds the base sheet.
+  const overlayGeo = upright(wide, TALL, sheet.cell.h);
+  const overlayMat = personMaterial(texture, rim);
+  overlayMat.depthWrite = false;
+  overlayMat.polygonOffset = true;
+  overlayMat.polygonOffsetFactor = -1;
+  overlayMat.polygonOffsetUnits = -4;
+  const overlay = new THREE.Mesh(overlayGeo, overlayMat);
+  overlay.name = 'person wounds';
+  overlay.rotation.order = 'YXZ';
+  overlay.frustumCulled = false;
+  overlay.visible = false;
+  overlay.renderOrder = 1;
+  let woundOverlay: { sheet: Drawn; texture: THREE.DataTexture; key: string } | null = null;
+  let overlayShown = '';
+
   const group = new THREE.Group();
-  group.add(shadow, quad, striking, down);
+  group.add(shadow, quad, overlay, striking, down);
   scene.add(group);
 
   const show = (from: Drawn, row: number, col: number, flip: boolean, on: THREE.BufferGeometry = geometry): void => {
@@ -167,6 +185,7 @@ export function createPerson(scene: THREE.Scene, look: Look, weapon: WeaponShape
       quad.rotation.set(-camera.pitch, camera.yaw, 0);
       const { row, flip } = rowFor(heading, camera.yaw);
       if (fight) {
+        overlay.visible = false;
         if (!fights) {
           const drawn = drawFight(look, weapon ?? 'none');
           fights = { sheet: drawn, texture: textureOf(drawn) };
@@ -195,9 +214,22 @@ export function createPerson(scene: THREE.Scene, look: Look, weapon: WeaponShape
         show(now.sheet, sheet.rows.indexOf(row), col, flip);
       }
       shown = next;
+      if (woundOverlay) {
+        overlay.visible = true;
+        overlay.rotation.copy(quad.rotation);
+        overlay.position.y = crouched ? -0.26 : 0;
+        const oName = `${row} ${flip} ${woundOverlay.key}`;
+        if (oName !== overlayShown) {
+          overlayMat.map = woundOverlay.texture;
+          show(woundOverlay.sheet, sheet.rows.indexOf(row), 0, flip, overlayGeo);
+          overlayShown = oName;
+        }
+      } else {
+        overlay.visible = false;
+      }
     },
     lay({ x, y, z, wx, wz, tucked }) {
-      [quad.visible, striking.visible, shadow.visible, down.visible] = [false, false, false, true];
+      [quad.visible, overlay.visible, striking.visible, shadow.visible, down.visible] = [false, false, false, false, true];
       group.position.set(x, y, z);
       layFlat(tucked);
       down.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-wz, 0, wx), new THREE.Vector3(wx, 0, wz), new THREE.Vector3(0, 1, 0)));
@@ -206,8 +238,32 @@ export function createPerson(scene: THREE.Scene, look: Look, weapon: WeaponShape
       if (now && !tired) tired = textureOf(drawSheet(look, true, weapon));
       worn = now;
     },
+    setWounds(marks) {
+      if (marks.length === 0) {
+        if (woundOverlay) {
+          woundOverlay.texture.dispose();
+          woundOverlay = null;
+          overlayShown = '';
+        }
+        overlay.visible = false;
+        return;
+      }
+      const key = marks.map((m) => `${m.place}:${m.bound ? 1 : 0}`).sort().join(',');
+      if (woundOverlay?.key === key) return;
+      const drawn = drawWoundsOverlay(marks);
+      if (woundOverlay) {
+        woundOverlay.sheet = drawn;
+        woundOverlay.texture.image.data = drawn.pixels as Uint8ClampedArray<ArrayBuffer>;
+        woundOverlay.texture.needsUpdate = true;
+        woundOverlay.key = key;
+      } else {
+        woundOverlay = { sheet: drawn, texture: textureOf(drawn), key };
+      }
+      overlayShown = '';
+    },
     setLight([r, g, b], night) {
       quad.material.color.setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
+      overlayMat.color.copy(quad.material.color);
       down.material.color.copy(quad.material.color);
       rim.value = night;
     },
@@ -218,7 +274,8 @@ export function createPerson(scene: THREE.Scene, look: Look, weapon: WeaponShape
       scene.remove(group);
       striking.geometry.dispose();
       fights?.texture.dispose();
-      for (const mesh of [quad, shadow, down]) {
+      woundOverlay?.texture.dispose();
+      for (const mesh of [quad, overlay, shadow, down]) {
         mesh.geometry.dispose();
         mesh.material.dispose();
       }

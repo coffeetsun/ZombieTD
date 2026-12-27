@@ -592,6 +592,7 @@ export async function openWorld(
     const posture = living.posture();
     const on = posture && placeOn(posture, at, walk.heading());
     person.setWorn(living.effect().pace < WORN);
+    person.setWounds(living.body.wounds.map((w) => ({ place: w.place, bound: w.bound !== null || (w.sewn && (w.kind === 'sprain' || w.kind === 'break')) })));
     if (posture?.how === 'lie' && on) person.lay(on);
     else if (on) person.place(on, { x: on.wx, z: on.wz }, 0, dt, view.orbit(), true);
     else {
