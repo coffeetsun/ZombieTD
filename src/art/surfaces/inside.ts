@@ -1,5 +1,6 @@
 import type { InsideId, ThingTile } from '../../content/surfaces.ts';
-import { INSIDE_WEAR, THING_TILES } from '../../content/surfaces.ts';
+import { INSIDE_WEAR, THING_TILES, TRAIN_TILES, type TrainTile } from '../../content/surfaces.ts';
+import { drawTrain } from './trains.ts';
 import { drawThings } from '../furniture/pictures.ts';
 import { glass, panels, stone } from './parts.ts';
 import type { RampName } from '../../content/palette.ts';
@@ -98,7 +99,7 @@ const slabs = (each: number, ink: Ink, dark: Ink, line: Ink): Paint => (t) => {
 };
 const lighterOf = ([ramp, at]: Ink): Ink => [ramp, at + 1];
 
-const PAINTS: Record<Exclude<InsideId, ThingTile | (typeof INSIDE_WEAR)[number]>, Paint> = {
+const PAINTS: Record<Exclude<InsideId, ThingTile | TrainTile | (typeof INSIDE_WEAR)[number]>, Paint> = {
   'wall-plaster': (t) => {
     painted('paint', 1)(t);
     scuffs(t, 12);
@@ -456,7 +457,8 @@ const WEAR: Record<(typeof INSIDE_WEAR)[number], Paint> = {
   },
 };
 
+const isTrain = (id: InsideId): id is TrainTile => (TRAIN_TILES as readonly string[]).includes(id);
 const isWear = (id: InsideId): id is (typeof INSIDE_WEAR)[number] => (INSIDE_WEAR as readonly string[]).includes(id);
 const isThings = (id: InsideId): id is ThingTile => (THING_TILES as readonly string[]).includes(id);
 
-export const drawInside = (t: Tile, id: InsideId): void => (isThings(id) ? drawThings(t, id) : isWear(id) ? WEAR[id](t) : PAINTS[id](t));
+export const drawInside = (t: Tile, id: InsideId): void => (isThings(id) ? drawThings(t, id) : isWear(id) ? WEAR[id](t) : isTrain(id) ? drawTrain(t, id) : PAINTS[id](t));

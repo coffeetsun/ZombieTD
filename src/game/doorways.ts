@@ -37,21 +37,24 @@ export interface DoorwaysOf {
   noise(kind: NoiseKind, at: Spot): void;
   /** Everybody else who may stand in a door. */
   others(): readonly { at: Spot }[];
+  /** The doors of trains that somebody on a platform out of doors may come to. */
+  platform?(at: Spot): readonly HungDoor[];
   /** Whether panes slide by themselves. */
   power?(): boolean;
 }
 
-export function createDoorways({ floors, states, noise, others, power = () => true }: DoorwaysOf): Doorways {
+export function createDoorways({ floors, states, noise, others, platform, power = () => true }: DoorwaysOf): Doorways {
   /** The panes that they are pushing apart, and for how many seconds. */
   let pushing: { name: string; seconds: number } | null = null;
   let wanted: { door: HungDoor; open: boolean } | null = null;
   const NONE: readonly HungDoor[] = [];
   /** The doors that somebody there may come to. */
-  const here = ({ inside, level }: Spot): readonly HungDoor[] => {
+  const here = (at: Spot): readonly HungDoor[] => {
+    const { inside, level } = at;
     if (inside) return inside.stair ? NONE : (floors().find((f) => f.building === inside.building && f.floor === inside.floor)?.doors ?? NONE);
-    return level === 1 ? NONE : floors().flatMap((f) => (f.floor === 0 ? f.doors.filter((d) => d.outer !== null) : []));
+    return level === 1 ? (platform?.(at) ?? NONE) : floors().flatMap((f) => (f.floor === 0 ? f.doors.filter((d) => d.outer !== null) : []));
   };
-  const heard = (d: HungDoor, at: Spot): void => noise('door', { x: d.x, z: d.z, level: 0, ...(at.inside ? { inside: at.inside } : {}) });
+  const heard = (d: HungDoor, at: Spot): void => noise('door', { x: d.x, z: d.z, level: at.inside ? 0 : at.level, ...(at.inside ? { inside: at.inside } : {}) });
   const isFree = (d: HungDoor, at: Spot): boolean => !inDoorway(d, at.x, at.z) && !others().some((o) => inDoorway(d, o.at.x, o.at.z) && (o.at.inside?.floor ?? 0) === (at.inside?.floor ?? 0));
   const beside = (at: Spot): Beside | null => {
     const door = besideDoor(here(at).filter((d) => !states.isBroken(d)), at);
@@ -79,7 +82,7 @@ export function createDoorways({ floors, states, noise, others, power = () => tr
       let stuck = false;
       for (const d of here(at)) {
         if (!isPushed(d, p) || states.isOpen(d)) continue;
-        if (d.kind === 'slide' && !power()) {
+        if (d.kind === 'carriage' || (d.kind === 'slide' && !power())) {
           // By hand it takes a while, and they stay where they are meanwhile.
           pushing = { name: d.name, seconds: (pushing?.name === d.name ? pushing.seconds : 0) + dt };
           stuck = pushing.seconds < PANES.seconds;

@@ -1,5 +1,6 @@
 import { POOL_CELL } from '../../sim/building/pools.ts';
 import * as THREE from 'three';
+import { FACE, PAINTED, PART, READ, SLIDES } from '../../art/trains/car.ts';
 import { DOOR_BOX, type DoorId, FRONTS, HALL_GLASS, hasWideDoor, insideIndex, STYLES, tileIndex } from '../../content/surfaces.ts';
 import { CUT, FLOOR, SURFACE, TINTED } from '../../sim/city/mesh.ts';
 import type { LandUse } from '../../sim/city/landUse.ts';
@@ -552,6 +553,80 @@ export function propMaterial(radius: number, light: Light, levels: THREE.DataTex
   });
   material.side = THREE.DoubleSide;
   material.userData.tiles = tileStack();
+  return material;
+}
+
+/** Metres over its floor at which the train is cut that somebody is in. */
+const TRAIN_CUT = 1.02;
+/**
+ * The cars of trains, many at once, in the colours of their livery. Of the train that the person is in the roof is gone
+ * and the side toward the camera is cut at their hips; every other opens around the line of sight, as bridges do.
+ */
+const CARRIAGE = `
+  {
+    if (vTrain > -0.5 && abs(vTrain - uAboard) < 0.5) {
+      if (vLocal.y > ${glsl(TRAIN_CUT)} && (vLocal.z * vToward > -1.3 || vLocal.y > 2.16)) discard;
+    } else {
+      vec3 sight = uPerson - cameraPosition;
+      float along = dot(vAt - cameraPosition, sight) / dot(sight, sight);
+      if (vAt.y > uPerson.y + 0.2 && along > 0.0 && along < 0.98 && distance(vAt, cameraPosition + sight * along) < 2.0) discard;
+    }
+    vec2 at = vUvs * 96.0;
+    surface = texelOf(at, dFdx(at), dFdy(at), float(vTiles.x));
+    vec3 paint = vMore.x == ${PAINTED.body} && vMore.z == ${FACE.inside} ? vec3(0.74) : vMore.x == ${PAINTED.body} ? (vLocal.y > 0.4 && vLocal.y < 0.78 ? vLiveryB : vLiveryA) : vMore.x == ${PAINTED.doors} ? vLiveryC : vLiveryD;
+    float glows = 0.0;
+    if (vMore.y != ${READ.plain}) {
+      if (surface.a < 0.16) discard;
+      surface.rgb *= mix(paint * 1.35, vec3(1.0), smoothstep(0.42, 0.56, surface.a));
+      glows = smoothstep(0.72, 0.9, surface.a) * uPower;
+    }
+    // Its lamps burn as long as the wire over it has power.
+    float lamps = uPower * max(uNight, vUnder);
+    vec3 way = abs(normalize(cross(dFdx(vAt), dFdy(vAt))));
+    float turned = way.y > 0.6 ? 1.0 : mix(0.8, 0.9, way.x * way.x);
+    shine += surface.rgb * vTint * glows * (0.5 + 0.7 * max(uNight, vUnder));
+    if (vUnder > 0.5) {
+      vec3 light = mix(uDark, uLamps, uPower) * turned * (vMore.z == ${FACE.inside} ? 1.15 : 0.9);
+      shine += surface.rgb * vTint * light;
+      if (uTorch.w > 0.0) shine += surface.rgb * vTint * torchAt(vAt);
+      surface = vec4(0.0);
+    } else if (vMore.z == ${FACE.inside}) {
+      shine += surface.rgb * vTint * vec3(1.0, 0.88, 0.68) * lamps * 0.62 * turned;
+      // Under a roof there is less of the sky.
+      surface.rgb *= 0.82;
+    }
+    surface.a = 0.0;
+  }`;
+export function trainMaterial(radius: number, light: Light, person: THREE.Vector3, aboard: { value: number }): THREE.MeshLambertMaterial {
+  const varying = 'varying vec3 vLocal;\nflat varying float vToward;\nflat varying float vTrain;\nflat varying float vUnder;\nflat varying vec3 vLiveryA;\nflat varying vec3 vLiveryB;\nflat varying vec3 vLiveryC;\nflat varying vec3 vLiveryD;';
+  const material = cityMaterial(radius, light, 'trains', CARRIAGE, (shader) => {
+    Object.assign(shader.uniforms, { uPerson: { value: person }, uAboard: aboard });
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\nattribute vec4 livery;\nattribute vec4 car;\n${varying}\nvec3 unpacked(float c) { return pow(vec3(floor(c / 65536.0), mod(floor(c / 256.0), 256.0), mod(c, 256.0)) / 255.0, vec3(2.2)); }`)
+      .replace(
+        '//cut',
+        `vLiveryA = unpacked(livery.x);
+        vLiveryB = unpacked(livery.y);
+        vLiveryC = unpacked(livery.z);
+        vLiveryD = unpacked(livery.w);
+        int what = int(more.w + 0.5);
+        int has = int(car.x + 0.5);
+        bool front = (has & 1) != 0;
+        bool rear = (has & 2) != 0;
+        bool gone = (what == ${PART.frontCab} && !front) || (what == ${PART.frontWay} && front) || (what == ${PART.rearCab} && !rear) || (what == ${PART.rearWay} && rear) || (what == ${PART.wheels} && (has & 4) == 0);
+        if (what == ${PART.leafLeft}) transformed.x -= car.z * ${glsl(SLIDES)};
+        if (what == ${PART.leafRight}) transformed.x += car.z * ${glsl(SLIDES)};
+        vLocal = transformed;
+        vTrain = car.y;
+        vUnder = (has & 8) != 0 ? 1.0 : 0.0;
+        // Which of its sides the camera is on.
+        vToward = sign(dot(cameraPosition - instanceMatrix[3].xyz, instanceMatrix[2].xyz));
+        if (gone) transformed = vec3(0.0, -500.0, 0.0);`,
+      )
+      .replace('//at', 'vAt = (instanceMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader.replace('//more', `uniform vec3 uPerson;\nuniform float uAboard;\nuniform vec3 uLamps;\nuniform vec3 uDark;\n${varying}`);
+  }, 'inside');
+  material.side = THREE.DoubleSide;
   return material;
 }
 

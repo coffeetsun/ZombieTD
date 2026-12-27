@@ -16,6 +16,7 @@ import { type RoomMap, roomMapSteps } from '../sim/building/roomLight.ts';
 import { RAMP_FLOOR } from '../sim/building/ramp.ts';
 import { type Sunspots, sunspotSteps } from '../sim/building/sunspots.ts';
 import { doorsOf, type HungDoor, QUIET, type Stories } from '../sim/building/shutting.ts';
+import { hungOn } from '../sim/building/trainDoors.ts';
 import { windowsOf } from '../sim/building/windows.ts';
 import type { FloorPlan } from '../sim/building/plan.ts';
 import type { Spot } from '../sim/city/levels.ts';
@@ -185,7 +186,7 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     const sunspots = floor < 0 ? null : yield* sunspotSteps(place, h.house.frame, plan, windowsOf(h.house.frame, plan));
     yield { done: 0, total: 1 };
     const stories = meanwhile.stories(plan, h.house.frame);
-    const hung = doorsOf(plan, h.house.frame, seed, mesh.hung, stories, meanwhile.power());
+    const hung = [...doorsOf(plan, h.house.frame, seed, mesh.hung, stories, meanwhile.power()), ...h.house.trainsOn(floor).flatMap((t) => hungOn(t, stories.building))];
     const map = h.house.mapOf({ building, floor, stair: null });
     const left = map ? meanwhile.left(plan, h.house.frame, map, stories) : [];
     // While this waited somebody went away, and the plan was let go of. It begins again.

@@ -3,7 +3,7 @@ import { MIND } from '../content/zombies.ts';
 import type { Steps } from '../core/steps.ts';
 import type { Placed } from '../render/turned.ts';
 import { heightIn } from '../sim/building/house.ts';
-import { DoorStates, QUIET } from '../sim/building/shutting.ts';
+import { DoorStates, type HungDoor, QUIET } from '../sim/building/shutting.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import type { Prop } from '../sim/city/props.ts';
 import type { WalkMap } from '../sim/city/walk.ts';
@@ -93,6 +93,8 @@ export interface OutbreakOf {
   look(): Look;
   /** Whether there is power, for panes that slide by themselves. */
   power?(): boolean;
+  /** The doors of trains that somebody on a platform out of doors may come to. */
+  platform?(at: Spot): readonly HungDoor[];
   now?: () => number;
 }
 
@@ -107,7 +109,7 @@ const LIES_UNTIL = 14 * 60;
 /** A building that is cut lower than this shows its ground floor. */
 const LOW = 3;
 
-export function createOutbreak({ spread, homes, insides, outside, props, seed, kept, air, look, power, now = () => performance.now() }: OutbreakOf): Outbreak {
+export function createOutbreak({ spread, homes, insides, outside, props, seed, kept, air, look, power, platform, now = () => performance.now() }: OutbreakOf): Outbreak {
   const doors = new DoorStates(kept?.doors);
   const floors = new WeakMap<LiveFloor, HeldFloor>();
   let [seen, held]: [readonly LiveFloor[] | null, HeldFloor[]] = [null, []];
@@ -131,7 +133,7 @@ export function createOutbreak({ spread, homes, insides, outside, props, seed, k
     loud = Math.max(loud, carries(kind, air(), at.inside != null));
     if (begun) crowd?.noise(kind, at, true);
   };
-  const doorways = createDoorways({ floors: insides.floors, states: doors, noise, others: () => (begun && crowd ? crowd.bodies : []), ...(power ? { power } : {}) });
+  const doorways = createDoorways({ floors: insides.floors, states: doors, noise, others: () => (begun && crowd ? crowd.bodies : []), ...(power ? { power } : {}), ...(platform ? { platform } : {}) });
   /** What each of them is marked with, and since when. */
   const marks = new WeakMap<Body, { mark: Placed['mark']; since: number }>();
   const markOf = (b: Body, time: number): { mark: Placed['mark']; marked: number } => {

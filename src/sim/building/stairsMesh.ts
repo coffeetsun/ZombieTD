@@ -71,7 +71,7 @@ function straight(mesh: MeshBuilder, c: Core, storey: Storey): void {
     if (thick > 0) mesh.face([spot(first, high, -thick / 2), spot(last, high, -thick / 2), spot(last, high, thick / 2), spot(first, high, thick / 2)], [0, 1, 0], FLAT);
   };
   if (moving) {
-    const [side, black, glass]: [Brush, Brush, Brush] = [coloured('lift-wall', [206, 210, 214]), coloured('wall-white', [52, 50, 58]), coloured('pane', [196, 214, 222])];
+    const [side, black, glass]: [Brush, Brush, Brush] = [coloured('wall-steel', [206, 210, 214]), coloured('wall-white', [52, 50, 58]), coloured('pane', [196, 214, 222])];
     // Two lanes, each a metre wide, with glass and a black handrail on both sides of both.
     for (const [v0, v1] of [[-c.lane + 0.1, -0.1], [0.1, c.lane - 0.1]] as const) lane(v0, v1);
     for (const v of [-c.lane + 0.05, 0, c.lane - 0.05]) {

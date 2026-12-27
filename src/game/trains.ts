@@ -1,0 +1,111 @@
+import { CAR } from '../content/trains.ts';
+import type { Story } from '../content/outbreak.ts';
+import { centroid } from '../core/poly.ts';
+import type { HungDoor } from '../sim/building/shutting.ts';
+import { hungOn } from '../sim/building/trainDoors.ts';
+import { boardingOf } from '../sim/city/boarding.ts';
+import type { Spot } from '../sim/city/levels.ts';
+import { doorsOfTrain, type Train, type TrainDoor, trainsAt, trainsBelow } from '../sim/city/trains.ts';
+import { storyOf } from '../sim/outbreak/story.ts';
+import type { Spread } from '../sim/outbreak/spread.ts';
+import type { PlaceFile } from '../sim/place/shape.ts';
+import type { Insides } from './insides.ts';
+
+/** One train as it is drawn and gone into. */
+export interface Standing {
+  train: Train;
+  doors: readonly TrainDoor[];
+}
+interface Line {
+  from: { x: number; y: number; z: number };
+  to: { x: number; y: number; z: number };
+}
+/** A door of a train that was pointed at, and a step from it on both of its sides. */
+export interface Pointed {
+  door: HungDoor;
+  within: Spot;
+  before: Spot;
+}
+
+/** The trains of a place while somebody plays: which of them can be seen, how their doors hang, and which one is meant. */
+export interface Trains {
+  /** Those in the open, or below ground the one of the station that somebody is in. */
+  seen(at: Spot, floor: number | null): readonly Standing[];
+  /** The doors that somebody on a platform or in a train may come to. */
+  near(at: Spot): readonly HungDoor[];
+  /** Whether a door stands open. */
+  isOpen(door: Pick<TrainDoor, 'name'>): boolean;
+  pointed(line: Line, at: Spot, floor: number | null): Pointed | null;
+}
+
+/** Metres from a platform to the building of its station, at most, and how near a train is to somebody who may come to its doors. */
+const [STATION, NEAR] = [120, 24];
+/** Metres to both sides of a door where somebody stands who goes through it. */
+const STEP = 0.75;
+
+export function createTrains({ place, insides, spread, isOpen }: { place: PlaceFile; insides: Insides; spread(): Spread | null; isOpen(door: Pick<HungDoor, 'name' | 'found'>): boolean }): Trains {
+  const boarding = boardingOf(place);
+  const open: readonly Standing[] = trainsAt(place, boarding).map((train) => ({ train, doors: doorsOfTrain(train) }));
+  const stations = place.buildings.flatMap((b, i) => (b.kind === 'station' ? [{ i, ...centroid(b.rings[0] ?? []) }] : []));
+  /** The building that a train in the open belongs to: what happened there happened to it. */
+  const stationOf = open.map(({ train }) => {
+    const p = boarding.platforms[train.platform ?? -1];
+    const [best] = p ? stations.map((s) => ({ s, far: Math.min(...p.cuts.map((c) => Math.hypot(c.x - s.x, c.z - s.z))) })).sort((a, b) => a.far - b.far) : [];
+    return best && best.far < STATION ? best.s.i : null;
+  });
+  const hung = new Map<string, { story: Story; doors: readonly HungDoor[] }>();
+  /** The doors of a train with what they were like when it was left, the same ones as long as that is the same. */
+  const doorsOn = (t: Train, story: Story): readonly HungDoor[] => {
+    const had = hung.get(t.id);
+    if (had?.story === story) return had.doors;
+    const doors = hungOn(t, story);
+    hung.set(t.id, { story, doors });
+    return doors;
+  };
+  const outside = (n: number): readonly HungDoor[] => {
+    const [now, b] = [spread(), stationOf[n]];
+    return doorsOn((open[n] as Standing).train, now && b != null ? storyOf(now, b) : 'none');
+  };
+  const byFrame = new WeakMap<object, readonly Standing[]>();
+  const below = (at: Spot): readonly Standing[] => {
+    const house = at.inside && insides.house(at.inside.building);
+    if (!house) return [];
+    const found = byFrame.get(house.frame) ?? trainsBelow(house.frame).map((train) => ({ train, doors: doorsOfTrain(train) }));
+    byFrame.set(house.frame, found);
+    return found;
+  };
+  /** The hung doors of all that are seen, by name. */
+  const doorNamed = (at: Spot, floor: number | null): readonly { hung: HungDoor; y: number }[] => {
+    if (at.inside && floor !== null && floor < 0) {
+      const live = insides.floors().find((f) => f.building === at.inside?.building && f.floor === floor);
+      const ys = new Map(below(at).flatMap((s) => s.doors.map((d) => [d.name, d.y])));
+      return (live?.doors ?? []).flatMap((d) => (ys.has(d.name) ? [{ hung: d, y: ys.get(d.name) as number }] : []));
+    }
+    return open.flatMap(({ doors }, n) => outside(n).map((d, i) => ({ hung: d, y: (doors[i] as TrainDoor).y })));
+  };
+  const names = new Map<string, () => HungDoor | undefined>(open.flatMap(({ doors }, n) => doors.map((d, i) => [d.name, () => outside(n)[i]] as const)));
+  return {
+    seen: (at, floor) => (at.inside && floor !== null && floor < 0 ? below(at) : open),
+    near: ({ x, z, inside, level }) => (inside || level !== 1 ? [] : open.flatMap(({ train }, n) => (train.cars.some((c) => Math.hypot(c.x - x, c.z - z) < NEAR) ? outside(n) : []))),
+    isOpen({ name }) {
+      const own = names.get(name)?.() ?? insides.floors().flatMap((f) => f.doors).find((d) => d.name === name);
+      return own !== undefined && isOpen(own);
+    },
+    pointed({ from, to }, at, floor) {
+      let best: { t: number; hung: HungDoor } | null = null;
+      for (const { hung: d, y } of doorNamed(at, floor)) {
+        const [a, b] = [(from.x - d.x) * d.nx + (from.z - d.z) * d.nz, (to.x - d.x) * d.nx + (to.z - d.z) * d.nz];
+        // From behind it is the other side of the train that one sees.
+        if (a <= 0 || a - b < 1e-9) continue;
+        const t = a / (a - b);
+        const [x, h, z] = [from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t - y, from.z + (to.z - from.z) * t];
+        if (Math.abs((z - d.z) * d.nx - (x - d.x) * d.nz) > CAR.door / 2 || h < 0 || h > CAR.doorHigh || (best && t >= best.t)) continue;
+        best = { t, hung: d };
+      }
+      if (!best) return null;
+      const { hung: d } = best;
+      const spot = (way: 1 | -1): Spot => ({ x: d.x + d.nx * STEP * way, z: d.z + d.nz * STEP * way, level: at.inside ? 0 : 1, ...(at.inside && floor !== null ? { inside: { building: at.inside.building, floor, stair: null } } : {}) });
+      return { door: d, within: spot(-1), before: spot(1) };
+    },
+  };
+}

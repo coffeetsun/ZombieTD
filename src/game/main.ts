@@ -168,7 +168,7 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
     doors() {
       const at = world?.walk.at().inside;
       const floors = world?.insides.floors().filter((f) => (at ? f.building === at.building && f.floor === at.floor : f.floor === 0)) ?? [];
-      return floors.flatMap((f) => f.doors.map((d) => ({ name: d.name, kind: d.kind, x: d.x, z: d.z, open: world?.outbreak().doors.isOpen(d) ?? false, broken: world?.outbreak().doors.isBroken(d) ?? false })));
+      return [...floors.flatMap((f) => f.doors), ...(world?.trains.near(world.walk.at()) ?? [])].map((d) => ({ name: d.name, kind: d.kind, x: d.x, z: d.z, open: world?.outbreak().doors.isOpen(d) ?? false, broken: world?.outbreak().doors.isBroken(d) ?? false }));
     },
     turnDoor: () => world?.turnDoor(),
     outbreak() {

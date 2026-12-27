@@ -22,6 +22,8 @@ export const HOLDS = {
   /** The glass door of a shop, and panes that slide. */
   shop: { blows: 52, glass: true },
   slide: { blows: 95, glass: true },
+  /** The two leaves of a train's door, which nothing moves any more. */
+  carriage: { blows: 160, glass: true },
   /** Rolled down before a bay or a shop. */
   shutter: { blows: 1800 },
 } as const satisfies Record<string, Hold>;

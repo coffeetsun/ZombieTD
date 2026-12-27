@@ -13,7 +13,9 @@ import type { Quality } from '../render/quality.ts';
 import { spread } from '../render/spread.ts';
 import type { Stage } from '../render/stage.ts';
 import { TurnedView } from '../render/turned.ts';
+import { TrainsView } from '../render/trains.ts';
 import { Litter } from '../render/litter.ts';
+import { regionOf } from '../content/regions.ts';
 import { LampSwitch, SWITCH_HIGH } from '../render/lampSwitch.ts';
 import { createPathMark } from '../render/pathMark.ts';
 import { Lying, type LyingOn } from '../render/lying.ts';
@@ -82,6 +84,7 @@ import { createSqueezer } from './squeeze.ts';
 import { createKeeper } from './keeper.ts';
 import { createLiving, type Living, type News, placeOn } from './living.ts';
 import { createThings, DECK, type Things } from './things.ts';
+import { createTrains, type Pointed, type Trains } from './trains.ts';
 import { createWalk, LONGEST, type Walk } from './walker.ts';
 import { createWorldTime, type WorldTime } from './worldTime.ts';
 
@@ -128,6 +131,8 @@ export interface World {
   door(): Beside | null;
   turnDoor(): void;
   things: Things;
+  /** The trains that stand at platforms. */
+  trains: Trains;
   /** What lies around where somebody points: from -1 to 1 across the screen, and from the bottom up. */
   liesAt(right: number, up: number): readonly Pile[];
   /** Right over their head. */
@@ -188,10 +193,12 @@ export async function openWorld(
     const [slows, carried, able] = [outbreak.slows(toward.x, toward.z), things.burden(), living.effect()];
     return { share: carried.share * slows * able.pace * outbreak.doorways.slows() * (crouched ? CROUCHES : 1), runs: carried.runs && able.runs && !crouched && slows > 0.5 };
   });
-  const startOutbreak = (kept?: Remembered): Outbreak => createOutbreak({ spread: counts, homes, insides, outside: map, props, seed, kept, air: () => ({ night: city.night(), rain: time.shown().sky.rain }), look: () => things.moves.look, power: powered });
+  const startOutbreak = (kept?: Remembered): Outbreak => createOutbreak({ spread: counts, homes, insides, outside: map, props, seed, kept, air: () => ({ night: city.night(), rain: time.shown().sky.rain }), look: () => things.moves.look, power: powered, platform: (at) => trains.near(at) });
   const city = await buildCity(stage.scene, place, quality, (done, total) => onProgress(0.5 + (0.5 * done) / total), { seed, props, doors, cars: bays });
   let person: PersonView = createPerson(stage.scene, look);
   let level = quality;
+  const trains: Trains = createTrains({ place, insides, spread: () => counts, isOpen: (d) => outbreak.doors.isOpen(d) });
+  const carriages = new TrainsView(stage.scene, place.radius, city.light, regionOf(place.centre), quality);
   let turned = new TurnedView(stage.scene, level, seed);
   const redraw = (next: Look): void => {
     person.dispose();
@@ -443,6 +450,7 @@ export async function openWorld(
     rooms.update(insides.floors(), stage.camera.position, { ...at, inside: spot.inside && floor !== null ? { building: spot.inside.building, floor } : null }, settle ? Infinity : dt, { car: living.power() ? carAt : () => ({ at: walk.at().inside?.floor ?? 0, way: 0 }), riding: riding?.core ?? null }, standOf, (f) => ({ power: living.power(), lit: sky.windowsLit, night, switched: living.switchedOn(f) }));
     city.setOnPlatform(!spot.inside && spot.level === 1 && isOnPlatform(place, spot.x, spot.z));
     city.update(stage.camera, at, settle ? Infinity : dt);
+    carriages.update(trains.seen(spot, floor), at, stage.camera, trains.isOpen, settle ? Infinity : dt);
     litter.update((floor ?? 0) < 0 ? null : outbreak.lying(at, litter.within), at);
     turned.update(outbreak.placed(spot, floor, city.topOf), at, stage.camera, view.orbit(), dt, settle || sure);
     showLying(floor, (spot.inside ? within : outside) as readonly [number, number, number]);
@@ -461,6 +469,14 @@ export async function openWorld(
     const side = (here.x - d.x) * d.nx + (here.z - d.z) * d.nz < 0 ? -1 : 1;
     walk.send({ x: d.x + d.nx * side * 0.8, z: d.z + d.nz * side * 0.8, level: 0, inside: { building, floor, stair: null } }, { run, found });
     outbreak.doorways.want(d);
+  };
+  /** Into a train by the door that was pointed at, or out of it: one that is shut is pushed open first. */
+  const throughCarriage = ({ door, within, before }: Pointed, here: Spot, run: boolean): void => {
+    const isIn = (here.x - door.x) * door.nx + (here.z - door.z) * door.nz < 0;
+    if (outbreak.doors.isOpen(door)) return walk.send(isIn ? before : within, { run, found });
+    if (toDoor(door, here.x, here.z) <= WITHIN) return void outbreak.doorways.toggle(door, here);
+    walk.send(isIn ? within : before, { run, found });
+    outbreak.doorways.want(door);
   };
   /** The way to what somebody inside pointed at. */
   const goTo = (meant: Meant, building: number, floor: number, run: boolean): void => {
@@ -505,6 +521,7 @@ export async function openWorld(
       city.setQuality(next);
       if (next === level) return;
       level = next;
+      carriages.setQuality(level);
       turned.dispose();
       turned = new TurnedView(stage.scene, level, seed);
       litter.dispose();
@@ -516,6 +533,7 @@ export async function openWorld(
       if (beside) outbreak.doorways.toggle(beside.door, walk.at());
     },
     things,
+    trains,
     living,
     usable() {
       if (riding || walk.busy() || living.posture() || living.using()) return null;
@@ -612,6 +630,8 @@ export async function openWorld(
       const live = house && insides.floors().find((f) => f.building === house.frame.building && f.floor === floor);
       const shown = house && floor !== null ? rooms.shownOn(house.frame.building, floor) : null;
       const along = house && floor !== null ? pickAlong(house, floor, line, shown ? (c) => shown.stair(c.id) : undefined, live ? rooms.leavesOn(live, standOf(live)) : []) : null;
+      const carriage = trains.pointed(line, here, floor);
+      if (carriage) return throughCarriage(carriage, here, run);
       const thing = things.pointed(line, shown, floor, along);
       if (thing) return things.go(thing, run);
       if (house && floor !== null && along) return goTo(along.meant, house.frame.building, floor, run);
@@ -643,6 +663,7 @@ export async function openWorld(
       mark.dispose();
       plate.dispose();
       turned.dispose();
+      carriages.dispose();
       litter.dispose();
       lying.dispose();
       rooms.dispose();
