@@ -1,6 +1,6 @@
 import { holdOf } from '../../content/holds.ts';
 import type { Part } from '../../content/people.ts';
-import { APPEARS_FROM, APPEARS_INSIDE, BEATS, BODY, CLIMBS, COMES, LIGHTS, MIND, MUFFLED, NEAR, NOISES, type NoiseKind, PACE, PACES, PRESS, RESTLESS, STRAYS } from '../../content/zombies.ts';
+import { APPEARS_FROM, APPEARS_INSIDE, BEATS, BODY, CLIMBS, COMES, FALLS, HOLD, LIGHTS, LURCH, MIND, MUFFLED, NEAR, NOISES, type NoiseKind, PACE, PACES, PRESS, RESTLESS, STAGGERS, STRAYS, TAKES_SO_MUCH } from '../../content/zombies.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
 import type { Steps } from '../../core/steps.ts';
 import type { Core } from '../building/cores.ts';
@@ -13,12 +13,14 @@ import { climb } from '../building/route.ts';
 import { type DoorStates, type HungDoor, shutOn, type Stories } from '../building/shutting.ts';
 import type { Spot } from '../city/levels.ts';
 import { indexAt, isFree, type WalkMap } from '../city/walk.ts';
+import type { Hit } from '../fight/blow.ts';
+import { Dead, type KeptDead } from '../outbreak/dead.ts';
 import { type Found, floorNameOf, floorsOf, inStreet, onFloor, stretchName } from '../outbreak/gather.ts';
 import { homeAt, type KnownHomes, livedOn } from '../outbreak/homes.ts';
 import type { Spread } from '../outbreak/spread.ts';
 import { lookFor } from '../person/crowd.ts';
 import type { Look } from '../person/look.ts';
-import { type Body, type Origin, shownAt, type State, type Who } from './body.ts';
+import { type Act, type Body, isDown, type Origin, shownAt, type State, type Who } from './body.ts';
 import { coverInside } from './cover.ts';
 import { type Field, fieldSteps, type Source } from './field.ts';
 import { type Air, carries, type Cover, isHeard, isSeen, type Noise, notices, type Shown } from './senses.ts';
@@ -26,7 +28,8 @@ import { type Air, carries, type Cover, isHeard, isSeen, type Noise, notices, ty
 /**
  * The turned near the person, each with a place and a state: taken out of the counts of the outbreak as the person
  * comes near, and put back as they go. They hear, see, follow, crowd and beat on doors by the numbers in
- * `src/content/zombies.ts`. Nobody is hurt: whoever reaches the person stands and presses.
+ * `src/content/zombies.ts`. Whoever reaches the person draws back, lurches and holds on. What that does to the person, and
+ * what the person does about it, is `src/sim/fight/fight.ts`: here is only what becomes of the turned.
  */
 
 /** A floor that is there, with the doors on it that can be shut. */
@@ -62,10 +65,13 @@ export interface Someone {
   /** Metres a second. */
   speed: number;
   crouched: boolean;
+  /** The way they look, one metre long. Left out by whoever does not care: then nothing comes from behind. */
+  hx?: number;
+  hz?: number;
 }
 
 /** What happened, for whoever shows it or, later, lets it be heard. */
-export const HAPPENINGS = ['noticed', 'lost', 'woken', 'groan', 'step', 'beat', 'gave', 'reach'] as const;
+export const HAPPENINGS = ['noticed', 'lost', 'woken', 'groan', 'step', 'beat', 'gave', 'reach', 'lurch', 'grabbed', 'struck', 'fell', 'died'] as const;
 export interface Happening {
   what: (typeof HAPPENINGS)[number];
   at: Spot;
@@ -87,6 +93,8 @@ export interface Stray {
   /** What they were after, and how many seconds ago they knew of somebody. */
   after: Spot | null;
   knew: number | null;
+  /** How much harm they have taken. */
+  taken?: number | undefined;
 }
 
 /** What a save remembers of a crowd. */
@@ -96,6 +104,8 @@ export interface CrowdKept {
   shifts?: ReadonlyMap<string, number> | undefined;
   /** Those of a count who were not let in, because the person would have seen them come from nowhere: by the count's name. */
   waiting?: Readonly<Record<string, readonly number[]>> | undefined;
+  /** Those who were put down. */
+  dead?: KeptDead | undefined;
 }
 
 /** Outside, or a floor of a building, as one number. */
@@ -162,6 +172,8 @@ const ASIDE = [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1] as const;
 const AT_ONCE = 14;
 /** Metres from a door to the street within which somebody stands before it. */
 const BEFORE_DOOR = 2.6;
+/** Metres from whoever they hold. */
+const HOLDS_FROM = 0.52;
 /** Metres between two on a stair. */
 const ON_STAIR = 0.75;
 
@@ -192,13 +204,19 @@ export class Crowd {
   private readonly personGoal: Goal;
   /** How many reach for the person just now. */
   pressing = 0;
+  /** Those who hold the person. */
+  holding: Body[] = [];
+  /** Those who were put down for good. */
+  readonly dead: Dead;
 
-  constructor(world: Surroundings, seed: number, { strays = [], shifts = new Map(), waiting = {} }: CrowdKept = {}) {
+  constructor(world: Surroundings, seed: number, { strays = [], shifts = new Map(), waiting = {}, dead }: CrowdKept = {}) {
     this.world = world;
     this.luck = createRng(seed).fork('crowd');
     this.strays = [...strays];
     // They are out of the counts, near or not.
     for (const { origin } of strays) this.out.add(`${origin.from}/${origin.nth}`);
+    this.dead = new Dead(dead);
+    for (const name of this.dead.names()) this.out.add(name);
     this.shifts = new Map(shifts);
     this.held = new Set(Object.entries(waiting).flatMap(([from, list]) => list.map((nth) => `${from}/${nth}`)));
     this.personGoal = { id: 0, spot: this.person.at, kind: 'person', reach: 55, used: 0, ways: new Map() };
@@ -222,7 +240,8 @@ export class Crowd {
     this.makeWays();
     let pressing = 0;
     for (const b of this.bodies) {
-      if (b.climb) this.climbs(b);
+      if (b.act) this.acts(b);
+      else if (b.climb) this.climbs(b);
       else {
         if (this.time >= b.thinks) this.think(b);
         if (this.time >= b.moves) this.go(b);
@@ -231,6 +250,7 @@ export class Crowd {
     }
     this.pressing = pressing;
     this.clear();
+    if (this.holding.length > 0) this.holding = this.holding.filter((b) => b.act?.is === 'holds' && !this.gone.has(b));
   }
 
   /** One frame of the hours before it begins: nobody is there yet, but homes that the person goes into are known from then on. */
@@ -343,7 +363,7 @@ export class Crowd {
       }
     }
     this.clear();
-    this.makeRoom(wants.filter((w) => w.far === 0).reduce((sum, w) => sum + w.count, 0));
+    this.makeRoom(wants.filter((w) => w.far === 0).reduce((sum, w) => sum + w.count - this.dead.among(w.name, w.count), 0));
     this.fill(wants);
     this.enter();
     if (this.found.size > 300) this.found.clear();
@@ -463,6 +483,7 @@ export class Crowd {
       state: 'still', until: time + luck.next() * MIND.stands[1], goal: null, sure: -Infinity, reaches: false, gained: time, left: Infinity,
       thinks: time + luck.next() * THINKS_FAR, moves: time + luck.next() * MOVES_FAR, strikes: time, strolls: false, turns: time + luck.next() * MIND.stands[1],
       was: { x: at.x, z: at.z }, went: time, comes: time, climb: null,
+      tough: TAKES_SO_MUCH[0] + (TAKES_SO_MUCH[1] - TAKES_SO_MUCH[0]) * own.next(), taken: kept?.taken ?? 0, act: null, again: time,
     };
     if (kept && kept.state !== 'still') {
       if (kept.knew !== null) b.sure = time - kept.knew;
@@ -482,7 +503,7 @@ export class Crowd {
   private strayOf(b: Body): Stray {
     const goal = b.goal === null ? undefined : this.goals.get(b.goal);
     const at = b.climb ? this.offStairs(b) : b.at;
-    return { who: b.who, origin: b.origin, part: b.part, at, hx: b.hx, hz: b.hz, state: b.state, after: goal?.spot ?? null, knew: b.sure === -Infinity ? null : this.time - b.sure };
+    return { who: b.who, origin: b.origin, part: b.part, at, hx: b.hx, hz: b.hz, state: b.state, after: goal?.spot ?? null, knew: b.sure === -Infinity ? null : this.time - b.sure, ...(b.taken > 0 ? { taken: b.taken } : {}) };
   }
 
   /** The foot of the stair for whoever is on it. */
@@ -494,7 +515,8 @@ export class Crowd {
   /** Whether they still are where the counts have them. */
   private isHome(b: Body): boolean {
     const { spread } = this.world;
-    if (b.climb) return false;
+    // One that was struck is remembered, or its wounds would be gone.
+    if (b.climb || b.taken > 0) return false;
     if (b.at.inside) return floorNameOf(spread.place.buildings[b.at.inside.building]?.id ?? '', b.at.inside.floor) === b.origin.from;
     const at = spread.streets.at(b.at.x, b.at.z);
     return at !== undefined && stretchName(spread.streets.stretches[at] as { col: number; row: number }) === b.origin.from;
@@ -512,7 +534,7 @@ export class Crowd {
   /** Everybody who is not where the counts would have them, for the save. */
   kept(): Stray[] {
     const moved = this.bodies.filter((b) => {
-      if (b.state !== 'still') return true;
+      if (b.state !== 'still' || b.taken > 0) return true;
       const own = this.found.get(b.origin.from)?.list[b.origin.nth];
       return !own || whereOf(own.at) !== whereOf(b.at) || Math.hypot(own.at.x - b.at.x, own.at.z - b.at.z) > 0.3;
     });
@@ -538,7 +560,8 @@ export class Crowd {
   private sort(): void {
     this.grid.clear();
     for (const b of this.bodies) {
-      if (b.climb) continue;
+      // One steps over those who lie.
+      if (b.climb || isDown(b.act)) continue;
       const key = this.keyOf(whereOf(b.at), Math.floor(b.at.x), Math.floor(b.at.z));
       const list = this.grid.get(key);
       if (list) list.push(b);
@@ -694,19 +717,27 @@ export class Crowd {
     const { stretches } = spread.streets;
     const houses = spread.place.buildings.length;
     const off = (s: { x: number; z: number }): number => Math.hypot(s.x - at.x, s.z - at.z);
-    const moves: [from: string, to: string, count: number][] = [];
+    const moves: [from: string, to: string, count: number, off: number][] = [];
     for (const [i, s] of stretches.entries()) {
       const far = off(s);
       if (far > reach || Math.hypot(s.x - this.person.at.x, s.z - this.person.at.z) <= NEAR.within) continue;
       const name = stretchName(s);
-      const come = Math.floor(this.count(houses + i, name) * COMES + this.luck.next());
+      const count = this.count(houses + i, name);
+      const come = Math.floor((count - this.dead.among(name, count)) * COMES + this.luck.next());
       const next = s.next.map(({ to }) => stretches[to] as (typeof stretches)[number]).filter((o) => off(o) < far - 4).sort((a, b) => off(a) - off(b))[0];
-      if (come > 0 && next) moves.push([name, stretchName(next), come]);
+      if (come > 0 && next) moves.push([name, stretchName(next), come, this.lastOfCount(name, count, come)]);
     }
-    for (const [from, to, count] of moves) {
-      this.shifts.set(from, (this.shifts.get(from) ?? 0) - count);
+    for (const [from, to, count, off] of moves) {
+      this.shifts.set(from, (this.shifts.get(from) ?? 0) - off);
       this.shifts.set(to, (this.shifts.get(to) ?? 0) + count);
     }
+  }
+
+  /** By how much a count goes down so that so many who live leave it: the dead among its last ones go with them. */
+  private lastOfCount(from: string, count: number, living: number): number {
+    let [off, left] = [0, living];
+    while (left > 0 && off < count) if (!this.dead.isSlain({ from, nth: count - ++off })) left--;
+    return off;
   }
 
   /** The person's own steps. */
@@ -946,13 +977,14 @@ export class Crowd {
     const far = Math.hypot(dx, dz);
     const same = whereOf(goal.spot) === where && goal.spot.level === b.at.level;
     const cover = same ? this.coverOf(where) : null;
+    const reached = b.reaches;
     b.reaches = false;
-    if (hunts && same && far <= PRESS.reach + 0.1 && cover && isSeen(cover, b.at, goal.spot, false)) {
-      // At arm's length: they reach, and that is all they do as yet.
+    if (hunts && same && far <= LURCH.from && cover && isSeen(cover, b.at, goal.spot, false)) {
+      // At arm's length: they reach, and then they lurch.
       if (this.luck.next() < 0.08) this.tell('reach', b);
-      b.reaches = true;
       this.turn(b, dx, dz, 1);
-      return this.spread(b, where, map, dt * 0.3);
+      this.atArm(b, reached);
+      return b.act ? undefined : this.spread(b, where, map, dt * 0.3);
     }
     if (!hunts && same && far < MIND.there) return this.search(b);
     const pace = (hunts ? PACE.hunt : PACE.drawn) * b.pace;
@@ -1102,7 +1134,9 @@ export class Crowd {
     const { at } = this.person;
     const before = Math.hypot(at.x - b.at.x, at.z - b.at.z) < PRESS.reach && at.inside?.stair?.core === c.core.id;
     const behind = this.bodies.some((o) => o !== b && o.climb?.core === c.core && o.climb.to === c.to && o.climb.gone > c.gone && o.climb.gone - c.gone < ON_STAIR);
+    const reached = b.reaches;
     b.reaches = before;
+    if (before) this.atArm(b, reached);
     if (before || behind) return void (b.speed = 0);
     c.gone = Math.min(c.long, c.gone + (c.long / CLIMBS) * b.pace * MOVES);
     b.speed = (c.long / CLIMBS) * b.pace;
@@ -1129,17 +1163,172 @@ export class Crowd {
     if (!this.floors.has(where)) this.fold(b);
   }
 
+  // In a fight.
+
+  /** Somebody is at arm's length: after a moment they draw back to lurch. */
+  private atArm(b: Body, reached: boolean): void {
+    const { time, luck } = this;
+    b.reaches = true;
+    if (!reached) b.again = Math.max(b.again, time + LURCH.first * (0.3 + 1.4 * luck.next()));
+    if (time < b.again) return;
+    this.does(b, 'winds', this.between(LURCH.winds) * (this.isBehind(b) ? LURCH.behind : 1));
+    this.tell('lurch', b);
+  }
+
+  /** Whether the person looks another way. */
+  isBehind(b: Body): boolean {
+    const { at, hx, hz } = this.person;
+    return hx !== undefined && hz !== undefined && (b.at.x - at.x) * hx + (b.at.z - at.z) * hz < -0.17 * Math.hypot(b.at.x - at.x, b.at.z - at.z);
+  }
+
+  private does(b: Body, is: Act['is'], seconds: number, [hx, hz, up]: readonly [number, number, boolean] = [b.hx, b.hz, true]): void {
+    b.act = { is, from: this.time, until: this.time + seconds, hx, hz, up };
+    b.speed = 0;
+    if (is !== 'winds' && is !== 'holds') b.reaches = false;
+  }
+
+  /** Whether the person is so near to one of them, with nothing between. */
+  isAtHand(b: Body, within: number): boolean {
+    const { at } = this.person;
+    if (Math.hypot(at.x - b.at.x, at.z - b.at.z) > within) return false;
+    if (b.climb) return at.inside?.stair?.core === b.climb.core.id && at.inside.building === b.at.inside?.building;
+    if (whereOf(at) !== whereOf(b.at) || at.level !== b.at.level) return false;
+    const cover = this.coverOf(whereOf(at));
+    return cover !== null && isSeen(cover, b.at, at, false);
+  }
+
+  /** One of them goes on with what a fight does with it. */
+  private acts(b: Body): void {
+    const { time, person: { at } } = this;
+    const act = b.act as Act;
+    if (act.is === 'winds' || act.is === 'holds') this.turn(b, at.x - b.at.x, at.z - b.at.z, 0.12);
+    if (act.is === 'holds') {
+      if (!this.isAtHand(b, LURCH.catches + 0.3)) this.stops(b);
+      return;
+    }
+    if (time < act.until) return;
+    if (act.is === 'falls') return this.does(b, 'lies', this.between(FALLS.lies), [act.hx, act.hz, act.up]);
+    if (act.is === 'lies') return this.does(b, 'rises', FALLS.rises, [act.hx, act.hz, act.up]);
+    if (act.is !== 'winds' || !this.isAtHand(b, LURCH.catches)) return this.stops(b);
+    // Close, with both hands on them.
+    const [dx, dz] = [b.at.x - at.x, b.at.z - at.z];
+    const far = Math.hypot(dx, dz) || 1;
+    if (!b.climb && far > HOLDS_FROM) this.shove(b, -dx / far, -dz / far, far - HOLDS_FROM, 0.12);
+    this.does(b, 'holds', Infinity);
+    this.holding.push(b);
+    this.tell('grabbed', b);
+  }
+
+  /** What a fight did with it is over, and it goes on as before. */
+  private stops(b: Body): void {
+    [b.act, b.reaches, b.thinks, b.moves] = [null, false, this.time, this.time];
+    b.again = this.time + this.between(LURCH.again);
+    if (b.state === 'hunting') [b.gained, b.left] = [this.time, Infinity];
+  }
+
+  /** Moves one of them so far that way within so many seconds, as far as there is room. */
+  private shove(b: Body, ux: number, uz: number, by: number, seconds: number): void {
+    const { time } = this;
+    const from = shownAt(b, time);
+    if (b.climb) {
+      // On a stair there is only up and down.
+      b.climb.gone = Math.max(0, b.climb.gone - by);
+      return;
+    }
+    const where = whereOf(b.at);
+    const map = this.mapOf(where);
+    const shut = where === OUT ? null : this.floors.get(where)?.shut;
+    for (let gone = 0; map && gone < by - 1e-6; gone += 0.1) {
+      const step = Math.min(0.1, by - gone);
+      const [x, z] = [b.at.x + ux * step, b.at.z + uz * step];
+      if (!isFree(map, x, z, BODY.round * 0.8, b.at.level) || (shut && b.at.level === 0 && shut[indexAt(map, x, z)] === 1)) break;
+      b.at = { ...b.at, x, z };
+    }
+    [b.was, b.went, b.comes, b.moves] = [from, time, time + seconds, time + seconds];
+  }
+
+  /** The way that one falls who is pushed that way: where there is room for all of them on the floor. */
+  private room(b: Body, ux: number, uz: number): readonly [number, number] {
+    const map = this.mapOf(whereOf(b.at));
+    const angle = Math.atan2(uz, ux);
+    if (map && !b.climb) for (const off of [0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3, 1.9, -1.9, 2.5, -2.5, 3.1]) {
+      const [cx, cz] = [Math.cos(angle + off), Math.sin(angle + off)];
+      if ([0.6, 1.1, 1.6].every((far) => isFree(map, b.at.x + cx * far, b.at.z + cz * far, 0.1, b.at.level))) return [cx, cz];
+    }
+    return [ux, uz];
+  }
+
+  /** A blow lands on one of them, from somebody at `from`. What becomes of it. */
+  strike(b: Body, { harm, does }: Pick<Hit, 'harm' | 'does'>, from: { x: number; z: number }, shoved = false): 'nothing' | 'staggers' | 'falls' | 'dies' {
+    if (this.gone.has(b)) return 'nothing';
+    b.taken += harm;
+    const [dx, dz] = [b.at.x - from.x, b.at.z - from.z];
+    const far = Math.hypot(dx, dz) || 1;
+    const [ux, uz] = [dx / far, dz / far];
+    const up = b.hx * ux + b.hz * uz < 0;
+    if (b.taken >= b.tough) {
+      this.dies(b, ux, uz, up);
+      return 'dies';
+    }
+    if (b.state !== 'hunting') this.send(b, this.personGoal, 'hunting');
+    b.sure = this.time;
+    this.tell('struck', b);
+    if (does === 'nothing') return does;
+    if (isDown(b.act)) {
+      // One that was about to get up lies there for a little longer.
+      if (b.act?.is === 'rises') this.does(b, 'lies', FALLS.lies[0] * 0.5, [b.act.hx, b.act.hz, b.act.up]);
+      return 'nothing';
+    }
+    this.thrown(b, ux, uz, does, shoved, up);
+    return does;
+  }
+
+  private thrown(b: Body, ux: number, uz: number, does: 'staggers' | 'falls', shoved: boolean, up = true): void {
+    this.shove(b, ux, uz, does === 'falls' ? FALLS.back : shoved ? STAGGERS.shoved : STAGGERS.back, 0.22);
+    if (does === 'staggers') return this.does(b, 'staggers', this.between(STAGGERS.lasts));
+    this.does(b, 'falls', FALLS.falls, [...this.room(b, ux, uz), up]);
+    this.tell('fell', b);
+    this.noise('fall', { ...b.at }, false);
+  }
+
+  private dies(b: Body, ux: number, uz: number, up: boolean): void {
+    const act = isDown(b.act) ? b.act : null;
+    const at = b.climb ? this.offStairs(b) : b.at;
+    const [hx, hz] = act ? [act.hx, act.hz] : this.room(b, ux, uz);
+    this.dead.add({ who: b.who, origin: b.origin, part: b.part, at: { x: at.x, z: at.z, level: at.level, ...(at.inside ? { inside: { ...at.inside, stair: null } } : {}) }, hx, hz, up: act?.up ?? up, since: act ? -Infinity : this.time }, this.person.at);
+    this.tell('died', b);
+    if (!act) this.noise('fall', { ...at }, false);
+    // They stay out of the count that they came from.
+    this.gone.add(b);
+    this.holding = this.holding.filter((o) => o !== b);
+    this.world.homes.left(b.origin.from, b.origin.nth);
+  }
+
+  /** The person is free of all who hold them. How many that were. */
+  throwOff(): number {
+    const all = this.holding;
+    const { at } = this.person;
+    this.holding = [];
+    for (const b of all) {
+      const [dx, dz] = [b.at.x - at.x, b.at.z - at.z];
+      const far = Math.hypot(dx, dz) || 1;
+      this.thrown(b, dx / far, dz / far, this.luck.next() < HOLD.falls ? 'falls' : 'staggers', true);
+    }
+    return all.length;
+  }
+
   // What the person feels of it.
 
   /** How much of their speed somebody keeps who goes that way: less with every one that presses, and hardly anything where many stand right ahead. */
   slows(dx: number, dz: number): number {
     const long = Math.hypot(dx, dz);
+    if (this.holding.length > 0) return 0;
     if (long < 1e-9 || this.pressing === 0) return 1;
     const { at } = this.person;
     const where = whereOf(at);
     let ahead = 0;
     for (const b of this.bodies) {
-      if (whereOf(b.at) !== where) continue;
+      if (whereOf(b.at) !== where || isDown(b.act)) continue;
       const [ox, oz] = [b.at.x - at.x, b.at.z - at.z];
       const far = Math.hypot(ox, oz);
       if (far < PRESS.reach + 0.15 && (ox * dx + oz * dz) / long / Math.max(far, 1e-6) > PRESS.ahead) ahead++;
