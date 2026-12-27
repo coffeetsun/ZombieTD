@@ -11,6 +11,7 @@ import { stairsMesh } from '../sim/building/stairsMesh.ts';
 import type { Placed } from '../sim/building/furnish.ts';
 import { litOf } from '../sim/building/lamps.ts';
 import { type Pools, poolsOf } from '../sim/building/pools.ts';
+import { type RoomMap, roomMapSteps } from '../sim/building/roomLight.ts';
 import { RAMP_FLOOR } from '../sim/building/ramp.ts';
 import { type Sunspots, sunspotSteps } from '../sim/building/sunspots.ts';
 import { doorsOf, type HungDoor, QUIET, type Stories } from '../sim/building/shutting.ts';
@@ -55,6 +56,8 @@ export interface LiveFloor {
   pools: Pools | null;
   /** The floor behind its windows, for the sun. */
   sunspots: Sunspots | null;
+  /** Which room each spot of it is in. */
+  rooms: RoomMap | null;
   frame: Frame;
   /** The doors on it that can be shut. */
   doors: readonly HungDoor[];
@@ -170,6 +173,7 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     const mesh = yield* insideSteps(plan, h.house.frame, storey, kind, seed, isLarge(plan) ? [] : h.house.things(floor));
     const lamps = litOf(plan, h.house.frame, seed);
     const pools = yield* poolsOf(plan, lamps);
+    const rooms = yield* roomMapSteps(plan);
     const sunspots = floor < 0 ? null : yield* sunspotSteps(place, h.house.frame, plan, windowsOf(h.house.frame, plan));
     yield { done: 0, total: 1 };
     const stories = meanwhile.stories(plan, h.house.frame);
@@ -178,7 +182,7 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     const left = map ? meanwhile.left(plan, h.house.frame, map, stories) : [];
     // While this waited somebody went away, and the plan was let go of. It begins again.
     if (h.house.known(floor) !== plan) return;
-    h.live.set(floor, { building, floor, base: storey.base, top: storey.base + storey.height, mesh, stairs: stairsMesh(h.house.frame, storey), cores: h.house.frame.cores, things: h.house.things(floor), lamps, pools, sunspots, frame: h.house.frame, doors: hung, left, stories });
+    h.live.set(floor, { building, floor, base: storey.base, top: storey.base + storey.height, mesh, stairs: stairsMesh(h.house.frame, storey), cores: h.house.frame.cores, things: h.house.things(floor), lamps, pools, sunspots, rooms, frame: h.house.frame, doors: hung, left, stories });
     list = null;
   }
 

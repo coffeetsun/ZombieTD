@@ -27,7 +27,7 @@ export class Litter {
     this.scene = scene;
     ({ most: this.most, within: this.within } = LITTER[quality]);
     this.levels.needsUpdate = this.pools.needsUpdate = true;
-    const material = furnitureMaterial(city.radius, { ...city.light, uIndoor: this.shade as Light['uIndoor'] }, { levels: this.levels, pools: this.pools, box: new THREE.Vector4(0, 0, 0, 0) });
+    const material = furnitureMaterial(city.radius, { ...city.light, uIndoor: this.shade as Light['uIndoor'] }, { levels: this.levels, pools: this.pools, box: new THREE.Vector4(0, 0, 0, 0), map: this.pools, mapBox: new THREE.Vector4(0, 0, 0, 0), lights: this.pools, torchRoom: { value: -2 } });
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
     this.mesh.name = 'litter';
     this.mesh.matrixAutoUpdate = false;

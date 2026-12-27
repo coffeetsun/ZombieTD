@@ -1,6 +1,7 @@
 import { err, ok, type Result } from '../core/result.ts';
 import { parseSave } from '../sim/save/migrate.ts';
-import { fromFile, toFile } from '../sim/save/file.ts';
+import { openFile, toFile } from '../sim/save/file.ts';
+import { morningOf, wholeMorning } from '../sim/save/morning.ts';
 import { SAVE_VERSION, type Save } from '../sim/save/shape.ts';
 import type { ListedSave, SaveStore } from '../sim/save/store.ts';
 import { createSqueezer } from './squeeze.ts';
@@ -11,9 +12,11 @@ const DATABASE = 'moshi';
 const STORE = 'saves';
 /** The places of saves, by the saves' ids. A place is large and never changes, so it is written once, and not every minute. */
 const PLACES = 'places';
+/** The save of the last sleep of each, without what the running one has as well. */
+const MORNINGS = 'mornings';
 const SETTINGS = 'settings';
 /** Raised when there is a new store. The shape of a save has its own version. */
-const DATABASE_VERSION = 3;
+const DATABASE_VERSION = 4;
 /** A browser that has not opened storage by now is treated as having none, so the title still shows. */
 const OPEN_WAIT_MS = 4000;
 /** Safari can leave a transaction that never ends. After this long it has failed. */
@@ -52,7 +55,7 @@ function openDatabase(factory: IDBFactory | undefined): Promise<IDBDatabase> {
     request.onupgradeneeded = () => {
       const { result } = request;
       if (!result.objectStoreNames.contains(STORE)) result.createObjectStore(STORE, { keyPath: 'id' });
-      for (const name of [SETTINGS, PLACES]) if (!result.objectStoreNames.contains(name)) result.createObjectStore(name);
+      for (const name of [SETTINGS, PLACES, MORNINGS]) if (!result.objectStoreNames.contains(name)) result.createObjectStore(name);
     };
     request.onsuccess = () => {
       clearTimeout(waiting);
@@ -173,8 +176,8 @@ export async function openSaves(factory?: IDBFactory, storage: Partial<Pick<Stor
     void (async () => storage?.persist?.())().catch(() => undefined);
   };
 
-  /** With `fresh` only where there is none with that id. */
-  const put = async (id: string, savedAt: number, save: unknown, fresh = false): Promise<Result<void, 'storage-failed' | 'changed-elsewhere' | 'taken'>> => {
+  /** With `fresh` only where there is none with that id. `morning` is kept beside it in the same go, when it is given. */
+  const put = async (id: string, savedAt: number, save: unknown, { fresh = false, morning = null }: { fresh?: boolean; morning?: unknown } = {}): Promise<Result<void, 'storage-failed' | 'changed-elsewhere' | 'taken'>> => {
     const place = prop(save, 'place') ?? null;
     const isApart = place !== null;
     const record: SaveRecord = isApart ? { id, savedAt, save: { ...(save as object), place: null }, apart: true } : { id, savedAt, save };
@@ -183,7 +186,7 @@ export async function openSaves(factory?: IDBFactory, storage: Partial<Pick<Stor
     const mine = new Set(before).add(savedAt);
     known.set(id, mine);
     try {
-      await run('readwrite', isApart ? [STORE, PLACES] : [STORE], (store, undo) => {
+      await run('readwrite', [STORE, ...(isApart ? [PLACES] : []), ...(morning ? [MORNINGS] : [])], (store, undo) => {
         if (fresh) {
           const there = store(STORE).get(id);
           there.onsuccess = () => there.result !== undefined && undo(new Taken());
@@ -197,6 +200,7 @@ export async function openSaves(factory?: IDBFactory, storage: Partial<Pick<Stor
           };
         }
         if (isApart && placed.get(id) !== place) store(PLACES).put(place, id);
+        if (morning) store(MORNINGS).put(morning, id);
         return store(STORE).put(record);
       });
       if (isApart) placed.set(id, place);
@@ -230,6 +234,20 @@ export async function openSaves(factory?: IDBFactory, storage: Partial<Pick<Stor
     } catch {
       return err('storage-failed');
     }
+  };
+
+  /** The kept morning as it was written, or null. */
+  const readMorning = async (id: string): Promise<Result<unknown, 'storage-failed'>> => {
+    if (state === 'refused') return ok(null);
+    try {
+      return ok((await run('readonly', [MORNINGS], (store) => store(MORNINGS).get(id) as IDBRequest<unknown>)) ?? null);
+    } catch {
+      return err('storage-failed');
+    }
+  };
+  const morningIn = async (id: string): Promise<unknown> => {
+    const read = await readMorning(id);
+    return read.ok ? read.value : null;
   };
 
   try {
@@ -270,12 +288,25 @@ export async function openSaves(factory?: IDBFactory, storage: Partial<Pick<Stor
       return save;
     },
     // `taken` is only said to whoever asked for a fresh one.
-    write: (save, now) => put(save.id, now, save) as Promise<Result<void, 'storage-failed' | 'changed-elsewhere'>>,
+    write: (save, now, morning = false) => put(save.id, now, save, morning ? { morning: morningOf(save) } : {}) as Promise<Result<void, 'storage-failed' | 'changed-elsewhere'>>,
+    async morningAt(id) {
+      const read = await readMorning(id);
+      if (!read.ok) return read;
+      const clock = prop(read.value, 'clock');
+      const [day, minute] = [prop(clock, 'day'), prop(clock, 'minute')];
+      return typeof day === 'number' && typeof minute === 'number' ? ok({ day, minute }) : ok(null);
+    },
+    async loadMorning(id) {
+      const [morning, found] = [await morningIn(id), await get(id)];
+      if (!found.ok) return found;
+      return morning === null ? err('missing') : wholeMorning(morning, found.value.save);
+    },
     async remove(id) {
       if (state === 'refused') return;
       try {
-        await run('readwrite', [STORE, PLACES], (store) => {
+        await run('readwrite', [STORE, PLACES, MORNINGS], (store) => {
           store(PLACES).delete(id);
+          store(MORNINGS).delete(id);
           return store(STORE).delete(id);
         });
         known.delete(id);
@@ -286,15 +317,16 @@ export async function openSaves(factory?: IDBFactory, storage: Partial<Pick<Stor
     },
     async exportFile(id) {
       const found = await get(id);
-      return found.ok ? ok(await toFile(found.value.save, squeezer)) : found;
+      return found.ok ? ok(await toFile(found.value.save, squeezer, await morningIn(id))) : found;
     },
     async importFile(file, newId, now) {
-      const read = await fromFile(file, squeezer);
-      if (!read.ok) return read;
-      for (const id of new Set([read.value.id, newId])) {
+      const opened = await openFile(file, squeezer);
+      if (!opened.ok) return opened;
+      const { save: read, morning } = opened.value;
+      for (const id of new Set([read.id, newId])) {
         // It was a file a moment ago.
-        const save: Save = { ...read.value, id, backup: { ...read.value.backup, at: read.value.playedSeconds } };
-        const written = id === '' ? err('taken' as const) : await put(id, now, save, true);
+        const save: Save = { ...read, id, backup: { ...read.backup, at: read.playedSeconds } };
+        const written = id === '' ? err('taken' as const) : await put(id, now, save, { fresh: true, morning });
         if (written.ok) return ok(save);
         if (written.error !== 'taken') break;
       }

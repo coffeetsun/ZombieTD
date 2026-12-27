@@ -1,4 +1,4 @@
-import { err, type Result } from '../../core/result.ts';
+import { err, ok, type Result } from '../../core/result.ts';
 import { parseSave, type SaveProblem } from './migrate.ts';
 import { SAVE_VERSION, type Save } from './shape.ts';
 
@@ -43,9 +43,9 @@ const versionOf = (save: unknown): number => {
   return typeof version === 'number' && Number.isInteger(version) && version >= 0 && version < 65536 ? version : 0;
 };
 
-/** Whatever was stored goes out as it is, also one that this game cannot read. */
-export async function toFile(save: unknown, squeezer: Squeezer): Promise<Uint8Array> {
-  const { how, bytes } = await squeezer.squeeze(JSON.stringify(save));
+/** Whatever was stored goes out as it is, also one that this game cannot read, and the morning that is kept beside it. */
+export async function toFile(save: unknown, squeezer: Squeezer, morning: unknown = null): Promise<Uint8Array> {
+  const { how, bytes } = await squeezer.squeeze(JSON.stringify(morning === null || typeof save !== 'object' ? save : { ...save, morning }));
   const out = new Uint8Array(HEAD + bytes.length);
   const view = new DataView(out.buffer);
   out.set(MARK);
@@ -58,8 +58,17 @@ export async function toFile(save: unknown, squeezer: Squeezer): Promise<Uint8Ar
   return out;
 }
 
+/** What is in a file: the save, and the morning beside it as it was written, which `wholeMorning` reads. Files from before there was one have none. */
+export interface Opened {
+  save: Save;
+  morning: unknown;
+}
 /** Reads a file back into a save of this version. It may be older, and may be anything at all. */
 export async function fromFile(file: Uint8Array, squeezer: Squeezer): Promise<Result<Save, SaveProblem>> {
+  const opened = await openFile(file, squeezer);
+  return opened.ok ? ok(opened.value.save) : opened;
+}
+export async function openFile(file: Uint8Array, squeezer: Squeezer): Promise<Result<Opened, SaveProblem>> {
   const marked = Math.min(file.length, MARK.length);
   if (marked === 0 || !MARK.slice(0, marked).every((byte, i) => file[i] === byte)) return fromText(file, squeezer);
   const view = new DataView(file.buffer, file.byteOffset, file.length);
@@ -81,7 +90,7 @@ export async function fromFile(file: Uint8Array, squeezer: Squeezer): Promise<Re
 }
 
 /** The first files were text, with the save inside. */
-async function fromText(file: Uint8Array, squeezer: Squeezer): Promise<Result<Save, SaveProblem>> {
+async function fromText(file: Uint8Array, squeezer: Squeezer): Promise<Result<Opened, SaveProblem>> {
   const start = await squeezer.expand(0, file.subarray(0, PEEK)).catch(() => '');
   if (!start.startsWith(OLD_START)) return err('not-a-save');
   let old: unknown;
@@ -96,7 +105,8 @@ async function fromText(file: Uint8Array, squeezer: Squeezer): Promise<Result<Sa
 }
 
 /** It was in a file of ours: when it is no save, something has happened to it. */
-function parsed(raw: unknown): Result<Save, SaveProblem> {
+function parsed(raw: unknown): Result<Opened, SaveProblem> {
   const save = parseSave(raw);
-  return !save.ok && save.error === 'not-a-save' ? err('damaged') : save;
+  if (!save.ok) return err(save.error === 'not-a-save' ? 'damaged' : save.error);
+  return ok({ save: save.value, morning: prop(raw, 'morning') ?? null });
 }

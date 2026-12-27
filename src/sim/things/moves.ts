@@ -1,8 +1,11 @@
+import { coldOf } from '../../content/cold.ts';
+import { VESSELS } from '../../content/keeping.ts';
 import { type Slot, THINGS } from '../../content/things.ts';
 import type { Look } from '../person/look.ts';
-import { canTake, type Carry, type Hold, listIn, lookWith, type Place, put, stow, strap, takeOff, takeOut, unstrap, wear } from './carry.ts';
+import { type Ages, type Freshness, freshnessOf, hoursLeft, moved, NO_AGES } from './ageing.ts';
+import { canTake, type Carry, type Hold, listIn, lookWith, type Place, put, stow, strap, swap, takeOff, takeOut, unstrap, wear } from './carry.ts';
 import type { Container } from './contents.ts';
-import { added, bulkOf, bulkOfAll, type Stack, without } from './stack.ts';
+import { added, bare, bulkOf, bulkOfAll, type Stack, swapped, without } from './stack.ts';
 import type { Pile, Stuff } from './stuff.ts';
 
 /** What lies before somebody: something they have opened, or the floor around their feet. */
@@ -14,6 +17,13 @@ export interface Ground {
   x: number;
   z: number;
   free?: ((x: number, z: number) => boolean) | undefined;
+  /** Rain falls there. */
+  open?: boolean | undefined;
+}
+
+/** What time does to things: how old they are, and how many hours of full rain fell since a minute. */
+export interface Weather extends Ages {
+  rained?(since: number): number;
 }
 
 /** One thing among those that they carry or that lie before them. */
@@ -51,13 +61,21 @@ export interface Moves {
   setDown(place: Place, down?: boolean): boolean;
   /** How many of these would go: into a hold, a source, or with `null` wherever they can carry them. */
   room(s: Stack, to: Hold | { source: number } | null): number;
+  /**
+   * Uses so many of a thing up, or makes something else of them: what is given comes in their place, or where there is
+   * room. When none of them is left, the first of it lies on the very same spot, so that nothing behind it moves: a torch
+   * that burns must not make another thing of what somebody has their finger on. How many went.
+   */
+  turn(ref: Ref, n: number, into: readonly Stack[]): number;
+  /** How a food is just now where it lies, and how many hours it still keeps there. */
+  freshness(ref: Ref): { is: Freshness; hours: number } | null;
   /** Gets something from nowhere on the map: into their bags and hands, or on their back when it is a bag and there is none. What has no room lies at their feet. */
   receive(s: Stack): void;
   /** Is told with every change. */
   onChange(act: () => void): void;
 }
 
-export function createMoves(stuff: Stuff, start: { carry: Carry; look: Look }, ground: () => Ground): Moves {
+export function createMoves(stuff: Stuff, start: { carry: Carry; look: Look }, ground: () => Ground, ages: () => Weather = () => NO_AGES): Moves {
   let { carry } = start;
   let look = lookWith(start.look, carry);
   let containers: readonly Container[] = [];
@@ -75,14 +93,16 @@ export function createMoves(stuff: Stuff, start: { carry: Carry; look: Look }, g
     inside.set(source, list);
     return list;
   };
+  const coldIn = (source: number) => coldOf(containers[source]?.piece ?? '');
   const write = (source: number, list: Stack[]): void => {
     inside.set(source, list);
     stuff.set(containers[source] as Container, list);
   };
   const drop = (s: Stack | null): void => {
     if (!s) return;
-    const { place, x, z, free } = ground();
-    stuff.lay(place, { x, z }, s, free);
+    const { place, x, z, free, open } = ground();
+    // A bucket in the open remembers since when it stands there.
+    stuff.lay(place, { x, z }, open && VESSELS[s.id]?.rain ? { ...s, b: Math.round(ages().now) } : s, free);
   };
   /** Into their bags, pockets and hands, and what is left onto the floor. */
   const keep = (s: Stack | null): void => {
@@ -122,14 +142,16 @@ export function createMoves(stuff: Stuff, start: { carry: Carry; look: Look }, g
     }
     const s = listOf(ref.source)[ref.at];
     if (!s) return null;
-    if (!containers[ref.source]) return stuff.lift(ground().place, s as Pile, n);
+    if (!containers[ref.source]) {
+      const up = stuff.lift(ground().place, s as Pile, n);
+      return up && rainedOn(up, ages());
+    }
     write(ref.source, without(listOf(ref.source), ref.at, n));
-    return { ...s, n: Math.min(n, s.n) };
+    return moved({ ...s, n: Math.min(n, s.n) }, coldIn(ref.source), null, ages());
   };
-  const plainOf = (s: Stack): Stack => ({ id: s.id, n: s.n, ...(s.v !== undefined ? { v: s.v } : {}), ...(s.in ? { in: s.in } : {}) });
   const stackAt = (ref: Ref): Stack | undefined => (ref.from === 'source' ? listOf(ref.source)[ref.at] : listIn(carry, ref.from)[ref.at]);
   /** How many of these somebody could carry, wherever they go. */
-  const carried = (s: Stack): number => s.n - (stow(carry, look, plainOf(s)).left?.n ?? 0);
+  const carried = (s: Stack): number => s.n - (stow(carry, look, bare(s)).left?.n ?? 0);
 
   const moves: Moves = {
     get carry() {
@@ -153,13 +175,13 @@ export function createMoves(stuff: Stuff, start: { carry: Carry; look: Look }, g
     take(source, at, n, to) {
       const s = listOf(source)[at];
       if (!s) return 0;
-      const wanted = plainOf({ ...s, n: Math.min(n, s.n) });
+      const wanted = bare({ ...s, n: Math.min(n, s.n) });
       const fits = to ? canTake(carry, look, to, wanted) : carried(wanted);
       if (fits < 1) return 0;
       const got = lift({ from: 'source', source, at }, fits);
       if (!got) return 0;
-      if (to) ({ carry } = put(carry, look, to, plainOf(got)));
-      else keep(plainOf(got));
+      if (to) ({ carry } = put(carry, look, to, bare(got)));
+      else keep(bare(got));
       done();
       return got.n;
     },
@@ -169,7 +191,7 @@ export function createMoves(stuff: Stuff, start: { carry: Carry; look: Look }, g
         const s = listOf(source)[at] as Stack;
         const fits = carried(s);
         const got = fits > 0 ? lift({ from: 'source', source, at }, fits) : null;
-        if (got) keep(plainOf(got));
+        if (got) keep(bare(got));
         all += got?.n ?? 0;
         if (!got || got.n < s.n) at++;
       }
@@ -182,7 +204,7 @@ export function createMoves(stuff: Stuff, start: { carry: Carry; look: Look }, g
       const fits = roomIn(source, { ...s, n: Math.min(n, s.n) });
       if (fits < 1) return 0;
       const got = lift({ from: hold, at }, fits) as Stack;
-      if (containers[source]) write(source, added(listOf(source), got));
+      if (containers[source]) write(source, added(listOf(source), moved(got, null, coldIn(source), ages())));
       else drop(got);
       done();
       return got.n;
@@ -208,9 +230,9 @@ export function createMoves(stuff: Stuff, start: { carry: Carry; look: Look }, g
       if (!garment && !bag) return false;
       const one = lift(ref, 1);
       if (!one) return false;
-      if (bag) shoulder(plainOf(one));
+      if (bag) shoulder(bare(one));
       else {
-        const changed = wear(carry, look, plainOf(one));
+        const changed = wear(carry, look, bare(one));
         ({ carry, look } = changed);
         for (const o of [...changed.over, changed.off]) keep(o);
       }
@@ -236,7 +258,49 @@ export function createMoves(stuff: Stuff, start: { carry: Carry; look: Look }, g
     },
     room(s, to) {
       if (to === null) return carried(s);
-      return typeof to === 'string' ? canTake(carry, look, to, plainOf(s)) : roomIn(to.source, s);
+      return typeof to === 'string' ? canTake(carry, look, to, bare(s)) : roomIn(to.source, s);
+    },
+    turn(ref, n, into) {
+      const s = stackAt(ref);
+      if (!s) return 0;
+      const gone = Math.min(n, s.n);
+      const [first, ...others] = into;
+      const whole = gone === s.n && first !== undefined;
+      if (ref.from === 'source' && containers[ref.source]) {
+        // It stays in there, on the clock of that place.
+        const { litres } = containers[ref.source] as Container;
+        const same = whole ? swapped(listOf(ref.source), ref.at, first) : null;
+        const fits = same !== null && bulkOfAll(same) <= litres + 1e-9;
+        let list = fits ? same : without(listOf(ref.source), ref.at, gone);
+        const over: Stack[] = [];
+        for (const o of fits ? others : into) {
+          if (bulkOfAll(list) + bulkOf(o) <= litres + 1e-9) list = added(list, o);
+          else over.push(moved(o, coldIn(ref.source), null, ages()));
+        }
+        write(ref.source, list);
+        for (const o of over) keep(o);
+      } else if (ref.from === 'source') {
+        lift(ref, gone);
+        for (const o of into) drop(o);
+      } else {
+        const same = whole ? swap(carry, look, ref.from, ref.at, first) : null;
+        if (same) carry = same;
+        else lift(ref, gone);
+        for (const o of same ? others : into) {
+          const { carry: next, left } = put(carry, look, ref.from, o);
+          carry = next;
+          keep(left);
+        }
+      }
+      done();
+      return gone;
+    },
+    freshness(ref) {
+      const s = stackAt(ref);
+      if (!s) return null;
+      const cold = ref.from === 'source' ? coldIn(ref.source) : null;
+      const is = freshnessOf(s, cold, ages());
+      return is && { is, hours: hoursLeft(s, cold, ages()) ?? Infinity };
     },
     receive(s) {
       const { bag } = THINGS[s.id];
@@ -249,4 +313,13 @@ export function createMoves(stuff: Stuff, start: { carry: Carry; look: Look }, g
     },
   };
   return moves;
+}
+
+/** A vessel that stood in the rain, with what fell into it. */
+export function rainedOn(s: Stack, { rained }: Weather): Stack {
+  const vessel = VESSELS[s.id];
+  if (!vessel?.rain || s.b === undefined) return s;
+  const { b, q = 0, ...rest } = s;
+  const full = Math.min(1000, Math.round(q + ((rained?.(b) ?? 0) * vessel.rain * 1e6) / vessel.ml));
+  return full > 0 ? { ...rest, q: full } : bare(rest);
 }

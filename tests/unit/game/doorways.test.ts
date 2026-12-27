@@ -67,3 +67,23 @@ test('whoever is told to see to a door does it when they stand beside it, and fo
   ways.step(at(0, 0.9), { x: 0, z: -1 }, 0, false);
   expect(states.isOpen(door)).toBe(false);
 });
+
+test('panes that nothing moves any more are pushed apart by hand, which takes a while and holds nobody for good', () => {
+  const pane = hung(0, 0, { kind: 'slide' });
+  const states = new DoorStates();
+  let power = true;
+  const ways = createDoorways({ floors: () => [floor([pane])], states, noise: () => undefined, others: () => [], power: () => power });
+  power = false;
+  let seconds = 0;
+  for (; !states.isOpen(pane) && seconds < 10; seconds += 1 / 30) {
+    ways.step(at(0, -0.4), { x: 0, z: 1 }, 0.3, true, 1 / 30);
+    if (!states.isOpen(pane)) expect(ways.slows()).toBeLessThan(0.3);
+  }
+  expect(seconds).toBeGreaterThan(1.5);
+  expect(seconds).toBeLessThan(4);
+  expect(ways.slows()).toBe(1);
+  // Those that slid by themselves stand shut once the power has gone.
+  const other = hung(1, 5, { kind: 'slide', found: true });
+  states.slides([other], false);
+  expect(states.isOpen(other)).toBe(false);
+});

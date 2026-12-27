@@ -12,16 +12,26 @@ export interface Ride {
   step(dt: number): boolean;
   /** Which floor the car is at just now, with a fraction between two. */
   at(): number;
+  /** The power is gone: it stops at the floor that is nearest. */
+  halt(): void;
   /** Whether the doors may open again. */
   done(): boolean;
 }
 
-export function createRide(from: number, to: number): Ride {
+export function createRide(from: number, meant: number): Ride {
+  let to = meant;
   const long = DOORS + Math.min(LONGEST, RIDE + EACH * Math.abs(to - from));
   let time = 0;
   let there = false;
   return {
-    to,
+    get to() {
+      return to;
+    },
+    halt() {
+      if (there) return;
+      to = Math.round(this.at());
+      time = long;
+    },
     step(dt) {
       time += dt;
       if (there || time < long) return false;

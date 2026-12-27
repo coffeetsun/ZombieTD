@@ -14,6 +14,8 @@ export interface WorldTime {
   step(dt: number): void;
   /** The save's own clock. Nothing that is only shown changes it. */
   clock(): Clock;
+  /** Another day and hour at once: for looking around by hand. */
+  set(clock: Clock): void;
   show(override: Override, atOnce?: boolean): void;
   override(): Override;
   /** The minute of the day and the sky, as they are drawn. */
@@ -50,6 +52,10 @@ export function createWorldTime(start: Clock, seed: number): WorldTime {
       left = left.map((l) => ({ ...l, share: l.share - time / TURNS })).filter((l) => l.share > 0);
     },
     clock: () => clock,
+    set(next) {
+      clock = { ...next };
+      turn(true);
+    },
     show(override, atOnce) {
       over = { ...override };
       turn(atOnce);

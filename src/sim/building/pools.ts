@@ -1,5 +1,5 @@
 import type { Steps } from '../../core/steps.ts';
-import type { FloorPlan } from './plan.ts';
+import type { FloorPlan, Room } from './plan.ts';
 import { groundOf } from './room.ts';
 
 /**
@@ -20,6 +20,7 @@ export interface Pools {
 
 /** Square metres of a room that is lit like a hall. */
 const FROM = 240;
+export const isHall = ({ core, area }: Pick<Room, 'core' | 'area'>): boolean => core === null && area > FROM;
 /** Metres along the side of a square, between two lamps, and as far as one shines. */
 export const POOL_CELL = 0.25;
 export const APART = 6.6;
@@ -28,7 +29,7 @@ const SHINES = 4.4;
 const AT_ONCE = 40_000;
 
 export function* poolsOf(plan: FloorPlan, lamps: readonly number[]): Steps<Pools | null> {
-  const halls = plan.rooms.filter((r) => r.core === null && r.area > FROM);
+  const halls = plan.rooms.filter(isHall);
   if (halls.length === 0) return null;
   let [x0, z0, x1, z1] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const { ring } of halls) for (let i = 0; i < ring.length; i += 2) [x0, z0, x1, z1] = [Math.min(x0, ring[i] as number), Math.min(z0, ring[i + 1] as number), Math.max(x1, ring[i] as number), Math.max(z1, ring[i + 1] as number)];

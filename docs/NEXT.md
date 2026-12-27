@@ -32,13 +32,14 @@
 
 - **Part 2, step 3: the outbreak and the zombies.** Branch `claude/part2-step3-outbreak`. A new game begins at eight on a working morning with everybody in the place accounted for: at home, at work, at school, in shops and streets, by the plans of its buildings. Between half past eight and half past ten some turn where the crowds are, and it goes from there building by building and street by street; after three days one in twenty (a small town) to one in four (malls) has turned, one home in five to nine holds somebody, and most others are gone. Near the player they are people of the place with their own look, clothes and wounds. They stand, wander, hear, see, follow, press and beat on doors; a door that is shut holds for a while by what it is made of. Crouching is quiet and hides behind low things. What happened in each home shows in its doors, chairs, stains and dropped things. Nobody can be hurt yet. Saves are version 10, and an older save begins its first morning again. `docs/look/outbreak.html` shows it.
 
+- **Part 2, step 2: the body, needs, time and sleep.** Branch `claude/part2-step2-body`. The person gets hungry, thirsty and tired over hours and days, eats and drinks out of the bag or straight from a cupboard, drinks and fills bottles at taps, cooks and boils at a stove, and sleeps in beds, on sofas and on the floor. A word and a small sign say what matters, and a panel says it in full. The clock stands at the upper right with a button that stops everything and four speeds; hurried time and sleep stop when something comes. Every room has its own lamps with a switch by the door; the power flickers, is cut and goes for good between day 4 and day 9, the water between day 7 and day 14, and then streets and rooms are dark, fridges are cupboards, lifts stand and panes are pushed apart by hand. Torches and batteries work and run down. Food goes off by its kind and by where it lies. Waking behind a closed door keeps that morning, and whoever dies of thirst or hunger goes back to it. Saves are version 11; an older one goes on at its hour with a person who is rested and fed. `docs/look/days.html` shows it.
+
 ## Next
 
 - **The owner starts a new game in their own neighbourhood** and says what is still wrong there: nobody here has seen it. Only new games have what step 10 changed.
 - **The owner plays part 1 as a whole on the iPad** (one list below, the most important first).
-- **The owner tries steps 1 and 3 of part 2** (their lists are below, first).
+- **The owner tries steps 1, 2 and 3 of part 2** (their lists are below, first).
 - **Portrait parts.** The second batch and the redraws are cut and on `docs/look/portraits.html`. Nine of the eleven poor parts were drawn again by `docs/portraits/again2-brief.md` and are in (folders `f-again2`, `m-again2`). The image agent could not make two show at the size of a portrait and left them: the woman's mark 07 and mouth 23, both scars on the lip. They stay in use as weak parts.
-- **Part 2, step 2: the body, needs, time and sleep.** The plan is `docs/superpowers/plans/2026-12-26-part2-step2-body.md`. It is being built (the owner queued it on 26 Dec 2026). What it finds ready is under "What step 2 finds" and "What step 3 leaves to step 2" below.
 - **Part 2, step 4: fighting and wounds.** It needs a plan and the owner's yes. What it finds ready is under "What step 4 finds".
 - **Portraits.** All raw pictures are on the branch `portraits/full` (386 by the owner's image agent). The tool in `scripts/portraits/` cuts, stacks and repaints them, living and dead; `docs/look/portraits.html` is for the owner to judge. Nothing of it is in the game yet.
 - **Part 2, survival.** The owner answered the questions (`docs/superpowers/specs/2026-12-26-part2-questions.md`); the design is `docs/superpowers/specs/2026-12-26-part2-survival-design.md` and is approved (26 Dec 2026). Its section 15 is the order of steps; each needs a plan.
@@ -86,14 +87,52 @@ One supermarket feeds one person for years while nothing spoils and nobody else 
 
 **The long walk** (`tests/walk/haul.spec.ts`) searches a house in Levittown from room to room: 31 pieces on two floors, all of them reached, and its food carried out to the street.
 
-### What step 2 finds
+### What later steps find
 
-- `FEEDS` in `src/content/things/food.ts` says how many kilocalories a food has. Tags say what is water, what opens a tin, what burns; `keeps` says how many days a thing keeps.
-- `felt` and `paceOf` in `src/sim/things/carry.ts` say what a weight does to walking and running: stamina can hang on the same numbers.
-- `HINDERED` in `src/game/things.ts` is one number by which every search takes longer: for the dark, tiredness and wounds.
-- `Moves` (`src/sim/things/moves.ts`) is the one way in which things change hands, and has no way yet of using one up: that is where eating, drinking and dressing a wound come in. The panel has its place for a button of that kind, beside 放下.
-- Beds, chairs and sofas hold nothing and a tap on them does nothing: free for sleeping and sitting.
 - `lockOf` in `src/content/loot/fills.ts` says which pieces can have a lock, for step 5.
+- `felt` and `paceOf` in `src/sim/things/carry.ts` say what a weight does to walking and running; the body's own `effectsOf` is multiplied with it in `play.ts`.
+
+## Numbers from part 2, step 2
+
+**How fast the body moves** (`node scripts/days.ts`; the table is `src/content/body.ts`): awake an hour takes 100 kcal, 100 ml and an hour of rest; asleep 70 kcal and 45 ml, and it gives 2.1 hours of rest in a good bed. 2,600 kcal, 2,100 ml and 16 hours go in at most.
+
+| Living so | The next morning | Day 3 | Day 4 | Day 8 | In the end |
+|---|---|---|---|---|---|
+| Two meals, two litres, a bed | well | well | well | well | well on day 14, the same every morning |
+| One litre a day | a little thirsty | parched, pace 0.94 | the same | the same | the same: nobody dies of it |
+| Nothing to eat | peckish | weak, pace 0.84 | the same | health 0.67, pace 0.70, no running | dies on day 12 |
+| Nothing to drink | parched, pace 0.94 | health 0.92, pace 0.66 | dies at two in the afternoon | | |
+| Never lies down | very tired, pace 0.94 | falls asleep on the spot some 42 hours after waking | | | |
+| A sofa every night | well | well | well | well | 7.7 hours of rest left on day 14, where a bed leaves 15 |
+
+A run from full breath lasts some hundred seconds of play and is back after thirty (sitting) to eighty (walking); hunger, thirst, tiredness and weight shorten it. So whoever is sent far with a run comes there later than before: twenty buildings of Shibuya took 24.3 minutes of play without breath and take some 30 with it. Spoiled food makes ill in six of ten cases, raw meat in four, bad water in four, food that is going in one of sixteen: weak for 16 to 26 hours, from one to four hours later.
+
+**When things fail**: the power on day 4 to 9, after 26 to 46 hours of flickering and short cuts of 4 to 38 minutes; the water on day 7 to 14, two to five days after the power, brown for a day before. Seed 1 (the stills and tests): power on day 5 at seven, water on day 10.
+
+**What is still good** (`node scripts/loot-sheet.ts <landmark> <kind> <how many> brief`, power gone in the middle of day 6), days for one person: food as it is, food that wants a pot, drink.
+
+| | Day 1 | Day 7 | Day 14 |
+|---|---|---|---|
+| A flat in Shibuya | 2.3, 2.5, 1.2 | 1.7, 2.2, 0.8 | 1.6, 2.2, 0.8 |
+| A house in Levittown | 3.8, 0.7, 0.9 | 3.5, 0.5, 0.7 | 3.3, 0.5, 0.6 |
+| A convenience shop in Shibuya | 111, 39, 30 | 100, 32, 25 | 99, 28, 24 |
+| An office floor in Sapporo | 5.2, 1.1, 5.8 | 4.8, 0.1, 5.6 | 4.6, 0.0, 5.5 |
+| A supermarket in Levittown | 928, 479, 536 | 783, 330, 473 | 682, 288, 358 |
+
+So a home feeds one person for four or five days and has one day of drink in it: after the water stops it is water that sends somebody out, not food. A cistern holds 6 to 9 litres, a boiler 90, both once.
+
+**What can be used** (`node scripts/uses.ts`), on average:
+
+| | Beds | Seats | Water | Stoves | Cold places |
+|---|---|---|---|---|---|
+| A flat | 1.2 | 6.2 | 3.8 | 1.0 | 1.0 |
+| A house | 2.5 | 10.6 | 3.6 | 1.2 | 1.0 |
+| A floor of a hotel | 12.8 | 189 | 33 | 1.9 | 7.4 |
+| A floor of offices | 0 | 50 | 15 | 0.5 | 4.5 |
+
+**The kept morning** is 0.8 KB beside a fresh game. Beside one with 5,000 opened containers and 2,000 piles it is 281 KB in storage and 53 KB in an exported file, as much as those are themselves (`saveSize.test.ts`).
+
+**What it costs to draw**: nothing that can be measured in the fullest street and hall with the turned (Shibuya: 106 calls and 177,672 triangles at High, 67 and 88,089 at Medium, as before). By night with a torch and no power Medium is at 96,045 triangles, 69 calls and 30 MB at most. A night of eight hours is some 8,000 stretches of the rules, 0.1 ms each here.
 
 ## What the map holds (step 10)
 
@@ -158,17 +197,17 @@ Working out three days takes 0.8 s at Marina Bay and under 0.5 s elsewhere, in s
 
 **The save** (before the review; homes that one was in add some 50 bytes each): 292 of them remembered one by one, with doors, are 19 KB (4.6 KB packed); 364 are 26 KB (5.6 KB). At most it is the 420 near and 320 further off: some 50 KB (11 KB).
 
-## What step 3 leaves to step 2
-
-Step 3 merged step 1 and joined it; step 2 was not in `main` when it ended. `Outbreak` in `src/game/outbreak.ts` is what it asks.
+## What step 3 left
 
 - **Joined with step 1**: whoever searches is heard (`'search'`, 5 m), what is carried and those who press around somebody both slow (`play.ts` multiplies them), E, B, I and Escape stand beside F and C, a tap finds a leaf, a thing or the floor, whichever is first along the line. The save is version 10: step 1's is 9 (`v8-levittown.json.gz` goes into it), this one after it (`v9-lalibela.json.gz`).
-- **For step 2, time**: no speeding up while `isHunted()`; a sleeper is woken by `wakes()`; the power that fails goes into `meanwhileOf(spread, { homes, power })` in `play.ts`, and panes that slide are then found shut when a floor is made anew.
-- **For whoever makes torches and lamps**: `light(at)` each frame for one that is lit in the dark.
+- **Step 2 joined these**: hurried time and sleep ask `isHunted()` and `wakes()`, panes that slide ask for power, and a torch or a lit window tells `light(at)`.
 - **For step 5**: `noise('force', at)` for a door or a thing that is broken open. What lies about (`src/sim/outbreak/aftermath.ts`) is scenery in a list of its own beside a floor's things: bags and cases there could be searched once containers have a name for them. Furniture that is pushed before a door can add to what it holds (`HOLDS`, `DoorStates.hit`).
 
 ## What step 4 finds
 
+- **The body is there** (`src/sim/body/body.ts`): `hurt(body, share)` lowers its health, and at none it is dead: `Living` stops everything and `dies` in `play.ts` goes back to the kept morning. `diedOf` has to learn the new reasons, with their words (`died_…` in `zh.ts`). A wound that slows adds an `Effect` in `effectsOf`; fever is another `kind` of `ill`; both go into `BodySchema` and need a save version. Blows spend `stamina`, which running does now; `STAMINA.takes` has a place for it.
+- Bandages, medicine and the like are used by `Moves.turn` and a `Doing` in `living.ts` (what takes seconds, with the ring), and their buttons go into `knowsOf` in `sayings.ts`.
+- What wakes a sleeper is `wakes()` and `wokenBy`; pain and fever could be asked there. What stops hurried time is `isHunted()`.
 - Every body near the player is one of `crowd.bodies` with a place, a heading, a state and an `origin` (the count that they are of, and the how-manieth there) that stays the same. Whoever is within `PRESS.reach` (0.85 m) of the person and `hunting` stands there and reaches; that is where a bite begins.
 - `HURTS` in `src/art/person/turned.ts` are the wounds that are drawn today. A new body costs 512 bytes, so one that is hit can have a palette of its own.
 - A body that is put down has to be remembered like a `Stray` (`src/sim/outbreak/kept.ts`), and `shifts` takes it out of the count of its street or floor. Litter that stays (`lying`) is where the dead go.
@@ -509,6 +548,20 @@ In a new game; look at `docs/look/outbreak.html` first.
 - **Search a cupboard with one of them in the next room.** Searching is heard five metres off: is that fair?
 - **Leave the game with some of them after you, and come back.** Are they where they were?
 
+### The days (part 2, step 2)
+
+A new game shows most; an old save works too. Look at `docs/look/days.html` first. **Play two whole days, about an hour and a half**, without hurrying more than you like; the rest can be tried in a few minutes each.
+
+1. **Forty minutes a day.** Does a day feel long enough, or too long? How much of it did you spend at 6×, 20× and 60×, and was there ever nothing to do? This is the one thing only an hour of play tells.
+2. **Are the needs light?** Did hunger, thirst and tiredness send you somewhere, or did they nag? Did a warning ever come too late?
+3. **The clock and its buttons**, by touch: is the button that stops everything easy to hit, and do the speeds stop at the right moment when one of the turned comes?
+4. **Tap a bed, a chair, a sink, a stove, a switch beside a door.** Does the person go there, and do the choices come up where your thumbs are? Are taps ever taken by a chair that you did not mean?
+5. **Eat and drink** out of the bag: hold or tap a thing, 吃 or 喝. Is it clear when food is going off?
+6. **Sleep** with the door shut and with it open, and once with some of them in the street. Is nine seconds of night right?
+7. **The first night without power** (it comes between day 4 and day 9; hurry there on a sofa). Is it dark enough, or too dark to play on the iPad's screen in a bright room? Is the torch good to steer with? Does the iPad stay cool?
+8. **Die of thirst once**, on purpose, without drinking for three and a half days: is it clear what happened, and how long does going back take on the iPad?
+9. **A save out and in again** after a night: does 身体 still say the moment that one can go back to?
+
 ### Things (part 2, step 1)
 
 Nothing of this has been tried in Safari or on a real iPad. Any game will do, old saves too; look at `docs/look/things.html` first.
@@ -542,6 +595,9 @@ None of this can be tried in Safari from the cloud. **Start a new game for it** 
 
 ## To know
 
+- **What looks weakest in part 2, step 2, in order.** Somebody who sits is the drawing of one who crouches, half sunk into the sofa, and one who sleeps has their eyes open: there are no drawings for either. A lamp that the player switched lights the room and draws the turned, but its window is not lit when one looks at the house from the street: the city's panes follow their own rule. Light goes through walls a little: a torch lights the next room to a third. Rooms by day without power are as light as with it wherever they have a window. A stove in a kitchen always has a pan and a pot of its own, and a gas stove never runs out; only the small stove needs a pot and gas. Rice, pasta and flour all become one of two things that were there already (a box of rice, a box of leftovers). What is eaten or drunk does not show in the hands. Taps in parks are not used; ponds, rivers and fountains are.
+- The body of the person knows no weather: neither cold nor wet.
+- Which day the power and the water fail follows from the seed, so one who dies and goes back finds the same days.
 - **What looks weakest in part 2, step 3, in order.** The living are counted and not drawn, as planned, so the first morning is a quiet street and then one with the turned in it: nobody is seen to run. Without sound (step 6) one learns of a crowd behind a wall only by looking. Those that beat on a door stand and reach at it while its leaf shakes with each blow; no hand is seen to hit it, and a door does not show how much it has taken. A crowd is made of some thirty figures at High and eighteen at Low, so two in it may share hair and the cut of their clothes in other colours. They climb stairs one behind the other, so a stair holds a crowd up for longer than it would in life. Glass that gives does so without splinters.
 - The outbreak is the same for one seed and hour however it was got there, and takes no notice of what the player does; what the player changed is held beside it.
 - **An older save begins the first morning again** (day 1, eight o'clock) with everything else as it was. Doors that were passed are as the story of the building says.
@@ -568,7 +624,7 @@ None of this can be tried in Safari from the cloud. **Start a new game for it** 
 - The map's finer words (law firm, preschool) are not in a place file, so which firm or school a building has comes from its size, its shops and the seed.
 - **What looks weakest in shops, hospitals and stations, in order.** Very large hospitals have meeting rooms far from any window, one beside the other. Where a stair stands in the middle of a small floor the shop goes around it and is crooked. In some narrow blocks the stairs are reached only through a shop (95 of 277 in Shibuya), because there is one door. One place to eat in sixteen, of an awkward shape, has no kitchen behind its counter. Large halls are only lit evenly.
 - **What looks weakest in homes:** Some large rooms in very large houses are half empty. Curtains hang on one side where the wall is short. `docs/look/homes.html` was made before inner doors had leaves.
-- Nothing can be opened, taken or used yet, and nobody is there. The cells of a police station stand open; they are furniture, so that one sees through the bars.
+- The cells of a police station stand open; they are furniture, so that one sees through the bars.
 - The things in a room that `holds` something say what (`goods`): medicine in pharmacies, clinics and hospitals, weapons in the armoury, food, tools, clothes.
 - The lens is 40 degrees (`LENS` in `src/render/stage.ts`), so that the person, who is drawn leaning back to face the camera, fills a sixth of the screen's height at the default view.
 - A new version of the app waits until the game is fully closed and opened again.
@@ -578,6 +634,7 @@ None of this can be tried in Safari from the cloud. **Start a new game for it** 
 
 ## Known and left for later
 
+- **From part 2, step 2.** The torch is drawn without shadows. Lamps of cars that were left on go out with the power of the town. A pile of food takes the mean age of what is put on it when the two are within six hours. A morning on which somebody is close to death of thirst or hunger is not kept, and the last good one stays: they are told so. While somebody sleeps or hurries, play that lasts longer than a slow device can work out in 9 ms a frame only goes by more slowly. A floor of a house further up than the first cannot see whether the door to the street is shut, and counts its stair as open. On a machine that is busy for more than four seconds the first write of a new game can be told as failed (进度没有保存成功); the next one keeps it.
 - **From part 2, step 3.** Past 320 remembered ones the oldest are back where they came from. Three pictures of things have had the same name twice since part 1 (`switches`, `rungs`, `bread-top`): the later one is drawn for both; a test holds that there are no more. A crowd drawn to a noise far off sets out up to 0.6 s late, while its way is worked out; while somebody runs from others at the same time their way comes first, and two in five of the crowd wait longer. Doors to the street of a building nobody is near are beaten and do not give.
   - Those who chase stop once one is two floors away, because only the floor one is on and those beside it are there.
   - A door that moves in the very largest malls (30,000 m²) costs one frame some 20 ms more, because its whole floor is looked at again (`shutOn`, `cover.ts`).

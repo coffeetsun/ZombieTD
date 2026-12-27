@@ -6,7 +6,11 @@ import type { LeafLine } from '../../sim/building/pickInside.ts';
 import { contains } from '../../core/poly.ts';
 import { type City, geometryOf, warmUp } from '../city/build.ts';
 import type { Placed } from '../../sim/building/furnish.ts';
-import type { Pools } from '../../sim/building/pools.ts';
+import { isHall, type Pools } from '../../sim/building/pools.ts';
+import type { Room } from '../../sim/building/plan.ts';
+import { type Burning, lightOf, roomIn, type RoomMap } from '../../sim/building/roomLight.ts';
+import { windowsOf } from '../../sim/building/windows.ts';
+import type { Frame } from '../../sim/building/frame.ts';
 import { PANE_SIZE, type Sunspots } from '../../sim/building/sunspots.ts';
 import { beamMaterial, buildingMaterial, footMaterial, furnitureMaterial, type Inner, lampMaterial, roomMaterial } from '../city/material.ts';
 import type { Quality } from '../quality.ts';
@@ -34,7 +38,12 @@ export interface FloorToDraw {
   pools: Pools | null;
   /** The floor behind its windows, for the sun. */
   sunspots: Sunspots | null;
+  /** Which room each spot of it is in, for its light. */
+  rooms: RoomMap | null;
+  frame: Frame;
 }
+/** Everything runs, and nobody has touched a switch. */
+const PLAIN_LIGHT: Burning = { power: true, lit: 0, night: 0 };
 
 /** Where the person is, and which floor of which building is looked at. Null outside. */
 export interface Looking {
@@ -65,6 +74,16 @@ function poolTexture(pools: Pools | null): Pick<Inner, 'pools' | 'box'> {
   const texture = new THREE.DataTexture(data ?? new Uint8Array(2), wide || 1, high || 1, THREE.RGFormat, THREE.UnsignedByteType);
   [texture.magFilter, texture.minFilter, texture.unpackAlignment, texture.needsUpdate] = [THREE.LinearFilter, THREE.LinearFilter, 1, true];
   return { pools: texture, box: new THREE.Vector4(x0, z0, wide, high) };
+}
+
+/** Which room each square is of, and what light each room has: of a floor without a map it is what the city says. */
+function roomTextures(rooms: RoomMap | null, count: number): Pick<Inner, 'map' | 'mapBox' | 'lights' | 'torchRoom'> {
+  const { x0, z0, cell, wide, high, data } = rooms ?? { x0: 0, z0: 0, cell: 0, wide: 1, high: 1, data: new Uint8Array(2) };
+  const map = new THREE.DataTexture(data, wide, high, THREE.RGFormat, THREE.UnsignedByteType);
+  const rows = Math.ceil(Math.max(1, count) / ACROSS);
+  const lights = new THREE.DataTexture(new Uint8Array(ACROSS * rows * 2).fill(255), ACROSS, rows, THREE.RGFormat, THREE.UnsignedByteType);
+  for (const t of [map, lights]) [t.unpackAlignment, t.needsUpdate] = [1, true];
+  return { map, mapBox: new THREE.Vector4(x0, z0, cell, 0), lights, torchRoom: { value: -2 } };
 }
 
 /** The floor behind the windows, a hair over it. */
@@ -128,7 +147,7 @@ class FloorView {
     this.texture.needsUpdate = true;
     const { light, radius } = city;
     this.stairTexture.needsUpdate = true;
-    this.told = { levels: this.texture, ...poolTexture(data.pools) };
+    this.told = { levels: this.texture, ...poolTexture(data.pools), ...roomTextures(data.rooms, mesh.plan.rooms.length) };
     const plain = roomMaterial(radius, light, this.told);
     const steps = roomMaterial(radius, light, { ...this.told, levels: this.stairTexture }, 'stairs');
     const outer = roomMaterial(radius, light, this.told, 'leaves');
@@ -161,7 +180,7 @@ class FloorView {
     if (this.signs) this.group.add(this.signs.mesh);
     this.inner = mesh.inner.length > 0 ? new InnerLeaves(mesh.inner, things) : null;
     if (this.inner) this.group.add(this.inner.mesh);
-    const materials = { things, shade: footMaterial(), glow: lampMaterial(light) };
+    const materials = { things, shade: footMaterial(), glow: lampMaterial(light, this.told) };
     Object.assign(materials.shade, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
     this.materials.push(materials.shade, materials.glow);
     this.light = light;
@@ -174,6 +193,25 @@ class FloorView {
     this.group.add(this.furniture.group);
     this.left = data.left && data.left.length > 0 ? add(lyingGeometry(data.left, this.laid.things), things) : null;
     this.takeIn();
+  }
+
+  /** What was last written of the light of its rooms. */
+  private burnt = '';
+  /** Writes the light of the rooms when anything about it is another than before. */
+  private burn(burning: Burning, at: Looking): void {
+    const { plan } = this.data.mesh;
+    const seen = at.inside?.building === this.data.building && at.inside.floor === this.data.floor;
+    this.told.torchRoom.value = seen && this.data.rooms ? (roomIn(this.data.rooms, at.x, at.z) ?? -2) : -2;
+    const name = `${burning.power} ${burning.lit.toFixed(2)} ${burning.night < 0.5} ${burning.switched ? JSON.stringify(burning.switched) : ''}`;
+    if (name === this.burnt) return;
+    this.burnt = name;
+    const data = this.told.lights.image.data as Uint8Array;
+    lightOf(plan, this.data.lamps, windowsOf(this.data.frame, plan), burning).forEach(({ on, day }, i) => {
+      // Between the two: off, and no hall.
+      data[i * 2] = on ? 255 : isHall(plan.rooms[i] as Room) ? 0 : 60;
+      data[i * 2 + 1] = Math.round(day * 255);
+    });
+    this.told.lights.needsUpdate = true;
   }
 
   /** Lays out what came to the floor since the last frame. */
@@ -214,7 +252,7 @@ class FloorView {
     return this.data.mesh.plan.rooms.find((r) => contains([r.ring, ...r.holes], x, z))?.id ?? null;
   }
 
-  update(camera: THREE.Vector3, at: Looking, cityTop: number, dt: number, lifts: Lifts, quality: Quality, night: number, stand: Stand): void {
+  update(camera: THREE.Vector3, at: Looking, cityTop: number, dt: number, lifts: Lifts, quality: Quality, night: number, stand: Stand, burning: Burning): void {
     const { building, floor } = this.data;
     const here = at.inside?.building === building;
     const seen = here && at.inside?.floor === floor;
@@ -223,6 +261,7 @@ class FloorView {
     // What is below the street is seen by nobody who is not in the building.
     this.group.visible = seen || below || (!here && floor >= 0);
     if (!this.group.visible) return;
+    this.burn(burning, at);
     if (this.shell) this.shell.visible = seen;
     if (this.stairs) this.stairs.visible = seen || below;
     const changed = seen ? this.levels.update(this.toCut(camera, at), dt) : this.levels.flatten(here ? WHOLE : cityTop);
@@ -286,7 +325,7 @@ class FloorView {
     this.furniture.dispose();
     for (const m of this.materials) m.dispose();
     this.texture.dispose();
-    this.told.pools.dispose();
+    for (const t of [this.told.pools, this.told.map, this.told.lights]) t.dispose();
   }
 }
 
@@ -307,15 +346,15 @@ export class InsideView {
     // These stay for as long as the city does, or each shader would go with the last floor that wore it.
     const none = new THREE.DataTexture(new Float32Array(ACROSS).fill(WHOLE), ACROSS, 1, THREE.RedFormat, THREE.FloatType);
     none.needsUpdate = true;
-    const told: Inner = { levels: none, ...poolTexture(null) };
-    this.kept = [none, told.pools];
+    const told: Inner = { levels: none, ...poolTexture(null), ...roomTextures(null, 1) };
+    this.kept = [none, told.pools, told.map, told.lights];
     for (const what of ['rooms', 'stairs', 'leaves'] as const) {
       const mesh = warmUp(roomMaterial(city.radius, city.light, told, what));
       mesh.receiveShadow = false;
       this.kept.push(mesh.geometry, mesh.material as THREE.Material);
       this.group.add(mesh);
     }
-    for (const material of [furnitureMaterial(city.radius, city.light, told), lampMaterial(city.light)]) {
+    for (const material of [furnitureMaterial(city.radius, city.light, told), lampMaterial(city.light, told)]) {
       const mesh = warmUp(material);
       mesh.receiveShadow = false;
       this.kept.push(mesh.geometry, material);
@@ -323,8 +362,8 @@ export class InsideView {
     }
   }
 
-  /** One frame: `floors` are all that there are, and `standOf` says how the doors of one stand. */
-  update<F extends FloorToDraw>(floors: readonly F[], camera: THREE.Vector3, at: Looking, dt: number, lifts: Lifts = STILL, standOf: (floor: F) => Stand = () => NOBODY_ASKS): void {
+  /** One frame: `floors` are all that there are, `standOf` says how the doors of one stand, and `burningOf` what its lamps burn by. */
+  update<F extends FloorToDraw>(floors: readonly F[], camera: THREE.Vector3, at: Looking, dt: number, lifts: Lifts = STILL, standOf: (floor: F) => Stand = () => NOBODY_ASKS, burningOf: (floor: F) => Burning = () => PLAIN_LIGHT): void {
     const there = new Set<FloorToDraw>(floors);
     for (const [data, view] of this.views) {
       if (there.has(data)) continue;
@@ -339,7 +378,7 @@ export class InsideView {
       this.group.add(view.group);
     }
     this.enter(floors, at);
-    for (const data of floors) this.views.get(data)?.update(camera, at, this.city.topOf(data.building), dt, lifts, this.city.level(), this.city.night(), standOf(data));
+    for (const data of floors) this.views.get(data)?.update(camera, at, this.city.topOf(data.building), dt, lifts, this.city.level(), this.city.night(), standOf(data), burningOf(data));
   }
 
   /** Tells the city what it need not draw, only when that changed. */

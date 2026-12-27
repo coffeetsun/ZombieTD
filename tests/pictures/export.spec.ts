@@ -146,6 +146,8 @@ test('where there is a sheet to share with, the file goes there, and closing it 
 });
 
 test('after two hours of play the game says once that the save is in no file, and can make one there', async ({ page }) => {
+  // It opens the game three times, each of which takes most of half a minute on a slow machine.
+  test.setTimeout(150_000);
   await upstairs(page);
   await played(page, 7198, 0);
   await tap(page, S.continue);

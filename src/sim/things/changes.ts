@@ -7,6 +7,10 @@ export const StackSchema: z.ZodType<Stack> = z.object({
   id: z.custom<ThingId>((v) => typeof v === 'string' && isThing(v)),
   n: z.number().int().min(1),
   v: z.number().int().min(0).optional(),
+  b: z.number().int().optional(),
+  q: z.number().int().min(0).max(1000).optional(),
+  c: z.literal(1).optional(),
+  w: z.literal(1).optional(),
   get in() {
     return z.array(StackSchema).optional();
   },
@@ -15,7 +19,7 @@ export const StackSchema: z.ZodType<Stack> = z.object({
 const Counts = z.record(z.string(), z.number().int());
 /**
  * What is different in a container that was opened from what its rule gives: 0 for nothing, 1 when it was emptied, else what was
- * taken and added (`d`) or all that is in it (`all`), whichever is less to write, and the bags that have something in them (`bags`).
+ * taken and added (`d`) or all that is in it (`all`), whichever is less to write, and whatever is not as it comes from the rule (`bags`): bags with things in them, food that was elsewhere, open jars.
  */
 export const ChangeSchema = z.union([z.literal(0), z.literal(1), z.object({ d: Counts.optional(), all: Counts.optional(), bags: z.array(StackSchema).optional() }).strict()]);
 export type Change = z.infer<typeof ChangeSchema>;

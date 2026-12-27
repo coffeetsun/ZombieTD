@@ -4,7 +4,7 @@ import { BOTTOMS, CARRIED, MARKS, SHOES, TOPS } from '../../content/looks.ts';
 import { type Bag, isThing, type Slot, THING_IDS, type ThingId, THINGS } from '../../content/things.ts';
 import type { Look } from '../person/look.ts';
 import { StackSchema } from './changes.ts';
-import { added, bulkOf, bulkOfAll, cut, cutOf, type Stack, weightOf, weightOfAll, without } from './stack.ts';
+import { added, bulkOf, bulkOfAll, cut, cutOf, type Stack, swapped, weightOf, weightOfAll, without } from './stack.ts';
 
 /**
  * What somebody has with them. Clothes they wear are not here but in their look, which stays the one description of
@@ -116,6 +116,13 @@ export function takeOut(c: Carry, hold: Hold, at: number, n: number): { carry: C
   const s = list[at];
   if (!s || n < 1) return { carry: c, out: null };
   return { carry: withList(c, hold, without(list, at, n)), out: { ...s, n: Math.min(n, s.n) } };
+}
+
+/** Makes something else of all that lies at a place of a hold, on the same spot. Null when it does not fit there, or belongs on another pile. */
+export function swap(c: Carry, look: Look, hold: Hold, at: number, s: Stack): Carry | null {
+  const list = swapped(listIn(c, hold), at, s);
+  const without = takeOut(c, hold, at, Infinity).carry;
+  return list && canTake(without, look, hold, s) >= s.n ? withList(c, hold, list) : null;
 }
 
 /** Puts a bag on, where such a one is carried. What was there comes off with all that is in it. */

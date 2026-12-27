@@ -35,6 +35,8 @@ for (const name of [...LANDMARKS, 'lalibela', 'toa-payoh', 'jurong-east'] as rea
               return s ? at?.inside?.building === b && at.inside.floor === s.floor && !at.inside.stair && Math.hypot(at.x - s.x, at.z - s.z) < 1 : !at?.inside && Math.hypot((at?.x ?? 1e9) - out.x, (at?.z ?? 1e9) - out.z) < 1.5;
             };
             while (time < most && !there() && still < stuck) {
+              // They run for an hour without a meal or a rest. Here it is about the ways: `days.spec.ts` is about needs.
+              debug.setBody({ food: 2600, water: 2100, rest: 16, stamina: 1, winded: false, health: 1 });
               const on = debug.walkOn(step);
               [time, sum, slowest, stood] = [time + step, sum + on.mean * step, Math.max(slowest, on.worst), stood + on.stood];
               still = on.stood > step * 0.95 ? still + step : 0;

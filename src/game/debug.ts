@@ -4,6 +4,7 @@ import type { State } from '../sim/zombie/body.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import type { Path } from '../sim/city/path.ts';
 import type { Stage } from '../render/stage.ts';
+import type { Body } from '../sim/body/body.ts';
 import type { Look } from '../sim/person/look.ts';
 import type { Carry } from '../sim/things/carry.ts';
 import type { Pile } from '../sim/things/stuff.ts';
@@ -67,6 +68,18 @@ export interface Debug {
   take(goods: readonly string[]): { taken: number; left: number };
   /** Puts everything they carry down before them, but not what they wear. How many things that is. */
   unload(): number;
+  /** The days: the body, the minute from the first midnight, power and taps, and what they are at. Null outside a game with a place. */
+  days(): { body: Body; minute: number; power: boolean; tap: string; rate: number; paused: boolean; sleeping: boolean; posture: string | null; using: string | null; doing: string | null; torch: boolean; closed: boolean | null } | null;
+  setBody(change: Partial<Body>): void;
+  /** Falls asleep where they lie, and hurries time so many times. */
+  sleep(nap?: boolean): void;
+  hurry(rate: number): void;
+  /** Eats or drinks one helping of what they carry, or with nothing named drinks from what they stand at. False when that cannot be. */
+  eat(id?: string): boolean;
+  /** So many hours later at once. */
+  later(hours: number): void;
+  /** Goes to the nearest thing on the floor that can be used that way, and uses it. False when there is none. */
+  use(does: 'sleep' | 'sit' | 'water' | 'cook'): boolean;
   /** Plays so many seconds at once with nobody steering, and draws the last of them. */
   play(seconds: number): void;
   /** The same as it is played: insides are made a little in each frame, and whoever waits for them stands. How long the frames took to work out, in milliseconds, with nothing painted, and for how many seconds they stood though they had somewhere to go. */

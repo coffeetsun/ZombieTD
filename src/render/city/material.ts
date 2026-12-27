@@ -26,9 +26,18 @@ export interface Light {
   /** The way to the sun, and how strongly it shines through windows onto floors: nothing at night and under cloud. */
   uToSun: { value: THREE.Vector3 };
   uBeam: { value: THREE.Color };
+  /** From 0 to 1: how much of what runs on the mains shines. */
+  uPower: { value: number };
+  /** The three lights that a room is mixed from: by day, by its lamps at night, and by night without any. */
+  uDay: { value: THREE.Color };
+  uLamps: { value: THREE.Color };
+  uDark: { value: THREE.Color };
+  /** The lamp that the person carries: where it is, and how bright, 0 for none. Then which way it shines, how far, and whether it shines ahead (1) or all around (0). */
+  uTorch: { value: THREE.Vector4 };
+  uTorchTo: { value: THREE.Vector4 };
 }
 
-export const createLight = (): Light => ({ uLit: { value: 0 }, uShut: { value: 0 }, uNight: { value: 0 }, uWet: { value: 0 }, uTime: { value: 0 }, uIndoor: { value: new THREE.Color(1, 1, 1) }, uToSun: { value: new THREE.Vector3(0, 1, 0) }, uBeam: { value: new THREE.Color(0, 0, 0) } });
+export const createLight = (): Light => ({ uLit: { value: 0 }, uShut: { value: 0 }, uNight: { value: 0 }, uWet: { value: 0 }, uTime: { value: 0 }, uIndoor: { value: new THREE.Color(1, 1, 1) }, uToSun: { value: new THREE.Vector3(0, 1, 0) }, uBeam: { value: new THREE.Color(0, 0, 0) }, uPower: { value: 1 }, uDay: { value: new THREE.Color(1, 1, 1) }, uLamps: { value: new THREE.Color(0.5, 0.42, 0.33) }, uDark: { value: new THREE.Color(0.2, 0.2, 0.25) }, uTorch: { value: new THREE.Vector4() }, uTorchTo: { value: new THREE.Vector4(0, 1, 10, 1) } });
 
 /** The doors of so many buildings at once can open. Their leaves are drawn apart then. */
 export const OPEN = 8;
@@ -49,6 +58,21 @@ export const TEXEL = `
     h = (h ^ (h >> 13)) * 1274126177u;
     h ^= h >> 16;
     return float(h & 0xffffu) / 65536.0;
+  }`;
+
+/** The light of the lamp that somebody carries, in steps and whole texels: a cone ahead with a little around their feet, or a ring. */
+const TORCH = `
+  uniform vec4 uTorch;
+  uniform vec4 uTorchTo;
+  vec3 torchAt(vec3 at) {
+    vec3 to = floor(at * 16.0 + 0.5) / 16.0 - uTorch.xyz;
+    float far = length(to);
+    float around = max(0.0, 1.0 - far / 3.2) * 0.55;
+    float reach = max(0.0, 1.0 - far / uTorchTo.z);
+    float way = far < 0.01 ? 0.0 : dot(to.xz, uTorchTo.xy) / max(0.01, length(to.xz));
+    float ahead = uTorchTo.w > 0.5 ? smoothstep(0.72, 0.95, way) * (0.35 + 0.65 * reach) * step(0.001, reach) : reach;
+    float level = floor(max(around, ahead * sqrt(reach)) * 9.0 + 0.5) / 9.0;
+    return vec3(1.0, 0.95, 0.82) * level * uTorch.w;
   }`;
 
 /**
@@ -109,7 +133,9 @@ export function cityMaterial(radius: number, light: Light, name: string, pick: s
         uniform float uNight;
         uniform float uWet;
         uniform float uTime;
+        uniform float uPower;
         ${TEXEL}
+        ${TORCH}
         //more`,
       )
       .replace(
@@ -117,6 +143,7 @@ export function cityMaterial(radius: number, light: Light, name: string, pick: s
         `vec4 surface = vec4(1.0);
         vec3 shine = vec3(0.0);
         ${pick}
+        if (uTorch.w > 0.0) shine += surface.rgb * vTint * torchAt(vAt);
         diffuseColor.rgb = surface.rgb * vTint;`,
       )
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += shine;')
@@ -139,7 +166,7 @@ export const PLAIN = `
   {
     vec2 at = vUvs * 96.0;
     surface = texelOf(at, dFdx(at), dFdy(at), float(vTiles.x));
-    shine += surface.rgb * max(surface.a * 2.0 - 1.0, 0.0) * uNight * 1.6;
+    shine += surface.rgb * max(surface.a * 2.0 - 1.0, 0.0) * uNight * uPower * 1.6;
   }`;
 
 const FIRST_FRONT = tileIndex(`${FRONTS[0]}-open`);
@@ -175,7 +202,7 @@ const LAMP_BEHIND = `bool shop = layer >= ${FIRST_FRONT} && layer <= ${LAST_FRON
     float kind = luck(ivec3(own + 13, bay, storey));
     vec3 lamp = shop ? vec3(1.0, 0.8, 0.52) : kind < 0.55 ? vec3(1.0, 0.62, 0.28) : kind < 0.85 ? vec3(1.0, 0.82, 0.5) : vec3(0.62, 0.78, 1.0);
     float bright = dot(surface.rgb, vec3(0.3, 0.59, 0.11));
-    float open = min(surface.a * 2.0, 1.0) * step(surface.a, 0.6);
+    float open = min(surface.a * 2.0, 1.0) * step(surface.a, 0.6) * uPower;
     shine += lamp * (surface.rgb * 1.3 + bright * 0.9 + 0.2) * open * mix(0.12, 0.95, uNight);
   }`;
 
@@ -238,7 +265,7 @@ const WALL = `
         shine = vec3(0.0);
       }
     }
-    shine += surface.rgb * max(surface.a * 2.0 - 1.0, 0.0) * uNight * 1.6;
+    shine += surface.rgb * max(surface.a * 2.0 - 1.0, 0.0) * uNight * uPower * 1.6;
     // Dirt from the street, and the shade where a wall meets the ground.
     surface.rgb *= mix(0.72, 1.0, smoothstep(0.0, 0.9, floor(vAt.y * 16.0) / 16.0));
     if (vAt.y > vLevel - 0.09) surface.rgb = vec3(0.012, 0.01, 0.014);
@@ -492,9 +519,9 @@ const THING = `
     } else {
       float own = smoothstep(0.02, 0.2, surface.a);
       vPaintNow = mix(vPaintNow, vec3(1.0), own);
-      shine += surface.rgb * max(surface.a * 2.0 - 1.0, 0.0) * uNight * 1.5;
+      shine += surface.rgb * max(surface.a * 2.0 - 1.0, 0.0) * uNight * uPower * 1.5;
       // The lamps of a car that somebody left on.
-      shine += surface.rgb * vLamps * smoothstep(0.27, 0.32, surface.a) * uNight * 2.2;
+      shine += surface.rgb * vLamps * smoothstep(0.27, 0.32, surface.a) * uNight * uPower * 2.2;
     }
     if (vMore.x == 1) surface.rgb *= vPaintNow;
   }`;
@@ -529,7 +556,7 @@ export function propMaterial(radius: number, light: Light, levels: THREE.DataTex
 /** The light of a street lamp on the ground: rings of warm light, seen only at night. */
 export function poolMaterial(light: Light): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms: { uNight: light.uNight },
+    uniforms: { uNight: light.uNight, uPower: light.uPower },
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
@@ -544,6 +571,7 @@ export function poolMaterial(light: Light): THREE.ShaderMaterial {
       }`,
     fragmentShader: `
       uniform float uNight;
+      uniform float uPower;
       varying vec2 vOff;
       varying float vAway;
       void main() {
@@ -552,7 +580,7 @@ export function poolMaterial(light: Light): THREE.ShaderMaterial {
         // Steps, with a checked edge between one and the next.
         float checked = mod(floor(vOff.x * 104.0) + floor(vOff.y * 104.0), 2.0) * 0.5;
         float level = max(0.0, floor((1.0 - off) * 7.0 + checked) / 7.0);
-        gl_FragColor = vec4(vec3(1.0, 0.66, 0.34) * level * level * 0.42 * uNight * (1.0 - smoothstep(140.0, 420.0, vAway)), 1.0);
+        gl_FragColor = vec4(vec3(1.0, 0.66, 0.34) * level * level * 0.42 * uNight * uPower * (1.0 - smoothstep(140.0, 420.0, vAway)), 1.0);
       }`,
   });
 }
@@ -561,7 +589,7 @@ export function poolMaterial(light: Light): THREE.ShaderMaterial {
 export function signMaterial(radius: number, light: Light, levels: THREE.DataTexture, names: THREE.Texture): THREE.MeshLambertMaterial {
   const pick = `
   surface = vec4(texture(uNames, vUvs).rgb, 0.0);
-  shine += surface.rgb * uNight * 0.85;`;
+  shine += surface.rgb * uNight * uPower * 0.85;`;
   const material = cityMaterial(radius, light, 'signs', pick, (shader) => {
     Object.assign(shader.uniforms, { uLevels: { value: levels }, uNames: { value: names } });
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float building;\nuniform highp sampler2D uLevels;').replace(
@@ -579,16 +607,17 @@ export function signMaterial(radius: number, light: Light, levels: THREE.DataTex
 /** Light that falls out of the fronts of shops onto the ground, by night. */
 export function spillMaterial(light: Light): THREE.ShaderMaterial {
   const material = footMaterial();
-  material.uniforms = { uNight: light.uNight, uLit: light.uLit };
+  material.uniforms = { uNight: light.uNight, uLit: light.uLit, uPower: light.uPower };
   material.blending = THREE.AdditiveBlending;
   material.fragmentShader = `
     uniform float uNight;
     uniform float uLit;
+    uniform float uPower;
     varying float vDark;
     varying float vAway;
     void main() {
       float level = floor(vDark * 7.0 + 0.5) / 7.0;
-      gl_FragColor = vec4(vec3(1.0, 0.7, 0.4) * level * level * 0.2 * uNight * min(1.0, uLit * 1.8) * (1.0 - smoothstep(100.0, 260.0, vAway)), 1.0);
+      gl_FragColor = vec4(vec3(1.0, 0.7, 0.4) * level * level * 0.2 * uNight * uPower * min(1.0, uLit * 1.8) * (1.0 - smoothstep(100.0, 260.0, vAway)), 1.0);
     }`;
   return material;
 }
@@ -599,6 +628,13 @@ export interface Inner {
   pools: THREE.DataTexture;
   /** The corner of `pools` in metres, and how many squares it has. */
   box: THREE.Vector4;
+  /** Which room each square is of, its corner in metres and the side of a square: 0 where nobody knows. */
+  map: THREE.DataTexture;
+  mapBox: THREE.Vector4;
+  /** For each room whether its lamps burn, and how much of the day comes in. */
+  lights: THREE.DataTexture;
+  /** The room that the person stands in with their own lamp, or -2 for none on this floor. */
+  torchRoom: { value: number };
 }
 
 /**
@@ -609,16 +645,53 @@ const POOLS = `
   uniform mediump sampler2D uPools;
   uniform vec4 uPoolBox;
   uniform vec3 uIndoor;
-  float poolAt(vec2 at) {
+  uniform sampler2D uRoomMap;
+  uniform vec4 uMapBox;
+  uniform sampler2D uRoomLights;
+  uniform vec3 uDay;
+  uniform vec3 uLamps;
+  uniform vec3 uDark;
+  uniform int uTorchRoom;
+  int roomIn(vec2 at) {
+    ivec2 to = ivec2(floor((at - uMapBox.xy) / uMapBox.z));
+    ivec2 size = textureSize(uRoomMap, 0);
+    if (to.x < 0 || to.y < 0 || to.x >= size.x || to.y >= size.y) return -1;
+    vec2 two = texelFetch(uRoomMap, to, 0).rg * 255.0;
+    return int(two.x + two.y * 256.0 + 0.5) - 1;
+  }
+  int roomOf(vec3 at) {
+    if (uMapBox.z <= 0.0) return -1;
+    // A wall belongs to the room that one sees it from, and at the edge of the floor to the one behind it.
+    vec3 way = normalize(cross(dFdx(at), dFdy(at)));
+    if (dot(way, cameraPosition - at) < 0.0) way = -way;
+    vec2 off = length(way.xz) > 0.3 ? way.xz * uMapBox.z * 0.85 : vec2(0.0);
+    int room = roomIn(at.xz + off);
+    if (room < 0) room = roomIn(at.xz - off * 1.4);
+    for (int i = 0; i < 4 && room < 0; i++) room = roomIn(at.xz + vec2(float(i & 1) * 2.0 - 1.0, float(i >> 1) * 2.0 - 1.0) * uMapBox.z);
+    return room;
+  }
+  // The light in a room, and whether its lamps burn.
+  vec3 roomLight(int room, out float on) {
+    on = 1.0;
+    if (room < 0) return uIndoor;
+    vec2 own = texelFetch(uRoomLights, ivec2(room % 128, room / 128), 0).rg;
+    on = step(0.5, own.r);
+    return mix(uDay * max(on, mix(0.16, 1.0, own.g)), mix(uDark, uLamps, on), max(uNight, (1.0 - own.g) * (1.0 - on) * 0.4));
+  }
+  vec3 torchIn(int room, vec3 at) {
+    return uTorch.w <= 0.0 ? vec3(0.0) : torchAt(at) * (room == uTorchRoom || room < 0 ? 1.0 : 0.3);
+  }
+  // Walls of a room beside a hall touch its squares: they are lit by their own room when its lamps are off.
+  float poolAt(vec2 at, int room, float on) {
     vec2 to = (at - uPoolBox.xy) / ${POOL_CELL.toFixed(2)};
     if (to.x < 0.0 || to.y < 0.0 || to.x >= uPoolBox.z || to.y >= uPoolBox.w) return 1.0;
     float lamp = texelFetch(uPools, ivec2(to), 0).g * 255.0;
     if (lamp < 0.5) return 1.0;
+    if (room >= 0 && on < 0.5 && texelFetch(uRoomLights, ivec2(room % 128, room / 128), 0).r > 0.1) return 1.0;
     float near = floor(texture(uPools, (floor(at * 16.0) / 16.0 - uPoolBox.xy) / ${POOL_CELL.toFixed(2)} / uPoolBox.zw).r * 6.0 + 0.5) / 6.0;
-    float on = max(1.0 - uNight, step((lamp - 1.0) / 254.0, uLit));
     return mix(0.64, mix(0.74, 1.14, near), on) + near * on * uNight * 0.45;
   }`;
-const poolUniforms = ({ pools, box }: Inner): Record<string, { value: unknown }> => ({ uPools: { value: pools }, uPoolBox: { value: box } });
+const poolUniforms = ({ pools, box, map, mapBox, lights, torchRoom }: Inner): Record<string, { value: unknown }> => ({ uPools: { value: pools }, uPoolBox: { value: box }, uRoomMap: { value: map }, uMapBox: { value: mapBox }, uRoomLights: { value: lights }, uTorchRoom: torchRoom });
 
 /**
  * Rooms, stairs and doors inside. Walls are measured from the foot of their storey, like those outside, and are cut one
@@ -657,7 +730,10 @@ const ROOM = `
     //stairs
     vec3 way = abs(normalize(cross(dFdx(vAt), dFdy(vAt))));
     float side = way.y > 0.6 ? 1.0 : mix(0.8, 0.9, way.x * way.x);
-    shine += surface.rgb * uIndoor * side * poolAt(vAt.xz) + surface.rgb * max(surface.a * 2.0 - 1.0, 0.0) * 0.6;
+    int room = roomOf(vAt);
+    float on;
+    vec3 light = roomLight(room, on);
+    shine += surface.rgb * (light * side * poolAt(vAt.xz, room, on) + torchIn(room, vAt)) + surface.rgb * max(surface.a * 2.0 - 1.0, 0.0) * 0.6 * uPower;
     if (vMore.z == ${SURFACE.wall} && vAt.y > vLevel - 0.09) shine = vec3(0.012, 0.01, 0.014);
     surface = vec4(0.0);
   }`;
@@ -673,9 +749,9 @@ export function roomMaterial(radius: number, light: Light, inner: Inner, what: '
     int bay = int(vFacts.w + 0.5);
     int storey = 0;
     ${LAMP_BEHIND}
-    shine += surface.rgb * max(surface.a * 2.0 - 1.0, 0.0) * uNight * 1.6;
+    shine += surface.rgb * max(surface.a * 2.0 - 1.0, 0.0) * uNight * uPower * 1.6;
     surface.rgb *= mix(0.72, 1.0, smoothstep(0.0, 0.9, floor(vAt.y * 16.0) / 16.0));`;
-  const pick = what === 'stairs' ? ROOM.replace('//stairs', 'if (vAt.y > vLevel) discard;') : outside ? ROOM.replace(/shine \+= surface\.rgb \* uIndoor.*;/, lit).replace('surface = vec4(0.0);', '') : ROOM;
+  const pick = what === 'stairs' ? ROOM.replace('//stairs', 'if (vAt.y > vLevel) discard;') : outside ? ROOM.replace(/int room = roomOf[\s\S]*?0\.6 \* uPower;/, lit).replace('surface = vec4(0.0);', '') : ROOM;
   const material = cityMaterial(radius, light, what, pick, (shader) => {
     Object.assign(shader.uniforms, poolUniforms(inner), { uLevels: { value: inner.levels } });
     shader.vertexShader = shader.vertexShader
@@ -717,8 +793,12 @@ const FURNITURE = `
       own = step(0.66, surface.a);
     } else {
       own = smoothstep(0.02, 0.2, surface.a);
-      lit = max(surface.a * 2.0 - 1.0, 0.0) * step(float(vMore.y) / 255.0, uLit) * uNight;
     }
+    int room = roomOf(vAt);
+    float on;
+    vec3 light = roomLight(room, on);
+    // What somebody left on shines without the lamps of its room.
+    if (vMore.x != 1) lit = max(surface.a * 2.0 - 1.0, 0.0) * (vMore.y == 0 ? 1.0 : room < 0 ? step(float(vMore.y) / 255.0, uLit) : on) * uNight * uPower;
     surface.rgb *= mix(vTint * 1.35, vec3(1.0), own);
     if (vMore.z > 0) {
       // Faded, and chipped where one is near enough to see it.
@@ -729,7 +809,7 @@ const FURNITURE = `
     }
     vec3 way = abs(normalize(cross(dFdx(vAt), dFdy(vAt))));
     float side = way.y > 0.6 ? 1.06 : mix(0.74, 0.88, way.x * way.x);
-    shine += surface.rgb * uIndoor * side * poolAt(vAt.xz) * (1.0 - lit) + surface.rgb * vec3(1.0, 0.84, 0.6) * lit * 1.5;
+    shine += surface.rgb * (light * side * poolAt(vAt.xz, room, on) * (1.0 - lit) + torchIn(room, vAt)) + surface.rgb * vec3(1.0, 0.84, 0.6) * lit * 1.5;
     surface = vec4(0.0);
   }`;
 
@@ -754,32 +834,33 @@ export function furnitureMaterial(radius: number, light: Light, inner: Inner): T
 }
 
 /** The light of a lamp on the floor of its room: rings of warm light, by night, where somebody has it on. */
-export function lampMaterial(light: Light): THREE.ShaderMaterial {
+export function lampMaterial(light: Light, { lights }: Pick<Inner, 'lights'>): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms: { uNight: light.uNight, uLit: light.uLit },
+    uniforms: { uNight: light.uNight, uRoomLights: { value: lights } },
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
     vertexShader: `
       attribute vec2 off;
-      attribute float lampAt;
+      attribute float room;
+      uniform sampler2D uRoomLights;
       varying vec2 vOff;
       varying float vLamp;
       void main() {
         vOff = off;
-        vLamp = lampAt;
+        int own = int(room + 0.5);
+        vLamp = texelFetch(uRoomLights, ivec2(own % 128, own / 128), 0).r;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: `
       uniform float uNight;
-      uniform float uLit;
       varying vec2 vOff;
       varying float vLamp;
       void main() {
         // Whole texels, in six steps.
         float far = length((floor(vOff * 16.0) + 0.5) / 16.0) / 2.6;
-        if (far > 1.0 || vLamp > uLit) discard;
+        if (far > 1.0 || vLamp < 0.5) discard;
         float level = floor((1.0 - far) * 6.0 + 0.5) / 6.0;
         gl_FragColor = vec4(vec3(1.0, 0.62, 0.3) * level * level * 0.34 * uNight, 1.0);
       }`,

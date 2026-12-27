@@ -1,4 +1,5 @@
 import { BOTTOMS, CLOTH_COLOURS, SHOES, TOPS } from '../../content/looks.ts';
+import { VESSELS } from '../../content/keeping.ts';
 import { type ThingId, THINGS } from '../../content/things.ts';
 
 /** Some things of one kind that lie together. */
@@ -9,6 +10,14 @@ export interface Stack {
   v?: number | undefined;
   /** What is in it, for a bag. */
   in?: Stack[] | undefined;
+  /** When its age began, in minutes on the clock of where it lies. Without it: on the first morning. See `ageing.ts`. */
+  b?: number | undefined;
+  /** How much of it is left, in thousandths: of an open jar, of the water in a bottle, of what a torch has in it. */
+  q?: number | undefined;
+  /** It is cooked. */
+  c?: 1 | undefined;
+  /** The water in it is not safe. */
+  w?: 1 | undefined;
 }
 
 export const isBag = (id: ThingId): boolean => THINGS[id].bag !== undefined;
@@ -22,21 +31,41 @@ export function bulkOf({ id, n, in: held }: Stack): number {
 }
 export const bulkOfAll = (list: readonly Stack[]): number => list.reduce((s, o) => s + bulkOf(o), 0);
 
+/** What a pack or a tin weighs of the whole, when nothing is left in it. */
+const TARE = 0.12;
 /** Grams, with what is in it. */
-export const weightOf = ({ id, n, in: held }: Stack): number => n * THINGS[id].weight + (held ? weightOfAll(held) : 0);
+export function weightOf({ id, n, in: held, q }: Stack): number {
+  const { weight, tags } = THINGS[id];
+  const vessel = q === undefined ? undefined : VESSELS[id];
+  const one = vessel ? vessel.tare + (vessel.ml * (q as number)) / 1000 : q !== undefined && (tags.includes('eat') || tags.includes('drink') || tags.includes('cook')) ? weight * (TARE + ((1 - TARE) * q) / 1000) : weight;
+  return n * one + (held ? weightOfAll(held) : 0);
+}
 export const weightOfAll = (list: readonly Stack[]): number => list.reduce((s, o) => s + weightOf(o), 0);
 
 /** Things with the same key lie on one pile. A bag with something in it is like no other. */
 export const keyOf = ({ id, v }: Pick<Stack, 'id' | 'v'>): string => (v === undefined ? id : `${id}~${v}`);
-export const isPlain = (s: Stack): boolean => !s.in || s.in.length === 0;
+export const isPlain = (s: Stack): boolean => isEmpty(s) && s.b === undefined && s.q === undefined && !s.c && !s.w;
+const isEmpty = (s: Stack): boolean => !s.in || s.in.length === 0;
+/** Minutes of age by which two may differ that lie on one pile: they are as old as they are together then. */
+const TOGETHER = 360;
 /** Whether two lie on one pile. */
-export const same = (a: Stack, b: Stack): boolean => a.id === b.id && a.v === b.v && isPlain(a) && isPlain(b);
+export const same = (a: Stack, b: Stack): boolean =>
+  a.id === b.id && a.v === b.v && a.q === b.q && a.c === b.c && a.w === b.w && isEmpty(a) && isEmpty(b) && (a.b === b.b || (a.b !== undefined && b.b !== undefined && Math.abs(a.b - b.b) <= TOGETHER));
+/** One pile of two that are the same. */
+export const joined = (a: Stack, b: Stack): Stack => ({ ...a, n: a.n + b.n, ...(a.b === undefined || b.b === undefined ? {} : { b: Math.round((a.b * a.n + b.b * b.n) / (a.n + b.n)) }) });
+/** Only what a thing is, without where it lies. */
+export const bare = ({ id, n, v, in: held, b, q, c, w }: Stack): Stack => ({ id, n, ...(v !== undefined ? { v } : {}), ...(held ? { in: held } : {}), ...(b !== undefined ? { b } : {}), ...(q !== undefined ? { q } : {}), ...(c ? { c } : {}), ...(w ? { w } : {}) });
 
 /** A list with some more in it, on the pile that is there or behind all others. */
 export function added(list: readonly Stack[], more: Stack): Stack[] {
   if (more.n <= 0) return [...list];
   const at = list.findIndex((s) => same(s, more));
-  return at < 0 ? [...list, more] : list.map((s, i) => (i === at ? { ...s, n: s.n + more.n } : s));
+  return at < 0 ? [...list, more] : list.map((s, i) => (i === at ? joined(s, more) : s));
+}
+
+/** The list with something else at a place, so that nothing behind it moves. Null when there is a pile that it would lie on. */
+export function swapped(list: readonly Stack[], at: number, s: Stack): Stack[] | null {
+  return list.some((o, i) => i !== at && same(o, s)) ? null : list.map((o, i) => (i === at ? s : o));
 }
 
 /** The list without so many of what lies at a place of it. */
