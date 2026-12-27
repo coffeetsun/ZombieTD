@@ -70,7 +70,7 @@ test('a station of buses that only its name tells has no trains, over it or belo
 });
 
 test('a station that tracks run through keeps its floors under them, walked and furnished by their own rule, and its shops', () => {
-  for (const [name, building, floors, left] of [['jurong-east', 151, 3, 1], ['sapporo-station', 11, 2, 10], ['shibuya-crossing', 247, 3, 12], ['shibuya-crossing', 44, 3, 0]] as const) {
+  for (const [name, building, floors, left] of [['jurong-east', 151, 3, 1], ['sapporo-station', 11, 2, 10], ['shibuya-crossing', 247, 3, 12], ['shibuya-crossing', 44, 4, 0]] as const) {
     const frame = frameIn(name, building);
     if (!frame) throw new Error('no station');
     expect([name, building, frame.storeys.length]).toEqual([name, building, floors]);

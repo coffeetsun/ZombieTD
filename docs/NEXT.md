@@ -36,7 +36,11 @@
 
 - **Part 2, step 4: fighting and wounds.** Branch `claude/part2-step4-fighting`. A tap on one of the turned sends the person at it, and they fight by themselves until it lies for good: they go up to it, wait for one that comes, face it, strike, and stop before a door that is shut. The stick, or a tap on anything else, breaks it off. 44 things can be held to fight with (拿在手里 in the bag), 21 of them good at it; each has its reach, noise and wear, and is seen in the hand. Bare hands shove and kick. The turned stagger, fall, get up again, draw back and lurch, and hold on: whoever is held struggles by themselves, by their breath, and is bitten and scratched meanwhile, less through thick clothes. Wounds of seven kinds on eleven places slow, tire and weaken, bleed, close in days, and fester when dirty; 身体 shows them on a small figure with buttons to clean, bind, sew and splint with what is at hand. A bite may bring a fever of days, which the right medicine stops. Fighting and treating are learned by doing. One may bleed to death, die of wounds or go down under three of them, and then goes back to the kept morning. Those put down stay where they fell, in streets and on floors, 240 at most; who falls on a stair lies on the landing. Saves are version 12. Running is heard at 9 m in place of 15, as the owner asked after trying step 3. `docs/look/fight.html` shows it.
 
+- **Side step beside part 2, step 4: stations that can be boarded, trains, escalators.** Branch `claude/side-stations-escalators`, from the owner's asks of 27 Dec. In new games every station has platforms at the height of its trains, with a yellow line, roofs, benches and the station's name, and one walks onto each from the street: up stairs or escalators out of the hall, up stairs in the open, or over planks at an end that slopes down. Stations of trains below ground have a hall with gates and a platform between two tunnels. Trains of two to eight cars stand at about half of the edges; one goes in through a door that is pushed apart by hand (it stands open where people ran), walks through all cars, sits nowhere yet, and finds a cab at each end. Malls have escalators through all their floors of shops, and tall hotels and office towers one pair from the lobby; they carry you while there is power and are stairs after that. The person who is being made faces you and turns by the finger, by the mouse or by two arrows, and by themselves only to show what is at their back. New games have the fourth way of making a place. The save has the shape it had (12): no door, stair or kept floor of an old save has moved. `docs/look/stations.html` shows it.
+
 ## Next
+
+- **The owner tries the stations** (the list "Stations, trains and escalators" below), in a new game: older ones have none of it but the escalators.
 
 - **The owner tries the fight by touch** (its list is the first below) and says what to turn: every number is in a table, named under "The tables of the fight".
 - **The owner starts a new game in their own neighbourhood** and says what is still wrong there: nobody here has seen it. Only new games have what step 10 changed.
@@ -45,11 +49,7 @@
 - **Portrait parts.** The second batch and the redraws are cut and on `docs/look/portraits.html`. Nine of the eleven poor parts were drawn again by `docs/portraits/again2-brief.md` and are in (folders `f-again2`, `m-again2`). The image agent could not make two show at the size of a portrait and left them: the woman's mark 07 and mouth 23, both scars on the lip. They stay in use as weak parts.
 - **Part 2, step 5: locks, clothes that protect, guns.** It has no plan yet. What it finds ready is under "What step 5 finds".
 - **Asked by the owner on 27 Dec 2026, not planned yet:**
-  - **The person on the screen that makes them turns by the finger**, not by themselves. They turn by themselves only to show what was just changed (a bag on the back turns the back to the front).
   - **The player chooses their exact drawn portrait** when portraits come into the game, part by part. That exact combination is then given to nobody else; each part alone still is.
-  - **Stations have no way to board.** Tracks are right now (two where there are two), but a station needs platforms at the height of the tracks, beside them, with ways up from the hall, and a train standing at some. Later a train can be taken and driven, so every station must be boardable.
-  - **Escalators** in malls and stations; **stairs and lifts looked at again in every kind of building**. (Lifts already stop when the power fails.)
-  - The first, third and fourth of these are planned as one side step beside step 4: `docs/superpowers/plans/2026-12-27-side-stations-escalators.md`. It is being built on `claude/side-stations-escalators` (the owner said yes on 27 Dec 2026).
   - **Bicycles, motorbikes and a train that are ridden** go into the step for cars (part 2 design, step 7); **ropes and ladders** are step 7b there; **powers that move a person** (high jumps, walls, flight, floating things) are written into the whole-game design for part 4.
 - **Portraits.** All raw pictures are on the branch `portraits/full` (386 by the owner's image agent). The tool in `scripts/portraits/` cuts, stacks and repaints them, living and dead; `docs/look/portraits.html` is for the owner to judge. Nothing of it is in the game yet.
 - **Part 2, survival.** The owner answered the questions (`docs/superpowers/specs/2026-12-26-part2-questions.md`); the design is `docs/superpowers/specs/2026-12-26-part2-survival-design.md` and is approved (26 Dec 2026). Its section 15 is the order of steps; each needs a plan.
@@ -733,6 +733,17 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 
 ## For the owner to try on the iPad, the most important first
 
+### Stations, trains and escalators (side step)
+
+Start a **new game** at a place with a station, best your own. Look at `docs/look/stations.html` first.
+
+1. **Your own station.** Are its platforms where they are in life, and as many? Is there one that you cannot get to?
+2. **From the street onto a platform by taps alone**, and by the thumb. Is it clear where the stairs up are? Tap the stairs in the hall, and the platform from the street.
+3. **Into a train and through it.** Tap a shut door: it takes about a second to push apart. Does it feel right? Walk through all cars and out at the other end.
+4. **Under a roof.** On a platform the roof over you opens, and in a train the side toward you is cut. Is anything in your way?
+5. **An escalator in a mall:** stand on it, then walk on it. Is it too slow?
+6. **The person who is made** (外貌, or a new game): turn them with a finger. Do they turn too fast for it? Give them a backpack.
+
 ### The fight (part 2, step 4)
 
 Nothing of this has been felt by a finger: the numbers are right by the table and nobody knows whether they are right in the hand. Look at `docs/look/fight.html` first. Take a new game some hours in, near houses, with 中 or 高. In this order, each a few times:
@@ -809,6 +820,10 @@ None of this can be tried in Safari from the cloud. **Start a new game for it** 
 
 ## To know
 
+- **What looks weakest in the side step of stations, in order.** The turned do not take the stairs up to a platform by themselves to look for you, and those on a platform walk through the shut doors of a train; below ground doors hold them as everywhere. Nobody is in a train, living or turned, and nothing can be searched in it; its benches cannot be sat on. Large stations have no lift up to their platforms. In hotels and office towers the escalators stand behind plain walls in place of in the open lobby. From the platform an escalator's head looks like a stair's. Trains wear flat colours, so two of a line look alike. Two platforms may have only one way onto them where the street leaves no room for a second (Shibuya two, Digbeth one).
+- **Platforms end where a bridge or a road crosses them**, because the walk map knows one deck over a spot. Some are shorter than in life.
+- **Which edges have a train follows from the place alone**, not from the seed: the same station has the same trains in every game.
+- **Left as they are:** seven buildings of more than six floors have no lift (floors of 10 to 43 m², one of 91 m²: shibuya-crossing 32, 69, 228, 328, 417, 428 and toa-payoh 66), and one half of a mall at the edge of Marina Bay (35) has no door of its own. A door there would mean a fifth rule for doors.
 - **What looks weakest in part 2, step 4, in order.** A blow is three drawings, and one does not see the arm of the turned that is hit; nothing splashes. Things that want both hands are often drawn in one. The person has one face in all of it. A wound is not seen on the person, only on the small figure, and neither is a bandage. The dead lie flat as they were drawn, all in two postures, also half on a kerb or with an arm through a wall. A bag in the hand is not drawn during a blow that is seen from in front. A fight has no sound (step 6), so being struck from behind is seen only by the edge of the screen and a line.
 - **A street that was cleared fills again.** Those put down never come back, but the counts beyond move on as if they still stood there, because the rule of the outbreak takes no notice of the player: of the six fullest stretches in Shibuya, cleared four hours in, half are in the counts of streets around a day later. Buildings hardly change. Whoever wants a street to stay empty needs a rule for it.
 - **Nothing gives a cut, a deep wound or a sprain yet**, only bites, scratches and bruises. So stitches and splints work and are of no use before glass, falls or cars hurt somebody.
