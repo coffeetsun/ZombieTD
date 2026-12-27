@@ -101,6 +101,7 @@ import { createLiving, type Living, type News, placeOn } from './living.ts';
 import { createThings, DECK, type Things } from './things.ts';
 import { createTrains, type Pointed, type Trains } from './trains.ts';
 import { createWalk, LONGEST, type Walk } from './walker.ts';
+import { createWorldSound } from './sound.ts';
 import { createWorldTime, type WorldTime } from './worldTime.ts';
 
 /** The camera as the rest of the game holds it. */
@@ -205,7 +206,7 @@ export interface World {
 export async function openWorld(
   stage: Stage,
   view: View,
-  { place, look, start, quality, seed, clock, visited, doorsRule, carry, kept, outbreak: own = {}, plain = false, living: days = freshLiving(), onNews = () => undefined, onSafe = () => undefined, onDied = () => undefined, onShort = () => undefined, onPicked = () => undefined, onOpened = () => undefined, onLooks = () => undefined }: { place: PlaceFile; carry?: Carry; kept?: Kept; doorsRule?: DoorsRule; outbreak?: { began?: number; kept?: Remembered } | null; look: Look; start: Spot; visited?: Visited; quality: Quality; seed: number; clock: Clock; /** A still that shows nothing which only somebody who plays needs. */ plain?: boolean; living?: KeptLiving; onNews?: (news: News) => void; onSafe?: () => void; onDied?: (of: Death) => void; onShort?: () => void; onPicked?: (pile: Pile, taken: number) => void; onOpened?: (found: ReturnType<Things['open']>) => void; onLooks?: (look: Look) => void },
+  { place, look, start, quality, seed, clock, visited, doorsRule, carry, kept, outbreak: own = {}, plain = false, living: days = freshLiving(), audio, onNews = () => undefined, onSafe = () => undefined, onDied = () => undefined, onShort = () => undefined, onPicked = () => undefined, onOpened = () => undefined, onLooks = () => undefined }: { place: PlaceFile; carry?: Carry; kept?: Kept; doorsRule?: DoorsRule; outbreak?: { began?: number; kept?: Remembered } | null; look: Look; start: Spot; visited?: Visited; quality: Quality; seed: number; clock: Clock; /** A still that shows nothing which only somebody who plays needs. */ plain?: boolean; living?: KeptLiving; audio?: SoundEngine; onNews?: (news: News) => void; onSafe?: () => void; onDied?: (of: Death) => void; onShort?: () => void; onPicked?: (pile: Pile, taken: number) => void; onOpened?: (found: ReturnType<Things['open']>) => void; onLooks?: (look: Look) => void },
   onProgress: (share: number) => void,
 ): Promise<World> {
   const { props, map, doors, cars: bays } = await spread(propSteps(place, seed, doorsRule), (done, total) => onProgress((0.42 * done) / Math.max(1, total)));
@@ -216,6 +217,7 @@ export async function openWorld(
   const powered = (): boolean => hasPower(utilitiesOf(seed), minutesOf(time.clock()));
   const insides = createInsides(place, map, doors, seed, visited, undefined, meanwhileOf(() => counts, { homes: () => homes, power: powered }));
   if (start.inside) insides.settle(start);
+  const worldSound = createWorldSound(audio, place, map, insides);
   let crouched = false;
   /** Where they want to go just now: whoever stands there holds them up. */
   let toward = { x: 0, z: 1 };
@@ -225,7 +227,7 @@ export async function openWorld(
     return { share: carried.share * slows * able.pace * outbreak.doorways.slows() * (crouched ? CROUCHES : 1), runs: carried.runs && able.runs && !crouched && slows > 0.5 };
     // Escalators run as long as there is power, and are stairs after that.
   }, (at) => (at.inside?.stair && powered() ? (insides.house(at.inside.building)?.carries(at) ?? null) : null));
-  const startOutbreak = (kept?: Remembered): Outbreak => createOutbreak({ spread: counts, homes, insides, outside: map, props, seed, kept, air: () => ({ night: city.night(), rain: time.shown().sky.rain }), look: () => things.moves.look, power: powered, platform: (at) => trains.near(at) });
+  const startOutbreak = (kept?: Remembered): Outbreak => createOutbreak({ spread: counts, homes, insides, outside: map, props, seed, kept, air: () => ({ night: city.night(), rain: time.shown().sky.rain }), look: () => things.moves.look, power: powered, platform: (at) => trains.near(at), onDoor: (door, open, at) => worldSound.onDoor(door, open, at) });
   const city = await buildCity(stage.scene, place, quality, (done, total) => onProgress(0.5 + (0.5 * done) / total), { seed, props, doors, cars: bays });
   /** What is drawn in their hand. */
   const inHand = (): WeaponShape | null => {
@@ -506,7 +508,11 @@ export async function openWorld(
     const at = walk.at();
     if (!at.inside) return void (riding = null);
     if (!living.power()) ride.halt();
-    if (ride.step(dt)) walk.put({ ...at, inside: { ...at.inside, floor: ride.to, stair: null } });
+    if (ride.step(dt)) {
+      const nextSpot = { ...at, inside: { ...at.inside, floor: ride.to, stair: null } };
+      walk.put(nextSpot);
+      worldSound.onLift('arrive', nextSpot);
+    }
     // The doors stay shut until there is something behind them.
     else if (ride.done() && insides.floors().some((f) => f.building === at.inside?.building && f.floor === ride.to)) riding = null;
   };
@@ -617,6 +623,16 @@ export async function openWorld(
     pools.update(looked ? outbreak.pools(looked.building, looked.floor, looked.base + FLOOR) : null, at);
     turned.update(outbreak.placed(spot, floor, city.topOf), at, stage.camera, view.orbit(), dt, settle || sure);
     showLying(floor, (spot.inside ? within : outside) as readonly [number, number, number]);
+    if (!settle) {
+      worldSound.step(dt, {
+        spot,
+        speed: walk.speed(),
+        crouched,
+        yaw: view.orbit().yaw,
+        seated: posture !== null,
+        riding: riding !== null,
+      });
+    }
   };
   /** What they are at in a fight, as it is drawn: on their guard while the one that they fight is near. */
   const fightPose = (): FightPose | null => {
@@ -797,6 +813,7 @@ export async function openWorld(
       fighting.send(null);
       walk.put(at);
       riding = { ...createRide(at.inside.floor, floor), core: core.id };
+      worldSound.onLift('start', at);
     },
     sendInto(building, floor, x, z) {
       fighting.send(null);
@@ -953,7 +970,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     stage.stop();
     ui.replaceChildren(h('div', 'building', line));
     try {
-      world = await openWorld(stage, view, { place, look, start: startOf(save, place), doorsRule: save.doorsRule, visited: { floors: save.floors, stairs: save.stairs }, quality: deps.quality, seed: save.seed, clock: save.clock, living: save.living, onNews: (news) => tellNews(news), onSafe: () => keepMorning(), onDied: (of) => void dies(of), carry: save.carry, kept: { opened: save.opened, lying: save.lying }, outbreak: { kept: unpackOutbreak(save.outbreak, save.doors) }, onShort: () => notify(S.cannotReach),
+      world = await openWorld(stage, view, { place, look, start: startOf(save, place), doorsRule: save.doorsRule, visited: { floors: save.floors, stairs: save.stairs }, quality: deps.quality, seed: save.seed, clock: save.clock, living: save.living, ...(deps.sound ? { audio: deps.sound } : {}), onNews: (news) => tellNews(news), onSafe: () => keepMorning(), onDied: (of) => void dies(of), carry: save.carry, kept: { opened: save.opened, lying: save.lying }, outbreak: { kept: unpackOutbreak(save.outbreak, save.doors) }, onShort: () => notify(S.cannotReach),
         onPicked: (pile, taken) => notify(taken === 0 ? S.noRoom : taken < pile.n ? fill(S.someLeft, { n: taken }) : fill(S.picked, { what: inWords({ ...pile, n: taken }) })),
         onOpened: (found) => (found ? showThings() : shutThings()),
         onLooks: (next) => void (look = next) }, tell);

@@ -41,9 +41,11 @@ export interface DoorwaysOf {
   platform?(at: Spot): readonly HungDoor[];
   /** Whether panes slide by themselves. */
   power?(): boolean;
+  /** Told when a door is opened or pushed shut, for sound. */
+  onDoor?(door: HungDoor, open: boolean, at: Spot): void;
 }
 
-export function createDoorways({ floors, states, noise, others, platform, power = () => true }: DoorwaysOf): Doorways {
+export function createDoorways({ floors, states, noise, others, platform, power = () => true, onDoor }: DoorwaysOf): Doorways {
   /** The panes that they are pushing apart, and for how many seconds. */
   let pushing: { name: string; seconds: number } | null = null;
   let wanted: { door: HungDoor; open: boolean } | null = null;
@@ -54,7 +56,10 @@ export function createDoorways({ floors, states, noise, others, platform, power 
     if (inside) return inside.stair ? NONE : (floors().find((f) => f.building === inside.building && f.floor === inside.floor)?.doors ?? NONE);
     return level === 1 ? (platform?.(at) ?? NONE) : floors().flatMap((f) => (f.floor === 0 ? f.doors.filter((d) => d.outer !== null) : []));
   };
-  const heard = (d: HungDoor, at: Spot): void => noise('door', { x: d.x, z: d.z, level: at.inside ? 0 : at.level, ...(at.inside ? { inside: at.inside } : {}) });
+  const heard = (d: HungDoor, open: boolean, at: Spot): void => {
+    noise('door', { x: d.x, z: d.z, level: at.inside ? 0 : at.level, ...(at.inside ? { inside: at.inside } : {}) });
+    onDoor?.(d, open, at);
+  };
   const isFree = (d: HungDoor, at: Spot): boolean => !inDoorway(d, at.x, at.z) && !others().some((o) => inDoorway(d, o.at.x, o.at.z) && (o.at.inside?.floor ?? 0) === (at.inside?.floor ?? 0));
   const beside = (at: Spot): Beside | null => {
     const door = besideDoor(here(at).filter((d) => !states.isBroken(d)), at);
@@ -63,7 +68,7 @@ export function createDoorways({ floors, states, noise, others, platform, power 
   const toggle = (d: HungDoor, at: Spot): boolean => {
     const open = states.isOpen(d);
     if ((open && !isFree(d, at)) || !states.set(d, !open)) return false;
-    heard(d, at);
+    heard(d, !open, at);
     return true;
   };
   return {
@@ -88,7 +93,7 @@ export function createDoorways({ floors, states, noise, others, platform, power 
           stuck = pushing.seconds < PANES.seconds;
           if (stuck) continue;
         }
-        if (states.set(d, true)) heard(d, at);
+        if (states.set(d, true)) heard(d, true, at);
       }
       if (!stuck) pushing = null;
     },

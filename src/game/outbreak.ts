@@ -102,6 +102,8 @@ export interface OutbreakOf {
   power?(): boolean;
   /** The doors of trains that somebody on a platform out of doors may come to. */
   platform?(at: Spot): readonly HungDoor[];
+  /** Told when the player opens or shuts a door, for sound. */
+  onDoor?(door: HungDoor, open: boolean, at: Spot): void;
   now?: () => number;
 }
 
@@ -136,7 +138,7 @@ export function heldFloor(f: LiveFloor): HeldFloor {
   return { building: f.building, floor: f.floor, plan: f.mesh.plan, frame, things: f.things, doors: f.doors, stories: f.stories };
 }
 
-export function createOutbreak({ spread, homes, insides, outside, props, seed, kept, air, look, power, platform, now = () => performance.now() }: OutbreakOf): Outbreak {
+export function createOutbreak({ spread, homes, insides, outside, props, seed, kept, air, look, power, platform, onDoor, now = () => performance.now() }: OutbreakOf): Outbreak {
   const doors = new DoorStates(kept?.doors);
   const floors = new WeakMap<LiveFloor, HeldFloor>();
   let [seen, held]: [readonly LiveFloor[] | null, HeldFloor[]] = [null, []];
@@ -160,7 +162,7 @@ export function createOutbreak({ spread, homes, insides, outside, props, seed, k
     loud = Math.max(loud, carries(kind, air(), at.inside != null));
     if (begun) crowd?.noise(kind, at, true);
   };
-  const doorways = createDoorways({ floors: insides.floors, states: doors, noise, others: () => (begun && crowd ? crowd.bodies : []), ...(power ? { power } : {}), ...(platform ? { platform } : {}) });
+  const doorways = createDoorways({ floors: insides.floors, states: doors, noise, others: () => (begun && crowd ? crowd.bodies : []), ...(power ? { power } : {}), ...(platform ? { platform } : {}), ...(onDoor ? { onDoor } : {}) });
   /** What each of them is marked with, and since when. */
   const marks = new WeakMap<Body, { mark: Placed['mark']; since: number }>();
   const markOf = (b: Body, time: number): { mark: Placed['mark']; marked: number } => {
