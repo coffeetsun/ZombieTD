@@ -8,6 +8,9 @@ import { homesOf } from '../building/home.ts';
 import { hasHomes } from '../building/household.ts';
 import type { FloorPlan, Room } from '../building/plan.ts';
 import type { Stories } from '../building/shutting.ts';
+import { CAR } from '../../content/trains.ts';
+import type { PieceId } from '../../content/furniture.ts';
+import type { Train } from '../city/trains.ts';
 import { isFree, type WalkMap } from '../city/walk.ts';
 import { stretchName } from './gather.ts';
 import type { Spread } from './spread.ts';
@@ -89,6 +92,35 @@ export function leftInStreet(spread: Spread, stretch: number, map: WalkMap): Pla
         const [x, z] = [(s.spots[k * 2] as number) + Math.cos(a) * r, (s.spots[k * 2 + 1] as number) + Math.sin(a) * r];
         return isFree(map, x, z, 0.35) ? { x, z } : null;
       });
+    }
+  }
+  return out;
+}
+
+/** What commuters left behind in a train car: bags, cases, papers, cups and small lost things. */
+const LEFT_IN_TRAIN: readonly PieceId[] = ['bag-lost', 'suitcase', 'shopping-lost', 'bag-lost', 'suitcase', 'papers-strewn', 'coffee-spilt', 'shoe-lost', 'cap-lost', 'phone-lost'];
+
+/** Bags, cases and small things left inside the cars of a train: scenery only, never kept and on no walk map. */
+export function leftInTrain(train: Train, seed: number): Placed[] {
+  const out: Placed[] = [];
+  const luck = createRng(seed).fork('left in train', train.id);
+  for (const [ci, car] of train.cars.entries()) {
+    const own = luck.fork(ci);
+    const count = 2 + own.int(0, 3);
+    for (let n = 0; n < count; n++) {
+      const one = own.fork(n);
+      const piece = LEFT_IN_TRAIN[one.int(0, LEFT_IN_TRAIN.length - 1)] as PieceId;
+      const { finishes } = pieceOf(piece);
+      const along = (one.next() * 2 - 1) * (CAR.cab - 1.1);
+      // Keep items near the benches or along the edges of the aisle so the middle stays open visually.
+      const side = one.next() < 0.5 ? -1 : 1;
+      const across = side * (0.28 + one.next() * (CAR.within - CAR.seat - 0.15));
+      const x = car.x + car.dx * along - car.dz * across;
+      const z = car.z + car.dz * along + car.dx * across;
+      const y = car.y + along * car.rise;
+      const turn = one.next() * Math.PI * 2;
+      const finish = one.int(0, finishes.length - 1);
+      out.push({ piece, x, z, y, turn, room: 0, finish });
     }
   }
   return out;
