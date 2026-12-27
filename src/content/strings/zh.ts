@@ -459,6 +459,10 @@ export const S = {
   quality_high: '高',
   quality_medium: '中',
   quality_low: '低',
+  sound: '声音',
+  soundOn: '开',
+  soundOff: '关',
+  volume: '音量',
 
   look: '外观',
   time: '时间',

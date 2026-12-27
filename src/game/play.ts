@@ -74,6 +74,8 @@ import { makePerson } from '../ui/makePerson.ts';
 import { liftPanel } from '../ui/liftPanel.ts';
 import { lookPanel } from '../ui/lookPanel.ts';
 import { qualityButton } from '../ui/quality.ts';
+import { soundPanel, type SoundSetting } from '../ui/soundPanel.ts';
+import type { SoundEngine } from '../render/sound/index.ts';
 import { attachStick, steer, type Stick } from '../ui/stick.ts';
 import { attachTaps } from '../ui/tap.ts';
 import { searchRing } from '../ui/searchRing.ts';
@@ -890,6 +892,9 @@ export interface PlayDeps {
   quality: Quality;
   /** The player chose another level. */
   setQuality(quality: Quality): void;
+  /** Shared sound engine and device sound settings. */
+  sound?: SoundEngine;
+  setSound?(next: SoundSetting): void;
   /** Tells the camera which touches are not its own. */
   setStick(stick: Stick | null): void;
   /** Tells tests and the curious what is there. */
@@ -1067,6 +1072,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   }
   /** Play stops, and the game stands still. */
   const halt = (): void => {
+    deps.sound?.silenceBeds();
     shutThings();
     shutBody();
     window.removeEventListener('keydown', onKey);
@@ -1174,8 +1180,28 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   window.addEventListener('keydown', onKey);
   const time = world?.time;
   const sky = time && lookPanel(time.override(), () => time.shown().minute / 60, (choice) => time.show(choice));
-  ui.replaceChildren(h('div', 'hud', back, openMap, openBag, level, sky?.toggle ?? null, openMaker));
+  const audioUi = deps.sound && soundPanel({ muted: deps.sound.isMuted(), volume: deps.sound.volume() }, (next) => {
+    deps.sound?.setMuted(next.muted);
+    deps.sound?.setVolume(next.volume);
+    deps.setSound?.(next);
+  });
+  if (sky && audioUi) {
+    sky.toggle.addEventListener('click', () => {
+      if (!sky.panel.hidden) {
+        audioUi.panel.hidden = true;
+        audioUi.toggle.ariaExpanded = 'false';
+      }
+    });
+    audioUi.toggle.addEventListener('click', () => {
+      if (!audioUi.panel.hidden) {
+        sky.panel.hidden = true;
+        sky.toggle.ariaExpanded = 'false';
+      }
+    });
+  }
+  ui.replaceChildren(h('div', 'hud', back, openMap, openBag, level, audioUi?.toggle ?? null, sky?.toggle ?? null, openMaker));
   if (sky) ui.append(sky.panel);
+  if (audioUi) ui.append(audioUi.panel);
   /** How long was played when the file was made that the player may take. */
   let madeAt = 0;
   const note =
