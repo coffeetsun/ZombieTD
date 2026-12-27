@@ -19,7 +19,7 @@ const begin = (name: Landmark, seed = 1, began = 540): Spread => {
 const first = (s: Spread): number => s.place.buildings.length + s.streets.stretches.length;
 const onTrains = (s: Spread, list: Int32Array): number => list.slice(first(s)).reduce((a, b) => a + b, 0);
 
-test.each([['jurong-east', 3], ['sapporo-station', 7], ['digbeth', 3], ['bowdoin-square', 1]] as const)('%s: everybody in its %i trains is counted, fewer the later it begins', (name, trains) => {
+test.each([['jurong-east', 3], ['sapporo-station', 7], ['digbeth', 4], ['bowdoin-square', 1]] as const)('%s: everybody in its %i trains is counted, fewer the later it begins', (name, trains) => {
   const s = begin(name);
   expect(s.trains.length).toBe(trains);
   for (const { train, people, beside } of s.trains) {

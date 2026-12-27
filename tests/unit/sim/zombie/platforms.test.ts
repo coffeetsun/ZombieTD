@@ -154,3 +154,61 @@ test('below ground they come down from the hall to the platform, and up again', 
   }
 }, 60_000);
 
+
+test('whoever opens the game again on a platform, away from its stairs, is found by one in the hall', () => {
+  const { wells, hall, platform } = hallOf('jurong-east');
+  const well = wells.find((c) => !isEscalator(c)) as Core;
+  const person = platform(well, 17);
+  // Nobody came up through the hall: it is made because its stairs lead here.
+  const scene = sceneAt('jurong-east', person, { empty: true, strays: [after(0, hall(well, 3), person)] });
+  expect(scene.crowd.bodies.length).toBe(1);
+  scene.play(140);
+  expect(far(scene, person)).toBeLessThan(1.1);
+}, 60_000);
+
+test('one on a platform does not wait at the head of a stair whose hall is not there', () => {
+  const { insides } = stationsOf('jurong-east');
+  const { wells, platform } = hallOf('jurong-east');
+  const well = wells.find((c) => !isEscalator(c)) as Core;
+  const from = platform(well, 6);
+  // Somebody in the street, with no hall near enough to be there.
+  let street: Spot | null = null;
+  for (let r = 20; r < 45 && !street; r += 2) for (let a = 0; a < 6.28 && !street; a += 0.2) {
+    const s: Spot = { x: from.x + Math.cos(a) * r, z: from.z + Math.sin(a) * r, level: 0 };
+    if (isFree(insides.outside, s.x, s.z, 0.4) && insides.under(s.x, s.z) === null && insides.doorsNear(s.x, s.z, 14).length === 0) street = s;
+  }
+  if (!street) throw new Error('no such spot');
+  const scene = sceneAt('jurong-east', street, { empty: true, strays: [after(0, from, street)] });
+  expect(scene.insides.floors().some((f) => f.building === hallOf('jurong-east').building)).toBe(false);
+  let at = 0;
+  const [hx, hz] = inCore(well, longOf(well) - well.land / 2, 0);
+  scene.play(60, () => {
+    const b = scene.crowd.bodies[0];
+    if ((b?.state === 'hunting' || b?.state === 'drawn') && b.at.level === 1 && Math.hypot(b.at.x - hx, b.at.z - hz) < 1) at += 1 / 60;
+  });
+  expect(at).toBeLessThan(3);
+}, 60_000);
+
+test.each(['jurong-east', 'digbeth'] as const)('%s: nobody reaches through the side of a train, only through a door that stands open', (name) => {
+  const { door, within, before, train } = aboard(name);
+  const states = new DoorStates();
+  states.set(door, false);
+  const scene = sceneAt(name, within, { empty: true, states, strays: [after(0, before(0.6), within)] });
+  const b = scene.crowd.bodies[0] as Body;
+  let through = 0;
+  let pairs = 0;
+  for (const aside of [-2, -1.6, -1.2, -0.9, 0, 0.9, 1.2, 1.6, 2]) for (const slip of [-0.4, 0, 0.4]) {
+    const [inner, outer] = [before(-0.6, aside), before(0.6, aside + slip)];
+    if (carAt(train, inner.x, inner.z) === null || carAt(train, outer.x, outer.z) !== null) continue;
+    pairs++;
+    scene.crowd.step(0, { at: inner, speed: 0, crouched: false });
+    b.at = { ...outer };
+    if (scene.crowd.isAtHand(b, 1.6)) through++;
+  }
+  expect(pairs).toBeGreaterThan(15);
+  expect(through).toBe(0);
+  states.set(door, true);
+  scene.crowd.step(0, { at: before(-0.6), speed: 0, crouched: false });
+  b.at = before(0.6);
+  expect(scene.crowd.isAtHand(b, 1.6)).toBe(true);
+}, 60_000);

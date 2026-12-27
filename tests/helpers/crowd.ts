@@ -60,7 +60,7 @@ export function sceneIn(place: PlaceFile, at: Spot, { strays, empty, states = ne
   const insides = createInsides(place, city.map, city.doors, 1, undefined, undefined, { stories: (plan, frame) => storiesOf(spread, plan, frame, homes), power: () => true, left: () => [] });
   const air: Air = { night: 0, rain: 0 };
   const trains = createTrains({ place, insides, spread: () => null, isOpen: (d) => states.isOpen(d) });
-  const world: Surroundings = { trainDoors: () => trains.all(), ways: insides, spread, doors: states, homes, outside: coverOutside(city.map, city.props), floors: () => insides.floors().map(held), air: () => air, player: defaultLook };
+  const world: Surroundings = { trainDoors: () => trains.all(), inTrain: trains.holds, ways: insides, spread, doors: states, homes, outside: coverOutside(city.map, city.props), floors: () => insides.floors().map(held), air: () => air, player: defaultLook };
   const crowd = new Crowd(world, 1, kept ?? { strays });
   const scene: Scene = {
     crowd, world, spread, insides, states, air, person: { at, speed: 0, crouched: false },

@@ -176,7 +176,7 @@ class Finder {
       yield STOP;
     }
     if (at.length >= ENOUGH) return;
-    for (const o of this.acrossFrom(now())) {
+    for (const o of yield* this.acrossFrom(now())) {
       if (at.length >= ENOUGH) break;
       if (!isApart(o.s, ACROSS.apart)) continue;
       out.stairs.push(o.stair);
@@ -186,13 +186,14 @@ class Finder {
   }
 
   /** Every place for steps down through an edge of a low platform, from where one gets away over planks. The shortest come first. */
-  private acrossFrom(p: Platform): { s: number; stair: OpenStair; planks: Planks; cost: number }[] {
+  private *acrossFrom(p: Platform): Steps<{ s: number; stair: OpenStair; planks: Planks; cost: number }[]> {
     const out: { s: number; stair: OpenStair; planks: Planks; cost: number }[] = [];
     const tops = this.out.tops[p.id] as number[];
     for (const [i, c] of p.cuts.entries()) {
       const high = tops[i] as number;
       const long = Math.ceil((high / STAIR) * 10) / 10;
       if (i < 2 || i > p.cuts.length - 3 || high < 0.6 || high > ACROSS.high || c.far - c.near < long + ACROSS.beside) continue;
+      yield STOP;
       for (const edge of ['near', 'far'] as const) {
         if (edge === 'far' && !c.island) continue;
         const way = edge === 'near' ? -1 : 1;

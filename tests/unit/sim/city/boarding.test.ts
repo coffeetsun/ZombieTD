@@ -5,7 +5,8 @@ import { isRailway } from '../../../../src/sim/place/sort.ts';
 import { planFloor } from '../../../../src/sim/building/rules/index.ts';
 import { frameIn } from '../../../helpers/city.ts';
 import type { Spot } from '../../../../src/sim/city/levels.ts';
-import { headOf, heightIn, liftOn, moveAbout } from '../../../../src/sim/building/house.ts';
+import { headOf, heightIn, liftOn, moveAbout, outOfLift } from '../../../../src/sim/building/house.ts';
+import { at as inCore, liftBox } from '../../../../src/sim/building/cores.ts';
 import { inLift } from '../../../../src/sim/building/pickInside.ts';
 import { boardingOf, platformAt } from '../../../../src/sim/city/boarding.ts';
 import { findPath } from '../../../../src/sim/city/path.ts';
@@ -167,6 +168,34 @@ describe('since the fifth way', () => {
       const path = runAll(findPath(insides.outside, spot, { ...spotOf(headOf(core)), level: 1 }));
       expect([path.reached, path.length < 40]).toEqual([true, true]);
       expect(platformAt(place, x, z)).toBe(platformAt(place, ...headOf(core)));
+    }
+  }, 60_000);
+
+  test('whoever rides up can walk out of the lift, wherever in it they stood', () => {
+    for (const name of ['jurong-east', 'sapporo-station', 'shibuya-crossing'] as const) {
+      const { boarding, insides } = stationsOf(name);
+      const goes = (s: Spot): boolean => [0, 1, 2, 3, 4, 5, 6, 7].some((a) => {
+        const to = moveAbout(insides, s, Math.cos((a * Math.PI) / 4) * 0.05, Math.sin((a * Math.PI) / 4) * 0.05, 0.3);
+        return Math.hypot(to.x - s.x, to.z - s.z) > 0.01;
+      });
+      let stuck = 0;
+      for (const { building, core } of boarding.wells.filter((w) => w.core.lift !== 0)) {
+        const house = runAll(insides.houseSteps(building));
+        const plan = house && runAll(house.floorSteps(core.from));
+        const map = house?.mapOf({ building, floor: core.from, stair: null });
+        const box = liftBox(core);
+        if (!plan || !map || !box) throw new Error('no such lift');
+        for (let u = box[0]; u <= box[2]; u += 0.1) for (let v = box[1]; v <= box[3]; v += 0.1) {
+          const [x, z] = inCore(core, u, v);
+          if (!isFree(map, x, z, 0.3)) continue;
+          if (!goes({ x, z, level: 1 })) stuck++;
+          const out = outOfLift(insides, core, { x, z }, 0.3);
+          expect([isFree(insides.outside, out.x, out.z, 0.3, 1), goes(out), liftOn(insides, out) !== null]).toEqual([true, true, true]);
+          expect(Math.hypot(out.x - x, out.z - z)).toBeLessThan(0.8);
+        }
+      }
+      // Without it there are spots of a cabin that nobody gets away from.
+      expect([name, stuck > 0]).toEqual([name, true]);
     }
   }, 60_000);
 

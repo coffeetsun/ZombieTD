@@ -216,3 +216,25 @@ test('of those at a station one sees who is on the platform and at the head of i
   expect(seen(platform(well, 3), null)).toEqual(['0', '1']);
   expect(seen(hall(well, 3), well.from)).toEqual(['0', '2']);
 }, 30_000);
+
+test('glass before a shop lies there however far off somebody is who sees that street, also in a game that was opened again', () => {
+  const now = clockAt(15 * 60);
+  const nth = (d: (typeof city.doors)[number]): number => city.doors.filter((o) => o.building === d.building && o.kind !== 'ramp').indexOf(d);
+  const shop = city.doors.find((d) => d.kind === 'shop' && Math.hypot(d.x - AT.x, d.z - AT.z) < 60);
+  if (!shop) throw new Error('no shop');
+  const id = place.buildings[shop.building]?.id;
+  const far: Spot = { x: shop.x + shop.nx * 30, z: shop.z + shop.nz * 30, level: 0 };
+  const [outbreak, insides] = startWith(now, 540, { ...start(now, 540).kept(), doors: { [`${id}:out:${nth(shop)}`]: [2, 60] } }, far);
+  outbreak.settle(now, person(far));
+  outbreak.step(1 / 60, now, person(far), { x: 0, z: 1 }, false);
+  expect(insides.floors().some((f) => f.building === shop.building)).toBe(false);
+  const glass = (at: Spot): string => JSON.stringify(outbreak.lying(at, 60).filter((p) => p.piece === 'glass-strewn' && Math.hypot(p.x - shop.x, p.z - shop.z) < 3));
+  const seen = glass(far);
+  expect(JSON.parse(seen).length).toBeGreaterThan(0);
+  // Up close, with the floor behind it there, it is the same glass.
+  const close: Spot = { x: shop.x + shop.nx * 2, z: shop.z + shop.nz * 2, level: 0 };
+  insides.settle(close);
+  const door = insides.floors().flatMap((f) => f.doors).find((d) => d.name === `${id}:out:${nth(shop)}`);
+  expect([door?.kind, door && Math.hypot(door.x - shop.x, door.z - shop.z) < 0.01, door?.width]).toEqual(['shop', true, shop.width]);
+  expect(glass(close)).toBe(seen);
+}, 60_000);

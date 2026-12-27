@@ -2,11 +2,12 @@ import { expect, test } from 'vitest';
 import { parseShot } from '../../../src/game/shotMode.ts';
 import { rad } from '../../../src/render/orbit.ts';
 
-const DEFAULTS = { yaw: 0.6, pitch: rad(50), distance: 14.5, quality: 'high', ui: true, place: null, x: 0, z: 0, deck: false, at: false, building: null, floor: 0, doors: 4, hour: 12, weather: 'clear', after: null, open: null, carry: [], lay: [], choose: null, torch: false, lamp: null, pose: null, hud: null, needs: null, uses: null, hold: null, wounds: [], treated: false, fever: 0, foes: 0, dead: 0, fight: null, treats: null };
+const DEFAULTS = { yaw: 0.6, pitch: rad(50), distance: 14.5, quality: 'high', ui: true, place: null, x: 0, z: 0, deck: false, at: false, building: null, floor: 0, doors: 5, hour: 12, weather: 'clear', after: null, open: null, carry: [], lay: [], choose: null, torch: false, lamp: null, pose: null, hud: null, needs: null, uses: null, hold: null, wounds: [], treated: false, fever: 0, foes: 0, dead: 0, fight: null, treats: null };
 
 test('the city of an older save', () => {
   expect(parseShot('?shot=1&doors=2')?.doors).toBe(2);
-  expect(parseShot('?shot=1&doors=9')?.doors).toBe(4);
+  expect(parseShot('?shot=1&doors=4')?.doors).toBe(4);
+  expect(parseShot('?shot=1&doors=9')?.doors).toBe(5);
 });
 
 test('not a shot', () => {

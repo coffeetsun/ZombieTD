@@ -5,7 +5,7 @@ import type { HungDoor } from '../sim/building/shutting.ts';
 import { hungOn } from '../sim/building/trainDoors.ts';
 import { boardingOf } from '../sim/city/boarding.ts';
 import type { Spot } from '../sim/city/levels.ts';
-import { doorsOfTrain, type Train, type TrainDoor, trainsAt, trainsBelow } from '../sim/city/trains.ts';
+import { carAt, doorsOfTrain, type Train, type TrainDoor, trainsAt, trainsBelow } from '../sim/city/trains.ts';
 import { storyOf } from '../sim/outbreak/story.ts';
 import type { Spread } from '../sim/outbreak/spread.ts';
 import type { PlaceFile } from '../sim/place/shape.ts';
@@ -38,6 +38,8 @@ export interface Trains {
   near(at: Spot): readonly HungDoor[];
   /** The doors of all trains in the open, the same list until something happened at one of them. */
   all(): readonly HungDoor[];
+  /** Whether a spot on the upper level out of doors is in one of them. */
+  holds(at: { x: number; z: number }): boolean;
   /** Whether a door stands open. */
   isOpen(door: Pick<TrainDoor, 'name'>): boolean;
   /** `most` is the share of the line after which something else is in the way. */
@@ -107,6 +109,7 @@ export function createTrains({ place, insides, spread, isOpen }: { place: PlaceF
       return at.inside && floor !== null && floor < 0 ? below(at) : open;
     },
     near: ({ x, z, inside, level }) => (inside || level !== 1 ? [] : open.flatMap(({ train }, n) => (train.cars.some((c) => Math.hypot(c.x - x, c.z - z) < NEAR) ? outside(n) : []))),
+    holds: ({ x, z }) => open.some(({ train }) => carAt(train, x, z) !== null),
     all() {
       const of = open.map((_, n) => outside(n));
       if (of.some((doors, n) => doors !== every.of[n])) every = { of, doors: of.flat() };

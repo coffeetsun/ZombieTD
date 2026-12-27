@@ -15,6 +15,7 @@ export function longest(work: () => Steps<unknown>, runs: number): { ms: number;
       if (done) break;
     }
   }
-  const ms = Math.max(...least);
+  // Not spread into arguments: a full-size place has more steps than a call may have of those.
+  const ms = least.reduce((a, b) => Math.max(a, b), 0);
   return { ms, at: least.indexOf(ms), steps: least.length };
 }

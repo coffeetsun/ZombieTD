@@ -27,6 +27,8 @@ import type { Building, PlaceFile } from '../sim/place/shape.ts';
 const [FRAME, GROUND, GONE] = [30, 9, 40];
 /** The same for a block that stands open: one sees under it from down the street. */
 const [OPEN_FRAME, OPEN_GROUND, OPEN_GONE] = [70, 48, 80];
+/** Metres along a platform within which its stairs are looked for. */
+const ALONG = 260;
 /** Milliseconds of a frame that making insides may take. */
 const BUDGET = 4;
 /** The same for somebody within so many metres of a door. */
@@ -159,6 +161,14 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
   });
   const headsNear = (x: number, z: number, within: number): (WellAt & { off: number })[] => heads.map((h) => ({ ...h, off: Math.hypot(h.x - x, h.z - z) })).filter((h) => h.off <= within).sort((a, b) => a.off - b.off);
 
+  /** The heads of the stairs of the platform that somebody is on, or beside which their train stands, the nearest first. */
+  const hallsBelow = ({ x, z }: { x: number; z: number }): readonly WellAt[] => {
+    const on = platformAt(place, x, z);
+    return on === null ? headsNear(x, z, GROUND) : headsNear(x, z, ALONG).filter((h) => h.platform === on);
+  };
+  /** The floor that such a stair begins on, and the one of the street, from where others come in. */
+  const hallFloors = ({ floor }: WellAt): number[] => (Math.abs(floor) === 1 ? [floor, 0] : [floor]);
+
   function* houseSteps(building: number): Steps<House | null> {
     const known = held.get(building);
     if (known !== undefined) return known?.house ?? null;
@@ -229,7 +239,9 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     if (at.level === 1) {
       // On a platform: the hall that its stairs lead down to.
       const down = headsNear(at.x, at.z, FRAME);
-      if (down.length > 0) return [...down.filter((h) => h.off < GROUND).slice(0, 1).flatMap(({ building, floor }): Need[] => [{ building, floor }, { building, floor, within: BEHIND_DOORS }]), ...[...new Set(down.map((h) => h.building))].map((building): Need => ({ building, floor: null }))];
+      const [hall] = hallsBelow(at);
+      // It is there wherever on the platform somebody is, also when they came another way or opened the game here: whoever is after them comes through it.
+      if (hall || down.length > 0) return [...(hall ? hallFloors(hall).flatMap((floor): Need[] => [{ building: hall.building, floor }, { building: hall.building, floor, within: BEHIND_DOORS }]) : []), ...[...new Set(down.map((h) => h.building))].map((building): Need => ({ building, floor: null }))];
     }
     const all = near(at.x, at.z, open.length > 0 ? OPEN_FRAME : FRAME);
     const close = all.filter((c) => c.off < FRAME || c.door.kind === 'open');
@@ -250,11 +262,11 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
         if (off < (isOpen ? OPEN_GROUND : GROUND) + 3) close.add(door.building);
       }
     }
-    if (!at.inside && at.level === 1) for (const { building, floor } of headsNear(at.x, at.z, GONE)) {
-      about.add(building);
+    if (!at.inside && at.level === 1) for (const h of [...headsNear(at.x, at.z, GONE), ...hallsBelow(at).slice(0, 1)]) {
+      about.add(h.building);
       // The hall that somebody came up from stays while they are on its platform: whoever is after them comes the same way.
-      close.add(building);
-      halls.add(`${building}/${floor}`);
+      close.add(h.building);
+      for (const floor of hallFloors(h)) halls.add(`${h.building}/${floor}`);
     }
     for (const [name, { building }] of begun) if (at.inside?.building !== building && !about.has(building)) begun.delete(name);
     for (const [building, h] of held) {

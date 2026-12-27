@@ -8,7 +8,7 @@ import { findRoute, underBlocks } from '../sim/building/route.ts';
 import { isFree, move, nearestFree, type WalkMap } from '../sim/city/walk.ts';
 
 /** Metres from the person's middle to their side. */
-const PERSON = 0.3;
+export const PERSON = 0.3;
 /** A frame longer than this, in seconds, was a stop and not a step. */
 export const LONGEST = 0.1;
 /** Metres a second. */

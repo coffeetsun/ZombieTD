@@ -38,11 +38,13 @@
 
 - **Side step beside part 2, step 4: stations that can be boarded, trains, escalators.** Branch `claude/side-stations-escalators`, from the owner's asks of 27 Dec. In new games every station has platforms at the height of its trains, with a yellow line, roofs, benches and the station's name, and one walks onto each from the street: up stairs or escalators out of the hall, up stairs in the open, or over planks at an end that slopes down. Stations of trains below ground have a hall with gates and a platform between two tunnels. Trains of two to eight cars stand at about half of the edges; one goes in through a door that is pushed apart by hand (it stands open where people ran), walks through all cars, sits nowhere yet, and finds a cab at each end. Malls have escalators through all their floors of shops, and tall hotels and office towers one pair from the lobby; they carry you while there is power and are stairs after that. The person who is being made faces you and turns by the finger, by the mouse or by two arrows, and by themselves only to show what is at their back. New games have the fourth way of making a place. The save has the shape it had (12): no door, stair or kept floor of an old save has moved. `docs/look/stations.html` shows it.
 
+- **Mending after step 4 and the stations, part B.** Branch `claude/mending-b`, by `docs/superpowers/plans/2026-12-27-mending-after-step4.md`. **Every save has:** the turned come up out of a station's hall to its platforms after somebody and go down again, and see and catch them up there; shut doors of trains in the open hold them, who beat on them and come in when they give; glass where a pane was beaten in or strewn cuts feet, its edges cut hands and arms, whoever runs up stairs with no breath, or has not slept for days, may fall and sprain something, and a fight that goes badly gives cuts and now and then a deep wound. **Only new games have:** people on the trains when it begins, some of whom turned there and stand in the cars; a second way onto two platforms; lifts from large halls to each platform and down to the trains below ground; a lift in three slim blocks, and a door for half of a mall. The save has the shape it had (12), but new ones say 2 for the rule of the outbreak and 5 for the doors, and their place the fifth way.
+
 ## Next
 
 - **Until Tuesday 29 Dec 2026, 4:00 in Singapore, easy work goes to the owner's Antigravity** (the owner, 27 Dec 2026: usage here is low). Its prompts are in `docs/handoff/antigravity-prompts.md`; it works on branches `antigravity/…` and writes a report into `docs/handoff/`. The main session checks and merges.
 - **Part 2, step 6: sound** is with Antigravity: `docs/superpowers/plans/2026-12-27-part2-step6-sound.md`.
-- **Mending after step 4 and the stations**: `docs/superpowers/plans/2026-12-27-mending-after-step4.md`. Part A (easy) is with Antigravity; part B (the turned on platform stairs, train doors, people on trains, more ways onto platforms, lifts, causes of cuts) waits for a session here and the owner's yes.
+- **Mending after step 4 and the stations**: `docs/superpowers/plans/2026-12-27-mending-after-step4.md`. Part A (easy) is with Antigravity; part B is done and waits to be merged (above).
 - **The owner tries the stations** (the list "Stations, trains and escalators" below), in a new game: older ones have none of it but the escalators.
 
 - **The owner tries the fight by touch** (its list is the first below) and says what to turn: every number is in a table, named under "The tables of the fight".
@@ -221,7 +223,7 @@ Working out three days takes 0.8 s at Marina Bay and under 0.5 s elsewhere, in s
 - **Clothes that protect are half there.** `src/content/guards.ts` says how often each garment, and what is worn over it, turns a bite or a scratch on each place, and `guardOf` (`src/sim/things/guard.ts`) puts together what somebody wears. A bite that is turned leaves a bruise. Boots, gloves and helmets of their own need places in `carry.worn`, which knows only the garments that are drawn.
 - **Guns** are another `rank` and `SHAPES` in `src/content/weapons.ts`, and another way of striking beside `blowOf`: `Fight` (`src/sim/fight/fight.ts`) begins a blow when its target is in reach, and everything after `lands` (what it does to one of them, falling, dying, the noise) asks only for harm and what it does. `noise('shot', at)` has its reach in `NOISES` and is used by nobody. A shot moves counts over 120 m (`shifts`): that was only tried over a few hours, so look at it over days. The drawings of a fight are in `src/art/person/fight.ts`: a gun needs two or three columns more.
 - **Forcing a door**: `noise('force', at)`, `DoorStates.hit` takes blows from whoever, and the weapon in the hand with its harm is `carry.held`. The ring over the head is any `Doing` in `living.ts`.
-- **A wound by accident** is one call: `Living.wound({ kind, place, deep, luck })`. Cuts from glass, sprains and breaks have their kinds, words, weights and days already, and only nothing gives them yet; splints work.
+- **A wound by accident** is one call: `Living.wound({ kind, place, deep, luck })`, and `Accidents` (`src/sim/body/accidents.ts`) already draws cuts by glass and falls. A window that is climbed asks `step` with `pane`.
 - **What is mended**: `q` of a weapon goes down with each blow that lands (`worn` in `src/sim/fight/blow.ts`), and nothing puts it up again.
 - **Those put down can be searched** once they have containers: `outbreak.crowd.dead.lying` has who each was, and where.
 
@@ -248,6 +250,10 @@ Bare hands with nobody running: 66 of 100 win against one, half of them in more 
 
 **The save**: two hundred dead are 11 KB, and 4 KB in an exported file.
 
+**After part B of the mending** the same table comes out within four points everywhere, and within two but for three of them at once: bare hands die 31% (35), a pan 22% (26) and an umbrella 24% (26), because whoever is cut runs a little sooner. Of scratches 3% are cuts by one with breath left, and 13% cuts and 3% deep wounds by several or without breath; a bottle that breaks cuts in 20%, anything else in 3%, and a blade that misses in a tired hand in 4.5%. A floor of stairs that is run up with less than a fifth of all breath ends in a fall in some 15%, down in 25%. One stride on glass at a run cuts a bare foot in 16%, in trainers in 7%, in boots in 2%; at a walk a third of it.
+
+**People on trains** (new games): 21 in a car at nine, 10 at eleven. Five hours in, half of all trains hold nobody, the average is one or two of the turned, and the most in the landmarks is 8.
+
 ### The tables of the fight
 
 Everything that the owner may want turned is a number in one of these:
@@ -261,6 +267,7 @@ Everything that the owner may want turned is a number in one of these:
 | `DEAD` there | how many lie there at most |
 | `WOUNDS`, `TAKES_FROM`, `GRIP`, `HEALING`, `HEALS`, `BLEEDS`, `DEEP` in `src/content/wounds.ts` | what each wound costs, by kind and place, and how it heals and bleeds |
 | `INFECTION`, `FEVER`, `FESTER`, `PAIN`, `BITTEN` there | how often a bite infects, what the fever does and for how long, pain, where they bite |
+| `GLASS`, `FALLS_ON_STAIRS`, `GOES_BADLY` there | accidents, and what a fight that goes badly adds |
 | `src/content/treating.ts` | what cleans, binds, sews and splints, how well, how often one of it does, and seconds |
 | `src/content/guards.ts` | what clothes turn |
 | `STAMINA` in `src/content/body.ts` | how breath comes back |
@@ -766,6 +773,16 @@ Start a **new game** at a place with a station, best your own. Look at `docs/loo
 5. **An escalator in a mall:** stand on it, then walk on it. Is it too slow?
 6. **The person who is made** (外貌, or a new game): turn them with a finger. Do they turn too fast for it? Give them a backpack.
 
+### What was mended after the fight and the stations
+
+The first three also in an older game, the others in a **new** one.
+
+1. **Lead one up to a platform.** Let one see you in the hall of a station and go up the stairs. It comes after you, slowly: is a platform still a good place to be, or too good?
+2. **Shut yourself into a train** with one outside. It sees you through the glass and beats on the door, which holds two or four minutes. Is that right?
+3. **Run until you have no breath, up some stairs.** Now and then you fall and sprain a foot. Too often, or never seen? The same for the glass before a shop whose door gave: do you see it, and is it fair that a tap leads you over it?
+4. **A train some hours in.** Look through the doors before you open one: some hold a few who turned there. Too many, or too few?
+5. **The lift to a platform** in a large station, while there is power, and back down.
+
 ### The fight (part 2, step 4)
 
 Nothing of this has been felt by a finger: the numbers are right by the table and nobody knows whether they are right in the hand. Look at `docs/look/fight.html` first. Take a new game some hours in, near houses, with 中 or 高. In this order, each a few times:
@@ -842,13 +859,14 @@ None of this can be tried in Safari from the cloud. **Start a new game for it** 
 
 ## To know
 
-- **What looks weakest in the side step of stations, in order.** The turned do not know the stairs from a hall up to its platform: whoever is on them or up there is left alone by those in the hall, which makes a platform a safe place. (They cannot be let up without `src/sim/zombie/crowd.ts`: `sourcesTo` and `changesMap` would take a stair that `isWell` when the goal is on it or above it, and `climbs` would put them down at the last spot of `way`, which is on level 1. Then `betweenFloors` in `cores.ts` goes.) Those that stand on a platform walk through the shut doors of a train; below ground doors hold them as everywhere. Nobody is in a train, living or turned, and nothing can be searched in it; its benches cannot be sat on. Large stations have no lift up to their platforms. In hotels and office towers the escalators stand behind plain walls in place of in the open lobby. From the platform an escalator's head looks like a stair's. Trains wear flat colours, so two of a line look alike. Two platforms may have only one way onto them where the street leaves no room for a second (Shibuya two, Digbeth one).
+- **What looks weakest in what was mended (part B), in order.** One platform in Shibuya still has one way only, whose single gap to the street is the planks at its low end, and one there is left out: it lies in a yard between raised tracks, and only a footbridge would lead to it, which the walk map could hold and nobody has drawn. (The other one that was counted as left out, in Sapporo, is the end of its longest platform beyond 230 m.) The lift on a platform is a frame of steel with no doors that move, and one gets no picture of the ride. Three slim blocks of seven to twelve floors have no lift because they are 3.4 m wide with their walls and a stair fills them, and one of 10 m² is a shaft. A fall is a crouch for a second and a half, with no drawing of its own. Glass does not crunch: whoever walks on it is not heard more. Windows cannot be climbed yet, so only a doorway whose pane broke has edges that cut; the same table (`GLASS.pane`) is for windows when step 5 lets them be climbed. Nothing breaks a bone. The turned do not use lifts and are not cut by glass. The hall under a platform is there for as long as somebody is on it, with the stairs nearest to them; one on a platform who is after somebody down in the street comes only through a hall that is there, and otherwise by an open stair or a slope, or gives up. One that sees somebody across the tracks, where the way around is over a hundred metres, stands and looks at them. One that came down from a train on a viaduct and stands right under it when the person goes far away is in the train again when they come back.
+- **What looks weakest in the side step of stations, in order.** Nothing can be searched in a train and its benches cannot be sat on (part A of the mending). In hotels and office towers the escalators stand behind plain walls in place of in the open lobby. From the platform an escalator's head looks like a stair's. Trains wear flat colours, so two of a line look alike.
 - **Platforms end where a bridge or a road crosses them**, because the walk map knows one deck over a spot. Some are shorter than in life.
 - **Which edges have a train follows from the place alone**, not from the seed: the same station has the same trains in every game.
-- **Left as they are:** seven buildings of more than six floors have no lift (floors of 10 to 43 m², one of 91 m²: shibuya-crossing 32, 69, 228, 328, 417, 428 and toa-payoh 66), and one half of a mall at the edge of Marina Bay (35) has no door of its own. A door there would mean a fifth rule for doors.
+- **Left as they are:** four buildings of more than six floors have no lift (shibuya-crossing 32, 228 and 328, toa-payoh 66). Older games have none in 69, 417 and 428 either, and no door for the second half of the mall at Marina Bay (35).
 - **What looks weakest in part 2, step 4, in order.** A blow is three drawings, and one does not see the arm of the turned that is hit; nothing splashes. Things that want both hands are often drawn in one. The person has one face in all of it. A wound is not seen on the person, only on the small figure, and neither is a bandage. The dead lie flat as they were drawn, all in two postures, also half on a kerb or with an arm through a wall. A bag in the hand is not drawn during a blow that is seen from in front. A fight has no sound (step 6), so being struck from behind is seen only by the edge of the screen and a line.
 - **A street that was cleared fills again.** Those put down never come back, but the counts beyond move on as if they still stood there, because the rule of the outbreak takes no notice of the player: of the six fullest stretches in Shibuya, cleared four hours in, half are in the counts of streets around a day later. Buildings hardly change. Whoever wants a street to stay empty needs a rule for it.
-- **Nothing gives a cut, a deep wound or a sprain yet**, only bites, scratches and bruises. So stitches and splints work and are of no use before glass, falls or cars hurt somebody.
+- **Nothing gives a break yet**: a fall from high up and cars come later.
 - A shut door of glass is one to them now: they see through it, beat on it, and neither side reaches through. Before this step they stood behind it and looked.
 - Fighting is learned so slowly that a week of it shows: after two hundred blows somebody puts one down in a third less time. Nothing says how practised one is.
 - Whoever is held while time is hurried is back at 1× at once. A fight itself cannot be hurried.

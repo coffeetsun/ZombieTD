@@ -23,7 +23,7 @@ import { createPathMark } from '../render/pathMark.ts';
 import { Lying, type LyingOn } from '../render/lying.ts';
 import { type DoorsRule, outsideOf } from '../sim/building/doors.ts';
 import { type Core, isWell, serves } from '../sim/building/cores.ts';
-import { footOf, headOf, heightIn, liftOn, offOf } from '../sim/building/house.ts';
+import { footOf, headOf, heightIn, liftOn, offOf, outOfLift } from '../sim/building/house.ts';
 import { freeIn } from '../sim/building/floorWalk.ts';
 import { toDoor, WITHIN } from '../sim/building/passing.ts';
 import { inLift, type Meant, pickAlong } from '../sim/building/pickInside.ts';
@@ -99,7 +99,7 @@ import { createLiving, type Living, type News, placeOn } from './living.ts';
 import { createMishaps, type Mishaps } from './mishaps.ts';
 import { createThings, DECK, type Things } from './things.ts';
 import { createTrains, type Pointed, type Trains } from './trains.ts';
-import { createWalk, LONGEST, type Walk } from './walker.ts';
+import { createWalk, LONGEST, PERSON, type Walk } from './walker.ts';
 import { createWorldTime, type WorldTime } from './worldTime.ts';
 
 /** The camera as the rest of the game holds it. */
@@ -224,7 +224,7 @@ export async function openWorld(
     return { share: (mishaps.isDown() ? 0 : 1) * carried.share * slows * able.pace * outbreak.doorways.slows() * (crouched ? CROUCHES : 1), runs: carried.runs && able.runs && !crouched && slows > 0.5 };
     // Escalators run as long as there is power, and are stairs after that.
   }, (at) => (at.inside?.stair && powered() ? (insides.house(at.inside.building)?.carries(at) ?? null) : null));
-  const startOutbreak = (kept?: Remembered): Outbreak => createOutbreak({ spread: counts, homes, insides, outside: map, props, seed, kept, air: () => ({ night: city.night(), rain: time.shown().sky.rain }), look: () => things.moves.look, power: powered, platform: (at) => trains.near(at), trainDoors: () => trains.all() });
+  const startOutbreak = (kept?: Remembered): Outbreak => createOutbreak({ spread: counts, homes, insides, outside: map, props, seed, kept, air: () => ({ night: city.night(), rain: time.shown().sky.rain }), look: () => things.moves.look, power: powered, platform: (at) => trains.near(at), trainDoors: () => trains.all(), inTrain: (at) => trains.holds(at) });
   const city = await buildCity(stage.scene, place, quality, (done, total) => onProgress(0.5 + (0.5 * done) / total), { seed, props, doors, cars: bays });
   /** What is drawn in their hand. */
   const inHand = (): WeaponShape | null => {
@@ -428,7 +428,7 @@ export async function openWorld(
       return { held: gripped(), blows: living.effect().blows, stamina: living.body.stamina, winded: living.body.winded, skills: living.skills, handFull: has.hand !== null };
     },
     guard: guards,
-    free: () => !riding && !living.sleeping(),
+    free: () => !riding && !living.sleeping() && !mishaps.isDown(),
     isShutAhead,
     on: { told: suffers, stopped: (why) => onNews({ say: why === 'door' ? 'behind-door' : 'no-way' }) },
   });
@@ -533,7 +533,7 @@ export async function openWorld(
     if (!inside && on !== 1) return void (riding = null);
     if (!living.power()) ride.halt();
     const isOut = isOutside(ride.core, ride.to);
-    if (ride.step(dt)) walk.put(isOut ? { x, z, level: 1 } : { x, z, level: 0, inside: { building: ride.building, floor: ride.to, stair: null } });
+    if (ride.step(dt)) walk.put(isOut ? outOfLift(insides, ride.core, { x, z }, PERSON) : { x, z, level: 0, inside: { building: ride.building, floor: ride.to, stair: null } });
     // The doors stay shut until there is something behind them.
     else if (ride.done() && (isOut || insides.floors().some((f) => f.building === ride.building && f.floor === ride.to))) riding = null;
   };

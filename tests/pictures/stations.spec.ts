@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-const [JURONG, SAPPORO, DIGBETH, ESTATE, BOSTON] = ['place=jurong-east', 'place=sapporo-station', 'place=digbeth', 'place=toa-payoh', 'place=bowdoin-square'];
+const [SHIBUYA, JURONG, SAPPORO, DIGBETH, ESTATE, BOSTON] = ['place=shibuya-crossing', 'place=jurong-east', 'place=sapporo-station', 'place=digbeth', 'place=toa-payoh', 'place=bowdoin-square'];
 
 /** Stations that can be boarded: platforms with their trains, over the street, near the ground and below it; a car from inside; and escalators. */
 for (const [name, address] of [
@@ -14,6 +14,9 @@ for (const [name, address] of [
   // Its trains stand right over it, and are not to be seen from here.
   ['hall-under-trains', `${SAPPORO}&building=11&floor=0&x=-10&z=28&pitch=40&distance=30`],
   ['escalators', `${JURONG}&building=36&floor=1&x=206.4&z=139.8&distance=16&pitch=42`],
+  // The lift up from the hall, and steps down across the rails: only since the fifth way.
+  ['lift', `${JURONG}&deck=1&x=130.5&z=197.2&distance=14&pitch=42&yaw=30`],
+  ['across', `${SHIBUYA}&deck=1&x=133.8&z=225.6&distance=14&pitch=42&yaw=120`],
   // Some two weeks on there is no power: the steps stand, and it is dark.
   ['escalators-dead', `${JURONG}&building=36&floor=1&x=206.4&z=139.8&distance=16&pitch=42&after=400&torch=1`],
 ] as const) {

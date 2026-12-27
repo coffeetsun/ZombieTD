@@ -10,7 +10,7 @@ import { onPlatform, type Station, stationsOf, walkThere } from '../../../helper
 import { R } from '../../../helpers/ways.ts';
 
 /** Landmarks with platforms in the open, and how many trains stand there. */
-const OPEN = [['jurong-east', 3], ['sapporo-station', 7], ['shibuya-crossing', 3], ['digbeth', 3]] as const;
+const OPEN = [['jurong-east', 3], ['sapporo-station', 7], ['shibuya-crossing', 3], ['digbeth', 4]] as const;
 const trainsOf = ({ place, boarding }: Station): readonly Train[] => trainsAt(place, boarding);
 const inside = (c: Car, u = 0): Spot => {
   const [x, z] = inCar(c, u, 0);

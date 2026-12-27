@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
 import { hash32 } from '../../../../src/core/rng.ts';
 import { runAll } from '../../../../src/core/steps.ts';
+import { propsAndMap } from '../../../../src/sim/city/props.ts';
 import { beginSteps, spreadUntil } from '../../../../src/sim/outbreak/spread.ts';
-import { cityOf } from '../../../helpers/city.ts';
 import { placeOf } from '../../../helpers/places.ts';
 
 /** Saves from before there were people on trains go on by the first way: the same counts, hour by hour, as were recorded from it on 27 Dec 2026. */
@@ -13,9 +13,10 @@ const RECORDED = {
 } as const;
 
 test.each(Object.entries(RECORDED))('%s', (name, prints) => {
-  // Its trains stand there and nobody is on them.
-  cityOf(name as keyof typeof RECORDED);
-  const s = runAll(beginSteps(placeOf(name as keyof typeof RECORDED), 7, undefined, 1));
+  // Places as such saves have them. Trains stand there, and nobody is on them.
+  const place = placeOf(name as keyof typeof RECORDED, 1, 4);
+  propsAndMap(place, 1, 4);
+  const s = runAll(beginSteps(place, 7, undefined, 1));
   const print = (): number => hash32(...[s.living, s.children, s.bitten, s.turned, s.left, s.died, s.hit].flatMap((list) => [list.length, ...list]), s.gone, s.dead, s.outside, s.nearby);
   const found = [0, 2, 24, 72, 100].map((hour) => {
     spreadUntil(s, s.began + hour * 60);

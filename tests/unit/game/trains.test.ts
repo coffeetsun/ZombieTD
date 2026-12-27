@@ -151,7 +151,8 @@ test('the turned who come after somebody up to a platform are not gone at the to
   const building = place.buildings.findIndex((_, i) => isRailway(place, i));
   const insides = stationsOf('sapporo-station').insides;
   const frame = runAll(insides.houseSteps(building))?.frame as Frame;
-  const well = frame.cores.find((c) => isWell(c) && !isEscalator(c)) as Core;
+  // One with open floor before it: beside a lift there may be a wall.
+  const well = frame.cores.find((c) => isWell(c) && !isEscalator(c) && c.lift === 0) as Core;
   const spot = (u: number, v: number, on: boolean): Spot => {
     const [x, z] = inCore(well, u, v);
     return { x, z, level: 0, inside: { building, floor: well.from, stair: on ? { core: well.id, turn: 0, landing: false } : null } };

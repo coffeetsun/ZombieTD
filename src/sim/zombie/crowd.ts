@@ -56,6 +56,8 @@ export interface Surroundings {
   outside: Cover;
   /** The doors of the trains that stand in the open, the same list as long as they are the same. Left out where there are none. */
   trainDoors?(): readonly HungDoor[];
+  /** Whether a spot on the upper level out of doors is in a train. Left out where there are none. */
+  inTrain?(at: { x: number; z: number }): boolean;
   floors(): readonly HeldFloor[];
   air(): Air;
   /** Nobody gets this look. */
@@ -149,6 +151,8 @@ interface Way {
   over: readonly Over[];
   wells: readonly Core[];
   doors: number;
+  /** Which halls of stations were there. */
+  halls: number;
   map: WalkMap;
   version: number;
 }
@@ -207,6 +211,8 @@ const [AT_DOOR, AT_HEAD, ABOUT_AS_LONG] = [1.25, 0.8, 1.5];
 const ALONG = 0.4;
 /** From so many metres over the street nobody is seen through the doors of a house. */
 const OVER_DOORS = 1.5;
+/** Metres from the line of a train's door to its side, at most. */
+const SIDE = 0.5;
 /** Metres between two on a stair. */
 const ON_STAIR = 0.75;
 
@@ -225,6 +231,8 @@ export class Crowd {
   private readonly goals = new Map<number, Goal>();
   private nextGoal = 1;
   private readonly floors = new Map<Where, Known>();
+  /** Goes up when a floor of a station with stairs to platforms comes or goes. */
+  private halls = 0;
   private strays: Stray[];
   /** Counts that a noise from far off moved, by the name of a stretch. */
   readonly shifts: Map<string, number>;
@@ -356,9 +364,14 @@ export class Crowd {
         continue;
       }
       const same = had && had.map === map && had.doors === doors.version && had.held.doors === held.doors;
+      if (!had && held.frame.cores.some(isWell)) this.halls++;
       this.floors.set(where, { held, house, map, version: map.version, doors: doors.version, things: held.things.length, shut: same ? had.shut : shutOn(map, held.doors, doors), cover: null });
     }
-    for (const where of this.floors.keys()) if (!here.has(where)) this.floors.delete(where);
+    for (const [where, { held }] of this.floors) {
+      if (here.has(where)) continue;
+      this.floors.delete(where);
+      if (held.frame.cores.some(isWell)) this.halls++;
+    }
   }
 
   /** The doors of trains out of doors, and which squares of the decks they close. The ground is large, so only what changes is written. */
@@ -726,7 +739,8 @@ export class Crowd {
 
   /**
    * The ways over between the outside and stations that may lead to a goal: to a platform through the doors of a hall
-   * whose stairs go up to it, and away from every other platform by the heads of its stairs.
+   * whose stairs go up to it, and away from every other platform by the heads of its stairs. Only where the floor behind it
+   * is there: otherwise nobody gets through, and there may be another way.
    */
   private oversTo({ spot, reach }: Goal): Over[] {
     const { ways } = this.world;
@@ -736,12 +750,14 @@ export class Crowd {
     const far = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z) * WINDS;
     const heads = ways.wellsNear?.(spot.x, spot.z, on === null ? reach : PLATFORM) ?? [];
     for (const w of heads) {
+      if (!this.floors.has(whereIs(w.building, w.floor))) continue;
       const deep = Math.abs(w.floor - (spot.inside?.building === w.building ? spot.inside.floor : 0)) * FLOOR_OF_STAIRS;
       if (on === null || w.platform !== on) {
         // Down there one goes on to the goal, or to the stairs up to it.
         if (far(w, spot) <= reach * WINDS) out.push({ building: w.building, x: w.x, z: w.z, level: 1, cost: far(w, spot) + deep + FLOOR_OF_STAIRS * (on === null ? 1 : 2) });
         continue;
       }
+      if (!this.floors.has(whereIs(w.building, 0))) continue;
       for (const d of this.doorsTo(w.building)) {
         const [x, z] = [d.x + d.nx * 0.6, d.z + d.nz * 0.6];
         const cost = far(d, w) + far(w, spot) + deep + FLOOR_OF_STAIRS;
@@ -777,11 +793,11 @@ export class Crowd {
     if (!map) return null;
     let way = goal.ways.get(where);
     const { shut, level, version: doors } = this.hungOn(where);
-    const stale = !way || way.map !== map || way.version !== map.version || way.doors !== doors || way.made.where !== whereOf(goal.spot) || Math.hypot(way.made.x - goal.spot.x, way.made.z - goal.spot.z) > STALE;
+    const stale = !way || way.map !== map || way.version !== map.version || way.doors !== doors || (where === OUT && way.halls !== this.halls) || way.made.where !== whereOf(goal.spot) || Math.hypot(way.made.x - goal.spot.x, way.made.z - goal.spot.z) > STALE;
     if (stale && !way?.work) {
       const to = this.sourcesTo(goal, where);
       if (!to) return way?.field ?? null;
-      const own: Way = { field: way?.map === map ? (way.field ?? null) : null, growing: null, work: null, made: { x: goal.spot.x, z: goal.spot.z, where: whereOf(goal.spot) }, over: to.over ?? [], wells: to.wells ?? [], doors, map, version: map.version };
+      const own: Way = { field: way?.map === map ? (way.field ?? null) : null, growing: null, work: null, made: { x: goal.spot.x, z: goal.spot.z, where: whereOf(goal.spot) }, over: to.over ?? [], wells: to.wells ?? [], doors, halls: this.halls, map, version: map.version };
       own.work = fieldSteps(map, shut, to.sources, to.middle, goal.reach, (f) => (own.growing = f), level);
       goal.ways.set(where, own);
       way = own;
@@ -1143,8 +1159,8 @@ export class Crowd {
     if (!hunts && same && far < MIND.there) return this.search(b);
     const pace = (hunts ? PACE.hunt : PACE.drawn) * b.pace;
     let to: { x: number; z: number; level: 0 | 1 } | null = null;
-    const isWayFree = where === OUT ? !this.isShutBetween(where, b.at, goal.spot) : !this.floors.get(where)?.shut;
-    if (same && far < 7 && cover && isSeen(cover, b.at, goal.spot, true) && isWayFree) to = { x: goal.spot.x, z: goal.spot.z, level: goal.spot.level };
+    const isWayFree = (): boolean => where === OUT ? !this.isShutBetween(where, b.at, goal.spot) : !this.floors.get(where)?.shut;
+    if (same && far < 7 && cover && isSeen(cover, b.at, goal.spot, true) && isWayFree()) to = { x: goal.spot.x, z: goal.spot.z, level: goal.spot.level };
     const field = to ? null : this.wayTo(goal, where);
     if (to) [b.gained, b.left] = [time, Infinity];
     else {
@@ -1182,6 +1198,7 @@ export class Crowd {
       return;
     }
     [b.state, b.reaches, b.strikes] = ['beating', false, this.time + this.between(BEATS.every) * 0.5];
+    this.doorsWhen.set(b, this.world.doors.version);
   }
 
   /** Whether one presses against a train beside a shut door, with its goal on the other side: out of doors squares are wide, and a doorway across them narrow. */
@@ -1204,11 +1221,18 @@ export class Crowd {
     return best;
   }
 
+  /** How all doors stood when somebody began to beat on one. */
+  private readonly doorsWhen = new WeakMap<Body, number>();
   private beat(b: Body, where: Where): void {
     const { time, luck } = this;
     const door = this.doorBefore(b, where);
     const goal = b.goal === null ? undefined : this.goals.get(b.goal);
     if (goal) goal.used = time;
+    if (goal && door?.kind === 'carriage' && this.doorsWhen.get(b) !== this.world.doors.version) {
+      // A train has many doors beside each other: when another one opens, that may be the way, once it is worked out anew.
+      this.wayTo(goal, where);
+      if (goal.ways.get(where)?.work === null) return this.send(b, goal, goal.kind === 'person' ? 'hunting' : 'drawn');
+    }
     if (!door) {
       const front = where === OUT && b.at.level === 0 ? this.frontOf(b.at) : undefined;
       if (front && !this.floors.has(whereIs(front.building, 0))) {
@@ -1383,8 +1407,29 @@ export class Crowd {
     const { ways } = this.world;
     return Math.abs(heightIn(ways, at) - heightIn(ways, b.at)) < LURCH.over;
   }
-  /** Whether a door that is shut stands between two spots of a floor: hands do not go through glass either, though eyes do. */
+  /** Whether a spot of a map is in a train. */
+  private isAboard(where: Where, { x, z, level }: Spot): boolean {
+    if (where === OUT) return level === 1 && (this.world.inTrain?.({ x, z }) ?? false);
+    const known = this.floors.get(where);
+    return known?.house.trainsOn(known.held.floor).some((t) => carAt(t, x, z) !== null) ?? false;
+  }
+  /** Whether the side of a train stands between two spots, one of them in it: only a door of it that is open lets hands through. */
+  private isSideBetween(where: Where, a: Spot, b: Spot): boolean {
+    const isIn = this.isAboard(where, a);
+    if (isIn === this.isAboard(where, b)) return false;
+    // Where the straight line between them comes out of it.
+    let [lo, hi] = [0, 1];
+    for (let n = 0; n < 7; n++) {
+      const mid = (lo + hi) / 2;
+      if (this.isAboard(where, { ...a, x: a.x + (b.x - a.x) * mid, z: a.z + (b.z - a.z) * mid }) === isIn) lo = mid;
+      else hi = mid;
+    }
+    const [x, z] = [a.x + (b.x - a.x) * lo, a.z + (b.z - a.z) * lo];
+    return !this.hungOn(where).doors.some((d) => d.kind === 'carriage' && Math.abs((x - d.x) * d.nx + (z - d.z) * d.nz) < SIDE && Math.abs((z - d.z) * d.nx - (x - d.x) * d.nz) <= d.width / 2 && this.world.doors.isOpen(d));
+  }
+  /** Whether a door that is shut stands between two spots of a floor, or the side of a train: hands do not go through glass either, though eyes do. */
   private isShutBetween(where: Where, a: Spot, b: Spot): boolean {
+    if (this.isSideBetween(where, a, b)) return true;
     const { doors, shut, level } = this.hungOn(where);
     if (!shut || a.level !== level || b.level !== level) return false;
     for (const d of doors) {

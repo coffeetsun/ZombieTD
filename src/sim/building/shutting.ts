@@ -2,6 +2,7 @@ import { GLASS_FRONTS, type HoldKind, holdOf, LEAF_HOLDS, LEFT_OPEN } from '../.
 import type { Story } from '../../content/outbreak.ts';
 import { createRng } from '../../core/rng.ts';
 import type { WalkMap } from '../city/walk.ts';
+import type { PlaceFile } from '../place/shape.ts';
 import { type Door, isEntrance } from './doors.ts';
 import type { Frame } from './frame.ts';
 import { homesOf } from './home.ts';
@@ -50,7 +51,7 @@ export function doorsOf(plan: FloorPlan, frame: Frame, seed: number, leaves: rea
   const luck = createRng(seed).fork('left open', frame.id);
   const add = (i: number, kind: HoldKind, found: boolean): void => {
     const d = plan.doors[i] as FloorPlan['doors'][number];
-    const name = d.outer === null ? `${frame.id}:${plan.floor}:${i}` : `${frame.id}:out:${d.outer}`;
+    const name = d.outer === null ? `${frame.id}:${plan.floor}:${i}` : streetName(frame.id, d.outer);
     out.push({ name, door: i, outer: d.outer, kind, x: d.x, z: d.z, nx: d.nx, nz: d.nz, width: d.width, found });
   };
   const homes = hasHomes(plan, frame) ? homesOf(plan, frame) : [];
@@ -89,6 +90,28 @@ export function doorsOf(plan: FloorPlan, frame: Frame, seed: number, leaves: rea
 export type KeptDoor = [state: 0 | 1 | 2, blows: number];
 export type KeptDoors = Record<string, KeptDoor>;
 
+/** The name of a door to the street, by its place among those of its building. */
+const streetName = (id: string, nth: number): string => `${id}:out:${nth}`;
+
+/** The doors to the street that are broken, with no need for the floors behind them. */
+export function brokenOutside(place: PlaceFile, doors: readonly Door[], states: DoorStates): HungDoor[] {
+  const names = new Set(states.broken().filter((name) => name.includes(':out:')));
+  if (names.size === 0) return [];
+  const out: HungDoor[] = [];
+  const count = new Map<number, number>();
+  for (const d of doors) {
+    // The gate of a ramp is not among those of a building.
+    if (d.kind === 'ramp') continue;
+    const nth = count.get(d.building) ?? 0;
+    count.set(d.building, nth + 1);
+    const b = place.buildings[d.building];
+    const name = b ? streetName(b.id, nth) : '';
+    const kind = b && names.has(name) ? streetHold(b.kind, d) : null;
+    if (kind) out.push({ name, door: -1, outer: nth, kind, x: d.x, z: d.z, nx: d.nx, nz: d.nz, width: d.width, found: true });
+  }
+  return out;
+}
+
 /** How all doors stand that anybody has touched. */
 export class DoorStates {
   /** Goes up with every change. */
@@ -106,6 +129,11 @@ export class DoorStates {
 
   isBroken({ name }: Pick<HungDoor, 'name'>): boolean {
     return this.states.get(name)?.[0] === 2;
+  }
+
+  /** The names of all that are broken. */
+  broken(): string[] {
+    return [...this.states].flatMap(([name, [state]]) => (state === 2 ? [name] : []));
   }
 
   /** Panes that nobody touched stand open while they slide by themselves, and shut once nothing moves them. */

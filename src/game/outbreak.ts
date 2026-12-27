@@ -6,7 +6,7 @@ import type { Drawn, Placed } from '../render/turned.ts';
 import { GLASS } from '../content/wounds.ts';
 import { heightIn } from '../sim/building/house.ts';
 import { inDoorway } from '../sim/building/passing.ts';
-import { DoorStates, type HungDoor, QUIET } from '../sim/building/shutting.ts';
+import { brokenOutside, DoorStates, type HungDoor, QUIET } from '../sim/building/shutting.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import { FLOOR } from '../sim/city/mesh.ts';
 import type { Prop } from '../sim/city/props.ts';
@@ -109,6 +109,8 @@ export interface OutbreakOf {
   platform?(at: Spot): readonly HungDoor[];
   /** Those of all trains in the open. */
   trainDoors?(): readonly HungDoor[];
+  /** Whether a spot on the upper level out of doors is in one of them. */
+  inTrain?(at: { x: number; z: number }): boolean;
   now?: () => number;
 }
 
@@ -130,7 +132,7 @@ const LOW = 3;
 /** A floor as the crowd knows it. */
 export const heldFloor = (f: LiveFloor): HeldFloor => ({ building: f.building, floor: f.floor, plan: f.mesh.plan, frame: f.frame, things: f.things, doors: f.doors, stories: f.stories });
 
-export function createOutbreak({ spread, homes, insides, outside, props, seed, kept, air, look, power, platform, trainDoors, now = () => performance.now() }: OutbreakOf): Outbreak {
+export function createOutbreak({ spread, homes, insides, outside, props, seed, kept, air, look, power, platform, trainDoors, inTrain, now = () => performance.now() }: OutbreakOf): Outbreak {
   const doors = new DoorStates(kept?.doors);
   const floors = new WeakMap<LiveFloor, HeldFloor>();
   let [seen, held]: [readonly LiveFloor[] | null, HeldFloor[]] = [null, []];
@@ -146,7 +148,7 @@ export function createOutbreak({ spread, homes, insides, outside, props, seed, k
     });
     return held;
   };
-  const crowd = spread && new Crowd({ ways: insides, spread, doors, homes, outside: coverOutside(outside, props), floors: floorsHeld, air, player: look, ...(trainDoors ? { trainDoors } : {}) }, seed, kept);
+  const crowd = spread && new Crowd({ ways: insides, spread, doors, homes, outside: coverOutside(outside, props), floors: floorsHeld, air, player: look, ...(trainDoors ? { trainDoors } : {}), ...(inTrain ? { inTrain } : {}) }, seed, kept);
   let begun = false;
   let work: Steps<void> | null = null;
   let loud = 0;
@@ -189,9 +191,15 @@ export function createOutbreak({ spread, homes, insides, outside, props, seed, k
       ...stains.flatMap((at, nth) => (isThere(at) ? [poolAt(at, nth, y)] : [])),
     ];
   };
-  /** The panes of the street that gave, with what lies before them: of the ground floors that are there, and of trains, where it lies on both sides. */
+  /** The doors to the street that somebody broke, near or not: glass lies before a shop also while nobody is near enough for the floor behind it. */
+  let broken: { version: number; doors: readonly HungDoor[] } = { version: -1, doors: [] };
+  const streetDoors = (): readonly HungDoor[] => {
+    if (spread && broken.version !== doors.version) broken = { version: doors.version, doors: brokenOutside(spread.place, insides.doors, doors) };
+    return broken.doors;
+  };
+  /** The panes of the street that gave, with what lies before them: of all buildings, and of trains, where it lies on both sides. */
   const shardsOutside = (): { name: string; list(): Lying[] } => {
-    const street = brokenPanes(insides.floors().flatMap((f) => (f.floor === 0 ? f.doors.filter((d) => d.outer !== null) : [])), doors);
+    const street = brokenPanes(streetDoors(), doors);
     const carriages = brokenPanes(trainDoors?.() ?? [], doors);
     return {
       name: [...street, ...carriages].map((d) => d.name).join(),

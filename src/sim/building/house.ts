@@ -275,6 +275,21 @@ export function liftOn(ways: Ways, s: Spot): { building: number; core: Core } | 
   return null;
 }
 
+/**
+ * Where somebody stands who comes up in a lift onto a platform: in its cabin, on the spot nearest to theirs that is free
+ * there. The map out of doors is coarser than that of a hall, so not every spot of the one is free on the other.
+ */
+export function outOfLift(ways: Pick<Ways, 'outside'>, core: Omit<Core, 'id'>, { x, z }: { x: number; z: number }, radius: number): Spot {
+  const box = liftBox(core);
+  let [best, off] = [{ x, z }, isFree(ways.outside, x, z, radius, 1) || !box ? 0 : Infinity];
+  if (box && off > 0) for (let u = box[0]; u <= box[2] + 1e-6; u += 0.05) for (let v = box[1]; v <= box[3] + 1e-6; v += 0.05) {
+    const [px, pz] = at(core, u, v);
+    const far = Math.hypot(px - x, pz - z);
+    if (far < off && isFree(ways.outside, px, pz, radius, 1)) [best, off] = [{ x: px, z: pz }, far];
+  }
+  return { ...best, level: 1 };
+}
+
 /** The stairs of known houses whose head on a platform is right here. */
 function headsAt(ways: Ways, x: number, z: number): Spot[] {
   const out: Spot[] = [];
