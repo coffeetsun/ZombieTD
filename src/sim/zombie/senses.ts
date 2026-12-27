@@ -14,10 +14,15 @@ export interface Cover {
   map: WalkMap;
   /** 0 is seen over, 1 hides somebody who crouches, 2 hides everybody. */
   high: (i: number) => number;
+  /** The same for two who are both on the upper level, on a platform or a bridge: what stands on the ground below hides neither. */
+  above?: (i: number) => number;
 }
+/** A spot as eyes know it. Who does not say on which level it is means the ground. */
+type Eye = { x: number; z: number; level?: 0 | 1 };
 
 /** Whether nothing stands between two spots of one map. */
-export function isSeen({ map, high }: Cover, a: { x: number; z: number }, b: { x: number; z: number }, crouched: boolean): boolean {
+export function isSeen({ map, high: ground, above }: Cover, a: Eye, b: Eye, crouched: boolean): boolean {
+  const high = above && a.level === 1 && b.level === 1 ? above : ground;
   const [dx, dz] = [b.x - a.x, b.z - a.z];
   const far = Math.hypot(dx, dz);
   const most = crouched ? 0 : 1;

@@ -4,7 +4,12 @@ import { createWalk, type Walk } from '../../src/game/walker.ts';
 import { type Boarding, boardingOf } from '../../src/sim/city/boarding.ts';
 import { acrossAt, type Platform } from '../../src/sim/city/platforms.ts';
 import type { Spot } from '../../src/sim/city/levels.ts';
-import { isFree } from '../../src/sim/city/walk.ts';
+import { findPath } from '../../src/sim/city/path.ts';
+import { isFree, type WalkMap } from '../../src/sim/city/walk.ts';
+import { type Core, isWell } from '../../src/sim/building/cores.ts';
+import type { Frame } from '../../src/sim/building/frame.ts';
+import { footOf, headOf, type House } from '../../src/sim/building/house.ts';
+import { isRailway } from '../../src/sim/place/sort.ts';
 import type { PlaceFile } from '../../src/sim/place/shape.ts';
 import { cityOf } from './city.ts';
 import type { Landmark } from './landmarks.ts';
@@ -67,6 +72,33 @@ export function walkThere({ insides }: Station, from: Spot, to: Spot, most = 900
     insides.settle(walk.at());
   }
   return { walk, seconds, reached };
+}
+
+/** The hall of a station on a viaduct, its stairs up to platforms, and spots some metres of way from the foot of one or from its head. */
+export function hallOf(name: Landmark): { building: number; frame: Frame; wells: Core[]; hall(w: Core, long: number): Spot; platform(w: Core, long: number): Spot } {
+  const { insides } = stationsOf(name);
+  const place = placeOf(name);
+  const building = place.buildings.findIndex((_, i) => isRailway(place, i) && (runAll(insides.houseSteps(i))?.frame.cores.some(isWell) ?? false));
+  const house = runAll(insides.houseSteps(building)) as House;
+  const wells = house.frame.cores.filter(isWell);
+  const from = (map: WalkMap, [x, z]: readonly [number, number], level: 0 | 1, long: number): { x: number; z: number; level: 0 | 1 } => {
+    for (let r = long; r > long / 3; r -= 0.5) for (let a = 0; a < 6.28; a += 0.3) {
+      const s = { x: x + Math.cos(a) * r, z: z + Math.sin(a) * r, level };
+      if (!isFree(map, s.x, s.z, 0.35, level)) continue;
+      const path = runAll(findPath(map, s, { x, z, level }));
+      if (path.reached && path.length > long * 0.7 && path.length < long * 1.3) return s;
+    }
+    throw new Error('no such spot');
+  };
+  return {
+    building, frame: house.frame, wells,
+    hall(w, long) {
+      runAll(house.floorSteps(w.from));
+      const inside = { building, floor: w.from, stair: null };
+      return { ...from(house.mapOf(inside) as WalkMap, footOf(w), 0, long), inside };
+    },
+    platform: (w, long) => from(insides.outside, headOf(w), 1, long),
+  };
 }
 
 export const settled = runAll;

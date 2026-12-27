@@ -242,14 +242,21 @@ export interface Ways {
   under(x: number, z: number): number | null;
   /** The stairs that lead up out of stations onto platforms, those within so many metres of a spot. None where nobody says. */
   wellsNear?(x: number, z: number, within: number): WellAt[];
+  /** The platform out of doors that a spot of the upper level is on, or whose train it is in. Null for a bridge, and for stairs in the open. */
+  platformAt?(x: number, z: number): number | null;
 }
 
-/** A stair out of a station's hall onto a platform: its building, and where its head is. */
+/** A stair out of a station's hall onto a platform: its building, which platform, on which floor it begins, and where its head is. */
 export interface WellAt {
   building: number;
+  platform: number;
+  floor: number;
   x: number;
   z: number;
 }
+/** The stair of a known house that has its head there. */
+export const wellAt = (house: House, { x, z }: Pick<WellAt, 'x' | 'z'>): Core | undefined => house.frame.cores.find((c) => isWell(c) && Math.hypot(...minus(at(c, longOf(c) - c.land / 2, 0), x, z)) < 0.3);
+const minus = ([a, b]: readonly [number, number], x: number, z: number): [number, number] => [a - x, b - z];
 
 /** The stairs of known houses whose head on a platform is right here. */
 function headsAt(ways: Ways, x: number, z: number): Spot[] {

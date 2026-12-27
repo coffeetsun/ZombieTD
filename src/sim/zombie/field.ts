@@ -174,13 +174,15 @@ class Flow implements Field {
     const { far, wide, size, map } = this;
     let node = this.nodeAt(x, z, level);
     if (node < 0) return null;
+    let steps: number = FAR;
     if ((far[node] as number) === NONE) {
-      // Pushed a little aside: from the best square around.
+      // Pushed a little aside: first onto the best square around, and no further, or they press against the corner between.
       node = this.lowest(node, true);
       if (node < 0) return null;
+      steps = 0;
     }
     const began = node >= size ? 1 : 0;
-    for (let n = 0; n < FAR && (far[node] as number) > 0; n++) {
+    for (let n = 0; n < steps && (far[node] as number) > 0; n++) {
       const next = this.lowest(node, false);
       if (next < 0) break;
       node = next;

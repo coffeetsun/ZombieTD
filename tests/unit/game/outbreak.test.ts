@@ -5,12 +5,16 @@ import { createInsides } from '../../../src/game/insides.ts';
 import { APPEARS_INSIDE } from '../../../src/content/zombies.ts';
 import { floorsOf } from '../../../src/sim/outbreak/gather.ts';
 import { homeAt, KnownHomes } from '../../../src/sim/outbreak/homes.ts';
+import { NOBODY_DEAD } from '../../../src/sim/outbreak/dead.ts';
 import { packOutbreak, unpackOutbreak } from '../../../src/sim/outbreak/kept.ts';
 import { createOutbreak, meanwhileOf, minutesOf, type Outbreak, outbreakSteps, wayTo } from '../../../src/game/outbreak.ts';
 import type { Spot } from '../../../src/sim/city/levels.ts';
 import { defaultLook } from '../../../src/sim/person/look.ts';
 import type { Clock } from '../../../src/sim/world/clock.ts';
+import { at as inCore, type Core, isEscalator, longOf } from '../../../src/sim/building/cores.ts';
+import { hallOf } from '../../helpers/boarding.ts';
 import { cityOf } from '../../helpers/city.ts';
+import { strayAt } from '../../helpers/crowd.ts';
 import { placeOf } from '../../helpers/places.ts';
 
 const place = placeOf('shibuya-crossing');
@@ -188,4 +192,27 @@ test('at the minute it begins nobody is there out of nowhere before the eyes of 
     for (const b of outbreak.crowd?.bodies ?? []) if (!before.has(b) && b.at.inside?.building === first.building && b.at.inside.floor === first.floor) came.push(Math.hypot(b.at.x - at.x, b.at.z - at.z));
   }
   expect(Math.min(...came, 99)).toBeGreaterThan(APPEARS_INSIDE - 0.1);
+}, 30_000);
+
+test('of those at a station one sees who is on the platform and at the head of its stairs, and from the hall nobody over it', () => {
+  const { building, wells, hall, platform } = hallOf('jurong-east');
+  const [station, own] = [placeOf('jurong-east'), cityOf('jurong-east')];
+  const well = wells.find((c) => !isEscalator(c)) as Core;
+  const [x, z] = inCore(well, longOf(well) - well.land, 0);
+  const onStair: Spot = { x, z, level: 0, inside: { building, floor: well.from, stair: { core: well.id, turn: 0, landing: false } } };
+  const now = clockAt(9 * 60);
+  const spread = runAll(outbreakSteps(station, 1, now, 540));
+  for (const list of [spread.turned, spread.bitten]) list.fill(0);
+  const insides = createInsides(station, own.map, own.doors, 1);
+  const strays = [onStair, platform(well, 9), hall(well, 6)].map((at, n) => strayAt(n, at));
+  const kept = { began: 540, strays, shifts: new Map(), doors: {}, homes: {}, waiting: {}, dead: NOBODY_DEAD };
+  const outbreak = createOutbreak({ spread, homes: new KnownHomes(), insides, outside: own.map, props: own.props, seed: 1, kept, air: () => ({ night: 0, rain: 0 }), look: defaultLook, now: () => 0 });
+  const seen = (at: Spot, floor: number | null): string[] => {
+    insides.settle(at);
+    outbreak.settle(now, person(at));
+    return outbreak.placed(at, floor, () => 99).map((p) => `${p.body.origin.nth}${p.hidden ? ' behind a roof' : ''}`).sort();
+  };
+  // The hall is a floor over the street there, and nobody sees into those from outside.
+  expect(seen(platform(well, 3), null)).toEqual(['0', '1']);
+  expect(seen(hall(well, 3), well.from)).toEqual(['0', '2']);
 }, 30_000);

@@ -25,7 +25,13 @@ export function coverOutside(map: WalkMap, props: readonly Prop[]): Cover {
     const at = indexAt(map, p.x, p.z);
     if (at >= 0) for (let r = -reach; r <= reach; r++) for (let c = -reach; c <= reach; c++) low.add(at + r * map.width + c);
   }
-  return { map, high: (i) => (map.blocked[i] === BUILDING ? 2 : map.blocked[i] === THING && !low.has(i) ? 1 : 0) };
+  const { decks } = map;
+  return {
+    map,
+    high: (i) => (map.blocked[i] === BUILDING ? 2 : map.blocked[i] === THING && !low.has(i) ? 1 : 0),
+    // Up there one looks over whatever has a deck above it, and a train is glass for the most part. Beside it houses stand in the way.
+    ...(decks ? { above: (i: number) => (map.blocked[i] === BUILDING && (decks.high[i] as number) < 0 ? 2 : 0) } : {}),
+  };
 }
 
 /** Centimetres: a square whose middle is so near to a wall has it in it. Walls are thinner than squares, and their map shows people as slimmer than they are. */

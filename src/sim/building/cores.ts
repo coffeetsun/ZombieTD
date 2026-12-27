@@ -46,11 +46,6 @@ export const isEscalator = (c: Pick<Core, 'climb'>): boolean => c.climb >= MOVIN
 export const isWell = (c: Pick<Core, 'climb'>): boolean => isStraight(c) && c.climb % STRAIGHT > 1e-6;
 /** Whether it stands on this floor. A stair up to a platform does so only where it begins. */
 export const serves = (c: Pick<Core, 'climb' | 'from' | 'to'>, floor: number): boolean => c.from <= floor && (isWell(c) ? floor === c.from : c.to >= floor);
-/**
- * The stairs of a building for those who only go from floor to floor: none of them leads up to a platform. They are still
- * in the list where they were, because they stand in the hall, and are known by their numbers.
- */
-export const betweenFloors = <T extends Core>(cores: readonly T[]): readonly T[] => (cores.some(isWell) ? cores.map((c) => (isWell(c) ? { ...c, to: c.from } : c)) : cores);
 /** What a stair climbs from a storey of this height. */
 export const riseOf = (c: Pick<Core, 'climb'>, storey: number): number => (isWell(c) ? c.climb % STRAIGHT : storey);
 

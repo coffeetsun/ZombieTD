@@ -3,15 +3,15 @@ import type { Part } from '../../content/people.ts';
 import { APPEARS_FROM, APPEARS_INSIDE, BEATS, BODY, CLIMBS, COMES, FALLS, HOLD, LIGHTS, LURCH, MIND, MUFFLED, NEAR, NOISES, type NoiseKind, PACE, PACES, PRESS, RESTLESS, STAGGERS, STRAYS, TAKES_SO_MUCH } from '../../content/zombies.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
 import type { Steps } from '../../core/steps.ts';
-import type { Core } from '../building/cores.ts';
+import { type Core, isWell } from '../building/cores.ts';
 import { type Door, outsideOf } from '../building/doors.ts';
 import type { Frame } from '../building/frame.ts';
 import type { Placed } from '../building/furnish.ts';
-import { footOf, headOf, heightIn, type House, type Ways } from '../building/house.ts';
+import { footOf, headOf, heightIn, type House, wellAt, type Ways } from '../building/house.ts';
 import type { FloorPlan } from '../building/plan.ts';
 import { climb } from '../building/route.ts';
 import { type DoorStates, type HungDoor, shutOn, type Stories } from '../building/shutting.ts';
-import type { Spot } from '../city/levels.ts';
+import { heightAt, type Spot } from '../city/levels.ts';
 import { indexAt, isFree, type WalkMap } from '../city/walk.ts';
 import type { Hit } from '../fight/blow.ts';
 import { Dead, type KeptDead } from '../outbreak/dead.ts';
@@ -123,13 +123,28 @@ interface Goal {
   used: number;
   ways: Map<Where, Way>;
 }
+/** A way over from the outside into a station whose stairs lead to a goal, or away from the platform that somebody is on: one of its doors, or the head of such a stair. */
+interface Over extends Source {
+  building: number;
+}
+/** Where on one map one has to go to for a goal. */
+interface Ends {
+  sources: Source[];
+  middle: { x: number; z: number };
+  /** Out of doors: the ways over among them. */
+  over?: readonly Over[];
+  /** On a floor of a station: its stairs up to the platform that the goal is on. They are the only way that anybody there takes. */
+  wells?: readonly Core[];
+}
 /** The way of all to a goal on one map. */
 interface Way {
   field: Field | null;
   /** The next one while it is made. */
   growing: Field | null;
   work: Steps<Field> | null;
-  made: { x: number; z: number };
+  made: { x: number; z: number; where: Where };
+  over: readonly Over[];
+  wells: readonly Core[];
   doors: number;
   map: WalkMap;
   version: number;
@@ -172,8 +187,20 @@ const ASIDE = [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1] as const;
 const AT_ONCE = 14;
 /** Metres from a door to the street within which somebody stands before it. */
 const BEFORE_DOOR = 2.6;
+/** Metres that a floor of stairs counts for on a way, and how much longer than a straight line ways are. */
+const [FLOOR_OF_STAIRS, WINDS] = [14, 1.2];
+/** Whoever is so many metres off a way over, at a door and at the head of a stair, goes through it when their way is no shorter than by it, but for so much. */
+const [AT_DOOR, AT_HEAD, ABOUT_AS_LONG] = [1.25, 0.8, 1.5];
+/** Metres a second along a stair up to a platform: they are as long as they are, and not one floor. */
+const ALONG = 0.4;
+/** From so many metres over the street nobody is seen through the doors of a house. */
+const OVER_DOORS = 1.5;
 /** Metres between two on a stair. */
 const ON_STAIR = 0.75;
+
+/** Metres along a platform within which its stairs are looked for. */
+const PLATFORM = 260;
+const spotAt = ([x, z]: readonly [number, number]): { x: number; z: number } => ({ x, z });
 
 export class Crowd {
   readonly bodies: Body[] = [];
@@ -518,7 +545,7 @@ export class Crowd {
   /** The foot of the stair for whoever is on it. */
   private offStairs(b: Body): Spot {
     const first = (b.climb?.way[0] ?? b.at) as Spot;
-    return { x: first.x, z: first.z, level: 0, ...(first.inside ? { inside: { ...first.inside, stair: null } } : {}) };
+    return { x: first.x, z: first.z, level: first.level, ...(first.inside ? { inside: { ...first.inside, stair: null } } : {}) };
   }
 
   /** Whether they still are where the counts have them. */
@@ -595,37 +622,97 @@ export class Crowd {
   }
 
   /** Where on one map one has to go to for a goal: the goal itself, a door, or a stair. */
-  private sourcesTo(goal: Goal, where: Where): { sources: Source[]; middle: { x: number; z: number } } | null {
+  private sourcesTo(goal: Goal, where: Where): Ends | null {
     const { spot } = goal;
-    const { ways } = this.world;
     const to = whereOf(spot);
-    const off = (s: { x: number; z: number }): number => Math.hypot(s.x - spot.x, s.z - spot.z) * 1.2;
-    const list = (spots: { x: number; z: number; cost: number }[]): { sources: Source[]; middle: { x: number; z: number } } | null => {
+    const off = (s: { x: number; z: number }): number => Math.hypot(s.x - spot.x, s.z - spot.z) * WINDS;
+    const list = (spots: { x: number; z: number; level?: 0 | 1; cost: number }[]): Ends | null => {
       const best = spots.reduce<(typeof spots)[number] | null>((a, b) => (a === null || b.cost < a.cost ? b : a), null);
-      return best && { sources: spots.map(({ x, z, cost }) => ({ x, z, level: 0, cost })), middle: best };
+      return best && { sources: spots.map(({ x, z, level = 0, cost }) => ({ x, z, level, cost })), middle: best };
     };
     if (where === OUT) {
-      if (!spot.inside) return { sources: [{ x: spot.x, z: spot.z, level: spot.level, cost: 0 }], middle: spot };
-      const house = ways.house(spot.inside.building);
-      const doors = house?.frame.doors ?? ways.doors.filter((d) => d.building === spot.inside?.building && d.kind !== 'ramp');
-      return list(doors.map((d) => ({ ...outsideOf(d), cost: off(d) + Math.abs(spot.inside?.floor ?? 0) * 14 })));
+      const over = this.oversTo(goal);
+      if (!spot.inside) return { sources: [{ x: spot.x, z: spot.z, level: spot.level, cost: 0 }, ...over], middle: spot, over };
+      const own = list(this.doorsTo(spot.inside.building).map((d) => ({ ...outsideOf(d), cost: off(d) + Math.abs(spot.inside?.floor ?? 0) * FLOOR_OF_STAIRS })));
+      return own && { ...own, sources: [...own.sources, ...over], over };
     }
     const known = this.floors.get(where);
     if (!known) return null;
     const { frame, building, floor } = known.held;
     if (to === where && !spot.inside?.stair) return { sources: [{ x: spot.x, z: spot.z, level: 0, cost: 0 }], middle: spot };
     const same = spot.inside?.building === building;
-    if (!same && floor === 0) return list(frame.doors.map((d) => ({ ...outsideOf(d), cost: off(d) })));
-    const goes = this.nextFloor(spot, building, floor);
-    const cores = frame.cores.filter((c) => c.from <= Math.min(floor, goes) && c.to >= Math.max(floor, goes) && (!spot.inside?.stair || !same || spot.inside.stair.core === c.id));
-    return list(cores.map((c) => {
+    const wells = this.wellsTo(spot, known.held);
+    if (wells.some((c) => c.from === floor)) {
+      const own = list(wells.filter((c) => c.from === floor).map((c) => ({ ...spotAt(footOf(c)), cost: off(spotAt(headOf(c))) + FLOOR_OF_STAIRS })));
+      return own && { ...own, wells };
+    }
+    if (!same && floor === 0 && wells.length === 0) return list(frame.doors.map((d) => ({ ...outsideOf(d), cost: off(d) })));
+    const goes = this.nextFloor(spot, building, floor, wells);
+    const cores = frame.cores.filter((c) => !isWell(c) && c.from <= Math.min(floor, goes) && c.to >= Math.max(floor, goes) && (wells.length > 0 || !spot.inside?.stair || !same || spot.inside.stair.core === c.id));
+    const own = list(cores.map((c) => {
       const [x, z] = goes > floor ? footOf(c) : headOf(c);
       return { x, z, cost: (same ? off({ x, z }) : 0) + 10 };
     }));
+    return own && { ...own, wells };
   }
 
-  /** The floor to climb to from this one for a goal. */
-  private nextFloor(spot: Spot, building: number, floor: number): number {
+  private doorsTo(building: number): readonly Door[] {
+    const { ways } = this.world;
+    return ways.house(building)?.frame.doors ?? ways.doors.filter((d) => d.building === building && d.kind !== 'ramp');
+  }
+
+  /** The stairs of a station that lead up to the platform that a spot is on, or the one that somebody stands on. */
+  private wellsTo(spot: Spot, { frame, building }: Pick<HeldFloor, 'frame' | 'building'>): readonly Core[] {
+    if (spot.inside) return spot.inside.building !== building ? [] : frame.cores.filter((c) => isWell(c) && c.id === spot.inside?.stair?.core);
+    const { ways } = this.world;
+    const on = spot.level === 1 ? (ways.platformAt?.(spot.x, spot.z) ?? null) : null;
+    if (on === null) return [];
+    const heads = (ways.wellsNear?.(spot.x, spot.z, PLATFORM) ?? []).filter((w) => w.building === building && w.platform === on);
+    const house = heads.length > 0 && ways.house(building);
+    return house ? heads.flatMap((w) => wellAt(house, w) ?? []) : [];
+  }
+
+  /**
+   * The ways over between the outside and stations that may lead to a goal: to a platform through the doors of a hall
+   * whose stairs go up to it, and away from every other platform by the heads of its stairs.
+   */
+  private oversTo({ spot, reach }: Goal): Over[] {
+    const { ways } = this.world;
+    const on = !spot.inside && spot.level === 1 ? (ways.platformAt?.(spot.x, spot.z) ?? null) : null;
+    const out: Over[] = [];
+    const doors = new Map<string, Over>();
+    const far = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z) * WINDS;
+    const heads = ways.wellsNear?.(spot.x, spot.z, on === null ? reach : PLATFORM) ?? [];
+    for (const w of heads) {
+      const deep = Math.abs(w.floor - (spot.inside?.building === w.building ? spot.inside.floor : 0)) * FLOOR_OF_STAIRS;
+      if (on === null || w.platform !== on) {
+        // Down there one goes on to the goal, or to the stairs up to it.
+        if (far(w, spot) <= reach * WINDS) out.push({ building: w.building, x: w.x, z: w.z, level: 1, cost: far(w, spot) + deep + FLOOR_OF_STAIRS * (on === null ? 1 : 2) });
+        continue;
+      }
+      for (const d of this.doorsTo(w.building)) {
+        const [x, z] = [d.x + d.nx * 0.6, d.z + d.nz * 0.6];
+        const cost = far(d, w) + far(w, spot) + deep + FLOOR_OF_STAIRS;
+        const name = `${w.building}/${d.x}/${d.z}`;
+        if (Math.hypot(d.x - spot.x, d.z - spot.z) <= reach && cost < (doors.get(name)?.cost ?? Infinity)) doors.set(name, { building: w.building, x, z, level: 0, cost });
+      }
+    }
+    return [...out, ...doors.values()];
+  }
+
+  /** Whether one is at a way over that its way to a goal leads through, and which. */
+  private overAt(b: Body, goal: Goal): Over | undefined {
+    const way = goal.ways.get(OUT);
+    if (!way || way.over.length === 0) return undefined;
+    const left = way.field?.cost(b.at.x, b.at.z, b.at.level) ?? way.growing?.cost(b.at.x, b.at.z, b.at.level) ?? Infinity;
+    if (left === Infinity) return undefined;
+    return way.over.find((o) => o.level === b.at.level && Math.hypot(o.x - b.at.x, o.z - b.at.z) < (o.level === 1 ? AT_HEAD : AT_DOOR) && left > o.cost - ABOUT_AS_LONG);
+  }
+
+  /** The floor to climb to from this one for a goal. `wells` are the stairs up to it when it is on a platform. */
+  private nextFloor(spot: Spot, building: number, floor: number, wells: readonly Core[] = []): number {
+    const [well] = wells;
+    if (well) return well.from > floor ? floor + 1 : floor - 1;
     const own = spot.inside?.building === building ? spot.inside : null;
     // Whoever is on a stair is between its floor and the next.
     const to = own ? (own.stair && floor > own.floor ? own.floor : own.stair ? own.floor + 1 : own.floor) : 0;
@@ -638,11 +725,11 @@ export class Crowd {
     if (!map) return null;
     let way = goal.ways.get(where);
     const doors = where === OUT ? 0 : this.world.doors.version;
-    const stale = !way || way.map !== map || way.version !== map.version || way.doors !== doors || Math.hypot(way.made.x - goal.spot.x, way.made.z - goal.spot.z) > STALE;
+    const stale = !way || way.map !== map || way.version !== map.version || way.doors !== doors || way.made.where !== whereOf(goal.spot) || Math.hypot(way.made.x - goal.spot.x, way.made.z - goal.spot.z) > STALE;
     if (stale && !way?.work) {
       const to = this.sourcesTo(goal, where);
       if (!to) return way?.field ?? null;
-      const own: Way = { field: way?.map === map ? (way.field ?? null) : null, growing: null, work: null, made: { x: goal.spot.x, z: goal.spot.z }, doors, map, version: map.version };
+      const own: Way = { field: way?.map === map ? (way.field ?? null) : null, growing: null, work: null, made: { x: goal.spot.x, z: goal.spot.z, where: whereOf(goal.spot) }, over: to.over ?? [], wells: to.wells ?? [], doors, map, version: map.version };
       own.work = fieldSteps(map, where === OUT ? null : (this.floors.get(where)?.shut ?? null), to.sources, to.middle, goal.reach, (f) => (own.growing = f));
       goal.ways.set(where, own);
       way = own;
@@ -788,7 +875,7 @@ export class Crowd {
 
   /** From the street into a room or out of it: through a door that is open or has glass. */
   private throughDoor(street: Spot, room: Spot, crouched: boolean): boolean {
-    if (!room.inside || room.inside.floor !== 0 || room.inside.stair) return false;
+    if (!room.inside || room.inside.floor !== 0 || room.inside.stair || (street.level === 1 && heightAt(this.world.ways.outside, street) > OVER_DOORS)) return false;
     const known = this.floors.get(whereOf(room));
     const cover = known && this.coverOf(whereOf(room));
     if (!known || !cover) return false;
@@ -1100,9 +1187,10 @@ export class Crowd {
   private changesMap(b: Body, where: Where, goal: Goal | null): void {
     const { ways } = this.world;
     if (where === OUT) {
-      if (b.at.level === 1) return;
+      const over = goal && this.overAt(b, goal);
+      if (b.at.level === 1) return over ? this.goesDown(b, over) : undefined;
       const under = ways.under(b.at.x, b.at.z);
-      const into = under ?? goal?.spot.inside?.building;
+      const into = under ?? over?.building ?? goal?.spot.inside?.building;
       if (into === undefined) return;
       const inside = whereIs(into, 0);
       const map = this.floors.get(inside)?.map;
@@ -1115,7 +1203,8 @@ export class Crowd {
     const known = this.floors.get(where);
     if (!known || !b.at.inside) return;
     const { frame, building, floor, plan } = known.held;
-    if (floor === 0 && goal?.spot.inside?.building !== building) {
+    const wells = goal?.ways.get(where)?.wells ?? [];
+    if (floor === 0 && goal?.spot.inside?.building !== building && wells.length === 0) {
       const out = plan.doors.some((d) => d.outer !== null && Math.hypot(b.at.x - d.x, b.at.z - d.z) < d.width / 2 + 1 && (b.at.x - d.x) * d.nx + (b.at.z - d.z) * d.nz > THRESHOLD);
       if (out && isFree(ways.outside, b.at.x, b.at.z, BODY.round)) {
         b.at = { x: b.at.x, z: b.at.z, level: 0 };
@@ -1123,19 +1212,30 @@ export class Crowd {
         return;
       }
     }
-    if (!goal || (whereOf(goal.spot) === where && !goal.spot.inside?.stair) || (floor === 0 && goal.spot.inside?.building !== building)) return;
-    const next = this.nextFloor(goal.spot, building, floor);
-    for (const core of frame.cores) {
-      if (core.from > Math.min(floor, next) || core.to < Math.max(floor, next)) continue;
+    if (!goal || (whereOf(goal.spot) === where && !goal.spot.inside?.stair) || (floor === 0 && goal.spot.inside?.building !== building && wells.length === 0)) return;
+    const up = wells.filter((c) => c.from === floor);
+    const next = up.length > 0 ? floor + 1 : this.nextFloor(goal.spot, building, floor, wells);
+    for (const core of up.length > 0 ? up : frame.cores) {
+      if (isWell(core) !== up.length > 0 || core.from > Math.min(floor, next) || core.to < Math.max(floor, next)) continue;
       const [x, z] = next > floor ? footOf(core) : headOf(core);
       if (Math.hypot(b.at.x - x, b.at.z - z) > FOOT) continue;
-      // One after the other.
-      if (this.bodies.some((o) => o.climb && o.climb.core === core && Math.min(o.climb.gone, o.climb.long - o.climb.gone) < ON_STAIR)) return;
-      const way = climb(known.house, core, floor, next);
-      const long = way.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - (way[i] as Spot).x, p.z - (way[i] as Spot).z), 0);
-      b.climb = { core, way, gone: 0, long, to: next };
-      return;
+      return this.takes(b, known.house, core, floor, next);
     }
+  }
+
+  /** Down from a platform into the hall, when that is there. */
+  private goesDown(b: Body, over: Over): void {
+    const house = this.world.ways.house(over.building);
+    const core = house && wellAt(house, over);
+    if (house && core && this.floors.has(whereIs(over.building, core.from))) this.takes(b, house, core, core.from + 1, core.from);
+  }
+
+  /** Onto a stair, one after the other. */
+  private takes(b: Body, house: House, core: Core, from: number, to: number): void {
+    if (this.bodies.some((o) => o.climb && o.climb.core === core && Math.min(o.climb.gone, o.climb.long - o.climb.gone) < ON_STAIR)) return;
+    const way = climb(house, core, from, to);
+    const long = way.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - (way[i] as Spot).x, p.z - (way[i] as Spot).z), 0);
+    b.climb = { core, way, gone: 0, long, to };
   }
 
   /** On a stair, slowly. They come off it on the next floor, when that is there. */
@@ -1146,6 +1246,9 @@ export class Crowd {
     const shown = shownAt(b, time);
     [b.was, b.went, b.comes, b.moves] = [shown, time, time + MOVES, time + MOVES];
     if (time >= b.thinks) this.think(b);
+    // A stair takes longer than anybody's goal is kept: they still know at its end where they wanted to go.
+    const goal = b.goal === null ? undefined : this.goals.get(b.goal);
+    if (goal) goal.used = time;
     const { at } = this.person;
     const before = Math.hypot(at.x - b.at.x, at.z - b.at.z) < PRESS.reach && this.isBesideOnStair(b);
     const behind = this.bodies.some((o) => o !== b && o.climb?.core === c.core && o.climb.to === c.to && o.climb.gone > c.gone && o.climb.gone - c.gone < ON_STAIR);
@@ -1153,8 +1256,9 @@ export class Crowd {
     b.reaches = before;
     if (before) this.atArm(b, reached);
     if (before || behind) return void (b.speed = 0);
-    c.gone = Math.min(c.long, c.gone + (c.long / CLIMBS) * b.pace * MOVES);
-    b.speed = (c.long / CLIMBS) * b.pace;
+    const pace = (isWell(c.core) ? ALONG : c.long / CLIMBS) * b.pace;
+    c.gone = Math.min(c.long, c.gone + pace * MOVES);
+    b.speed = pace;
     let left = c.gone;
     for (let i = 1; i < c.way.length; i++) {
       const [p, q] = [c.way[i - 1] as Spot, c.way[i] as Spot];
@@ -1169,13 +1273,14 @@ export class Crowd {
       break;
     }
     if (c.gone < c.long) return;
-    const building = b.at.inside?.building as number;
-    const where = whereIs(building, c.to);
+    const building = b.at.inside?.building ?? c.way.find((s) => s.inside)?.inside?.building;
     const end = c.way.at(-1) as Spot;
     b.climb = null;
-    b.at = { x: end.x, z: end.z, level: 0, inside: { building, floor: c.to, stair: null } };
-    b.left = Infinity;
-    if (!this.floors.has(where)) this.fold(b);
+    b.at = { x: end.x, z: end.z, level: end.level, ...(end.inside ? { inside: { ...end.inside, stair: null } } : {}) };
+    [b.gained, b.left] = [time, Infinity];
+    if (b.at.inside && !this.floors.has(whereOf(b.at))) return this.fold(b);
+    // Whoever only came for something on this stair has been past it.
+    if (goal && goal.kind !== 'person' && goal.spot.inside?.stair?.core === c.core.id && goal.spot.inside.building === building) this.search(b);
   }
 
   // In a fight.

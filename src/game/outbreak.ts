@@ -1,5 +1,6 @@
 import type { NoiseKind } from '../content/zombies.ts';
 import { MIND } from '../content/zombies.ts';
+import { contains } from '../core/poly.ts';
 import type { Steps } from '../core/steps.ts';
 import type { Drawn, Placed } from '../render/turned.ts';
 import { heightIn } from '../sim/building/house.ts';
@@ -12,8 +13,6 @@ import type { KnownHomes } from '../sim/outbreak/homes.ts';
 import type { Remembered } from '../sim/outbreak/kept.ts';
 import { leftInStreet, leftOn } from '../sim/outbreak/aftermath.ts';
 import { beginSteps, beginsAt, type Spread, spreadTo } from '../sim/outbreak/spread.ts';
-import { betweenFloors } from '../sim/building/cores.ts';
-import type { Frame } from '../sim/building/frame.ts';
 import { storiesOf } from '../sim/outbreak/story.ts';
 import type { Look } from '../sim/person/look.ts';
 import type { PlaceFile } from '../sim/place/shape.ts';
@@ -120,21 +119,8 @@ const SEEN_FROM = 120;
 /** A building that is cut lower than this shows its ground floor. */
 const LOW = 3;
 
-/** The frames that the crowd is given, one for each building: homes are remembered by them. */
-const forCrowd = new WeakMap<Frame, Frame>();
-/**
- * A floor as the crowd knows it. The turned do not know a stair that ends out of doors on a platform: they would come out
- * on the floor above the hall, which may not be there. So nobody comes up it after the person.
- */
-export function heldFloor(f: LiveFloor): HeldFloor {
-  let frame = forCrowd.get(f.frame);
-  if (!frame) {
-    const cores = betweenFloors(f.frame.cores);
-    frame = cores === f.frame.cores ? f.frame : { ...f.frame, cores: [...cores] };
-    forCrowd.set(f.frame, frame);
-  }
-  return { building: f.building, floor: f.floor, plan: f.mesh.plan, frame, things: f.things, doors: f.doors, stories: f.stories };
-}
+/** A floor as the crowd knows it. */
+export const heldFloor = (f: LiveFloor): HeldFloor => ({ building: f.building, floor: f.floor, plan: f.mesh.plan, frame: f.frame, things: f.things, doors: f.doors, stories: f.stories });
 
 export function createOutbreak({ spread, homes, insides, outside, props, seed, kept, air, look, power, platform, now = () => performance.now() }: OutbreakOf): Outbreak {
   const doors = new DoorStates(kept?.doors);
@@ -254,9 +240,14 @@ export function createOutbreak({ spread, homes, insides, outside, props, seed, k
       const out: Placed[] = [];
       if (!begun || !crowd) return out;
       const own = person.inside?.building;
+      const isOver = ({ x, z }: Spot): boolean => own !== undefined && contains(spread?.place.buildings[own]?.rings ?? [], x, z);
       /** Whether somebody there is behind a roof. Null when they are not seen at all. */
-      const isHidden = ({ inside }: Spot): boolean | null => {
-        if (!inside) return (floor ?? 0) < 0 ? null : false;
+      const isHidden = (at: Spot): boolean | null => {
+        const { inside } = at;
+        // Whoever is in a hall sees nothing of the platforms over it.
+        if (!inside) return (floor ?? 0) < 0 || (floor !== null && at.level === 1 && isOver(at)) ? null : false;
+        // From the platform whoever is far enough up its stairs is seen through their hole.
+        if (floor === null && insides.house(inside.building)?.leadsOut(at)) return false;
         // Whoever comes up a stair is seen through its hole.
         if (inside.building === own && floor !== null) return inside.floor === floor || (inside.stair && inside.floor === floor - 1) ? false : null;
         return inside.floor !== 0 || (floor ?? 0) < 0 ? null : topOf(inside.building) >= LOW;
