@@ -120,17 +120,32 @@ export interface FightSheet {
   cell: { w: number; h: number };
   rows: ['down', 'up', 'side', 'near', 'far'];
 }
+export interface FightSlotSheet {
+  width: number;
+  height: number;
+  slots: Uint8Array;
+  cell: { w: number; h: number };
+  rows: ['down', 'up', 'side', 'near', 'far'];
+}
+/** Every drawing of one person in a fight, in palette slots (1 byte per pixel). */
+export function drawFightSlots(look: Look, shape: WeaponShape): FightSlotSheet {
+  const person = personOf(look);
+  const [width, height] = [FIGHT.w * FIGHT_COLUMNS.length, FIGHT.h * ROWS];
+  const slots = new Uint8Array(width * height);
+  for (let row = 0; row < ROWS; row++) for (const [col, name] of FIGHT_COLUMNS.entries()) {
+    const cell = fightCell(person, row, name, shape);
+    for (let y = 0; y < FIGHT.h; y++) slots.set(cell.subarray(y * FIGHT.w, (y + 1) * FIGHT.w), (row * FIGHT.h + y) * width + col * FIGHT.w);
+  }
+  return { width, height, slots, cell: FIGHT, rows: ['down', 'up', 'side', 'near', 'far'] };
+}
+
 /** Every drawing of one person in a fight, with what they hold: a row for each way they face. */
 export function drawFight(look: Look, shape: WeaponShape): FightSheet {
-  const person = personOf(look);
   const palette = paletteOf(look);
-  const [width, height] = [FIGHT.w * FIGHT_COLUMNS.length, FIGHT.h * ROWS];
+  const { width, height, slots, cell, rows } = drawFightSlots(look, shape);
   const pixels = new Uint8ClampedArray(width * height * 4);
   const whole = new Uint32Array(pixels.buffer);
   const inks = new Uint32Array(new Uint8ClampedArray(palette.flatMap((v: Rgb, i) => [...v, i === 0 ? 0 : 255])).buffer);
-  for (let row = 0; row < ROWS; row++) for (const [col, name] of FIGHT_COLUMNS.entries()) {
-    const slots = fightCell(person, row, name, shape);
-    for (let y = 0; y < FIGHT.h; y++) for (let x = 0; x < FIGHT.w; x++) whole[(row * FIGHT.h + y) * width + col * FIGHT.w + x] = inks[slots[y * FIGHT.w + x] as number] as number;
-  }
-  return { width, height, pixels, cell: FIGHT, rows: ['down', 'up', 'side', 'near', 'far'] };
+  for (let i = 0; i < slots.length; i++) whole[i] = inks[slots[i] as number] as number;
+  return { width, height, pixels, cell, rows };
 }

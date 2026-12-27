@@ -34,7 +34,7 @@ export interface Placed {
 
 /** So many are drawn at each level, and so many figures there is room for. */
 export const DRAWN: Readonly<Record<Quality, number>> = { high: 150, medium: 80, low: 40 };
-const FIGURES: Readonly<Record<Quality, number>> = { high: 32, medium: 24, low: 18 };
+const FIGURES: Readonly<Record<Quality, number>> = { high: 12, medium: 12, low: 10 };
 /** As many bodies as there ever are have colours, and the dead. */
 const BODIES = 704;
 /** Cells of figures that are drawn in one frame: a third of a millisecond each. */

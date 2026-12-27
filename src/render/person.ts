@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { drawFight, FIGHT_COLUMNS, type FightPose, type FightSheet, fightColumn } from '../art/person/fight.ts';
-import { CROUCHED, drawCrouched, drawSheet, drawWoundsOverlay, type Sheet, type WoundMark } from '../art/person/sheet.ts';
+import { drawFightSlots, FIGHT_COLUMNS, type FightPose, type FightSlotSheet, fightColumn } from '../art/person/fight.ts';
+import { CROUCHED, drawCrouchedSlots, drawSheetSlots, drawWoundsOverlay, paletteInks, PERSON_INKS, type Sheet, type SlotSheet, type WoundMark } from '../art/person/sheet.ts';
 import type { WeaponShape } from '../content/weapons.ts';
 import type { Colour } from '../core/colour.ts';
 import type { Look } from '../sim/person/look.ts';
@@ -81,7 +81,10 @@ const upright = (wide: number, tall: number, rows: number): THREE.PlaneGeometry 
   return new THREE.PlaneGeometry(wide, high).translate(0, high / 2, 0);
 };
 
-type Drawn = Pick<Sheet, 'width' | 'height' | 'pixels' | 'cell' | 'rows'> | FightSheet;
+type Drawn = Pick<Sheet, 'width' | 'height' | 'pixels' | 'cell' | 'rows'>;
+type Indexed = SlotSheet | FightSlotSheet;
+type SheetBox = { width: number; height: number; cell: { w: number; h: number }; rows: Sheet['rows'] };
+
 function textureOf({ pixels, width, height }: Drawn): THREE.DataTexture {
   const texture = new THREE.DataTexture(pixels as Uint8ClampedArray<ArrayBuffer>, width, height, THREE.RGBAFormat);
   texture.magFilter = THREE.NearestFilter;
@@ -91,22 +94,40 @@ function textureOf({ pixels, width, height }: Drawn): THREE.DataTexture {
   return texture;
 }
 
+function slotsTextureOf({ slots, width, height }: Indexed): THREE.DataTexture {
+  const texture = new THREE.DataTexture(slots, width, height, THREE.RedFormat);
+  texture.magFilter = THREE.NearestFilter;
+  texture.minFilter = THREE.NearestFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function paletteTextureOf(look: Look): THREE.DataTexture {
+  const texture = new THREE.DataTexture(paletteInks(look), PERSON_INKS, 1, THREE.RGBAFormat);
+  texture.magFilter = THREE.NearestFilter;
+  texture.minFilter = THREE.NearestFilter;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 /** Somebody with this look, and with this in their hand to fight with. */
 export function createPerson(scene: THREE.Scene, look: Look, weapon: WeaponShape | null = null): PersonView {
-  const sheet = drawSheet(look, false, weapon);
-  const texture = textureOf(sheet);
+  const palette = paletteTextureOf(look);
+  const sheet = drawSheetSlots(look, false, weapon);
+  const texture = slotsTextureOf(sheet);
   /** Made when they are worn out for the first time. */
   let tired: THREE.DataTexture | null = null;
   let worn = false;
   /** Made when they crouch for the first time. */
-  let low: { sheet: Drawn; texture: THREE.DataTexture } | null = null;
+  let low: { sheet: SlotSheet; texture: THREE.DataTexture } | null = null;
   /** Made when they fight for the first time. */
-  let fights: { sheet: FightSheet; texture: THREE.DataTexture } | null = null;
+  let fights: { sheet: FightSlotSheet; texture: THREE.DataTexture } | null = null;
 
   const rim = { value: 0 };
   const wide = (TALL * sheet.cell.w) / sheet.cell.h;
   const geometry = upright(wide, TALL, sheet.cell.h);
-  const quad = new THREE.Mesh(geometry, personMaterial(texture, rim));
+  const quad = new THREE.Mesh(geometry, personMaterial(texture, rim, palette));
   quad.name = 'person';
   quad.rotation.order = 'YXZ';
   quad.frustumCulled = false;
@@ -118,7 +139,7 @@ export function createPerson(scene: THREE.Scene, look: Look, weapon: WeaponShape
   striking.visible = false;
 
   // Flat on their back, as seen from above.
-  const down = new THREE.Mesh(new THREE.PlaneGeometry(wide, TALL), new THREE.MeshBasicMaterial({ map: texture, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }));
+  const down = new THREE.Mesh(new THREE.PlaneGeometry(wide, TALL), flatIndexedMaterial(texture, palette));
   down.name = 'lying';
   down.visible = false;
   down.frustumCulled = false;
@@ -138,7 +159,7 @@ export function createPerson(scene: THREE.Scene, look: Look, weapon: WeaponShape
   const shadow = softShadow();
   // Lightweight overlay for wounds and bandages so changing wounds never rebuilds the base sheet.
   const overlayGeo = upright(wide, TALL, sheet.cell.h);
-  const overlayMat = personMaterial(texture, rim);
+  const overlayMat = personMaterial(palette, rim);
   overlayMat.depthWrite = false;
   overlayMat.polygonOffset = true;
   overlayMat.polygonOffsetFactor = -1;
@@ -156,7 +177,7 @@ export function createPerson(scene: THREE.Scene, look: Look, weapon: WeaponShape
   group.add(shadow, quad, overlay, striking, down);
   scene.add(group);
 
-  const show = (from: Drawn, row: number, col: number, flip: boolean, on: THREE.BufferGeometry = geometry): void => {
+  const show = (from: SheetBox, row: number, col: number, flip: boolean, on: THREE.BufferGeometry = geometry): void => {
     const uv = on.getAttribute('uv') as THREE.BufferAttribute;
     const { left, right, top: edge, bottom } = cellBox(from, row, col);
     const top = edge + SPARED / from.height;
@@ -187,8 +208,8 @@ export function createPerson(scene: THREE.Scene, look: Look, weapon: WeaponShape
       if (fight) {
         overlay.visible = false;
         if (!fights) {
-          const drawn = drawFight(look, weapon ?? 'none');
-          fights = { sheet: drawn, texture: textureOf(drawn) };
+          const drawn = drawFightSlots(look, weapon ?? 'none');
+          fights = { sheet: drawn, texture: slotsTextureOf(drawn) };
           const { w, h } = drawn.cell;
           const tall = (TALL * h) / sheet.cell.h;
           striking.geometry.dispose();
@@ -206,8 +227,8 @@ export function createPerson(scene: THREE.Scene, look: Look, weapon: WeaponShape
       const next = `${row} ${col} ${flip} ${crouched} ${worn}`;
       if (next !== shown) {
         if (crouched && !low) {
-          const drawn = drawCrouched(look, weapon);
-          low = { sheet: drawn, texture: textureOf(drawn) };
+          const drawn = drawCrouchedSlots(look, weapon);
+          low = { sheet: drawn, texture: slotsTextureOf(drawn) };
         }
         const now = crouched && low ? low : { sheet, texture: worn && tired ? tired : texture };
         quad.material.map = now.texture;
@@ -235,7 +256,7 @@ export function createPerson(scene: THREE.Scene, look: Look, weapon: WeaponShape
       down.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-wz, 0, wx), new THREE.Vector3(wx, 0, wz), new THREE.Vector3(0, 1, 0)));
     },
     setWorn(now) {
-      if (now && !tired) tired = textureOf(drawSheet(look, true, weapon));
+      if (now && !tired) tired = slotsTextureOf(drawSheetSlots(look, true, weapon));
       worn = now;
     },
     setWounds(marks) {
@@ -280,6 +301,7 @@ export function createPerson(scene: THREE.Scene, look: Look, weapon: WeaponShape
         mesh.material.dispose();
       }
       texture.dispose();
+      palette.dispose();
       low?.texture.dispose();
       tired?.dispose();
     },
@@ -290,18 +312,37 @@ export function createPerson(scene: THREE.Scene, look: Look, weapon: WeaponShape
  * The drawing leans back to face the camera, or from above it would look squashed. But it must not lean into the wall
  * behind, so what is in front of what is decided as if it stood upright.
  */
-function personMaterial(map: THREE.Texture, rim: { value: number }): THREE.MeshBasicMaterial {
+function personMaterial(map: THREE.Texture, rim: { value: number }, inks?: THREE.DataTexture): THREE.MeshBasicMaterial {
   const material = new THREE.MeshBasicMaterial({ map, alphaTest: 0.5 });
+  material.customProgramCacheKey = () => (inks ? 'person-indexed' : 'person-rgba');
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uRim = rim;
+    if (inks) shader.uniforms.uInks = { value: inks };
     // At night the line around them catches a little cold light, so that they stand out from dark ground.
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uRim;').replace('#include <alphatest_fragment>', `#include <alphatest_fragment>
+    const common = inks ? '#include <common>\nuniform float uRim;\nuniform sampler2D uInks;' : '#include <common>\nuniform float uRim;';
+    let fragment = shader.fragmentShader.replace('#include <common>', common);
+    if (inks) {
+      fragment = fragment.replace(
+        '#include <map_fragment>',
+        `#ifdef USE_MAP
+          float slot_ = floor(texture2D(map, vMapUv).r * 255.0 + 0.5);
+          if (slot_ < 0.5) discard;
+          diffuseColor *= texelFetch(uInks, ivec2(int(slot_), 0), 0);
+        #endif`,
+      );
+    }
+    const emptyTest = inks
+      ? `min(min(texture(map, vMapUv + vec2(step_.x, 0.0)).r, texture(map, vMapUv - vec2(step_.x, 0.0)).r), min(texture(map, vMapUv + vec2(0.0, step_.y)).r, texture(map, vMapUv - vec2(0.0, step_.y)).r)) < 0.002`
+      : `min(min(texture(map, vMapUv + vec2(step_.x, 0.0)).a, texture(map, vMapUv - vec2(step_.x, 0.0)).a), min(texture(map, vMapUv + vec2(0.0, step_.y)).a, texture(map, vMapUv - vec2(0.0, step_.y)).a)) < 0.5`;
+    shader.fragmentShader = fragment.replace(
+      '#include <alphatest_fragment>',
+      `#include <alphatest_fragment>
       if (max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) < 0.012) {
         // Only where nothing is beside it: not in the eyes, nor between arm and coat.
         vec2 step_ = 1.0 / vec2(textureSize(map, 0));
-        float beside = min(min(texture(map, vMapUv + vec2(step_.x, 0.0)).a, texture(map, vMapUv - vec2(step_.x, 0.0)).a), min(texture(map, vMapUv + vec2(0.0, step_.y)).a, texture(map, vMapUv - vec2(0.0, step_.y)).a));
-        if (beside < 0.5) diffuseColor.rgb += vec3(0.03, 0.05, 0.1) * uRim;
-      }`);
+        if (${emptyTest}) diffuseColor.rgb += vec3(0.03, 0.05, 0.1) * uRim;
+      }`,
+    );
     shader.vertexShader = shader.vertexShader.replace(
       '#include <project_vertex>',
       `#include <project_vertex>
@@ -310,6 +351,26 @@ function personMaterial(map: THREE.Texture, rim: { value: number }): THREE.MeshB
       standing = projectionMatrix * viewMatrix * standing;
       gl_Position.z = standing.z / standing.w * gl_Position.w;`,
     );
+  };
+  return material;
+}
+
+/** Palette-indexed flat material for lying on a bed. */
+function flatIndexedMaterial(map: THREE.Texture, inks: THREE.DataTexture): THREE.MeshBasicMaterial {
+  const material = new THREE.MeshBasicMaterial({ map, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
+  material.customProgramCacheKey = () => 'person-flat-indexed';
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uInks = { value: inks };
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uInks;')
+      .replace(
+        '#include <map_fragment>',
+        `#ifdef USE_MAP
+          float slot_ = floor(texture2D(map, vMapUv).r * 255.0 + 0.5);
+          if (slot_ < 0.5) discard;
+          diffuseColor *= texelFetch(uInks, ivec2(int(slot_), 0), 0);
+        #endif`,
+      );
   };
   return material;
 }

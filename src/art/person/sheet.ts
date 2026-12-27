@@ -63,6 +63,11 @@ function crouchedCell(person: Person, row: number, col: number): Uint8Array {
   return cell.slots;
 }
 
+/** Every drawing of one person who crouches, in palette slots (1 byte per pixel). */
+export function drawCrouchedSlots(look: Look, weapon: WeaponShape | null = null): SlotSheet {
+  return laySlots(look, CROUCHED.still + CROUCHED.walk, crouchedCell, weapon);
+}
+
 /** Every drawing of one person who crouches. */
 export function drawCrouched(look: Look, weapon: WeaponShape | null = null): Pick<Sheet, 'width' | 'height' | 'pixels' | 'cell' | 'rows'> {
   return lay(look, CROUCHED.still + CROUCHED.walk, crouchedCell, weapon);
@@ -92,28 +97,61 @@ export function drawCell(look: Look, row: number, col: number): Uint8ClampedArra
   return pixels;
 }
 
+/** Palette-indexed sheet (1 byte per pixel) for compact R8 GPU textures. */
+export interface SlotSheet {
+  width: number;
+  height: number;
+  slots: Uint8Array;
+  cell: { w: 48; h: 72 };
+  rows: Sheet['rows'];
+}
+
+/** A 64-entry RGBA8 palette row for a living person's slot textures (256 bytes). */
+export const PERSON_INKS = 64;
+export function paletteInks(look: Look): Uint8Array {
+  const palette = paletteOf(look);
+  const out = new Uint8Array(PERSON_INKS * 4);
+  for (let i = 1; i < palette.length && i < PERSON_INKS; i++) {
+    const [r, g, b] = palette[i] as Rgb;
+    out.set([r, g, b, 255], i * 4);
+  }
+  return out;
+}
+
+/** Palette-indexed sheet of one person, with `worn` and optional held weapon. */
+export function drawSheetSlots(look: Look, worn = false, weapon: WeaponShape | null = null): SlotSheet & Pick<Sheet, 'idle' | 'walk' | 'run'> {
+  return { ...laySlots(look, IDLE + WALK + RUN, (person, row, col) => cellOf(person, row, col, worn), weapon), idle: IDLE, walk: WALK, run: RUN };
+}
+
 /** With `worn` of somebody who can hardly go on, and with what they have in their hand to fight with. */
 export function drawSheet(look: Look, worn = false, weapon: WeaponShape | null = null): Sheet {
   return { ...lay(look, IDLE + WALK + RUN, (person, row, col) => cellOf(person, row, col, worn), weapon), idle: IDLE, walk: WALK, run: RUN };
 }
 
-/** So many columns of drawings of one person beside each other, a row for each way they face. */
-function lay(look: Look, cols: number, draw: (person: Person, row: number, col: number) => Uint8Array, weapon: WeaponShape | null = null): Pick<Sheet, 'width' | 'height' | 'pixels' | 'cell' | 'rows'> {
+function laySlots(look: Look, cols: number, draw: (person: Person, row: number, col: number) => Uint8Array, weapon: WeaponShape | null = null): SlotSheet {
   const person: Person = { ...personOf(look), weapon };
-  const palette = paletteOf(look);
   const width = W * cols;
   const height = H * ROWS.length;
+  const slots = new Uint8Array(width * height);
+  for (let row = 0; row < ROWS.length; row++) {
+    for (let col = 0; col < cols; col++) {
+      const cell = draw(person, row, col);
+      for (let y = 0; y < H; y++) slots.set(cell.subarray(y * W, (y + 1) * W), (row * H + y) * width + col * W);
+    }
+  }
+  return { width, height, slots, cell: { w: W, h: H }, rows: ROWS };
+}
+
+/** So many columns of drawings of one person beside each other, a row for each way they face. */
+function lay(look: Look, cols: number, draw: (person: Person, row: number, col: number) => Uint8Array, weapon: WeaponShape | null = null): Pick<Sheet, 'width' | 'height' | 'pixels' | 'cell' | 'rows'> {
+  const palette = paletteOf(look);
+  const { width, height, slots, cell, rows } = laySlots(look, cols, draw, weapon);
   const pixels = new Uint8ClampedArray(width * height * 4);
   // Each pixel is written as one number, which is many times quicker than four.
   const whole = new Uint32Array(pixels.buffer);
   const inks = new Uint32Array(new Uint8ClampedArray(palette.flatMap((c, i) => [...c, i === 0 ? 0 : 255])).buffer);
-  for (let row = 0; row < ROWS.length; row++) {
-    for (let col = 0; col < cols; col++) {
-      const slots = draw(person, row, col);
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) whole[(row * H + y) * width + col * W + x] = inks[slots[y * W + x] as number] as number;
-    }
-  }
-  return { width, height, pixels, cell: { w: W, h: H }, rows: ROWS };
+  for (let i = 0; i < slots.length; i++) whole[i] = inks[slots[i] as number] as number;
+  return { width, height, pixels, cell, rows };
 }
 
 /** A visible wound or bandage on one part of the person, drawn as a lightweight overlay. */
