@@ -20,3 +20,6 @@ Second batch (more-brief): all 110 files were made; none were skipped.
   dead-mouth 6, dead-wound 10, dead-skin 4 (66)
 - m/: wear 6, ornament 2, mark 10, dead-eyes 6, dead-mouth 6,
   dead-wound 10, dead-skin 4 (44)
+
+Again2 batch (again2-brief): f-again2/mark-07 was skipped after four tries; the healed scar under the nose through the upper lip never showed clearly at 100 pixels wide.
+Again2 batch (again2-brief): f-again2/mouth-23 was skipped after four tries; the pale healed scar through one corner of the lips never showed clearly at 100 pixels wide (tries drew a faint line across the cheek instead).
