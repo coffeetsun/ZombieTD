@@ -449,6 +449,25 @@ So one flat in two has something to cut with, but that is mostly scissors: a kit
 | No lift in buildings of more than six floors | 7: six slim blocks of flats and one house of restaurants (shibuya-crossing 32, 69, 228, 328, 417 and 428, toa-payoh 66) |
 | Floors that could only be made as one open room, of 6,138 planned | 1 (a shop, sapporo-station 58, first floor) |
 
+**After.** `node scripts/station-numbers.ts` counts what there is, and a test walks from the street onto every platform and back.
+
+| Landmark | Platforms, one can stand on all | Edges | Ways onto them | Trains, cars | Below ground | Escalators: flights, buildings |
+|---|---|---|---|---|---|---|
+| jurong-east | 3 | 6 | 12 | 3, 17 | | 28, 5 |
+| sapporo-station | 7 | 12 | 24 | 7, 42 | | 32, 11 |
+| shibuya-crossing | 4 | 8 | 7 | 3, 9 | 1, with a train | 64, 9 |
+| digbeth | 4 | 6 | 7 | 3, 15 | | |
+| bowdoin-square | | | | | 1, with a train | 7, 7 |
+| marina-bay-sands | | | | | 1, with a train | 65, 12 |
+| harvard-yard | | | | | 1, with a train | |
+| toa-payoh | | | | | 1, with a train | 11, 5 |
+
+**Stairs and lifts after** are what they were: the same seven buildings without a lift, the same half of a mall, the same shop. One thing is new and meant: in the five stations of trains below ground no stair goes all the way, because one changes at the gates. The check found one fault of this step, a block of a station with rails on all of its sides and no door; it is not made any more.
+
+**What it costs to draw.** A car is 520 triangles and each of its 8 doors 12, all cars of a place are one call and all doors another, and one more for shadows at High. A flight of an escalator is 498. `node scripts/budget.ts "" "" "" stations` stands on platforms between trains: the worst at High is 255,424 triangles and 124 calls (of 400,000 and 150), at Medium 152,771 and 69 (of 200,000 and 75), and textures up to 62 MB of 64.
+
+**What the step that lets things drive finds ready.** `runsOf(place)` (`src/sim/city/runs.ts`) has every line that a train can go along without choosing: its points with height, how far each is along it, its two ends (the edge of the place, a tunnel, buffers, another run) and where others join. A `Train` (`src/sim/city/trains.ts`) knows its `run`, and `from` and `to` along it; `aheadOf(runs, train, way)` says how many metres of rail lie before it, how they end, and what joins on the way. `spotOn(run, metres)` gives place, height and direction, which is all a car needs. The model has a cab at each end with a desk, wheels, and doors by name. What is not there: a train is stamped on the walk map where it stands, so one that moves has to be taken off it (`stampTrain` is the only place), whoever is in it is on level 1 and has to be carried along (`Walk` has `carried` for escalators), nothing is known of switches but that a run joins another, and trains below ground have no run.
+
 ## Numbers from step 10
 
 How often each fault was there before and now, in places made from the same recordings. `node scripts/map-gallery.ts` shows one of each.
@@ -820,7 +839,7 @@ None of this can be tried in Safari from the cloud. **Start a new game for it** 
 
 ## To know
 
-- **What looks weakest in the side step of stations, in order.** The turned do not take the stairs up to a platform by themselves to look for you, and those on a platform walk through the shut doors of a train; below ground doors hold them as everywhere. Nobody is in a train, living or turned, and nothing can be searched in it; its benches cannot be sat on. Large stations have no lift up to their platforms. In hotels and office towers the escalators stand behind plain walls in place of in the open lobby. From the platform an escalator's head looks like a stair's. Trains wear flat colours, so two of a line look alike. Two platforms may have only one way onto them where the street leaves no room for a second (Shibuya two, Digbeth one).
+- **What looks weakest in the side step of stations, in order.** The turned do not know the stairs from a hall up to its platform: whoever is on them or up there is left alone by those in the hall, which makes a platform a safe place. (They cannot be let up without `src/sim/zombie/crowd.ts`: `sourcesTo` and `changesMap` would take a stair that `isWell` when the goal is on it or above it, and `climbs` would put them down at the last spot of `way`, which is on level 1. Then `betweenFloors` in `cores.ts` goes.) Those that stand on a platform walk through the shut doors of a train; below ground doors hold them as everywhere. Nobody is in a train, living or turned, and nothing can be searched in it; its benches cannot be sat on. Large stations have no lift up to their platforms. In hotels and office towers the escalators stand behind plain walls in place of in the open lobby. From the platform an escalator's head looks like a stair's. Trains wear flat colours, so two of a line look alike. Two platforms may have only one way onto them where the street leaves no room for a second (Shibuya two, Digbeth one).
 - **Platforms end where a bridge or a road crosses them**, because the walk map knows one deck over a spot. Some are shorter than in life.
 - **Which edges have a train follows from the place alone**, not from the seed: the same station has the same trains in every game.
 - **Left as they are:** seven buildings of more than six floors have no lift (floors of 10 to 43 m², one of 91 m²: shibuya-crossing 32, 69, 228, 328, 417, 428 and toa-payoh 66), and one half of a mall at the edge of Marina Bay (35) has no door of its own. A door there would mean a fifth rule for doors.
