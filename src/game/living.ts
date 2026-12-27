@@ -130,7 +130,9 @@ export interface Living {
   sleep(nap: boolean): void;
   /** Eats or drinks of a thing. */
   consume(ref: Ref, many: number): void;
-  /** What stands in the way of eating it, or null. */
+  /** Whether the light of the room that they are in is seen from the street. */
+  isSeen(): boolean;
+  /** What one helping of it would be, or what stands in its way. */
   helping(ref: Ref, many: number): Helping | Refused;
   drinkHere(): void;
   fillHere(): void;
@@ -154,6 +156,8 @@ export interface Living {
 const SWITCH = 1.35;
 /** Minutes of the game between two looks at the batteries. */
 const DRAINS = 6;
+/** Minutes of the game until somebody is told again that they are out of breath. */
+const BREATHLESS = 12 * 60;
 /** From so dark on somebody needs a lamp. */
 export const DARK = 0.5;
 
@@ -177,6 +181,7 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
   /** What was so when somebody was told last. */
   let told = { power: powered(), failing: isFailing(utilities, minute()), tap: tapAt(utilities, minute()), ill: false, winded: false };
   let dead = false;
+  let breathless = -Infinity;
 
   const liveHere = (): { live: LiveFloor; room: number } | null => {
     const at = walk().at();
@@ -362,7 +367,11 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
     }
     if (now.tap !== told.tap) on.news({ say: now.tap === 'brown' ? 'water-brown' : 'water-off' });
     if (now.ill && !told.ill) on.news({ say: 'ill' });
-    if (now.winded && !told.winded) on.news({ say: 'winded' });
+    // The bar says it each time. In words it is enough now and then.
+    if (now.winded && !told.winded && at - breathless > BREATHLESS) {
+      breathless = at;
+      on.news({ say: 'winded' });
+    }
     told = now;
   };
 
@@ -417,6 +426,7 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
       }
     },
     step(dt, steers) {
+      if (paused || dead) return;
       real += dt;
       const moving = steers || walk().busy() || walk().speed() > 0.05;
       if (moving) {
@@ -496,6 +506,10 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
       posture = { how: 'lie', found: null, soft: within((id) => id === 'sleeping-bag') ? SLEEP.bag : SLEEP.floor };
     },
     closed,
+    isSeen() {
+      const own = liveHere();
+      return own !== null && night() > 0.5 && here().lamp && windowsOf(own.live.frame, own.live.mesh.plan).some((g) => g.room === own.room);
+    },
     sleep(nap) {
       if (!posture || posture.soft === null) return;
       if (isHunted()) return on.news({ say: 'hunted' });

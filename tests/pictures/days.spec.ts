@@ -12,6 +12,26 @@ async function play(page: Page): Promise<void> {
   await newGame(page);
   await expect.poll(() => page.evaluate(() => window.__debug?.person() !== null)).toBe(true);
 }
+/** Shibuya by night on the first evening and once the power is gone, a flat in it, and somebody in bed and on a chair. */
+const STREET = 'place=shibuya-crossing&x=203&z=88&hour=22&distance=30&pitch=34&yaw=20';
+const HOME = `place=levittown&building=${HOUSE}&distance=10&pitch=48`;
+for (const [name, address] of [
+  ['street-lit', `${STREET}&after=13`],
+  ['street-dark', `${STREET}&after=130`],
+  ['street-torch', `${STREET}&after=130&distance=16&carry=torch:1&torch=1`],
+  ['room-lamp', `${HOME}&floor=1&after=13&hour=22&lamp=1`],
+  ['room-dark', `${HOME}&floor=1&after=130&hour=22&lamp=0`],
+  ['room-torch', `${HOME}&floor=1&after=130&hour=22&carry=lantern:1&torch=1&lamp=0`],
+  ['bed', `${HOME}&floor=1&after=24&hour=9&distance=7&pose=lie`],
+  ['sofa', `${HOME}&floor=0&after=24&hour=15&distance=7&pose=sit`],
+] as const) {
+  test(`the days: ${name}`, async ({ page }) => {
+    await page.goto(`/?shot=1&ui=0&${address}`);
+    await page.locator('body[data-ready="1"]').waitFor();
+    await expect(page).toHaveScreenshot(`days-${name}.png`);
+  });
+}
+
 const days = (page: Page) => page.evaluate(() => window.__debug?.days() ?? null);
 /** Into the house and onto the nearest thing of a kind, on whichever floor has one. */
 const goUse = (page: Page, does: 'sleep' | 'sit' | 'water' | 'cook') =>

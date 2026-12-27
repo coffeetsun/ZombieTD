@@ -12,7 +12,15 @@ import { loadSheets } from '../art/things/sheets.ts';
 import { inLift } from '../sim/building/pickInside.ts';
 import { type PlaceFile, PlaceSchema } from '../sim/place/shape.ts';
 import type { Clock } from '../sim/world/clock.ts';
-import { freshLiving } from '../sim/save/living.ts';
+import { FOOD, REST, type Stage as Bad, STAGES, WATER } from '../content/body.ts';
+import { bodyPanel, signs } from '../ui/bodyPanel.ts';
+import { clockPanel } from '../ui/clockPanel.ts';
+import { h } from '../ui/dom.ts';
+import { deathScreen, night } from '../ui/night.ts';
+import { useMenu } from '../ui/useMenu.ts';
+import { freshLiving, type Living } from '../sim/save/living.ts';
+import { isFailing } from '../sim/world/utilities.ts';
+import { inSay, knowsOf, menuOf } from './sayings.ts';
 import type { Save } from '../sim/save/shape.ts';
 import type { Hold } from '../sim/save/store.ts';
 import { showNewGame } from '../ui/newGame.ts';
@@ -68,17 +76,47 @@ function showThings(world: World, shot: Shot, ui: HTMLElement): void {
   const { living } = world;
   if (shot.lamp !== null && living.here().lamp !== shot.lamp) living.turnLamp();
   if (shot.torch && !living.torch()?.on) living.turnTorch();
-  const found = shot.pose === 'sit' || shot.pose === 'lie' ? things.nearestUse(30, shot.pose === 'lie' ? 'sleep' : 'sit', true) : null;
+  const wanted = shot.pose === 'lie' ? 'sleep' : shot.pose === 'sit' ? 'sit' : shot.uses;
+  const found = wanted ? things.nearestUse(30, wanted, true) : null;
   if (found) {
     world.walk.put(found.stand);
     living.use(found);
   }
   world.frame(0, { dx: 0, dz: 0 }, true);
+  if (shot.hud) showDays(world, shot.hud, ui);
   if (!shot.open) return;
-  const panel = thingsPanel(moves, { close: () => undefined, say: () => undefined });
+  const panel = thingsPanel(moves, { close: () => undefined, say: () => undefined, knows: knowsOf(living, moves, things.open(), () => undefined, () => undefined) });
   ui.append(panel.element);
   if (shot.choose !== null) panel.choose(shot.choose);
 }
+
+/** The screen of the days in a still, as it stands there in play. */
+function showDays(world: World, hud: NonNullable<Shot['hud']>, ui: HTMLElement): void {
+  const { living, time } = world;
+  const nothing = (): void => undefined;
+  const now = time.clock();
+  const [hours, words, menu, dark, body] = [clockPanel({ pause: nothing, rate: nothing, body: nothing }), signs(nothing), useMenu(nothing), night(nothing), bodyPanel(world.things.moves.look, nothing)];
+  const hidden = hud === 'asleep' || hud === 'dead';
+  hours.show({ clock: now, paused: false, rate: 1, hidden });
+  words.show(living.body, living.minute(), hidden);
+  menu.show(hidden ? null : menuOf(living));
+  dark.show(hud === 'asleep' ? now : null);
+  ui.append(h('div', 'days', hours.element, words.element), menu.element, dark.element);
+  if (hud === 'body') {
+    const minute = living.minute();
+    body.show({ body: living.body, minute, effect: living.effect(), power: !living.power() ? 'off' : isFailing(living.utilities, minute) ? 'failing' : 'on', tap: tapAt(living.utilities, minute), kept: { day: now.day, minute: 400 } });
+    ui.append(body.element);
+  }
+  if (hud === 'dead') ui.append(deathScreen({ of: 'thirst', clock: now, back: { day: now.day - 1, minute: 430 } }, nothing, inSay));
+}
+
+/** A body whose needs are all so far gone. */
+const needing = (stage: Bad): Living => {
+  const at = STAGES.indexOf(stage);
+  const under = (below: readonly number[], fine: number): number => (at === 0 ? fine : (below[Math.min(at, below.length) - 1] as number) - 0.5);
+  const { body, ...rest } = freshLiving();
+  return { ...rest, body: { ...body, food: under(FOOD.below, body.food), water: under(WATER.below, body.water), rest: under(REST.below, body.rest), stamina: at > 1 ? 0.5 : 1, health: at > 3 ? 0.25 : at > 2 ? 0.55 : 1 } };
+};
 
 async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Promise<void> {
   const shot = parseShot(location.search);
@@ -208,6 +246,18 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
     sleep: (nap = false) => world?.living.sleep(nap),
     hurry: (rate) => world?.living.hurry(rate),
     setBody: (change) => world?.living.setBody(change),
+    eat(id) {
+      const { living, things } = world ?? {};
+      if (!living || !things) return false;
+      if (id === undefined) living.drinkHere();
+      else for (const hold of HOLDS) {
+        const at = listIn(things.moves.carry, hold).findIndex((s) => s.id === id);
+        if (at < 0) continue;
+        living.consume({ from: hold, at }, 1);
+        break;
+      }
+      return living.doing() !== null;
+    },
     later: (hours) => world?.later(hours),
     use(does) {
       const found = world?.things.nearestUse(60, does, true);
@@ -246,7 +296,7 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
     if (shot.place !== null) {
       grey.show(false);
       place = await recorded(shot.place);
-      world = await openWorld(stage, view, { place, look: defaultLook(), start: { x: shot.x, z: shot.z, level: 0 }, doorsRule: shot.doors, quality: shot.quality, seed: 1, plain: shot.lamp === null, ...(shot.pose === 'worn' ? { living: { ...freshLiving(), body: { ...freshLiving().body, rest: -20 } } } : {}), clock: shot.after === null ? { day: 1, minute: 720 } : clockAt(BEGAN + shot.after * 60), outbreak: shot.after === null ? null : { began: BEGAN } }, () => undefined);
+      world = await openWorld(stage, view, { place, look: defaultLook(), start: { x: shot.x, z: shot.z, level: 0 }, doorsRule: shot.doors, quality: shot.quality, seed: 1, plain: shot.lamp === null, ...(shot.needs || shot.pose === 'worn' ? { living: needing(shot.needs ?? 'worst') } : {}), clock: shot.after === null ? { day: 1, minute: 720 } : clockAt(BEGAN + shot.after * 60), outbreak: shot.after === null ? null : { began: BEGAN } }, () => undefined);
       world.time.show({ hour: shot.hour, weather: shot.weather }, true);
       world.frame(0, { dx: 0, dz: 0 });
       if (shot.building !== null) world.enter(indexOf(shot.building) ?? -1, shot.floor, shot.at ? { x: shot.x, z: shot.z } : undefined);

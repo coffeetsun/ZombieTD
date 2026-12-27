@@ -4,7 +4,7 @@ import { S } from '../content/strings/zh.ts';
 import { type ThingId, THINGS } from '../content/things.ts';
 import { fill } from '../core/fill.ts';
 import { lightIn, mealOf, waterIn } from '../sim/things/meal.ts';
-import type { Moves } from '../sim/things/moves.ts';
+import { type Moves, rainedOn } from '../sim/things/moves.ts';
 import type { Clock } from '../sim/world/clock.ts';
 import type { Source } from '../sim/world/taps.ts';
 import { hourText } from '../ui/lookPanel.ts';
@@ -42,7 +42,7 @@ export function menuOf(living: Living): Menu | null {
     const sleeps = posture.soft !== null;
     return {
       title: posture.found ? (posture.how === 'sit' ? S.sitting : S.lying) : S.onFloor,
-      lines: sleeps ? [closed === null ? S.outOfDoors : closed ? S.isClosed : S.isOpen] : [],
+      lines: sleeps ? [`${closed === null ? S.outOfDoors : closed ? S.isClosed : S.isOpen}${living.isSeen() ? S.lampSeen : ''}`] : [],
       choices: sleeps ? [{ label: S.sleepNight, primary: true, does: () => living.sleep(false) }, { label: S.sleepNap, does: () => living.sleep(true) }] : [],
     };
   }
@@ -67,8 +67,9 @@ const hours = (n: number): string => (n < 30 ? fill(S.keepsHours, { n: Math.max(
 export function knowsOf(living: Living, moves: Moves, found: Found | null, close: () => void, refresh: () => void): Knows {
   return {
     use: found?.use && found.use.use.does === 'water' ? { label: S.use_water, does: () => (close(), living.use(found)) } : null,
-    state(s, ref) {
+    state(given, ref) {
       const out: string[] = [];
+      const s = rainedOn(given, living.ages());
       const water = waterIn(s);
       if (water !== null) out.push(water < 1 ? S.holdsNone : fill(s.w ? S.holdsBad : S.holdsWater, { ml: Math.round(water / 10) * 10 }));
       else if (LAMPS[s.id]) out.push(fill(S.lightLeft, { n: Math.round(lightIn(s)) }));

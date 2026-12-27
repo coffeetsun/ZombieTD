@@ -277,6 +277,8 @@ export async function openWorld(
     if (Math.hypot(x - looked.x, z - looked.z) > 0.25) [wet, looked] = [waterBeside(place, props, x, z), { x, z }];
     return wet;
   };
+  /** What can be used from where they stand, by where that is. */
+  let beside: { name: string; does: 'sleep' | 'sit' | 'water' | 'cook' | null } = { name: '', does: null };
   /** They were sent to the switch: it is turned once they are there. */
   let toSwitch = false;
   const plate = new LampSwitch(stage.scene);
@@ -505,10 +507,11 @@ export async function openWorld(
     living,
     usable() {
       if (riding || walk.busy() || living.posture() || living.using()) return null;
-      const water = waterHere();
-      if (water) return { does: 'water' };
-      const use = things.nearestUse(1.7)?.use?.use;
-      return use ? { does: use.does } : null;
+      // Asked in every frame, and worked out again only after a step.
+      const { x, z, inside } = walk.at();
+      const name = `${x.toFixed(1)} ${z.toFixed(1)} ${inside?.building} ${inside?.floor} ${inside ? insides.house(inside.building)?.things(inside.floor).length : 0}`;
+      if (name !== beside.name) beside = { name, does: waterHere() ? 'water' : (things.nearestUse(1.7)?.use?.use.does ?? null) };
+      return beside.does ? { does: beside.does } : null;
     },
     useIt() {
       if (riding || walk.busy()) return;

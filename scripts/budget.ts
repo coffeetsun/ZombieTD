@@ -13,8 +13,8 @@ import { placeOf } from '../tests/helpers/places.ts';
 /**
  * What the picture costs where a place is fullest, in the largest insides, and four hours after it began where the
  * turned stand closest, in a street and in a hall:
- * `node scripts/budget.ts [landmarks, by commas] [medium,low,high] [address of a preview] [turned]`:
- * with the last word only the views with the turned.
+ * `node scripts/budget.ts [landmarks, by commas] [medium,low,high] [address of a preview] [turned|night]`:
+ * with the last word only the views with the turned, or only those at night without power and with a torch, on the sixth day.
  * Start `npm run preview` first. The budget is 400,000 triangles, 150 calls, 4 ms of script and 64 MB of textures at
  * High, and half of the first two at Medium.
  */
@@ -121,7 +121,7 @@ for (const name of wanted) {
     console.log(`| ${name} | cannot be made into a place | | | | | |`);
     continue;
   }
-  const insides = only === 'turned' ? [] : largest(name, 6);
+  const insides = only !== '' ? [] : largest(name, 6);
   const full = crowded(name);
   await Promise.all(levels.split(',').map(async (level) => {
     const quality = level as Quality;
@@ -136,7 +136,7 @@ for (const name of wanted) {
     await page.addInitScript(countTextures);
     await page.goto(`${server}/?shot=1&debug=1&ui=0&quality=${quality}&place=${name}&x=${spot.x}&z=${spot.z}`);
     await page.locator('body[data-ready="1"]').waitFor({ timeout: 300_000 });
-    if (only !== 'turned') for (const [view, distance, pitch] of [['14.5 m', 14.5, rad(50)], ['60 m', 60, rad(50)], ['level', 30, rad(14)]] as const) say('the fullest street', view, await costAt(page, distance, pitch));
+    if (only === '') for (const [view, distance, pitch] of [['14.5 m', 14.5, rad(50)], ['60 m', 60, rad(50)], ['level', 30, rad(14)]] as const) say('the fullest street', view, await costAt(page, distance, pitch));
     for (const { building, floor, what } of insides) {
       if (!(await page.evaluate(([b, f]) => window.__debug?.enter(b as number, f as number), [building, floor]))) continue;
       for (const [view, distance] of [['14.5 m', 14.5], ['60 m', 60]] as const) say(what, view, await costAt(page, distance, rad(50)));
@@ -157,9 +157,11 @@ for (const name of wanted) {
         say(`${where}, ${drawn} of the turned`, view, cost);
       }
     };
-    await page.goto(`${server}/?shot=1&debug=1&ui=0&quality=${quality}&place=${name}&x=${full.street.x}&z=${full.street.z}&after=${AFTER}`);
+    // The power is gone by then: `utilitiesOf(1)`.
+    const when = only === 'night' ? 'after=130&hour=22&carry=torch:1&torch=1' : `after=${AFTER}`;
+    await page.goto(`${server}/?shot=1&debug=1&ui=0&quality=${quality}&place=${name}&x=${full.street.x}&z=${full.street.z}&${when}`);
     await page.locator('body[data-ready="1"]').waitFor({ timeout: 300_000 });
-    await seen('a street', [['14.5 m', 14.5, rad(50)], ['level', 24, rad(16)], ['60 m', 60, rad(50)]]);
+    await seen(only === 'night' ? 'a street by torchlight' : 'a street', [['14.5 m', 14.5, rad(50)], ['level', 24, rad(16)], ['60 m', 60, rad(50)]]);
     for (const { building, floor } of full.halls) {
       const there = await page.evaluate(([b, f]) => {
         const debug = window.__debug;
@@ -172,7 +174,7 @@ for (const name of wanted) {
         debug.play(14);
         return true;
       }, [building, floor]);
-      if (there) await seen(`a hall (building ${building}, floor ${floor})`, [['14.5 m', 14.5, rad(50)], ['30 m', 30, rad(50)]]);
+      if (there) await seen(`a hall${only === 'night' ? ' by torchlight' : ''} (building ${building}, floor ${floor})`, [['14.5 m', 14.5, rad(50)], ['30 m', 30, rad(50)]]);
     }
     await page.close();
     for (const line of lines) console.log(line);

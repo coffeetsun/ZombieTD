@@ -1,4 +1,8 @@
 import { FEEDS } from '../src/content/things/food.ts';
+import { coldOf } from '../src/content/cold.ts';
+import { HARD, WETS } from '../src/content/keeping.ts';
+import { freshnessOf } from '../src/sim/things/ageing.ts';
+import { waterIn } from '../src/sim/things/meal.ts';
 import { lockOf } from '../src/content/loot/fills.ts';
 import { THING_WORDS } from '../src/content/strings/things.ts';
 import { type ThingId, THINGS } from '../src/content/things.ts';
@@ -15,6 +19,7 @@ import { placeOf } from '../tests/helpers/places.ts';
 
 /**
  * What twelve homes, shops or floors of a kind hold: `node scripts/loot-sheet.ts <landmark> <kind> [how many] [brief]`. A kind is
+ * What of it is still good on day 1, 7 and 14 is said at the end. A kind is
  * `home`, `car`, a trade (`pharmacy`, `grocery`) or a kind of building (`office`, `industrial`), whose floors are taken whole. With `brief` only the totals.
  */
 const [name = 'shibuya-crossing', kind = 'home', most = '12', how = ''] = process.argv.slice(2);
@@ -58,6 +63,27 @@ for (const { what, containers } of units) {
   if (how === 'brief') continue;
   console.log(`\n## ${what}: ${containers.length} containers, ${total.things} things, ${total.kilos.toFixed(0)} kg, ${bulkOfAll(list).toFixed(0)} l, food for ${total.days.toFixed(1)} days`);
   for (const [c, s] of all.slice(0, 60)) console.log(`  ${c.piece} (${c.whose?.role}, ${c.litres} l${lockOf(c.piece) ? ', lockable' : ''}): ${say(s)}`);
+}
+/** What of it is still good at noon of a day, when the power went in the middle of the sixth: days of food for one person that can be eaten as it is, those that want a pot, and days of drink at two litres. */
+const FAILS = 5.5 * 1440;
+const goodOn = (day: number): { eaten: number; cooked: number; drunk: number } => {
+  let [eaten, cooked, drunk] = [0, 0, 0];
+  const ages = { now: (day - 1) * 1440 + 720, fails: FAILS };
+  for (const c of units.flatMap((u) => u.containers)) for (const s of contentsOf(c, 1)) {
+    if (freshnessOf(s, coldOf(c.piece), ages) === 'spoiled') continue;
+    const kcal = s.n * (FEEDS[s.id as keyof typeof FEEDS] ?? 0);
+    const { tags } = THINGS[s.id];
+    if (HARD.has(s.id) || tags.includes('raw')) cooked += kcal;
+    else if (tags.includes('eat') || tags.includes('drink')) eaten += kcal;
+    drunk += s.n * (waterIn(s) ?? WETS[s.id] ?? 0);
+  }
+  const each = Math.max(1, units.length);
+  return { eaten: eaten / DAY / each, cooked: cooked / DAY / each, drunk: drunk / 2000 / each };
+};
+console.log(`\n| ${kind}, ${landmark} | Food as it is | Food that wants a pot | Drink |\n|---|---|---|---|`);
+for (const day of [1, 7, 14]) {
+  const { eaten, cooked, drunk } = goodOn(day);
+  console.log(`| Day ${day} | ${eaten.toFixed(1)} days | ${cooked.toFixed(1)} days | ${drunk.toFixed(1)} days |`);
 }
 const mean = (of: (t: (typeof totals)[number]) => number): string => (totals.reduce((s, t) => s + of(t), 0) / Math.max(1, totals.length)).toFixed(1);
 console.log(`\n${landmark}, ${kind}, ${totals.length} of them. On average: ${mean((t) => t.containers)} containers (${mean((t) => t.empty)} empty), ${mean((t) => t.things)} things, ${mean((t) => t.kilos)} kg, food for ${mean((t) => t.days)} days of one person (${Math.min(...totals.map((t) => t.days)).toFixed(1)} to ${Math.max(...totals.map((t) => t.days)).toFixed(1)}), ${mean((t) => t.litres)} l of water`);

@@ -272,6 +272,7 @@ export const S = {
   getUp: '起来',
   isClosed: '门都关着，可以安心睡。',
   isOpen: '门没关。睡不踏实，这一觉也不算数。',
+  lampSeen: '灯亮着，外面看得见。',
   outOfDoors: '露天睡不踏实，这一觉也不算数。',
   drink: '喝水',
   fillAll: '把瓶子都装满',

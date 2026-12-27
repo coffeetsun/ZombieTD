@@ -74,6 +74,8 @@ export interface Debug {
   /** Falls asleep where they lie, and hurries time so many times. */
   sleep(nap?: boolean): void;
   hurry(rate: number): void;
+  /** Eats or drinks one helping of what they carry, or with nothing named drinks from what they stand at. False when that cannot be. */
+  eat(id?: string): boolean;
   /** So many hours later at once. */
   later(hours: number): void;
   /** Goes to the nearest thing on the floor that can be used that way, and uses it. False when there is none. */
