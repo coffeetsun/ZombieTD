@@ -208,8 +208,8 @@ export class Fit {
   /** Squares that must stay joined, in groups that hang together without furniture. */
   private groups: number[][] = [];
 
-  /** With a `part` it knows only that much of a hall. With `leaves` no thing comes into the way of the leaf of any door. `near` are things that need daylight. */
-  constructor(plan: FloorPlan, room: Room, map: WalkMap, cores: readonly Core[], glass: readonly Glass[], tall = Infinity, { part = null, leaves = false, near }: { part?: HallPart | null; leaves?: boolean; near?: { pieces: ReadonlySet<string>; metres: number } } = {}) {
+  /** With a `part` it knows only that much of a hall. With `leaves` no thing comes into the way of the leaf of any door. `near` are things that need daylight, and nothing stands in what is to be kept free. */
+  constructor(plan: FloorPlan, room: Room, map: WalkMap, cores: readonly Core[], glass: readonly Glass[], tall = Infinity, { part = null, leaves = false, near, keep = [] }: { part?: HallPart | null; leaves?: boolean; keep?: readonly Quad[]; near?: { pieces: ReadonlySet<string>; metres: number } } = {}) {
     // By the windows of the room, or where it has none by those that the floor has.
     const own = near ? glass.filter((g) => g.room === room.id) : [];
     this.light = near && glass.length > 0 ? { ...near, panes: own.length > 0 ? own : glass } : null;
@@ -345,6 +345,7 @@ export class Fit {
       this.doorZones.push(block(-0.75, core.land, 0));
       if (isStraight(core)) this.doorZones.push(block(stepsBox(core)[2], longOf(core) + 0.75, 0));
     }
+    this.doorZones.push(...keep);
     this.trimmed();
   }
 

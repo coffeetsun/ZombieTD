@@ -117,7 +117,7 @@ const TILED: ReadonlySet<Role> = new Set<Role>(['mortuary', 'washhouse', 'changi
 export function looksOf(plan: FloorPlan, frame: Frame, seed: number, kind: Kind): RoomLook[] {
   const out = plan.rooms.map((r): RoomLook => ({ ...roomLook(kind, r.use, plan.floor), wear: frame.age.wear * (r.core !== null || r.use === 'core' ? 0.8 : 0.6) }));
   // Under a mall there are shops like everywhere in it.
-  const cellar = plan.floor < 0 && plan.rule !== 'mall' && plan.rule !== 'below';
+  const cellar = plan.floor < 0 && plan.rule !== 'mall' && plan.rule !== 'below' && plan.rule !== 'metro';
   for (const { rooms, trade, people } of shopsOn(plan, frame, seed)) if (!cellar) for (const [id, role] of rooms) out[id] = { ...shopLook(role, trade, people), wear: people.wear };
   const wing = wingOn(plan, frame, seed);
   if (wing) for (const [id, role] of wing.rooms) if (!cellar || TILED.has(role)) out[id] = { ...(lookOfWing(wing, role, id) ?? (out[id] as RoomLook)), wear: peopleIn(wing, id).wear };

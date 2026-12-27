@@ -25,6 +25,8 @@ export interface MeshData {
 }
 
 export const SURFACE = { plain: 0, wall: 1, road: 2, field: 3, water: 4, land: 5, cutout: 6 } as const;
+/** In `more.y` of what is inside a building: its picture takes the colour of `tint`. All else there keeps its own. */
+export const TINTED = 1;
 /**
  * What becomes of a corner when its building is cut down: it comes down to the cut, a roof becomes the floor inside,
  * it is gone, it goes down to the ground, or it comes down and shows the dark inside of the wall. What is `over` people's

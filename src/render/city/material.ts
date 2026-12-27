@@ -1,7 +1,7 @@
 import { POOL_CELL } from '../../sim/building/pools.ts';
 import * as THREE from 'three';
 import { DOOR_BOX, type DoorId, FRONTS, HALL_GLASS, hasWideDoor, insideIndex, STYLES, tileIndex } from '../../content/surfaces.ts';
-import { CUT, FLOOR, SURFACE } from '../../sim/city/mesh.ts';
+import { CUT, FLOOR, SURFACE, TINTED } from '../../sim/city/mesh.ts';
 import type { LandUse } from '../../sim/city/landUse.ts';
 import { type Stack, tileStack } from './tiles.ts';
 
@@ -735,6 +735,7 @@ const ROOM = `
     int room = roomOf(vAt);
     float on;
     vec3 light = roomLight(room, on);
+    if (vMore.y == ${TINTED}) surface.rgb *= vTint;
     shine += surface.rgb * (light * side * poolAt(vAt.xz, room, on) + torchIn(room, vAt)) + surface.rgb * max(surface.a * 2.0 - 1.0, 0.0) * 0.6 * uPower;
     if (vMore.z == ${SURFACE.wall} && vAt.y > vLevel - 0.09) shine = vec3(0.012, 0.01, 0.014);
     surface = vec4(0.0);

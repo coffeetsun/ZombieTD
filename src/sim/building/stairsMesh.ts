@@ -1,5 +1,6 @@
 import { insideIndex, type InsideId } from '../../content/surfaces.ts';
-import { type Brush, CUT, FLOOR, MeshBuilder, type MeshData, plain, type Point } from '../city/mesh.ts';
+import type { Colour } from '../../core/colour.ts';
+import { type Brush, CUT, FLOOR, MeshBuilder, type MeshData, plain, type Point, SURFACE, TINTED } from '../city/mesh.ts';
 import { at, type Core, isEscalator, isStraight, longOf, serves } from './cores.ts';
 import { turnHeight } from './floorWalk.ts';
 import type { Frame } from './frame.ts';
@@ -51,14 +52,14 @@ function straight(mesh: MeshBuilder, c: Core, storey: Storey): void {
   const lane = (v0: number, v1: number): void => {
     for (let i = 0; i < n; i++) {
       const [u, y] = [first + deep * i, base + rise * (i + 1)];
-      mesh.brush = moving ? { ...wears('lift-floor'), tint: [168, 170, 176] } : wears('tread');
+      mesh.brush = moving ? coloured('lift-floor', [168, 170, 176]) : wears('tread');
       mesh.face([p(u, y, v0), p(u + deep, y, v0), p(u + deep, y, v1), p(u, y, v1)], [0, 1, 0], (_, q) => [q === 0 || q === 1 ? 0 : (v1 - v0) / 3, q === 0 || q === 3 ? 0.005 : 0.08]);
       if (moving) {
         // The yellow line at the edge of every step.
-        mesh.brush = { ...wears('wall-white'), tint: [206, 170, 82] };
+        mesh.brush = coloured('wall-white', [206, 170, 82]);
         mesh.face([p(u + 0.01, y + 0.004, v0 + 0.03), p(u + 0.05, y + 0.004, v0 + 0.03), p(u + 0.05, y + 0.004, v1 - 0.03), p(u + 0.01, y + 0.004, v1 - 0.03)], [0, 1, 0], () => [0.5, 0.5]);
       }
-      mesh.brush = moving ? { ...wears('lift-floor'), tint: [118, 120, 128] } : wears('stair-side');
+      mesh.brush = moving ? coloured('lift-floor', [118, 120, 128]) : wears('stair-side');
       mesh.face([p(u, y - rise, v0), p(u, y, v0), p(u, y, v1), p(u, y - rise, v1)], along(-1), (_, q) => [q > 1 ? (v1 - v0) / 3 : 0, q === 1 || q === 2 ? 0 : rise / 3]);
     }
   };
@@ -70,7 +71,7 @@ function straight(mesh: MeshBuilder, c: Core, storey: Storey): void {
     if (thick > 0) mesh.face([spot(first, high, -thick / 2), spot(last, high, -thick / 2), spot(last, high, thick / 2), spot(first, high, thick / 2)], [0, 1, 0], FLAT);
   };
   if (moving) {
-    const [side, black, glass]: [Brush, Brush, Brush] = [{ ...wears('lift-wall'), tint: [206, 210, 214] }, { ...wears('wall-white'), tint: [52, 50, 58] }, { ...wears('pane'), tint: [196, 214, 222] }];
+    const [side, black, glass]: [Brush, Brush, Brush] = [coloured('lift-wall', [206, 210, 214]), coloured('wall-white', [52, 50, 58]), coloured('pane', [196, 214, 222])];
     // Two lanes, each a metre wide, with glass and a black handrail on both sides of both.
     for (const [v0, v1] of [[-c.lane + 0.1, -0.1], [0.1, c.lane - 0.1]] as const) lane(v0, v1);
     for (const v of [-c.lane + 0.05, 0, c.lane - 0.05]) {
@@ -90,7 +91,7 @@ function straight(mesh: MeshBuilder, c: Core, storey: Storey): void {
       }
     }
     // Combs, where the steps go under the floor.
-    mesh.brush = { ...wears('lift-floor'), tint: [214, 216, 220] };
+    mesh.brush = coloured('lift-floor', [214, 216, 220]);
     for (const [u, y, way] of [[first, base, -1], [last, base + tall, 1]] as const) mesh.face([p(u, y + 0.012, -c.lane + 0.1), p(u + way * 0.9, y + 0.012, -c.lane + 0.1), p(u + way * 0.9, y + 0.012, c.lane - 0.1), p(u, y + 0.012, c.lane - 0.1)], [0, 1, 0], FLAT);
   } else {
     lane(-c.lane, c.lane);
@@ -102,6 +103,9 @@ function straight(mesh: MeshBuilder, c: Core, storey: Storey): void {
   mesh.brush = wears('stair-side');
   mesh.face([p(first, base - SLAB, -c.lane), p(last, base + tall - SLAB - 0.35, -c.lane), p(last, base + tall - SLAB - 0.35, c.lane), p(first, base - SLAB, c.lane)], [0, -1, 0], FLAT);
 }
+
+/** A picture in a colour of its own. */
+const coloured = (tile: InsideId, tint: Colour): Brush => ({ ...wears(tile), tint, more: [0, TINTED, SURFACE.plain, CUT.follow] });
 
 type Uv = (p: Point, i: number) => readonly [number, number];
 const FLAT: Uv = ([x, , z]) => [x / 3, z / 3];

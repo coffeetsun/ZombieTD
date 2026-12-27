@@ -11,6 +11,8 @@ import type { WalkMap } from '../city/walk.ts';
 import { coresOn } from './cut.ts';
 import { Fit, type Origin, type Placed, quadOf, type Snapshot } from './fit.ts';
 import { reachSteps, walkAround, walkSteps, writeThings } from './floorWalk.ts';
+import { isWell } from './cores.ts';
+import { edgesOf } from './metro.ts';
 import type { Frame } from './frame.ts';
 import { cornersOfPart, HALL_FROM, type HallPart, inPart, isLarge, partsOf } from './halls.ts';
 import { laidIn } from './laid.ts';
@@ -305,6 +307,8 @@ class RoomJob {
   private readonly order: Rng;
   private readonly at: number;
   private readonly tall: number;
+  /** Whether one gets from this building to a platform. */
+  private readonly boarded: boolean;
   /** What the shop sells that the room is part of. */
   private readonly trade: Deals | null;
   /** Where the last set stands, for those that look at it. */
@@ -322,9 +326,10 @@ class RoomJob {
   constructor(plan: FloorPlan, frame: Frame, room: Room, role: Role, people: Household, map: WalkMap, glass: readonly Glass[], rng: Rng, order: Rng, at: number, trade: Deals | null, part: HallPart | null, leaves: boolean, aid: boolean, laid: readonly Placed[]) {
     this.aid = aid;
     [this.plan, this.room, this.role, this.people, this.rng, this.order, this.at, this.trade] = [plan, room, role, people, rng, order, at, trade];
+    this.boarded = frame.metro !== null || frame.cores.some(isWell);
     this.tall = frame.storeys.find((s) => s.floor === plan.floor)?.height ?? 3;
     this.part = part;
-    this.fit = new Fit(plan, room, map, coresOn(frame, plan.floor), glass, this.tall, { part, leaves, ...(firmOfRoom(role) ? { near: { pieces: DESKS, metres: DESK_LIGHT } } : {}) });
+    this.fit = new Fit(plan, room, map, coresOn(frame, plan.floor), glass, this.tall, { part, leaves, ...(frame.metro?.floor === plan.floor ? { keep: edgesOf(frame.metro) } : {}), ...(firmOfRoom(role) ? { near: { pieces: DESKS, metres: DESK_LIGHT } } : {}) });
     this.area = this.fit.area;
     this.laid = new Set(laid);
     const traces = (TRACES[role] ?? (trade !== role ? [] : WITH_TABLES.has(role) ? TABLE_TRACES : SHOP_TRACES)).filter((t) => !t.who || people.habits === null || t.who.includes(people.who)).filter((t) => !t.worn || people.wear > 0.3);
@@ -545,7 +550,9 @@ class RoomJob {
   private group({ at, ways: all }: Group): boolean {
     const { rng } = this;
     const mirror = rng.next() < 0.5 ? 1 : -1;
-    const ways = this.people.habits === null ? all : all.flatMap((w) => (w.some((p) => !p.may && !this.allows(p.piece)) ? [] : [w.filter((p) => this.allows(p.piece))]));
+    // Where trains can really be come to no stair is a painted one.
+    const known = this.boarded ? all.filter((w) => !w.some((p) => p.piece === 'stairs-closed')) : all;
+    const ways = this.people.habits === null ? known : known.flatMap((w) => (w.some((p) => !p.may && !this.allows(p.piece)) ? [] : [w.filter((p) => this.allows(p.piece))]));
     // Something smaller at the right end of a room is better than something large along its side.
     for (const [where, parts] of [...(at === 'head' ? ways.map((w) => ['end', w] as const) : []), ...ways.map((w) => [at, w] as const)]) {
       const spot = this.place(where, parts, mirror);

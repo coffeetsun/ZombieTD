@@ -11,6 +11,7 @@ import type { Placed } from './furnish.ts';
 import { looksOf } from './household.ts';
 import { isEntrance } from './doors.ts';
 import { frontsOf, type Leaf, leafSteps, type ShopFront, shopFronts } from './leaves.ts';
+import { drawPits, platformRing } from './metroMesh.ts';
 import type { FloorPlan, InnerDoor, Room, Wall } from './plan.ts';
 import { type Ramp, RAMP, RAMP_DOOR, riseAt, spotOfRamp } from './ramp.ts';
 import type { Storey } from './storeys.ts';
@@ -484,7 +485,9 @@ function jointsOf(walls: readonly Wall[]): [start: number, end: number][] {
 function floorOf(mesh: MeshBuilder, room: Room, look: RoomLook, plan: FloorPlan, frame: Frame, y: number): void {
   if (room.ring.length < 6) return;
   if (room.use === 'ramp' && frame.ramp) return slopeOf(mesh, frame.ramp, worn(flat(look.floor), look, 0), y);
-  const rings = [room.ring, ...room.holes];
+  const own = frame.metro && plan.floor === frame.metro.floor && room.use === 'platform-hall' ? frame.metro : null;
+  if (own) drawPits(mesh, own, y);
+  const rings = own ? [platformRing(own)] : [room.ring, ...room.holes];
   // A stair that comes up from below comes up through a hole.
   for (const { core, down } of plan.stairs) {
     const c = frame.cores[core];

@@ -159,6 +159,14 @@ const sized = (ring: readonly number[]): number => {
 export const pitsOf = (m: Metro): { u0: number; u1: number; v0: number; v1: number; side: 1 | -1 }[] =>
   ([1, -1] as const).map((side) => ({ u0: -m.long / 2, u1: m.long / 2, v0: side > 0 ? m.half : -m.half - EDGE - BEYOND, v1: side > 0 ? m.half + EDGE + BEYOND : -m.half, side }));
 
+/** Metres along the edge of a platform where nothing stands: one waits there and gets on. */
+const FREE = 1.5;
+export const edgesOf = (m: Metro): { x: number; z: number; c: number; s: number; hw: number; hd: number; y0: number; y1: number }[] =>
+  [1, -1].map((side) => {
+    const [x, z] = onMetro(m, 0, side * (m.half - FREE / 2));
+    return { x, z, c: m.dx, s: m.dz, hw: FREE / 2, hd: m.long / 2, y0: 0, y1: 3 };
+  });
+
 /** A spot so far along the platform and across it. */
 export const onMetro = (m: Metro, u: number, v: number): [x: number, z: number] => [m.x + m.dx * u - m.dz * v, m.z + m.dz * u + m.dx * v];
 
