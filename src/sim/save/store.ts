@@ -1,6 +1,7 @@
 import type { Result } from '../../core/result.ts';
 import type { SaveProblem } from './migrate.ts';
 import type { Save } from './shape.ts';
+import type { Clock } from '../world/clock.ts';
 
 /** What a place that keeps saves can do. The screens know only this; `game` makes the real one. */
 export interface ListedSave {
@@ -21,7 +22,12 @@ export interface SaveStore {
   list(): Promise<Result<ListedSave[], 'storage-failed'>>;
   load(id: string): Promise<Result<Save, SaveProblem | 'missing' | 'storage-failed'>>;
   /** Nothing is written over what somebody else has written since this store last read or wrote that save. */
-  write(save: Save, now: number): Promise<Result<void, 'storage-failed' | 'changed-elsewhere'>>;
+  /** With `morning` it is also what the game goes back to: the save of the last sleep, kept beside the running one. */
+  write(save: Save, now: number, morning?: boolean): Promise<Result<void, 'storage-failed' | 'changed-elsewhere'>>;
+  /** When the kept morning is, or null when there is none. */
+  morningAt(id: string): Promise<Clock | null>;
+  /** The kept morning, whole again. */
+  loadMorning(id: string): Promise<Result<Save, SaveProblem | 'missing' | 'storage-failed'>>;
   remove(id: string): Promise<void>;
   /** The save as one file, whatever state it is in. */
   exportFile(id: string): Promise<Result<Uint8Array, 'missing' | 'storage-failed'>>;

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { THINGS } from '../../content/things.ts';
 import { type Change, changed, changeOf, ChangeSchema, StackSchema } from './changes.ts';
 import { type Container, contentsOf } from './contents.ts';
-import { same, type Stack } from './stack.ts';
+import { bare, joined, same, type Stack } from './stack.ts';
 
 /** Some things that lie on a floor. They block nobody. */
 export type Pile = Stack & { x: number; z: number };
@@ -81,7 +81,7 @@ export function createStuff(seed: number, before: Kept = { opened: {}, lying: {}
         const n = Math.min(left, most - p.n);
         // A pile behind a wall is somebody else's.
         if (n <= 0 || !same(p, s) || Math.hypot(p.x - at.x, p.z - at.z) > NEAR || !free(p.x, p.z)) continue;
-        piles[i] = { ...p, n: p.n + n };
+        piles[i] = { ...p, ...joined(p, { ...s, n }) };
         left -= n;
       }
       let from = 0;
@@ -98,10 +98,10 @@ export function createStuff(seed: number, before: Kept = { opened: {}, lying: {}
     },
     lift(place, pile, n) {
       const piles = lying[place] ?? [];
-      const at = piles.findIndex((p) => p.x === pile.x && p.z === pile.z && p.id === pile.id && p.v === pile.v);
+      const at = piles.findIndex((p) => p.x === pile.x && p.z === pile.z && p.id === pile.id && p.v === pile.v && p.b === pile.b && p.q === pile.q);
       const found = piles[at];
       if (!found || n < 1) return null;
-      const { x: _, z: __, ...s } = found;
+      const s = bare(found);
       const some = Math.min(n, found.n);
       setPiles(place, piles.flatMap((p, i) => (i !== at ? [p] : p.n > some ? [{ ...p, n: p.n - some }] : [])));
       return { ...s, n: some };

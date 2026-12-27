@@ -6,6 +6,7 @@ import { createRng } from '../core/rng.ts';
 import type { Body } from '../sim/zombie/body.ts';
 import { Figures, Inks } from './figures.ts';
 import { rowFor, TALL } from './person.ts';
+import type { Torch } from './city/build.ts';
 import type { Quality } from './quality.ts';
 
 /** One of the turned where they are drawn this frame. */
@@ -86,6 +87,9 @@ export class TurnedView {
     uOut: { value: new THREE.Color(1, 1, 1) },
     uIn: { value: new THREE.Color(1, 1, 1) },
     uNight: { value: 0 },
+    /** The person's own lamp, as `Light` has it. */
+    uTorch: { value: new THREE.Vector4() },
+    uTorchTo: { value: new THREE.Vector4(0, 1, 10, 1) },
     uPerson: { value: new THREE.Vector3() },
   };
   private time = 0;
@@ -122,7 +126,9 @@ export class TurnedView {
   }
 
   /** The light outside and in rooms, white in full day, and how far it is night, from 0 to 1. */
-  setLight(outside: Colour, inside: Colour, night: number): void {
+  setLight(outside: Colour, inside: Colour, night: number, torch: Torch | null = null): void {
+    this.told.uTorch.value.set(torch?.x ?? 0, torch?.y ?? 0, torch?.z ?? 0, torch?.bright ?? 0);
+    if (torch) this.told.uTorchTo.value.set(torch.wx, torch.wz, torch.reach, torch.ahead ? 1 : 0);
     const [out, within] = [this.told.uOut.value, this.told.uIn.value];
     out.setRGB(outside[0] / 255, outside[1] / 255, outside[2] / 255, THREE.SRGBColorSpace);
     within.setRGB(inside[0] / 255, inside[1] / 255, inside[2] / 255, THREE.SRGBColorSpace);
@@ -224,7 +230,10 @@ function turnedMaterial(figures: THREE.DataArrayTexture, inks: THREE.DataTexture
       varying vec2 vPixel;
       flat varying ivec4 vCell;
       varying float vFar;
-      flat varying float vRoom;`)
+      flat varying float vRoom;
+      uniform vec4 uTorch;
+      uniform vec4 uTorchTo;
+      flat varying float vTorch;`)
       .replace('#include <begin_vertex>', `
       bool turnedOver = cell.y < 0.0;
       float row = turnedOver ? -cell.y - 100.0 : cell.y;
@@ -232,6 +241,9 @@ function turnedMaterial(figures: THREE.DataArrayTexture, inks: THREE.DataTexture
       vCell = ivec4(int(cell.x), int(row + 0.5), int(cell.z), int(cell.w));
       vRoom = min(at.w, 2.0);
       vFar = distance(at.xyz, uPerson);
+      vec2 off = at.xz - uTorch.xz;
+      float away = length(off);
+      vTorch = uTorch.w * max(max(0.0, 1.0 - away / 3.2) * 0.6, (uTorchTo.w > 0.5 ? smoothstep(0.7, 0.93, dot(off, uTorchTo.xy) / max(0.01, away)) : 1.0) * sqrt(max(0.0, 1.0 - away / uTorchTo.z)));
       vec3 drawn = position + vec3(0.0, max(0.0, at.w - 2.0), 0.0);
       vec3 transformed = at.xyz + uTurn * drawn;`)
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -249,6 +261,7 @@ function turnedMaterial(figures: THREE.DataArrayTexture, inks: THREE.DataTexture
       flat varying ivec4 vCell;
       varying float vFar;
       flat varying float vRoom;
+      flat varying float vTorch;
       int slotAt(ivec2 p) {
         if (p.x < 0 || p.y < 0 || p.x > 47 || p.y > 71) return 0;
         return int(texelFetch(uFigures, ivec3(vCell.x * 48 + p.x, vCell.y * 72 + p.y, vCell.z), 0).r * 255.0 + 0.5);
@@ -261,7 +274,7 @@ function turnedMaterial(figures: THREE.DataArrayTexture, inks: THREE.DataTexture
       if (vRoom < 1.5) {
         // At night the line around them catches a little cold light, as the person's does, and further off they are darker.
         if (slot == 1 && vRoom < 0.5 && min(min(slotAt(here + ivec2(1, 0)), slotAt(here - ivec2(1, 0))), min(slotAt(here + ivec2(0, 1)), slotAt(here - ivec2(0, 1)))) == 0) diffuseColor.rgb += vec3(0.03, 0.05, 0.1) * uNight;
-        diffuseColor.rgb *= vRoom > 0.5 ? uIn : uOut * (1.0 - 0.55 * uNight * smoothstep(9.0, 42.0, vFar));
+        diffuseColor.rgb *= max(vRoom > 0.5 ? uIn : uOut * (1.0 - 0.55 * uNight * smoothstep(9.0, 42.0, vFar)), vec3(0.95, 0.9, 0.78) * vTorch);
       }`);
   };
   material.customProgramCacheKey = () => 'turned';

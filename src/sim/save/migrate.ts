@@ -2,6 +2,7 @@ import { err, ok, type Result } from '../../core/result.ts';
 import { freshOutbreak } from '../outbreak/kept.ts';
 import { defaultLook, LookSchema } from '../person/look.ts';
 import { startingCarry } from '../things/carry.ts';
+import { freshLiving } from './living.ts';
 import { SAVE_VERSION, SaveSchema, type Save } from './shape.ts';
 
 export type SaveProblem = 'not-a-save' | 'damaged' | 'from-newer-version';
@@ -32,6 +33,8 @@ const MIGRATIONS: readonly Migration[] = [
   { from: 8, run: (old) => ({ ...old, version: 9, carry: carryOf(old), thingsRule: 1, opened: {}, lying: {} }) },
   // Nothing had happened yet. It opens at eight in the morning of the day it begins, with the person where they stand.
   { from: 9, run: (old) => ({ ...old, version: 10, clock: { day: 1, minute: 480 }, outbreak: freshOutbreak(seedOf(old)), doors: {} }) },
+  // Nobody was hungry, thirsty or tired before. They are well, on the day and at the hour that it is there.
+  { from: 10, run: (old) => ({ ...old, version: 11, living: freshLiving() }) },
 ];
 
 const seedOf = (old: object): number => ('seed' in old && typeof old.seed === 'number' ? old.seed : 0);

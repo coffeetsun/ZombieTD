@@ -40,9 +40,23 @@ export function cellFor(seconds: number, speed: number): number {
 /** The same for somebody who crouches, on the sheet that has only that. */
 const crouchedCell = (seconds: number, speed: number): number => (speed < 0.05 ? 0 : CROUCHED.still + (Math.floor(seconds * CREEP_RATE) % CROUCHED.walk));
 
+/** Somebody who lies: the middle of them, how high, and the way that their head is. `tucked` shows only what is not under a blanket. */
+export interface LiesAt {
+  x: number;
+  y: number;
+  z: number;
+  wx: number;
+  wz: number;
+  tucked: boolean;
+}
+
 export interface PersonView {
   /** Puts them there, `y` metres above the ground. `dt` is in seconds. */
   place(at: Way & { y?: number }, heading: Way, speed: number, dt: number, camera: { yaw: number; pitch: number }, crouched?: boolean): void;
+  /** They lie there until the next `place`. */
+  lay(at: LiesAt): void;
+  /** Whether they hang their head and drag their feet from now on. */
+  setWorn(worn: boolean): void;
   /** The light they stand in, white in full day, and how far it is night, from 0 to 1. */
   setLight(light: Colour, night: number): void;
   setVisible(visible: boolean): void;
@@ -68,6 +82,9 @@ function textureOf({ pixels, width, height }: Drawn): THREE.DataTexture {
 export function createPerson(scene: THREE.Scene, look: Look): PersonView {
   const sheet = drawSheet(look);
   const texture = textureOf(sheet);
+  /** Made when they are worn out for the first time. */
+  let tired: THREE.DataTexture | null = null;
+  let worn = false;
   /** Made when they crouch for the first time. */
   let low: { sheet: Drawn; texture: THREE.DataTexture } | null = null;
 
@@ -79,9 +96,27 @@ export function createPerson(scene: THREE.Scene, look: Look): PersonView {
   quad.rotation.order = 'YXZ';
   quad.frustumCulled = false;
 
+  // Flat on their back, as seen from above.
+  const down = new THREE.Mesh(new THREE.PlaneGeometry(wide, TALL), new THREE.MeshBasicMaterial({ map: texture, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }));
+  down.name = 'lying';
+  down.visible = false;
+  down.frustumCulled = false;
+  const layFlat = (tucked: boolean): void => {
+    const box = cellBox(sheet, 0, 0);
+    // Head, shoulders and arms show over a blanket.
+    const share = tucked ? 0.5 : 1;
+    const [at, uv] = [down.geometry.getAttribute('position') as THREE.BufferAttribute, down.geometry.getAttribute('uv') as THREE.BufferAttribute];
+    const [foot, under] = [TALL * (0.5 - share), box.top + (box.bottom - box.top) * share];
+    for (const [i, x, y, u, v] of [[0, -1, TALL / 2, box.left, box.top], [1, 1, TALL / 2, box.right, box.top], [2, -1, foot, box.left, under], [3, 1, foot, box.right, under]] as const) {
+      at.setXY(i, (x * wide) / 2, y);
+      uv.setXY(i, u, v);
+    }
+    at.needsUpdate = uv.needsUpdate = true;
+  };
+
   const shadow = softShadow();
   const group = new THREE.Group();
-  group.add(shadow, quad);
+  group.add(shadow, quad, down);
   scene.add(group);
 
   const show = (from: Drawn, row: number, col: number, flip: boolean): void => {
@@ -103,26 +138,38 @@ export function createPerson(scene: THREE.Scene, look: Look): PersonView {
       const walks = speed >= 0.05;
       seconds = walks === moving ? seconds + dt : 0;
       moving = walks;
+      [quad.visible, shadow.visible, down.visible] = [true, true, false];
       group.position.set(x, y, z);
       // On a ramp the shade would sink into it.
       shadow.position.y = y > 0.02 ? 0.08 : 0.03;
       quad.rotation.set(-camera.pitch, camera.yaw, 0);
       const { row, flip } = rowFor(heading, camera.yaw);
       const col = crouched ? crouchedCell(seconds, speed) : cellFor(seconds, speed);
-      const next = `${row} ${col} ${flip} ${crouched}`;
+      const next = `${row} ${col} ${flip} ${crouched} ${worn}`;
       if (next !== shown) {
         if (crouched && !low) {
           const drawn = drawCrouched(look);
           low = { sheet: drawn, texture: textureOf(drawn) };
         }
-        const now = crouched && low ? low : { sheet, texture };
+        const now = crouched && low ? low : { sheet, texture: worn && tired ? tired : texture };
         quad.material.map = now.texture;
         show(now.sheet, sheet.rows.indexOf(row), col, flip);
       }
       shown = next;
     },
+    lay({ x, y, z, wx, wz, tucked }) {
+      [quad.visible, shadow.visible, down.visible] = [false, false, true];
+      group.position.set(x, y, z);
+      layFlat(tucked);
+      down.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-wz, 0, wx), new THREE.Vector3(wx, 0, wz), new THREE.Vector3(0, 1, 0)));
+    },
+    setWorn(now) {
+      if (now && !tired) tired = textureOf(drawSheet(look, true));
+      worn = now;
+    },
     setLight([r, g, b], night) {
       quad.material.color.setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
+      down.material.color.copy(quad.material.color);
       rim.value = night;
     },
     setVisible(visible) {
@@ -130,12 +177,13 @@ export function createPerson(scene: THREE.Scene, look: Look): PersonView {
     },
     dispose() {
       scene.remove(group);
-      for (const mesh of [quad, shadow]) {
+      for (const mesh of [quad, shadow, down]) {
         mesh.geometry.dispose();
         mesh.material.dispose();
       }
       texture.dispose();
       low?.texture.dispose();
+      tired?.dispose();
     },
   };
 }
@@ -192,6 +240,11 @@ export function personLight({ sky, sun, ambient, sunStrength }: Pick<Sky, 'sky' 
   const lift = most < DIMMEST ? DIMMEST / most : 1;
   return lit.map((v) => Math.round(255 * Math.min(1, v * lift))) as [number, number, number];
 }
+
+/** What the dark takes of red, green and blue. */
+const [BY_TORCH, BY_NOTHING] = [[0.22, 0.26, 0.36], [0.56, 0.52, 0.42]] as const;
+/** The same without a lamp, where it is so dark from 0 to 1, and with their own lamp in their hand. */
+export const dimmed = (light: Colour, dark: number, torch: boolean): Colour => light.map((v, i) => Math.round(v * (1 - dark * ((torch ? BY_TORCH : BY_NOTHING)[i] as number)))) as [number, number, number];
 
 /** In a room by night they stand in the light of its lamps. `night` is how far it is night. */
 export const indoorLight = (outdoors: Colour, night: number): Colour => outdoors.map((v, i) => Math.round(v + ((LAMP[i] as number) - v) * night)) as [number, number, number];

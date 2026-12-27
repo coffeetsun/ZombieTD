@@ -34,6 +34,11 @@ export interface Shot {
   lay: readonly (readonly [id: string, n: number])[];
   /** Which tile of the screen of things is chosen, counted from its first. */
   choose: number | null;
+  /** Their lamp is on, or that of the room they are in is switched. */
+  torch: boolean;
+  lamp: boolean | null;
+  /** What they do: they sit or lie on the nearest thing for it, or stand worn out. */
+  pose: 'sit' | 'lie' | 'worn' | null;
 }
 
 const things = (text: string | null): Shot['carry'] => (text ?? '').split(',').flatMap((one) => {
@@ -43,7 +48,7 @@ const things = (text: string | null): Shot['carry'] => (text ?? '').split(',').f
 
 const NOON = 12;
 
-/** Reads `?shot=1&yaw=&pitch=&distance=&quality=&ui=&place=&x=&z=&hour=&weather=&building=&floor=&doors=&after=&open=&carry=&lay=&choose=`. Angles in the address are in degrees. */
+/** Reads `?shot=1&yaw=&pitch=&distance=&quality=&ui=&place=&x=&z=&hour=&weather=&building=&floor=&doors=&after=&open=&carry=&lay=&choose=&torch=1&lamp=0|1&pose=sit|lie|worn`. Angles in the address are in degrees. */
 export function parseShot(search: string): Shot | null {
   const query = new URLSearchParams(search);
   if (query.get('shot') !== '1') return null;
@@ -67,5 +72,5 @@ export function parseShot(search: string): Shot | null {
   const inside = query.get('building') ?? '';
   const building = inside === '' ? null : /^\d+$/.test(inside) ? Number(inside) : inside;
   const at = query.has('x') || query.has('z');
-  return { yaw, pitch, distance, quality, ui: query.get('ui') !== '0', place, x: number('x', 1, 0), z: number('z', 1, 0), at, building, floor: Math.round(number('floor', 1, 0)), doors: ([1, 2, 3] as const).find((v) => v === number('doors', 1, 0)) ?? DOORS_RULE, hour, weather, after: query.has('after') ? Math.max(0, number('after', 1, 0)) : null, open: /^[a-z-]+$/.exec(query.get('open') ?? '')?.[0] ?? null, carry: things(query.get('carry')), lay: things(query.get('lay')), choose: query.has('choose') ? number('choose', 1, 0) : null };
+  return { yaw, pitch, distance, quality, ui: query.get('ui') !== '0', place, x: number('x', 1, 0), z: number('z', 1, 0), at, building, floor: Math.round(number('floor', 1, 0)), doors: ([1, 2, 3] as const).find((v) => v === number('doors', 1, 0)) ?? DOORS_RULE, hour, weather, after: query.has('after') ? Math.max(0, number('after', 1, 0)) : null, open: /^[a-z-]+$/.exec(query.get('open') ?? '')?.[0] ?? null, carry: things(query.get('carry')), lay: things(query.get('lay')), choose: query.has('choose') ? number('choose', 1, 0) : null, torch: query.get('torch') === '1', lamp: query.has('lamp') ? query.get('lamp') === '1' : null, pose: (['sit', 'lie', 'worn'] as const).find((p) => p === query.get('pose')) ?? null };
 }

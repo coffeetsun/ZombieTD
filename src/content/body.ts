@@ -81,3 +81,26 @@ export const TAKES = { eat: [1.6, 0.35, 5], drink: [1.2, 0.2, 3] } as const;
 
 /** Somebody is this well when a game begins at eight in the morning. */
 export const FRESH = { food: 2200, water: 1800, rest: 15, stamina: 1, health: 1 } as const;
+
+/** Sleep: what makes it worse or better, and when it ends. Hours, and shares of what an hour gives. */
+export const SLEEP = {
+  /** A door that stands open, a lamp that burns, a need that presses, lying on the bare floor. */
+  open: 0.7, lit: 0.93, needy: 0.88, floor: 0.6,
+  /** A sleeping bag on the floor; a pillow and a blanket that they carry add so much each. */
+  bag: 0.88, extra: 0.04,
+  /** Somebody this rested does not fall asleep for the night, only for a nap. */
+  wideAwake: 12.5,
+  nap: 1,
+  /** Who lies down after the first of these hours sleeps until the second even when they are rested sooner. */
+  night: [20, 6],
+  longest: 13,
+  /** Hunger and thirst wake nobody sooner than this. */
+  least: 2.5,
+  /** From so much on it makes the day safe: hours behind a closed door. */
+  counts: 1,
+  /** Whoever falls down for want of sleep lies there so long at least. */
+  falls: 4,
+} as const;
+/** Real seconds in which a night of eight hours goes by, and a nap of one. */
+export const NIGHT_TAKES = 9;
+export const NAP_TAKES = 3;

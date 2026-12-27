@@ -7,6 +7,12 @@ export interface ActionsShown {
   /** The door they stand beside: whether it is open, and whether nobody stands in it. Null for none. */
   door: { open: boolean; free: boolean } | null;
   crouched: boolean;
+  /** What can be used from where they stand, by its word; whether the lamp of the room and their own are on. Null for none. */
+  use?: string | null;
+  lamp?: boolean | null;
+  torch?: boolean | null;
+  /** How much breath is left, while it is not all there. */
+  breath?: { share: number; winded: boolean } | null;
   /** Metres that they can be heard. */
   loud: number;
 }
@@ -21,7 +27,17 @@ const BARS = [0.5, NOISES.walk - 0.5, NOISES.door - 1, 10, NOISES.run - 1] as co
 export const barsOf = (loud: number): number => BARS.filter((from) => loud >= from).length;
 
 /** The buttons at the lower right, where the right thumb rests, and over them the meter of how loud one is. */
-export function actions(on: { door(): void; crouch(): void }): Actions {
+export function actions(on: { door(): void; crouch(): void; use?(): void; lamp?(): void; torch?(): void }): Actions {
+  const more = (act: (() => void) | undefined): HTMLButtonElement => {
+    const b = thumbButton('', () => act?.());
+    b.hidden = true;
+    return b;
+  };
+  const [use, lamp, torch] = [more(on.use), more(on.lamp), more(on.torch)];
+  const breath = h('div', 'breath', h('i', ''));
+  breath.setAttribute('role', 'meter');
+  breath.setAttribute('aria-label', S.need_stamina);
+  breath.hidden = true;
   const door = thumbButton(S.shutDoor, on.door);
   door.hidden = true;
   const crouch = thumbButton(S.crouch, on.crouch);
@@ -31,18 +47,31 @@ export function actions(on: { door(): void; crouch(): void }): Actions {
   meter.setAttribute('aria-label', S.loudness);
   meter.ariaValueMin = '0';
   meter.ariaValueMax = `${BARS.length}`;
-  const element = h('div', 'actions-right', meter, door, crouch);
+  const element = h('div', 'actions-right', breath, meter, use, lamp, torch, door, crouch);
   let shown = '';
   return {
     element,
     show(now) {
+      breath.hidden = !now.breath;
+      if (now.breath) {
+        breath.style.setProperty('--left', `${Math.round(now.breath.share * 100)}%`);
+        breath.classList.toggle('winded', now.breath.winded);
+        breath.ariaValueNow = `${Math.round(now.breath.share * 100)}`;
+      }
       const lit = barsOf(now.loud);
-      const name = `${lit} ${now.crouched} ${now.door?.open} ${now.door?.free}`;
+      const name = `${lit} ${now.crouched} ${now.door?.open} ${now.door?.free} ${now.use} ${now.lamp} ${now.torch}`;
       if (name === shown) return;
       shown = name;
       door.hidden = now.door === null;
       door.textContent = now.door?.open ? S.shutDoor : S.openDoor;
       door.disabled = now.door !== null && now.door.open && !now.door.free;
+      use.hidden = !now.use;
+      use.textContent = now.use ?? '';
+      lamp.hidden = now.lamp == null;
+      lamp.textContent = now.lamp ? S.lampOff : S.lampOn;
+      torch.hidden = now.torch == null;
+      torch.textContent = S.torchOn;
+      torch.ariaPressed = `${now.torch ?? false}`;
       crouch.textContent = now.crouched ? S.standUp : S.crouch;
       crouch.ariaPressed = `${now.crouched}`;
       bars.forEach((b, i) => b.classList.toggle('lit', i < lit));

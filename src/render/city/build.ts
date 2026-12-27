@@ -23,6 +23,10 @@ export interface City {
   setSky(sky: Sky, minute: number): void;
   /** How far it is night, from 0 to 1. */
   night(): number;
+  /** From 0 to 1, how much of what runs on the mains shines: windows, lamps, signs and machines. */
+  setPower(power: number): void;
+  /** The lamp that the person carries: where it is, which way it shines, how far and how bright. Null when it is out. */
+  setTorch(torch: Torch | null): void;
   /** How much is drawn just now. */
   level(): Quality;
   setQuality(quality: Quality): void;
@@ -46,6 +50,18 @@ export interface City {
   stats(): { chunks: number; chunksShown: number; cut: number };
 }
 
+/** A lamp in somebody's hand: `ahead` for one that throws a cone. */
+export interface Torch {
+  x: number;
+  y: number;
+  z: number;
+  wx: number;
+  wz: number;
+  reach: number;
+  bright: number;
+  ahead: boolean;
+}
+
 const CHUNK = 200;
 /** The haze closes this share of the way from where it begins to where buildings are left out, so none is seen to go. */
 const CLOSED = 0.6;
@@ -58,8 +74,8 @@ const SHADOW_MAP = 2048;
 const EARTH = '#171310';
 /** Metres from the person to a block from which on its balconies throw no shadows of their own: a tower has thousands of edges, and from there they are a few pixels. */
 const TRIM_SHADOWS = 45;
-/** The light of lamps in rooms by night. */
-const LAMP = new THREE.Color(0.5, 0.42, 0.33);
+/** A room by night with its lamps out: with the glow of the town outside, and once that is gone. */
+const [UNLIT, BLACK] = [new THREE.Color(0.19, 0.19, 0.235), new THREE.Color(0.062, 0.07, 0.1)];
 
 export async function buildCity(
   scene: THREE.Scene,
@@ -343,14 +359,23 @@ class BuiltCity implements City {
     this.shade();
   }
 
-  /** Rooms are as bright as the sky by day, a little less, and dim and warm by lamps at night, never black. */
+  /** Rooms are as bright as the sky by day, a little less, and dim and warm by lamps at night. Which of them burn is each floor's own. */
   private lightRooms(sky: Sky): void {
     const day = Math.min(1, sky.ambient + sky.sunStrength * 0.35);
     const [r, g, b] = sky.sky;
     const night = this.light.uNight.value;
-    this.light.uIndoor.value.setRGB(((r / 255) * 0.35 + 0.6) * day, ((g / 255) * 0.35 + 0.58) * day, ((b / 255) * 0.35 + 0.54) * day);
-    const lamp = LAMP;
-    this.light.uIndoor.value.lerp(lamp, night);
+    this.light.uDay.value.setRGB(((r / 255) * 0.35 + 0.6) * day, ((g / 255) * 0.35 + 0.58) * day, ((b / 255) * 0.35 + 0.54) * day);
+    this.light.uIndoor.value.copy(this.light.uDay.value).lerp(this.light.uLamps.value, night);
+  }
+
+  setPower(power: number): void {
+    this.light.uPower.value = power;
+    this.light.uDark.value.copy(BLACK).lerp(UNLIT, power);
+  }
+
+  setTorch(torch: Torch | null): void {
+    this.light.uTorch.value.set(torch?.x ?? 0, torch?.y ?? 0, torch?.z ?? 0, torch?.bright ?? 0);
+    if (torch) this.light.uTorchTo.value.set(torch.wx, torch.wz, torch.reach, torch.ahead ? 1 : 0);
   }
 
   update(camera: THREE.PerspectiveCamera, { x, z, y = 0 }: { x: number; z: number; y?: number }, dt: number): void {

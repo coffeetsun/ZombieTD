@@ -14,7 +14,7 @@ import type { Frame } from '../building/frame.ts';
 import type { FloorPlan } from '../building/plan.ts';
 import { floorName } from '../building/stored.ts';
 import type { PlaceFile } from '../place/shape.ts';
-import { added, coloursOf, cut, isPlain, type Stack, stylesOf } from './stack.ts';
+import { added, coloursOf, cut, type Stack, stylesOf } from './stack.ts';
 import { type Whose, whoseOn } from './whose.ts';
 
 /**
@@ -41,7 +41,7 @@ export interface Container {
 }
 
 /** Where a thing stands, in centimetres. */
-const spotOf = ({ x, z }: { x: number; z: number }): string => `${Math.round(x * 100)},${Math.round(z * 100)}`;
+export const spotOf = ({ x, z }: { x: number; z: number }): string => `${Math.round(x * 100)},${Math.round(z * 100)}`;
 
 /** Whether somebody can search a piece. A bed holds nothing, for now. */
 export function searchable(piece: Placed['piece']): boolean {
@@ -135,6 +135,3 @@ function marked(id: ThingId, whose: Whose | null, rng: Rng): Pick<Stack, 'v'> {
   if (id !== 'family-photo' && id !== 'child-drawing') return {};
   return { v: whose?.home != null ? Math.max(2, whose.heads) : rng.int(2, 5) };
 }
-
-/** A bag that is found has nothing in it, and is one that things can be put into. */
-export const emptied = (s: Stack): Stack => (isPlain(s) ? { id: s.id, n: s.n, ...(s.v !== undefined ? { v: s.v } : {}) } : s);

@@ -1015,3 +1015,298 @@ progress::-webkit-progress-value {
     flex: 1 1 100%;
   }
 }
+
+/* The day and the hour, how fast time goes, and what the body says: at the upper right. */
+.days {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+#ui > .days {
+  pointer-events: none;
+}
+.clock {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--night);
+  overflow: hidden;
+  pointer-events: auto;
+}
+.clock button {
+  min-width: 46px;
+  min-height: 46px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--quiet);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.clock .hour {
+  min-width: 128px;
+  padding: 0 14px;
+  color: var(--ink);
+  font-size: 17px;
+}
+.clock .rates {
+  display: flex;
+  border-left: 1px solid var(--edge);
+}
+.clock button[aria-pressed='true'] {
+  color: #f4cb7f;
+}
+.clock.paused .hour {
+  color: #f4cb7f;
+}
+.signs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: 330px;
+}
+.sign {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 4px 12px 4px 10px;
+  border-color: transparent;
+  background: rgb(20 22 26 / 72%);
+  font-size: 15px;
+  pointer-events: auto;
+}
+.icon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  background: currentColor;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+  image-rendering: pixelated;
+}
+.icon.none {
+  visibility: hidden;
+}
+:is(.sign, .bodily dl > div).low {
+  color: #f4cb7f;
+}
+:is(.sign, .bodily dl > div).bad {
+  color: #eda063;
+}
+:is(.sign, .bodily dl > div).worst {
+  color: var(--danger);
+}
+.sign.worst {
+  border-color: var(--danger);
+}
+
+/* The breath, only while it is being spent. */
+.breath {
+  width: 128px;
+  height: 7px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: rgb(20 22 26 / 72%);
+}
+.breath i {
+  display: block;
+  width: var(--left, 100%);
+  height: 100%;
+  background: #8fae7a;
+}
+.breath.winded i {
+  background: var(--danger);
+}
+
+.bodily {
+  position: absolute;
+  top: calc(max(16px, env(safe-area-inset-top)) + 60px);
+  right: max(16px, env(safe-area-inset-right));
+  box-sizing: border-box;
+  width: min(380px, calc(100vw - 32px));
+  padding: 14px 18px 16px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--night);
+}
+:is(.bodily, .using) header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+:is(.bodily, .using) h2 {
+  margin: 0;
+  font-size: 19px;
+}
+.bodily .inner {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  margin: 10px 0 12px;
+}
+.bodily .figure {
+  flex: none;
+  height: 168px;
+}
+.bodily dl {
+  flex: 1;
+  margin: 0;
+}
+.bodily dl > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+}
+.bodily dt {
+  min-width: 2.4em;
+  color: var(--quiet);
+  font-size: 15px;
+}
+.bodily dd {
+  margin: 0;
+}
+.bodily p {
+  margin: 0;
+}
+.bodily p + p {
+  margin-top: 6px;
+  font-size: 15px;
+}
+
+/* What can be done at a bed, a tap or a stove. */
+.using {
+  position: absolute;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  left: 50%;
+  box-sizing: border-box;
+  width: min(440px, calc(100vw - 340px));
+  padding: 12px 16px 16px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--night);
+  transform: translateX(-50%);
+}
+.using p {
+  margin: 6px 0 0;
+  color: var(--quiet);
+}
+.using .choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+.using .choices:empty {
+  display: none;
+}
+
+.asleep {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: rgb(8 9 13 / 88%);
+  animation: falls 0.8s ease-out;
+}
+.asleep p {
+  margin: 0;
+  color: var(--quiet);
+}
+.asleep .hour {
+  color: var(--ink);
+  font-size: 34px;
+  font-variant-numeric: tabular-nums;
+}
+.asleep button {
+  margin-top: 18px;
+}
+@keyframes falls {
+  from {
+    opacity: 0;
+  }
+}
+.dead {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 32px;
+  background: rgb(14 10 11 / 95%);
+  text-align: center;
+  animation: falls 1.4s ease-out;
+}
+.dead h1 {
+  margin: 0;
+  font-size: 48px;
+  letter-spacing: 0.1em;
+}
+.dead p {
+  margin: 0;
+  max-width: 28em;
+}
+.dead button {
+  margin-top: 20px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .asleep,
+  .dead {
+    animation: none;
+  }
+}
+
+/* How much is left in it, and food that is on its way out. */
+.thing .left {
+  position: absolute;
+  right: 6px;
+  bottom: 24px;
+  left: 6px;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--lit) var(--left, 100%), var(--night) var(--left, 100%));
+}
+.thing[data-fresh='going'] .name {
+  color: #f4cb7f;
+}
+.thing[data-fresh='spoiled'] .name {
+  color: var(--danger);
+}
+.thing[data-fresh='spoiled'] .pic {
+  filter: sepia(0.8) hue-rotate(45deg) brightness(0.72);
+}
+.detail .state {
+  color: #f4cb7f;
+  font-size: 15px;
+}
+.detail .state:empty {
+  display: none;
+}
+@media (max-width: 1100px) {
+  .days {
+    top: calc(max(16px, env(safe-area-inset-top)) + 60px);
+  }
+  .bodily {
+    top: calc(max(16px, env(safe-area-inset-top)) + 120px);
+  }
+}
+@media (max-width: 760px) {
+  .using {
+    bottom: calc(max(24px, env(safe-area-inset-bottom)) + 210px);
+    width: calc(100vw - 32px);
+  }
+}

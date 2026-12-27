@@ -1,5 +1,6 @@
 import { searchSeconds } from '../content/loot/room.ts';
 import { pieceOf } from '../content/furniture.ts';
+import { type Use, useOf } from '../content/uses.ts';
 import { contains } from '../core/poly.ts';
 import { freeIn } from '../sim/building/floorWalk.ts';
 import type { Placed } from '../sim/building/fit.ts';
@@ -12,8 +13,8 @@ import { isFree, type WalkMap } from '../sim/city/walk.ts';
 import type { Look } from '../sim/person/look.ts';
 import type { PlaceFile } from '../sim/place/shape.ts';
 import { type Carry, felt, paceOf } from '../sim/things/carry.ts';
-import { carContainers, type Container, containerOf, searchable, STREET } from '../sim/things/contents.ts';
-import { createMoves, type Ground, IN_REACH, type Moves } from '../sim/things/moves.ts';
+import { carContainers, type Container, containerOf, searchable, spotOf, STREET } from '../sim/things/contents.ts';
+import { createMoves, type Ground, IN_REACH, type Moves, type Weather } from '../sim/things/moves.ts';
 import { boxOfCar, intoBox, type Line, pileAt, pointedAt, type Shown } from '../sim/things/point.ts';
 import { BODY, standAt } from '../sim/things/reach.ts';
 import { createStuff, type Kept, type Pile, type Stuff } from '../sim/things/stuff.ts';
@@ -23,11 +24,14 @@ import type { Walk } from './walker.ts';
 /** What lies on the deck of a bridge is kept apart from what lies under it. */
 export const DECK = 'deck';
 
-/** Something to look into, where one stands for it, and the middle of its top. */
+/** Something to look into or to use, where one stands for it, and the middle of its top. */
 export interface Found {
   /** What it is: a piece of furniture, or a `car`. */
   piece: string;
+  /** None for what can only be used. */
   containers: Container[];
+  /** What it is good for beside holding things, with the piece as it stands and what it is known by. */
+  use: { use: Use; placed: Placed; place: string; key: string; base: number } | null;
   stand: Spot;
   face: { x: number; z: number };
   top: { x: number; y: number; z: number };
@@ -39,8 +43,6 @@ const [THERE, AWAY] = [0.6, 0.5];
 const STRETCH = 1.9;
 /** Metres around somebody in which a key finds the next thing to search. */
 const AROUND = 2.4;
-/** Seconds that a search takes are multiplied by this. The dark and wounds make it longer in later steps. */
-const HINDERED = 1;
 
 type State = { now: 'going'; found: Found } | { now: 'fetching'; pile: Pile; place: string } | { now: 'searching'; found: Found; share: number; seconds: number } | { now: 'open'; found: Found; at: { x: number; z: number } };
 
@@ -63,6 +65,9 @@ export interface Things {
   holders(): Placed[];
   /** The piece that stands at a spot of that floor, as something to go to. */
   holderAt(x: number, z: number): Found | null;
+  /** The nearest thing around them that can be used: a bed, a seat, a tap, a stove. */
+  /** With `anywhere` in any room of the floor. */
+  nearestUse(within?: number, does?: Use['does'], anywhere?: boolean): Found | null;
   /** Lets go of whatever they were about to do. */
   stop(): void;
   /** One frame, after the person has walked. */
@@ -86,7 +91,13 @@ export interface ThingsDeps {
   walk: () => Walk;
   floorOf(s: Spot): number | null;
   start: { carry: Carry; look: Look; kept?: Kept | undefined };
+  /** What a search takes longer by: the dark, tiredness, and wounds with step 4. */
+  hindered?: () => number;
+  /** What time it is, for what grows old. */
+  ages?: () => Weather;
   on: {
+    /** They stand before something that can be used. */
+    used?(found: Found): void;
     /** The way there does not exist. */
     short(): void;
     /** So many of a pile were picked up, and so many stayed because there is no room for them. */
@@ -99,7 +110,7 @@ export interface ThingsDeps {
 }
 
 /** The person among things: finds what is meant, goes there, searches it, and says what then stands open. */
-export function createThings({ place, seed, outside, props, insides, walk, floorOf, start, on }: ThingsDeps): Things {
+export function createThings({ place, seed, outside, props, insides, walk, floorOf, start, hindered = () => 1, ages, on }: ThingsDeps): Things {
   const stuff = createStuff(seed, start.kept);
   const cars = props.filter((p) => p.kind === 'car' || p.kind === 'taxi');
   let state: State | null = null;
@@ -125,10 +136,10 @@ export function createThings({ place, seed, outside, props, insides, walk, floor
       for (let i = 1; i <= steps; i++) if (!isFree(map, x + ((px - x) * i) / steps, z + ((pz - z) * i) / steps, 0.04, level)) return false;
       return true;
     };
-    return { place: house && floor !== null ? floorName(house.frame.id, floor) : level === 1 ? DECK : STREET, x, z, free };
+    return { place: house && floor !== null ? floorName(house.frame.id, floor) : level === 1 ? DECK : STREET, x, z, free, open: !house };
   };
 
-  const moves = createMoves(stuff, start, ground);
+  const moves = createMoves(stuff, start, ground, ages);
   let burden = paceOf(felt(moves.carry));
   let drawn = JSON.stringify(moves.look);
   moves.onChange(() => {
@@ -143,13 +154,14 @@ export function createThings({ place, seed, outside, props, insides, walk, floor
     const house = insides.house(building);
     const [plan, map, storey] = [house?.known(floor), house?.mapOf({ building, floor, stair: null }), house?.storey(floor)];
     if (!house || !plan || !map || !storey) return null;
-    const container = containerOf(p, plan, house.frame, seed);
-    const at = container && standAt(p, plan, map, walk().at());
-    if (!container || !at) return null;
+    const [container, use] = [containerOf(p, plan, house.frame, seed), useOf(p.piece)];
+    const at = (container || use) && standAt(p, plan, map, walk().at());
+    if (!at) return null;
     const off = Math.hypot(p.x - at.x, p.z - at.z) || 1;
     return {
       piece: p.piece,
-      containers: [container],
+      containers: container ? [container] : [],
+      use: use && { use, placed: p, place: floorName(house.frame.id, floor), key: `${p.piece}@${spotOf(p)}`, base: storey.base + FLOOR },
       stand: { ...at, level: 0, inside: { building, floor, stair: null } },
       face: { x: (p.x - at.x) / off, z: (p.z - at.z) / off },
       top: { x: p.x, y: storey.base + FLOOR + Math.min(2.1, p.y + pieceOf(p.piece).size[2]), z: p.z },
@@ -167,15 +179,19 @@ export function createThings({ place, seed, outside, props, insides, walk, floor
     }
     if (!best) return null;
     const off = Math.hypot(b.x - best.x, b.z - best.z) || 1;
-    return { piece: 'car', containers: carContainers(car, place), stand: { ...best, level: 0 }, face: { x: (b.x - best.x) / off, z: (b.z - best.z) / off }, top: { x: b.x, y: b.top, z: b.z } };
+    return { piece: 'car', containers: carContainers(car, place), use: null, stand: { ...best, level: 0 }, face: { x: (b.x - best.x) / off, z: (b.z - best.z) / off }, top: { x: b.x, y: b.top, z: b.z } };
   };
   /** A list of piles is remembered by where it is, so that one is found again after others have changed. */
   const lyingAt = (name: string): readonly Pile[] => stuff.lying(name);
 
   const near = (a: { x: number; z: number }, b: { x: number; z: number }, within: number): boolean => Math.hypot(a.x - b.x, a.z - b.z) <= within;
   const begin = (found: Found): void => {
+    if (found.containers.length === 0) {
+      state = null;
+      return void on.used?.(found);
+    }
     // What was looked into once stands open at once.
-    const seconds = found.containers.every((c) => stuff.isOpen(c)) ? 0 : HINDERED * searchSeconds(found.containers.reduce((sum, c) => sum + c.litres, 0));
+    const seconds = found.containers.every((c) => stuff.isOpen(c)) ? 0 : hindered() * searchSeconds(found.containers.reduce((sum, c) => sum + c.litres, 0));
     state = { now: 'searching', found, share: 0, seconds };
   };
   const shut = (): void => {
@@ -213,6 +229,12 @@ export function createThings({ place, seed, outside, props, insides, walk, floor
       const hit = pointedAt(things, live.mesh.walls, live.base + FLOOR, line, shown ?? undefined);
       if (hit && (!along || along.meant.kind === 'floor' || hit.t < along.t)) {
         const found = pieceFound(things[hit.at] as Placed, building, floor);
+        if (found) return found;
+      }
+      // Only what nobody can search is used by a tap: with a chair before a cupboard the cupboard is meant.
+      const used = hit ? null : pointedAt(things, live.mesh.walls, live.base + FLOOR, line, shown ?? undefined, (p) => useOf(p) !== null);
+      if (used && (!along || along.meant.kind === 'floor' || used.t < along.t)) {
+        const found = pieceFound(things[used.at] as Placed, building, floor);
         if (found) return found;
       }
       return along?.meant.kind === 'floor' ? pileAt(lyingAt(floorName(house.frame.id, floor)), along.meant) : null;
@@ -269,6 +291,23 @@ export function createThings({ place, seed, outside, props, insides, walk, floor
       for (const { p, far } of piles) if (far < least) [best, least] = [p, far];
       return best;
     },
+    nearestUse(within = AROUND, does, anywhere = false) {
+      const at = walk().at();
+      const house = at.inside && insides.house(at.inside.building);
+      const floor = floorOf(at);
+      if (!at.inside || !house || floor === null || at.inside.stair) return null;
+      const room = house.known(floor)?.rooms.find((r) => contains([r.ring, ...r.holes], at.x, at.z))?.id;
+      const near = house.things(floor).flatMap((p) => {
+        const use = anywhere || p.room === room ? useOf(p.piece) : null;
+        const far = Math.hypot(p.x - at.x, p.z - at.z) - Math.min(...pieceOf(p.piece).size.slice(0, 2)) / 2;
+        return use && far < within && (!does || use.does === does) ? [{ p, far: far + (use.does === 'sit' ? 0.4 : 0) }] : [];
+      }).sort((a, b) => a.far - b.far);
+      for (const { p } of near) {
+        const found = pieceFound(p, at.inside.building, floor);
+        if (found) return found;
+      }
+      return null;
+    },
     settle(piece) {
       const at = walk().at();
       const floor = floorOf(at);
@@ -300,8 +339,8 @@ export function createThings({ place, seed, outside, props, insides, walk, floor
         if (walk().busy()) return;
         const { found } = state;
         const same = (at.inside?.building ?? null) === (found.stand.inside?.building ?? null) && (at.inside?.floor ?? 0) === (found.stand.inside?.floor ?? 0);
+        state = null;
         if (same && (near(at, found.stand, THERE) || near(at, found.top, STRETCH))) begin(found);
-        else state = null;
       } else if (state.now === 'searching') {
         if (walk().busy() || walk().speed() > 0.05) return void (state = null);
         state.share = state.seconds === 0 ? 1 : Math.min(1, state.share + dt / state.seconds);

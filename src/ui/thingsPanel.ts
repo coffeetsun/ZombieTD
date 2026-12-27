@@ -24,6 +24,21 @@ export interface ThingsPanel {
   stop(): void;
 }
 
+/** What else can be done with a thing that is chosen, and what there is to say of how it is. Whoever knows the body and the hour gives them. */
+export interface Doing {
+  label: string;
+  primary?: boolean;
+  can?: boolean;
+  does(): void;
+}
+export interface Knows {
+  actions(s: Stack, ref: Ref, many: number): readonly Doing[];
+  /** A few words on how it is: how fresh, how full. */
+  state(s: Stack, ref: Ref | null): string;
+  /** For what stands open and can be used as well, such as a basin with a cabinet. */
+  use?: Doing | null;
+}
+
 /** What is chosen: a thing that lies somewhere, a garment that is worn, or a bag that is carried. */
 type Chosen = Ref | { from: 'worn'; slot: Slot } | { from: 'bag'; place: Place };
 
@@ -50,7 +65,10 @@ const colourOf = ({ id, v }: Pick<Stack, 'id' | 'v'>): string | null => {
   const slot = THINGS[id].garment?.slot;
   return v === undefined || (slot !== 'top' && slot !== 'bottom') ? null : (CLOTH_COLOURS[cutOf(v).colour] ?? null);
 };
-export const inWords = (s: Pick<Stack, 'id' | 'v' | 'n'>): string => (s.n > 1 ? `${nameOf(s)} ×${s.n}` : nameOf(s));
+export const inWords = (s: Pick<Stack, 'id' | 'v' | 'n' | 'c'>): string => {
+  const name = s.c ? fill(S.cooked, { name: nameOf(s) }) : nameOf(s);
+  return s.n > 1 ? `${name} ×${s.n}` : name;
+};
 
 const sameChoice = (a: Chosen | null, b: Chosen): boolean => a !== null && JSON.stringify(a) === JSON.stringify(b);
 
@@ -58,7 +76,7 @@ const sameChoice = (a: Chosen | null, b: Chosen): boolean => a !== null && JSON.
  * What lies before somebody on one side, what they carry on the other. With a container open a tap moves a pile over, and a
  * hold asks how many. With only the floor before them it is the bag screen: a tap chooses, and what can be done stands below.
  */
-export function thingsPanel(moves: Moves, on: { close(): void; say(text: string): void }): ThingsPanel {
+export function thingsPanel(moves: Moves, on: { close(): void; say(text: string): void; knows?: Knows }): ThingsPanel {
   const looting = moves.sources.length > 1;
   let source = 0;
   let chosen: Chosen | null = null;
@@ -87,7 +105,7 @@ export function thingsPanel(moves: Moves, on: { close(): void; say(text: string)
   const element = h(
     'section',
     looting ? 'things looting' : 'things',
-    h('header', '', tabs, room, takeAll, close),
+    h('header', '', tabs, room, on.knows?.use ? button(on.knows.use.label, on.knows.use.does) : null, takeAll, close),
     h('div', 'there', there),
     h('div', 'mine', load, h('div', 'body', figure, worn), holds),
     detail,
@@ -101,6 +119,10 @@ export function thingsPanel(moves: Moves, on: { close(): void; say(text: string)
     const dot = colourOf(s);
     const el = h('button', 'thing', thingPicture(s.id, dot), h('span', 'name', nameOf(s)), s.n > 1 ? h('span', 'n', String(s.n)) : null, dot ? h('i', 'dot') : null, s.in?.length && ref.from !== 'bag' ? h('span', 'n', '…') : null);
     el.type = 'button';
+    const fresh = ref.from === 'worn' || ref.from === 'bag' ? null : moves.freshness(ref)?.is;
+    if (fresh && fresh !== 'fresh') el.dataset.fresh = fresh;
+    if (s.q !== undefined) el.append(h('i', 'left'));
+    el.style.setProperty('--left', `${(s.q ?? 1000) / 10}%`);
     if (dot) el.style.setProperty('--colour', dot);
     el.setAttribute('aria-label', inWords(s));
     el.setAttribute('aria-pressed', String(sameChoice(chosen, ref)));
@@ -170,6 +192,11 @@ export function thingsPanel(moves: Moves, on: { close(): void; say(text: string)
     } else {
       if (c.from === 'source') add(S.take, () => moves.take(c.source, c.at, many), 'primary', moves.room(one, null) > 0);
       else if (source !== groundAt()) add(S.putIn, () => moves.give(c.from as Hold, c.at, many, source), 'primary', moves.room(one, { source }) > 0);
+      for (const d of on.knows?.actions(s, c, many) ?? []) {
+        const b = button(d.label, d.does, d.primary ? 'primary' : '');
+        b.disabled = d.can === false;
+        actions.append(b);
+      }
       if (garment) add(S.putOn, () => moves.putOn(c));
       if (bag) add(S.carryIt, () => moves.putOn(c));
       if (c.from !== 'source') {
@@ -183,7 +210,7 @@ export function thingsPanel(moves: Moves, on: { close(): void; say(text: string)
     const amount = s.n > 1 && c.from !== 'worn' && c.from !== 'bag' ? h('div', 'amount', less, slider, more, count) : null;
     detail.replaceChildren(
       thingPicture(s.id, colourOf(s)),
-      h('div', 'words', h('h3', '', inWords(s)), h('p', '', lineOf(s)), h('p', 'quiet', `${fill(S.each, { w: kilos(weightOf(one)), l: litres(bulkOf(one)) })}${bag ? ` · ${fill(S.holdsLitres, { l: bag.holds })}` : ''}`)),
+      h('div', 'words', h('h3', '', inWords(s)), h('p', '', lineOf(s)), h('p', 'state', on.knows?.state(s, c.from === 'worn' || c.from === 'bag' ? null : c) ?? ''), h('p', 'quiet', `${fill(S.each, { w: kilos(weightOf(one)), l: litres(bulkOf(one)) })}${bag ? ` · ${fill(S.holdsLitres, { l: bag.holds })}` : ''}`)),
       h('div', 'does', amount, actions),
     );
   }

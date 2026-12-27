@@ -245,7 +245,7 @@ export class Furniture {
 
   /** The light of each lamp on the floor of its room. Where a wall is near the floor is laid out once more for it, so no light goes through. */
   private layGlow(items: readonly Item[], material: THREE.Material): void {
-    const { plan, lamps, base } = this.things;
+    const { plan, base } = this.things;
     const [positions, offs, on, indexes]: [number[], number[], number[], number[]] = [[], [], [], []];
     for (const { p, piece } of items) {
       const room = plan.rooms[p.room];
@@ -261,7 +261,7 @@ export class Furniture {
         const [x, z] = [flat[i] as number, flat[i + 1] as number];
         positions.push(x, base + LIES + 0.02, z);
         offs.push(x - p.x, z - p.z);
-        on.push(lamps[p.room] ?? 1);
+        on.push(p.room);
       }
       indexes.push(...triangles.map((t) => t + n));
     }
@@ -269,7 +269,7 @@ export class Furniture {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geometry.setAttribute('off', new THREE.Float32BufferAttribute(offs, 2));
-    geometry.setAttribute('lampAt', new THREE.Float32BufferAttribute(on, 1));
+    geometry.setAttribute('room', new THREE.Float32BufferAttribute(on, 1));
     geometry.setIndex(indexes);
     this.glows.push(this.lay(geometry, material, 2));
   }
@@ -340,7 +340,7 @@ export class Furniture {
   private joinGlows(): void {
     const all = this.glows.splice(0, Infinity);
     const joined = new THREE.BufferGeometry();
-    for (const [name, size] of [['position', 3], ['off', 2], ['lampAt', 1]] as const) {
+    for (const [name, size] of [['position', 3], ['off', 2], ['room', 1]] as const) {
       const lists = all.map((m) => m.geometry.getAttribute(name).array as Float32Array);
       const out = new Float32Array(lists.reduce((s, l) => s + l.length, 0));
       let at = 0;
@@ -376,7 +376,7 @@ function copyInto(into: Arrays, { p, piece, model, number, cut }: Item, { base, 
   const colour = colourOfFinish(piece, p.finish);
   const [r, g, b] = colour as [number, number, number];
   // What was left on shines whether or not there is a lamp.
-  const lamp = piece.on ? 0 : Math.round((lamps[p.room] ?? 1) * 255);
+  const lamp = piece.on ? 0 : Math.max(1, Math.round((lamps[p.room] ?? 1) * 255));
   const old = Math.round((wear[p.room] ?? 0) * 255);
   for (let i = 0; i < n; i++) {
     const [x, y, z] = [model.positions[i * 3] as number, model.positions[i * 3 + 1] as number, model.positions[i * 3 + 2] as number];

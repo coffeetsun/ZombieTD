@@ -56,16 +56,16 @@ export interface Shown {
 export const ALL_SHOWN: Shown = { thing: () => Infinity, wall: () => Infinity, stair: () => Infinity };
 
 /**
- * Which of the things of a floor a line from the eye meets first, if somebody can search it. What stands before it hides it, as
+ * Which of the things of a floor a line from the eye meets first, if somebody can search it, or whatever else is `wanted`. What stands before it hides it, as
  * walls do that are not cut down; small things and chairs do not.
  */
-export function pointedAt(things: readonly Placed[], walls: readonly Standing[], base: number, line: Line, shown: Shown = ALL_SHOWN): { at: number; t: number } | null {
+export function pointedAt(things: readonly Placed[], walls: readonly Standing[], base: number, line: Line, shown: Shown = ALL_SHOWN, wanted: (piece: string) => boolean = searchable): { at: number; t: number } | null {
   let best: { at: number; t: number; own: boolean } | null = null;
   for (let at = 0; at < things.length; at++) {
     const p = things[at] as Placed;
     const piece = pieceOf(p.piece);
     if (piece.flat || piece.drape) continue;
-    const own = searchable(p.piece);
+    const own = wanted(p.piece);
     if (!own && (piece.small || PAST.has(piece.is))) continue;
     const top = shown.thing(at);
     if (top === null) continue;

@@ -20,19 +20,23 @@ export interface Sheet {
 const ROWS: Sheet['rows'] = ['down', 'up', 'side', 'near', 'far'];
 const [IDLE, WALK, RUN] = [2, 6, 6] as const;
 
+/** How far somebody who is worn out hangs down, in pixels, and how far they lean over their feet. */
+const [HANGS, STOOPS] = [4, 0.1];
+
 /** One drawing in palette slots. */
-function cellOf(person: Person, row: number, col: number): Uint8Array {
+function cellOf(person: Person, row: number, col: number, worn = false): Uint8Array {
   const cell = new Pixels(W, H);
   const moving = col >= IDLE;
   const running = col >= IDLE + WALK;
   const frame = running ? col - IDLE - WALK : col - IDLE;
   const stride = moving ? ((frame + 0.5) / WALK) * Math.PI * 2 : 0;
   const high = moving && Math.abs(Math.sin(stride)) > 0.8;
-  const pose: Pose = { stride, moving, running, bob: 2 + (high ? 1 : 0), breath: col === 1 ? 1 : 0 };
+  const pose: Pose = { stride, moving, running, bob: 2 + (high ? 1 : 0) + (worn ? HANGS : 0), breath: col === 1 ? 1 : 0 };
   if (row === 2) fromSide(cell, person, pose);
   else if (row > 2) fromCorner(cell, person, pose, row === 4);
   else fromFront(cell, person, pose, row === 1);
   if (running && row > 1) lean(cell, row === 2 ? 0.09 : 0.055);
+  if (worn && row > 1) lean(cell, row === 2 ? STOOPS : STOOPS * 0.6, 40);
   cell.outline(NOSE);
   return cell.slots;
 }
@@ -77,8 +81,9 @@ export function drawCell(look: Look, row: number, col: number): Uint8ClampedArra
   return pixels;
 }
 
-export function drawSheet(look: Look): Sheet {
-  return { ...lay(look, IDLE + WALK + RUN, cellOf), idle: IDLE, walk: WALK, run: RUN };
+/** With `worn` of somebody who can hardly go on. */
+export function drawSheet(look: Look, worn = false): Sheet {
+  return { ...lay(look, IDLE + WALK + RUN, (person, row, col) => cellOf(person, row, col, worn)), idle: IDLE, walk: WALK, run: RUN };
 }
 
 /** So many columns of drawings of one person beside each other, a row for each way they face. */

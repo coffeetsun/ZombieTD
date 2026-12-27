@@ -25,7 +25,7 @@ export interface HungDoor {
   nx: number;
   nz: number;
   width: number;
-  /** Whether it stood open before anybody of the game touched it. */
+  /** Whether it stood open before anybody of the game touched it. Panes that slid by themselves stand shut once the power is gone. */
   found: boolean;
 }
 
@@ -106,6 +106,12 @@ export class DoorStates {
 
   isBroken({ name }: Pick<HungDoor, 'name'>): boolean {
     return this.states.get(name)?.[0] === 2;
+  }
+
+  /** Panes that nobody touched stand open while they slide by themselves, and shut once nothing moves them. */
+  slides(doors: readonly HungDoor[], power: boolean): void {
+    for (const d of doors) if (d.kind === 'slide') d.found = power;
+    this.version++;
   }
 
   /** From 0 to 1: how far it is from giving. */

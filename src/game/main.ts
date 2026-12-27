@@ -12,6 +12,7 @@ import { loadSheets } from '../art/things/sheets.ts';
 import { inLift } from '../sim/building/pickInside.ts';
 import { type PlaceFile, PlaceSchema } from '../sim/place/shape.ts';
 import type { Clock } from '../sim/world/clock.ts';
+import { freshLiving } from '../sim/save/living.ts';
 import type { Save } from '../sim/save/shape.ts';
 import type { Hold } from '../sim/save/store.ts';
 import { showNewGame } from '../ui/newGame.ts';
@@ -23,6 +24,7 @@ import { installDebug } from './debug.ts';
 import { createMapSource } from './fetch/source.ts';
 import { createHolds } from './holds.ts';
 import { minutesOf } from './outbreak.ts';
+import { tapAt } from '../sim/world/utilities.ts';
 import { openWorld, startPlay, type View, type World } from './play.ts';
 import { openSaves } from './saves.ts';
 import { parseShot, type Shot } from './shotMode.ts';
@@ -61,6 +63,15 @@ function showThings(world: World, shot: Shot, ui: HTMLElement): void {
   for (const [id, n] of shot.lay) {
     const [s, here] = [some(id, n), things.ground()];
     if (s) stuff.lay(here.place, here, s, here.free);
+  }
+  world.frame(0, { dx: 0, dz: 0 }, true);
+  const { living } = world;
+  if (shot.lamp !== null && living.here().lamp !== shot.lamp) living.turnLamp();
+  if (shot.torch && !living.torch()?.on) living.turnTorch();
+  const found = shot.pose === 'sit' || shot.pose === 'lie' ? things.nearestUse(30, shot.pose === 'lie' ? 'sleep' : 'sit', true) : null;
+  if (found) {
+    world.walk.put(found.stand);
+    living.use(found);
   }
   world.frame(0, { dx: 0, dz: 0 }, true);
   if (!shot.open) return;
@@ -188,6 +199,19 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
       const storey = house?.storey(at?.floor ?? 0);
       return !house || !storey || !at ? [] : house.things(at.floor).filter((p) => p.piece === name).map((p) => ({ x: p.x, y: storey.base + p.y + pieceOf(p.piece).size[2] * 0.5, z: p.z, room: p.room }));
     },
+    days() {
+      if (!world) return null;
+      const { living } = world;
+      const minute = living.minute();
+      return { body: living.body, minute, power: living.power(), tap: tapAt(living.utilities, minute), rate: living.rate(), paused: living.isPaused(), sleeping: living.sleeping() !== null, posture: living.posture()?.how ?? null, using: living.using()?.kind ?? null, doing: living.doing()?.what ?? null, torch: living.torch()?.on ?? false, closed: living.closed() };
+    },
+    setBody: (change) => world?.living.setBody(change),
+    later: (hours) => world?.later(hours),
+    use(does) {
+      const found = world?.things.nearestUse(60, does, true);
+      if (found) world?.things.go(found, false);
+      return !!found;
+    },
     play(seconds) {
       world?.walk.find();
       for (let i = 0; i < seconds * 30; i++) world?.frame(1 / 30, { dx: 0, dz: 0 }, true);
@@ -220,7 +244,7 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
     if (shot.place !== null) {
       grey.show(false);
       place = await recorded(shot.place);
-      world = await openWorld(stage, view, { place, look: defaultLook(), start: { x: shot.x, z: shot.z, level: 0 }, doorsRule: shot.doors, quality: shot.quality, seed: 1, clock: shot.after === null ? { day: 1, minute: 720 } : clockAt(BEGAN + shot.after * 60), outbreak: shot.after === null ? null : { began: BEGAN } }, () => undefined);
+      world = await openWorld(stage, view, { place, look: defaultLook(), start: { x: shot.x, z: shot.z, level: 0 }, doorsRule: shot.doors, quality: shot.quality, seed: 1, ...(shot.pose === 'worn' ? { living: { ...freshLiving(), body: { ...freshLiving().body, rest: -20 } } } : {}), clock: shot.after === null ? { day: 1, minute: 720 } : clockAt(BEGAN + shot.after * 60), outbreak: shot.after === null ? null : { began: BEGAN } }, () => undefined);
       world.time.show({ hour: shot.hour, weather: shot.weather }, true);
       world.frame(0, { dx: 0, dz: 0 });
       if (shot.building !== null) world.enter(indexOf(shot.building) ?? -1, shot.floor, shot.at ? { x: shot.x, z: shot.z } : undefined);
@@ -260,6 +284,7 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
         },
         setStick: (next) => (stick = next),
         setWorld: (next) => (world = next),
+        again: (next) => start(next, hold),
         leave(note) {
           grey.show(true);
           setOrbit(DEFAULT_ORBIT);
