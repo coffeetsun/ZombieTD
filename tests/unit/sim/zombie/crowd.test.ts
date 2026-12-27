@@ -59,26 +59,46 @@ test('there are as many of them as were counted', () => {
 });
 
 test('a run is heard by those within reach, and behind a wall by those half as near', () => {
-  // On this side of the house 13 m off, behind it 11 m and 6 m off, and one on this side further than it carries.
-  const scene = yard([strayAt(0, at(13, 4), 1, 0), strayAt(1, at(0, -8.5), 0, -1), strayAt(2, at(-3, -7.4), 0, -1), strayAt(3, at(17.5, 4), 1, 0)], at(0, 2.5));
+  // On this side of the house 8 m off, behind it 12 m and more, and one on this side further than it carries.
+  const scene = yard([strayAt(0, at(8, 4), 1, 0), strayAt(1, at(0, -8.5), 0, -1), strayAt(2, at(-3, -7.4), 0, -1), strayAt(3, at(10.5, 4), 1, 0)], at(0, 2.5));
   scene.crowd.noise('run', at(0, 4), true);
   const state = (n: number): string | undefined => scene.crowd.bodies.find((b) => b.origin.nth === n)?.state;
   expect(state(0)).toBe('drawn');
   expect(state(1)).toBe('still');
   expect(state(3)).toBe('still');
-  const inner = yard([strayAt(2, at(0, -7), 0, -1)], at(0, 2.5));
-  inner.crowd.noise('run', at(0, 0.4), true);
-  // Seven and a half metres is as far as it carries through a wall.
-  expect(inner.crowd.bodies[0]?.state).toBe('drawn');
+  // Four and a half metres is as far as it carries through a wall: here one of a shed 2.5 m deep.
+  const behind = (z: number): string | undefined => {
+    const shed = sceneIn(town({ buildings: [solid('shed', [square(-30, -2.5, 60, 2.5)], 3, { kind: 'misc' })], radius: 120 }), at(0, 2.5), { strays: [strayAt(2, at(0, z), 0, -1)], empty: true });
+    shed.crowd.noise('run', at(0, 0.9), true);
+    return shed.crowd.bodies[0]?.state;
+  };
+  expect([behind(-3.2), behind(-4.2)]).toEqual(['drawn', 'still']);
 });
 
 test('who runs is heard and who creeps is not', () => {
   for (const [speed, crouched, state] of [[3.6, false, 'drawn'], [0.7, true, 'still']] as const) {
-    const scene = yard([strayAt(0, at(10, 20), 1, 0)]);
+    const scene = yard([strayAt(0, at(8, 20), 1, 0)]);
     scene.person = { ...scene.person, speed, crouched };
     scene.play(1);
     expect(scene.crowd.bodies[0]?.state).toBe(state);
   }
+});
+
+test('whoever runs past one of them ten metres off in the open is not heard, and is seen as ever', () => {
+  const past = (hx: number, hz: number): { heard: boolean; seen: boolean } => {
+    // They run by along x, and it stands ten metres to the side.
+    const scene = yard([strayAt(0, at(0, 30), hx, hz)], at(-12, 20));
+    let [heard, seen] = [false, false];
+    scene.play(24 / 3.6, (n) => {
+      scene.person = { at: at(-12 + (n / 60) * 3.6, 20), speed: 3.6, crouched: false };
+      const state = scene.crowd.bodies[0]?.state;
+      heard ||= state === 'drawn';
+      seen ||= state === 'hunting';
+    });
+    return { heard, seen };
+  };
+  expect(past(0, 1)).toEqual({ heard: false, seen: false });
+  expect(past(0, -1).seen).toBe(true);
 });
 
 test('one that sees somebody comes after them, slower than a walk, and stops at arm\'s length', () => {

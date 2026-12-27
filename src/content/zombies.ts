@@ -8,7 +8,7 @@ export const NOISES = {
   /** Somebody who crouches, walks and runs. */
   creep: 1.2,
   walk: 3.2,
-  run: 15,
+  run: 9,
   /** A door that is opened or pushed shut. */
   door: 7,
   /** One of them beating on a door, and a door that gives. */

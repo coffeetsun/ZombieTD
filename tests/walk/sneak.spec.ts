@@ -38,7 +38,8 @@ test('out of a flat, past a crowd that a noise has drawn away, into a shop, and 
       debug.noiseAt('glass', noise.x, noise.z);
       debug.walkOn(1);
       const drawn = debug.outbreak()?.near.drawn ?? 0;
-      go(55, () => false);
+      // While they still gather there. Later some have looked about and come back this way.
+      go(45, () => false);
       const gathered = near(14);
       let [hunted, closest] = [0, Infinity];
       const watch = (): void => {
