@@ -5,10 +5,10 @@ import type { Region } from '../content/regions.ts';
 import type { Colour } from '../core/colour.ts';
 import { type Car, carAt, inCar, type Train, type TrainDoor } from '../sim/city/trains.ts';
 import { geometryOf } from './city/build.ts';
-import { type Light, trainMaterial } from './city/material.ts';
+import { type Light, trainMaterial, type Without } from './city/material.ts';
 import { type Quality, QUALITY } from './quality.ts';
 
-/** The most cars that are drawn at once: more than stand at any landmark's platforms. */
+/** The most cars that are drawn at once: more than stand at any landmark's platforms. Where there are more, the nearest are. */
 const CARS = 96;
 const DOORS = CARS * CAR.doors.length * 2;
 /** Seconds that the leaves of a door take, and metres from which on nobody sees them move. */
@@ -33,9 +33,9 @@ export class TrainsView {
   private readonly frustum = new THREE.Frustum();
   private readonly ball = new THREE.Sphere(new THREE.Vector3(), CAR.pitch / 2 + 1);
 
-  constructor(scene: THREE.Scene, radius: number, light: Light, region: Region, quality: Quality) {
+  constructor(scene: THREE.Scene, radius: number, light: Light, without: Without, region: Region, quality: Quality) {
     [this.scene, this.region, this.quality] = [scene, region, quality];
-    const material = trainMaterial(radius, light, this.person, this.aboard);
+    const material = trainMaterial(radius, light, this.person, this.aboard, without);
     const mesh = (geometry: THREE.BufferGeometry, most: number): THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material> => {
       for (const name of ['livery', 'car']) geometry.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(THREE.DynamicDrawUsage));
       const out = new THREE.InstancedMesh(geometry, material, most);
@@ -68,7 +68,9 @@ export class TrainsView {
     this.aboard.value = trains.findIndex(({ train }) => Math.abs(at.y - (train.cars[0]?.y ?? 0)) < 2.5 && carAt(train, at.x, at.z) !== null);
     camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    const far = QUALITY[this.quality].draw * 0.6;
+    let far = QUALITY[this.quality].draw * 0.6;
+    const all = trains.reduce((sum, { train }) => sum + train.cars.length, 0);
+    if (all > CARS) far = Math.min(far, trains.flatMap(({ train }) => train.cars.map((c) => Math.hypot(c.x - at.x, c.z - at.z))).sort((a, b) => a - b)[CARS] as number);
     const liveries = liveriesOf(this.region);
     let [cars, leaves] = [0, 0];
     const m = new THREE.Matrix4();

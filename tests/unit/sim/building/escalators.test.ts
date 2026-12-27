@@ -147,3 +147,12 @@ test.each(before)('$landmark, mall $building, visited before there were any: its
   // The same mall in which nobody had been has them.
   expect(moving(frameOf(place, building, 1, doorsOn(place, 1))).length).toBeGreaterThan(0);
 }, 60_000);
+
+test('a station that somebody had been in before trains came to stations keeps its gates and all else in its hall', () => {
+  const kept = JSON.parse(gunzipSync(readFileSync(new URL('../save/fixtures/station-before-trains.json.gz', import.meta.url))).toString()) as Before;
+  const place = placeOf(kept.landmark, 1, 3);
+  expect(place.buildings[kept.building]?.id).toBe(kept.id);
+  const frame = frameOf(place, kept.building, 1, doorsOn(place, 1), kept.stairs) as Frame;
+  const { placed } = runAll(furnishing(unpackFloor(kept.floors[0] as StoredFloor, kept.building, 0) as FloorPlan, frame, 1));
+  expect(createHash('sha256').update(JSON.stringify(placed)).digest('hex').slice(0, 16)).toBe(kept.things[0]);
+});

@@ -1,4 +1,7 @@
 import { hash32 } from '../../core/rng.ts';
+import { contains } from '../../core/poly.ts';
+import type { PlaceFile } from '../place/shape.ts';
+import { isRailway } from '../place/sort.ts';
 import type { Boarding } from './boarding.ts';
 import type { Prop } from './props.ts';
 import { acrossAt } from './platforms.ts';
@@ -13,14 +16,15 @@ const ORDER = ['bench', 'bench', 'bin', 'bench', 'vending', 'bench', 'bin'] as c
 export const TAKES: Readonly<Record<(typeof ORDER)[number], readonly [number, number]>> = { bench: [0.8, 0.28], bin: [0.3, 0.3], vending: [0.5, 0.38] };
 
 const known = new WeakMap<Boarding, readonly Prop[]>();
-export function platformThings(b: Boarding): readonly Prop[] {
-  const found = known.get(b) ?? place(b);
+export function platformThings(place: PlaceFile, b: Boarding): readonly Prop[] {
+  const found = known.get(b) ?? put(place, b);
   known.set(b, found);
   return found;
 }
 
-function place(b: Boarding): Prop[] {
+function put(place: PlaceFile, b: Boarding): Prop[] {
   const out: Prop[] = [];
+  const halls = place.buildings.flatMap((o, i) => (isRailway(place, i) ? [{ i, rings: [o.rings, ...o.parts.filter((p) => p.base === 0).map((p) => p.rings)] }] : []));
   for (const p of b.platforms) {
     if (p.up < 0.5) continue;
     const [holes, posts, tops] = [holesOf(p, b), postsUnder(p, b), b.tops[p.id] as number[]];
@@ -37,7 +41,8 @@ function place(b: Boarding): Prop[] {
       const along = Math.atan2(c.dz, c.dx);
       // A machine looks at whoever waits: at the platform, not along it.
       const turn = kind === 'vending' ? along + (p.side > 0 ? Math.PI / 2 : -Math.PI / 2) : along + ((luck >> n % 8) % 2 ? Math.PI : 0);
-      out.push({ kind, x, z, y: tops[i] as number, turn, variant: (luck + n) % 3, blocks: 0 });
+      const over = halls.find((h) => h.rings.some((r) => contains(r, x, z)))?.i;
+      out.push({ kind, x, z, y: tops[i] as number, turn, variant: (luck + n) % 3, blocks: 0, ...(over === undefined ? {} : { over }) });
       next = c.s + EVERY + ((luck >> n % 9) % 4);
     }
   }

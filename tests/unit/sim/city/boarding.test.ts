@@ -5,7 +5,7 @@ import { isRailway } from '../../../../src/sim/place/sort.ts';
 import { planFloor } from '../../../../src/sim/building/rules/index.ts';
 import { frameIn } from '../../../helpers/city.ts';
 import type { Spot } from '../../../../src/sim/city/levels.ts';
-import { heightIn } from '../../../../src/sim/building/house.ts';
+import { heightIn, moveAbout } from '../../../../src/sim/building/house.ts';
 import { platformsIn } from '../../../../src/sim/city/platforms.ts';
 import { inStreet, onPlatform, stationsOf, walkThere } from '../../../helpers/boarding.ts';
 import { placeOf } from '../../../helpers/places.ts';
@@ -24,6 +24,17 @@ describe.each(OPEN)('%s', (name, count) => {
     const { boarding } = stationsOf(name);
     expect(boarding.platforms.length).toBe(count);
     expect(boarding.ways.every((n) => n > 0)).toBe(true);
+  });
+
+  test('whoever steers up stairs in the open a little to one side is not caught by their rails', () => {
+    const { boarding, insides } = stationsOf(name);
+    const caught = boarding.stairs.flatMap((q, i) => [-0.45, -0.2, 0, 0.2, 0.45].flatMap((v) => {
+      let at: Spot = { x: q.x - q.dx * 0.8 - q.dz * v, z: q.z - q.dz * 0.8 + q.dx * v, level: 0 };
+      const up = (): number => (at.x - q.x) * q.dx + (at.z - q.z) * q.dz;
+      for (let k = 0; k < 300 && up() < q.long - 0.1; k++) at = moveAbout(insides, at, q.dx * 0.1, q.dz * 0.1, 0.3);
+      return up() < q.long - 0.3 ? [`stair ${i}, ${q.wide} m wide, ${v} off: ${up().toFixed(1)} of ${q.long.toFixed(1)}`] : [];
+    }));
+    expect(caught).toEqual([]);
   });
 
   test('somebody in the street walks onto every platform, and back down', () => {

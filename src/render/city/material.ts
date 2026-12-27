@@ -458,24 +458,31 @@ export interface Without {
 }
 /** Corners of that outline at most. */
 export const WITHOUT = 48;
+/** Whether a spot lies in it. */
+const IS_WITHOUT = `uniform vec2 uWithout[${WITHOUT}];
+uniform int uCorners;
+uniform float uFrom;
+bool isWithout(vec2 at) {
+  bool within = false;
+  for (int i = 0, j = uCorners - 1; i < uCorners; j = i++) {
+    vec2 a = uWithout[i], b = uWithout[j];
+    if ((a.y > at.y) != (b.y > at.y) && at.x < (b.x - a.x) * (at.y - a.y) / (b.y - a.y) + a.x) within = !within;
+  }
+  return within;
+}
+`;
+const withoutIn = (w: Without): Record<string, THREE.IUniform> => ({ uWithout: { value: w.corners }, uCorners: w.count, uFrom: w.from });
 
 /** Bridges, with a round opening wherever one lies between the camera and the person at `person`. */
 export function bridgeMaterial(radius: number, light: Light, person: THREE.Vector3, landMap: THREE.DataTexture, without: Without, roofless: { value: number } = { value: 0 }): THREE.MeshLambertMaterial {
   return cityMaterial(radius, light, 'bridge', FLAT, (shader) => {
     // Decks never ask about land, but the shader has the question in it.
-    Object.assign(shader.uniforms, { uPerson: { value: person }, uRoofless: roofless, uWithout: { value: without.corners }, uCorners: without.count, uFrom: without.from, uLand: { value: landMap }, uLandAt: { value: new THREE.Vector2(0, 1) } });
-    shader.fragmentShader = shader.fragmentShader.replace('//more', `uniform vec3 uPerson;\nuniform float uRoofless;\nuniform vec2 uWithout[${WITHOUT}];\nuniform int uCorners;\nuniform float uFrom;${BLUR}`).replace(
+    Object.assign(shader.uniforms, { uPerson: { value: person }, uRoofless: roofless, ...withoutIn(without), uLand: { value: landMap }, uLandAt: { value: new THREE.Vector2(0, 1) } });
+    shader.fragmentShader = shader.fragmentShader.replace('//more', `uniform vec3 uPerson;\nuniform float uRoofless;\n${IS_WITHOUT}${BLUR}`).replace(
       '#include <clipping_planes_fragment>',
       `#include <clipping_planes_fragment>
         // Trains and footbridges of the map go right through some halls. Whoever is in one sees the hall.
-        if (uCorners > 0 && vAt.y > uFrom) {
-          bool within = false;
-          for (int i = 0, j = uCorners - 1; i < uCorners; j = i++) {
-            vec2 a = uWithout[i], b = uWithout[j];
-            if ((a.y > vAt.z) != (b.y > vAt.z) && vAt.x < (b.x - a.x) * (vAt.z - a.y) / (b.y - a.y) + a.x) within = !within;
-          }
-          if (within) discard;
-        }
+        if (uCorners > 0 && vAt.y > uFrom && isWithout(vAt.xz)) discard;
         // Whoever is on a platform does not look at its roof from above.
         if (uRoofless > 0.0 && vAt.y > uPerson.y + 2.05 && distance(vAt.xz, uPerson.xz) < uRoofless) discard;
         vec3 sight = uPerson - cameraPosition;
@@ -544,6 +551,13 @@ export function propMaterial(radius: number, light: Light, levels: THREE.DataTex
           int which = int(standsOn + 0.5);
           int across = textureSize(uLevels, 0).x;
           if (texelFetch(uLevels, ivec2(which % across, which / across), 0).r < 1e4) transformed = vec3(0.0, -500.0, 0.0);
+        }
+        // And what stands on a platform is not seen by whoever is in the hall under it. The level there is less than 0.
+        if (standsOn < -1.5) {
+          int which = int(-standsOn - 1.5);
+          int across = textureSize(uLevels, 0).x;
+          float level = texelFetch(uLevels, ivec2(which % across, which / across), 0).r;
+          if (level < -0.5 && instanceMatrix[3].y > -level - 1.0) transformed = vec3(0.0, -500.0, 0.0);
         }`,
       )
       .replace('//at', 'vAt = (instanceMatrix * vec4(transformed, 1.0)).xyz;');
@@ -565,6 +579,8 @@ const TRAIN_CUT = 1.02;
  */
 const CARRIAGE = `
   {
+    // From the hall under them nobody sees the trains.
+    if (vUnder < 0.5 && uCorners > 0 && vAt.y > uFrom && isWithout(vAt.xz)) discard;
     if (vTrain > -0.5 && abs(vTrain - uAboard) < 0.5) {
       if (vLocal.y > ${glsl(TRAIN_CUT)} && (vLocal.z * vToward > -1.3 || vLocal.y > 2.16)) discard;
     } else {
@@ -598,10 +614,10 @@ const CARRIAGE = `
     }
     surface.a = 0.0;
   }`;
-export function trainMaterial(radius: number, light: Light, person: THREE.Vector3, aboard: { value: number }): THREE.MeshLambertMaterial {
+export function trainMaterial(radius: number, light: Light, person: THREE.Vector3, aboard: { value: number }, without: Without): THREE.MeshLambertMaterial {
   const varying = 'varying vec3 vLocal;\nflat varying float vToward;\nflat varying float vTrain;\nflat varying float vUnder;\nflat varying vec3 vLiveryA;\nflat varying vec3 vLiveryB;\nflat varying vec3 vLiveryC;\nflat varying vec3 vLiveryD;';
   const material = cityMaterial(radius, light, 'trains', CARRIAGE, (shader) => {
-    Object.assign(shader.uniforms, { uPerson: { value: person }, uAboard: aboard });
+    Object.assign(shader.uniforms, { uPerson: { value: person }, uAboard: aboard, ...withoutIn(without) });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nattribute vec4 livery;\nattribute vec4 car;\n${varying}\nvec3 unpacked(float c) { return pow(vec3(floor(c / 65536.0), mod(floor(c / 256.0), 256.0), mod(c, 256.0)) / 255.0, vec3(2.2)); }`)
       .replace(
@@ -625,7 +641,7 @@ export function trainMaterial(radius: number, light: Light, person: THREE.Vector
         if (gone) transformed = vec3(0.0, -500.0, 0.0);`,
       )
       .replace('//at', 'vAt = (instanceMatrix * vec4(transformed, 1.0)).xyz;');
-    shader.fragmentShader = shader.fragmentShader.replace('//more', `uniform vec3 uPerson;\nuniform float uAboard;\nuniform vec3 uLamps;\nuniform vec3 uDark;\n${varying}`);
+    shader.fragmentShader = shader.fragmentShader.replace('//more', `uniform vec3 uPerson;\nuniform float uAboard;\nuniform vec3 uLamps;\nuniform vec3 uDark;\n${IS_WITHOUT}${varying}`);
   }, 'inside');
   material.side = THREE.DoubleSide;
   return material;

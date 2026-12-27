@@ -234,7 +234,7 @@ export async function openWorld(
   let person: PersonView = createPerson(stage.scene, look, holds);
   let level = quality;
   const trains: Trains = createTrains({ place, insides, spread: () => counts, isOpen: (d) => outbreak.doors.isOpen(d) });
-  const carriages = new TrainsView(stage.scene, place.radius, city.light, regionOf(place.centre), quality);
+  const carriages = new TrainsView(stage.scene, place.radius, city.light, city.without, regionOf(place.centre), quality);
   let turned = new TurnedView(stage.scene, level, seed);
   /** How bright they were drawn last: whoever is drawn anew is not bright for one frame in the dark. */
   let lit: Parameters<PersonView['setLight']> | null = null;
@@ -833,13 +833,14 @@ export async function openWorld(
       const live = house && insides.floors().find((f) => f.building === house.frame.building && f.floor === floor);
       const shown = house && floor !== null ? rooms.shownOn(house.frame.building, floor) : null;
       const along = house && floor !== null ? pickAlong(house, floor, line, shown ? (c) => shown.stair(c.id) : undefined, live ? rooms.leavesOn(live, standOf(live)) : []) : null;
-      const carriage = trains.pointed(line, here, floor);
+      const far = Math.hypot(line.to.x - line.from.x, line.to.z - line.from.z) || 1e-9;
+      const hit = pick(place, map, line, city.topOf, insides.isOpen);
+      // A house before a train hides its doors.
+      const carriage = trains.pointed(line, here, floor, hit.building === null ? Infinity : Math.hypot(hit.x - line.from.x, hit.z - line.from.z) / far);
       if (carriage) return throughCarriage(carriage, here, run);
       const thing = things.pointed(line, shown, floor, along);
       if (thing) return things.go(thing, run);
       if (house && floor !== null && along) return goTo(along.meant, house.frame.building, floor, run);
-      const hit = pick(place, map, line, city.topOf, insides.isOpen);
-      const far = Math.hypot(line.to.x - line.from.x, line.to.z - line.from.z) || 1e-9;
       const car = things.carAt(line, Math.hypot(hit.x - line.from.x, hit.z - line.from.z) / far);
       if (car) return things.go(car, run);
       const pile = here.inside || hit.building !== null ? null : things.pileOutside(hit);

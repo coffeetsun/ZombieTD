@@ -68,6 +68,8 @@ const [CROSSED, PLANK, LONGEST] = [0.45, 2.6, 46];
 const KEPT = 60;
 /** Metres that stairs in the open are wide: where there is room, and where there is little. And what stays free beside them. */
 const [WIDTHS, BESIDE] = [[2.4, 1.7], 1.15];
+/** Metres that the rails of a stair stand further out on the walk map than they are drawn, so that a stair across its squares is as wide as any. */
+const AIR = 0.15;
 /** Metres of ground before the foot of a stair, and between two ways onto one platform. */
 const [BEFORE, APART] = [1.4, 18];
 /** How many ways a platform has, where there is room for them. */
@@ -417,9 +419,16 @@ function* lay(map: WalkMap, place: PlaceFile, found: Boarding): Steps<void> {
       if (top < JOIN) foots.push(i);
       else if (top < DUCK * 80) shut(i);
     });
+    // Heights are read between squares: those under its rails count as its own, or whoever goes up near them seems to climb onto the platform.
+    for (const v of [-half - AIR / 2, half + AIR / 2]) fill(map, [[...at(0, v - AIR / 2), ...at(s.long, v - AIR / 2), ...at(s.long, v + AIR / 2), ...at(0, v + AIR / 2)]], (i) => {
+      const [x, z] = spot(i);
+      const u = (x - s.x) * s.dx + (z - s.z) * s.dz;
+      if (s.through || (decks.high[i] as number) < 0) decks.high[i] = Math.round(Math.max(0, Math.min(s.long, u)) * (s.high / s.long) * 100);
+      decks.clear[i] = 0;
+    });
     // Rails at its sides, on the deck all along it and on the ground where one cannot pass under.
     const bits = Math.ceil(s.long / 0.5);
-    for (const v of [-half, half]) for (let k = 0; k < bits; k++) {
+    for (const v of [-half - AIR, half + AIR]) for (let k = 0; k < bits; k++) {
       const high = (s.high * (k + 0.5)) / bits;
       if (high * 100 < JOIN) continue;
       const line = [...at((s.long * k) / bits, v), ...at((s.long * (k + 1)) / bits, v)] as [number, number, number, number];
@@ -442,7 +451,7 @@ function* lay(map: WalkMap, place: PlaceFile, found: Boarding): Steps<void> {
   yield STOP;
   for (const t of trainsAt(place, found)) stampTrain(map, t, decks.clear);
   yield STOP;
-  for (const o of platformThings(found)) stop(decks.clear, o.x, o.z, TAKES[o.kind as keyof typeof TAKES][0], TAKES[o.kind as keyof typeof TAKES][1], o.kind === 'vending' ? o.turn + Math.PI / 2 : o.turn);
+  for (const o of platformThings(place, found)) stop(decks.clear, o.x, o.z, TAKES[o.kind as keyof typeof TAKES][0], TAKES[o.kind as keyof typeof TAKES][1], o.kind === 'vending' ? o.turn + Math.PI / 2 : o.turn);
   yield STOP;
   map.boarded = true;
   aprons(map, foots);
@@ -472,7 +481,9 @@ function* lay(map: WalkMap, place: PlaceFile, found: Boarding): Steps<void> {
       const i = indexAt(map, x - s.dx * (0.2 - a) + wx * t, z - s.dz * (0.2 - a) + wz * t);
       if (i < 0) continue;
       const [px, pz] = spot(i);
-      decks.high[i] = Math.round(topAt(p, own, px, pz) * 100);
+      const [u, v] = [(px - s.x) * s.dx + (pz - s.z) * s.dz, (pz - s.z) * s.dx - (px - s.x) * s.dz];
+      // The last steps of the stair stay steps.
+      decks.high[i] = Math.round((u < s.long && Math.abs(v) < s.wide / 2 + AIR ? (Math.max(0, u) / s.long) * s.high : topAt(p, own, px, pz)) * 100);
       decks.cost[i] = EASY;
       decks.clear[i] = Math.max(decks.clear[i] as number, Math.floor((1.05 - Math.abs(a)) * 100));
     }

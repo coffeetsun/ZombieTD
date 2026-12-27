@@ -224,7 +224,7 @@ export class PropField {
       shown.forEach((p, i) => {
         mesh.setMatrixAt(i, place(p, scaleOf(p)));
         paint.setXYZW(i, ...paintOf(p), (kind === 'car' || kind === 'taxi') && hasLights(p) ? 255 : 0);
-        building.setX(i, p.building ?? -1);
+        building.setX(i, p.over !== undefined ? -2 - p.over : (p.building ?? -1));
       });
       for (const attribute of [mesh.instanceMatrix, paint, building]) attribute.needsUpdate = true;
     }

@@ -45,6 +45,8 @@ export interface Prop {
   blocks: number;
   /** The index of the building it stands on, for things on roofs. */
   building?: number;
+  /** The index of the building it stands over, for things on a platform above a hall: whoever is in the hall does not see them. */
+  over?: number;
 }
 
 export const CAR = { long: 4.4, wide: 1.8 } as const;
@@ -146,7 +148,7 @@ export function* propSteps(place: PlaceFile, seed: number, rule: DoorsRule = DOO
     yield* make.call(maker);
     yield { done: total, total };
   }
-  const props = [...(yield* keepOpen(map, maker.props, doors, total)), ...platformThings(boardingOf(place))];
+  const props = [...(yield* keepOpen(map, maker.props, doors, total)), ...platformThings(place, boardingOf(place))];
   // Whoever looks for a way needs it, and it takes too long to be made in the middle of play.
   yield* partOf(netSteps(map), { done: total, total });
   return { props, map, doors, cars };

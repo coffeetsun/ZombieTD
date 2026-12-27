@@ -1,5 +1,6 @@
 import { runAll } from '../../src/core/steps.ts';
 import { createInsides, type Insides, type LiveFloor } from '../../src/game/insides.ts';
+import { heldFloor } from '../../src/game/outbreak.ts';
 import { DoorStates } from '../../src/sim/building/shutting.ts';
 import type { Spot } from '../../src/sim/city/levels.ts';
 import { propsAndMap } from '../../src/sim/city/props.ts';
@@ -46,7 +47,7 @@ export interface Told {
 
 const heldOf = new WeakMap<LiveFloor, HeldFloor>();
 const held = (f: LiveFloor): HeldFloor => {
-  const had = heldOf.get(f) ?? { building: f.building, floor: f.floor, plan: f.mesh.plan, frame: f.frame, things: f.things, doors: f.doors, stories: f.stories };
+  const had = heldOf.get(f) ?? heldFloor(f);
   heldOf.set(f, had);
   return had;
 };

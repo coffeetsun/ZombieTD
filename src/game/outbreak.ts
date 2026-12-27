@@ -12,6 +12,8 @@ import type { KnownHomes } from '../sim/outbreak/homes.ts';
 import type { Remembered } from '../sim/outbreak/kept.ts';
 import { leftInStreet, leftOn } from '../sim/outbreak/aftermath.ts';
 import { beginSteps, beginsAt, type Spread, spreadTo } from '../sim/outbreak/spread.ts';
+import { betweenFloors } from '../sim/building/cores.ts';
+import type { Frame } from '../sim/building/frame.ts';
 import { storiesOf } from '../sim/outbreak/story.ts';
 import type { Look } from '../sim/person/look.ts';
 import type { PlaceFile } from '../sim/place/shape.ts';
@@ -118,6 +120,22 @@ const SEEN_FROM = 120;
 /** A building that is cut lower than this shows its ground floor. */
 const LOW = 3;
 
+/** The frames that the crowd is given, one for each building: homes are remembered by them. */
+const forCrowd = new WeakMap<Frame, Frame>();
+/**
+ * A floor as the crowd knows it. The turned do not know a stair that ends out of doors on a platform: they would come out
+ * on the floor above the hall, which may not be there. So nobody comes up it after the person.
+ */
+export function heldFloor(f: LiveFloor): HeldFloor {
+  let frame = forCrowd.get(f.frame);
+  if (!frame) {
+    const cores = betweenFloors(f.frame.cores);
+    frame = cores === f.frame.cores ? f.frame : { ...f.frame, cores: [...cores] };
+    forCrowd.set(f.frame, frame);
+  }
+  return { building: f.building, floor: f.floor, plan: f.mesh.plan, frame, things: f.things, doors: f.doors, stories: f.stories };
+}
+
 export function createOutbreak({ spread, homes, insides, outside, props, seed, kept, air, look, power, platform, now = () => performance.now() }: OutbreakOf): Outbreak {
   const doors = new DoorStates(kept?.doors);
   const floors = new WeakMap<LiveFloor, HeldFloor>();
@@ -128,7 +146,7 @@ export function createOutbreak({ spread, homes, insides, outside, props, seed, k
     if (live === seen) return held;
     seen = live;
     held = live.map((f) => {
-      const had = floors.get(f) ?? { building: f.building, floor: f.floor, plan: f.mesh.plan, frame: f.frame, things: f.things, doors: f.doors, stories: f.stories };
+      const had = floors.get(f) ?? heldFloor(f);
       floors.set(f, had);
       return had;
     });

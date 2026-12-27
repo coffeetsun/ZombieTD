@@ -7,7 +7,7 @@ import type { Rng } from '../../core/rng.ts';
 import type { Steps } from '../../core/steps.ts';
 import type { WalkMap } from '../city/walk.ts';
 import { deckOf, stiltsOf } from './bays.ts';
-import { INNER, OUTER } from './cores.ts';
+import { INNER, isWell, OUTER } from './cores.ts';
 import { allOn } from './cut.ts';
 import { meet, type Placed, type Quad, quadOf } from './fit.ts';
 import type { Frame } from './frame.ts';
@@ -35,7 +35,7 @@ function* bestOf(list: readonly Ranks[], first: Ranks, lay: (spec: Ranks, view: 
 
 /** What is laid out through a whole room at once, before it is furnished part by part: ranks, and what belongs to a wall between two rooms. */
 export function* laidIn(plan: FloorPlan, frame: Frame, room: Room, role: Role, people: Household, map: WalkMap, rng: Rng, tall: number, flats: readonly string[], glass: readonly Glass[]): Steps<Placed[]> {
-  const gates = gatesBefore(plan, room, people);
+  const gates = gatesBefore(plan, room, people, frame.metro !== null || frame.cores.some(isWell));
   const out: Placed[] = [...panesBetween(plan, room), ...gates];
   if (role === 'deck' && frame.ground === 'parking') return [...out, ...(yield* stiltsOf(plan, room, map, allOn(frame, plan.floor), rng.fork('stilts')))];
   if (role === 'deck') return [...out, ...(yield* deckOf(plan, room, map, allOn(frame, plan.floor), rng.fork('deck'), { last: !frame.storeys.some((s) => s.floor > plan.floor) }))];
@@ -113,7 +113,7 @@ const [LANE, BEHIND] = [1.2, 1];
 const WALKS = 0.75;
 const HALLS: ReadonlySet<string> = new Set(['station-hall', 'metro-hall']);
 /** The line of gates behind a way in from the hall, and glass at both of its ends, so that nobody goes around it. */
-function gatesBefore(plan: FloorPlan, room: Room, people: Household): Placed[] {
+function gatesBefore(plan: FloorPlan, room: Room, people: Household, around: boolean): Placed[] {
   if (room.use !== 'paid-hall') return [];
   const [gate, fence] = [pieceOf('gate-ticket'), pieceOf('fence-glass')];
   const walls = wallsAs(plan, room);
@@ -140,7 +140,7 @@ function gatesBefore(plan: FloorPlan, room: Room, people: Household): Placed[] {
     };
     const side = half + gate.size[0] / 2 + fence.size[1] / 2 + 0.01;
     /** The line so far behind the way in, without what would stand in a wall, and whether all of it is in nobody's way. */
-    const line = (behind: number): { there: Placed[]; good: boolean } => {
+    const line = (behind: number): { all: Placed[]; there: Placed[]; good: boolean } => {
       // One gate more than there are lanes: the last ones stand at the glass.
       const row = Array.from({ length: lanes + 1 }, (_, i) => put('gate-ticket', -half + i * LANE, behind + (from ? 0 : 0.5) + gate.size[1] / 2, false));
       // Where a wall is that near, it does what the glass would.
@@ -149,10 +149,10 @@ function gatesBefore(plan: FloorPlan, room: Room, people: Household): Placed[] {
         const { x, z, c, s, hw, hd } = quadOf(p, pieceOf(p.piece));
         return own.holds(([[1, 1], [1, -1], [-1, -1], [-1, 1]] as const).map(([a, b]) => [x + c * hd * a - s * hw * b, z + s * hd * a + c * hw * b] as const));
       });
-      return { there, good: there.length === all.length && !there.some((p) => zones.some((q) => meet(q, quadOf(p, pieceOf(p.piece)), 0))) };
+      return { all, there, good: there.length === all.length && !there.some((p) => zones.some((q) => meet(q, quadOf(p, pieceOf(p.piece)), 0))) };
     };
     const first = line(BEHIND);
-    if (first.good) return first.there;
+    if (first.good || !around) return first.all;
     // A little nearer or further, if that is in nobody's way. Where the hall is no deeper than that there are none.
     for (const behind of [0.75, 1.3, 1.7, 2.2, 2.6, 3]) {
       const other = line(behind);

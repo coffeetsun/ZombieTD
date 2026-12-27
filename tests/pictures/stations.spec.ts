@@ -11,6 +11,8 @@ for (const [name, address] of [
   ['car-fled', `${SAPPORO}&deck=1&x=-9.7&z=27.6&distance=12&pitch=42&hour=22&after=5`],
   ['cab', `${JURONG}&deck=1&x=129.9&z=180.9&distance=9&pitch=45&yaw=200`],
   ['hall', `${BOSTON}&building=150&floor=-1&distance=22&pitch=45`],
+  // Its trains stand right over it, and are not to be seen from here.
+  ['hall-under-trains', `${SAPPORO}&building=11&floor=0&x=-10&z=28&pitch=40&distance=30`],
   ['escalators', `${JURONG}&building=36&floor=1&x=206.4&z=139.8&distance=16&pitch=42`],
   // Some two weeks on there is no power: the steps stand, and it is dark.
   ['escalators-dead', `${JURONG}&building=36&floor=1&x=206.4&z=139.8&distance=16&pitch=42&after=400&torch=1`],

@@ -26,6 +26,8 @@ export interface Pointed {
   door: HungDoor;
   within: Spot;
   before: Spot;
+  /** Where on the line it was hit, as a share of it. */
+  share: number;
 }
 
 /** The trains of a place while somebody plays: which of them can be seen, how their doors hang, and which one is meant. */
@@ -36,11 +38,14 @@ export interface Trains {
   near(at: Spot): readonly HungDoor[];
   /** Whether a door stands open. */
   isOpen(door: Pick<TrainDoor, 'name'>): boolean;
-  pointed(line: Line, at: Spot, floor: number | null): Pointed | null;
+  /** `most` is the share of the line after which something else is in the way. */
+  pointed(line: Line, at: Spot, floor: number | null, most?: number): Pointed | null;
 }
 
 /** Metres from a platform to the building of its station, at most, and how near a train is to somebody who may come to its doors. */
 const [STATION, NEAR] = [120, 24];
+/** Metres from which on nobody sees whether the doors of a train stand open. */
+const UNSEEN = 160;
 /** Metres to both sides of a door where somebody stands who goes through it. */
 const STEP = 0.75;
 
@@ -63,9 +68,17 @@ export function createTrains({ place, insides, spread, isOpen }: { place: PlaceF
     hung.set(t.id, { story, doors });
     return doors;
   };
+  /** Where the person was seen last, and which trains have the story that they were found with. */
+  let last: Spot | null = null;
+  const told = new Set<number>();
+  /** What happened at a train is settled when somebody comes near it: its doors do not all slide apart before their eyes. */
   const outside = (n: number): readonly HungDoor[] => {
-    const [now, b] = [spread(), stationOf[n]];
-    return doorsOn((open[n] as Standing).train, now && b != null ? storyOf(now, b) : 'none');
+    const { train } = open[n] as Standing;
+    const [now, b, had] = [spread(), stationOf[n], hung.get(train.id)];
+    const { x = Infinity, z = Infinity } = last ?? {};
+    if (had && told.has(n) && train.cars.some((c) => Math.hypot(c.x - x, c.z - z) < UNSEEN)) return had.doors;
+    if (now) told.add(n);
+    return doorsOn(train, now && b != null ? storyOf(now, b) : 'none');
   };
   const byFrame = new WeakMap<object, readonly Standing[]>();
   const below = (at: Spot): readonly Standing[] => {
@@ -86,13 +99,18 @@ export function createTrains({ place, insides, spread, isOpen }: { place: PlaceF
   };
   const names = new Map<string, () => HungDoor | undefined>(open.flatMap(({ doors }, n) => doors.map((d, i) => [d.name, () => outside(n)[i]] as const)));
   return {
-    seen: (at, floor) => (at.inside && floor !== null && floor < 0 ? below(at) : open),
+    seen(at, floor) {
+      last = at;
+      return at.inside && floor !== null && floor < 0 ? below(at) : open;
+    },
     near: ({ x, z, inside, level }) => (inside || level !== 1 ? [] : open.flatMap(({ train }, n) => (train.cars.some((c) => Math.hypot(c.x - x, c.z - z) < NEAR) ? outside(n) : []))),
     isOpen({ name }) {
       const own = names.get(name)?.() ?? insides.floors().flatMap((f) => f.doors).find((d) => d.name === name);
       return own !== undefined && isOpen(own);
     },
-    pointed({ from, to }, at, floor) {
+    pointed({ from, to }, at, floor, most = Infinity) {
+      // Trains over a hall are not to be seen from it.
+      if (at.inside && (floor === null || floor >= 0)) return null;
       let best: { t: number; hung: HungDoor } | null = null;
       for (const { hung: d, y } of doorNamed(at, floor)) {
         const [a, b] = [(from.x - d.x) * d.nx + (from.z - d.z) * d.nz, (to.x - d.x) * d.nx + (to.z - d.z) * d.nz];
@@ -100,13 +118,13 @@ export function createTrains({ place, insides, spread, isOpen }: { place: PlaceF
         if (a <= 0 || a - b < 1e-9) continue;
         const t = a / (a - b);
         const [x, h, z] = [from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t - y, from.z + (to.z - from.z) * t];
-        if (Math.abs((z - d.z) * d.nx - (x - d.x) * d.nz) > CAR.door / 2 || h < 0 || h > CAR.doorHigh || (best && t >= best.t)) continue;
+        if (Math.abs((z - d.z) * d.nx - (x - d.x) * d.nz) > CAR.door / 2 || h < 0 || h > CAR.doorHigh || t > most || (best && t >= best.t)) continue;
         best = { t, hung: d };
       }
       if (!best) return null;
       const { hung: d } = best;
       const spot = (way: 1 | -1): Spot => ({ x: d.x + d.nx * STEP * way, z: d.z + d.nz * STEP * way, level: at.inside ? 0 : 1, ...(at.inside && floor !== null ? { inside: { building: at.inside.building, floor, stair: null } } : {}) });
-      return { door: d, within: spot(-1), before: spot(1) };
+      return { door: d, within: spot(-1), before: spot(1), share: best.t };
     },
   };
 }

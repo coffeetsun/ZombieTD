@@ -43,6 +43,8 @@ export interface City {
   setBuried(buried: boolean): void;
   /** What insides are lit and drawn with, as the city is. */
   readonly light: Light;
+  /** The outline of the building that somebody is in. */
+  readonly without: Without;
   readonly radius: number;
   /** How high a building is drawn now, in metres: more than any when it is whole. */
   topOf(building: number): number;
@@ -162,7 +164,7 @@ class BuiltCity implements City {
   private readonly open = { value: new Int32Array(OPEN).fill(-1) };
   private entered: number | null = null;
   private readonly place: PlaceFile;
-  private readonly without: Without = { corners: Array.from({ length: WITHOUT }, () => new THREE.Vector2()), count: { value: 0 }, from: { value: 0 } };
+  readonly without: Without = { corners: Array.from({ length: WITHOUT }, () => new THREE.Vector2()), count: { value: 0 }, from: { value: 0 } };
   private buried = false;
   private readonly toSun = new THREE.Vector3(0, 1, 0);
   private sky = skyAt(720, 'clear');
