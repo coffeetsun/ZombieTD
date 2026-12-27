@@ -66,8 +66,8 @@ const momentOf = (col: FightColumn, shape: WeaponShape): Moment => {
   if (shape === 'none') return FISTS;
   const { thrust, both } = DRAWN[shape];
   const own = (thrust ? THRUST : SWUNG)[col as keyof typeof SWUNG];
-  // With both hands on it the left one goes where the right one does.
-  return both ? { ...own, left: [own.right[0] - 0.12, own.right[1] - 0.1] } : own;
+  // With both hands on it the left one meets the shaft beside or ahead of the right.
+  return both ? { ...own, left: thrust ? [own.right[0] + 0.3, own.right[1] + 0.15] : [own.right[0] - 0.16, own.right[1] - 0.14] } : own;
 };
 
 /** One drawing in palette slots, `FIGHT.w` by `FIGHT.h`. */
@@ -96,10 +96,17 @@ export function fightCell(person: Person, row: number, col: FightColumn, shape: 
   }
   if (isBefore) {
     drawWeapon(c, shape, grip, way);
-    // The fist is around it.
+    // The fist is around it, and a second fist grips the shaft on two-handed weapons.
     if (shape !== 'none') {
+      const drawn = DRAWN[shape];
       c.oval(grip[0], grip[1], 2.5, 2.4, SKIN);
       c.dot(OUTLINE, [Math.round(grip[0] - 0.5), Math.round(grip[1] + 0.6)]);
+      if (drawn.both && col in SWUNG) {
+        const along = drawn.thrust ? 6 : -3.5;
+        const second: Spot = [grip[0] + way[0] * along, grip[1] + way[1] * along];
+        c.oval(second[0], second[1], 2.3, 2.2, SKIN);
+        c.dot(OUTLINE, [Math.round(second[0] - 0.5), Math.round(second[1] + 0.5)]);
+      }
     }
   }
   c.outline(NOSE);

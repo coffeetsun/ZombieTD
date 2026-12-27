@@ -12,13 +12,13 @@ interface Drawn {
   both?: true;
 }
 export const DRAWN: Readonly<Record<Exclude<WeaponShape, 'none'>, Drawn>> = {
-  stick: { long: 30, behind: 3 },
+  stick: { long: 30, behind: 3, both: true },
   club: { long: 34, behind: 3, both: true },
   bar: { long: 25, behind: 3 },
   knife: { long: 11, behind: 1, thrust: true },
   machete: { long: 21, behind: 2 },
   hammer: { long: 13, behind: 2 },
-  axe: { long: 27, behind: 4 },
+  axe: { long: 27, behind: 4, both: true },
   pan: { long: 18, behind: 2 },
   bottle: { long: 12, behind: 1 },
   pole: { long: 46, behind: 12, both: true },
