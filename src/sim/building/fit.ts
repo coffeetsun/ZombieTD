@@ -251,6 +251,7 @@ export class Fit {
     this.layWalls(plan, cores, glass, leaves);
     this.lead = part ? part.lead : (this.doorZones[0] ?? null);
     this.layGoals(plan, cores);
+    this.doorZones.push(...keep);
   }
 
   private layWalls(plan: FloorPlan, cores: readonly Core[], glass: readonly Glass[], leaves: boolean): void {
@@ -345,7 +346,6 @@ export class Fit {
       this.doorZones.push(block(-0.75, core.land, 0));
       if (isStraight(core)) this.doorZones.push(block(stepsBox(core)[2], longOf(core) + 0.75, 0));
     }
-    this.doorZones.push(...keep);
     this.trimmed();
   }
 
