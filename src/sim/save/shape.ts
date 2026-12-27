@@ -20,7 +20,7 @@ export const SaveSchema = z.object({
   /** The place file. Null only in saves from before there were places. */
   place: PlaceSchema.nullable(),
   /** Which version of the rule for doors its city was made with: `src/sim/building/doors.ts`. */
-  doorsRule: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
+  doorsRule: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
   /** How the player's person looks. */
   person: LookSchema,
   player: z.object({

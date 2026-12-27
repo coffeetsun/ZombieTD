@@ -27,8 +27,8 @@ import { basementsOf, shapesOnGround } from './storeys.ts';
  * map is open as well. 4 adds, after all of those, a way down for cars where there is a parking deck below (`ramp.ts`).
  * A later change is a new version.
  */
-export type DoorsRule = 1 | 2 | 3 | 4;
-export const DOORS_RULE: DoorsRule = 4;
+export type DoorsRule = 1 | 2 | 3 | 4 | 5;
+export const DOORS_RULE: DoorsRule = 5;
 
 export interface Door {
   /** Index into the place's buildings. */
@@ -174,8 +174,9 @@ class Doorman {
       if (open) return yield* this.behind(open, seed, faces, size, rule);
     }
     const front = this.longest((wall) => faces[wall] === true) ?? this.longest((wall) => middles[wall] !== null);
-    const main = front === null ? yield* this.shutIn() : (middles[front] as Found);
+    const main = front === null ? ((yield* this.shutIn()) as Found) : (middles[front] as Found);
     this.put('main', main, front === null && (walls[main.wall] as Wall).long < 2.4 ? 0.9 : this.fitting(main, width));
+    if (front === null && size >= TINY && rule > 4) yield* this.halves();
     if (size < TINY || front === null) return this.doors;
 
     for (const shop of b.shops) yield* this.shop(shop, faces);
@@ -378,6 +379,23 @@ class Doorman {
     }
   }
 
+  /**
+   * What the fifth version adds: where nobody could reach a building at all, one way in was made for it, and a piece of
+   * it that hangs together with no other had none. It gets a door of its own, to which a way is opened like to the first.
+   */
+  private *halves(): Steps<void> {
+    const shapes = yield* shapesOnGround(this.b);
+    yield STOP;
+    if (shapes.length < 2) return;
+    for (const shape of shapes) {
+      const g = groundOf(shape);
+      const behind = ({ x, z, nx, nz }: Pick<Door, 'x' | 'z' | 'nx' | 'nz'>): boolean => g.has(x - nx * 0.4, z - nz * 0.4);
+      if (g.size < TINY || this.doors.some(behind)) continue;
+      const spot = yield* this.shutIn(behind);
+      if (spot) this.put('main', spot, 0.9);
+    }
+  }
+
   /** A bay in the longest wall that has room for one, of those that are `wanted` if any has. */
   private *bay(wanted: (wall: number) => boolean): Steps<void> {
     const spots: (Found | null)[] = [];
@@ -503,25 +521,26 @@ class Doorman {
 
   /**
    * For a building nobody can reach: the middle of the longest wall that looks at the most open ground, as long as the
-   * way out from there does not lead back through the building.
+   * way out from there does not lead back through the building. With `only`, null when no wall of that piece will do.
    */
-  private *shutIn(): Steps<Found> {
+  private *shutIn(only?: (spot: ReturnType<typeof spotAlong>) => boolean): Steps<Found | null> {
     const ways = yield* wayOut(this.map);
     const { radius } = this.place;
     let first: Found | null = null;
     for (const share of [0.5, 0.25, 0.75]) {
-      const spots = this.walls.map((w, wall) => {
+      const spots = this.walls.flatMap((w, wall) => {
         const along = w.long * share;
+        if (only && !only(spotAlong(w, along))) return [];
         const out = outsideOf(spotAlong(w, along));
         const inside = this.inside(out.x, out.z);
         const open = inside ? -1 : isFree(this.map, out.x, out.z, 0) ? this.regions.sizeAt(out.x, out.z) : 0;
-        return { wall, along, out, open, long: w.long, bad: (inside ? 4 : 0) + (Math.hypot(out.x, out.z) > radius - 1 ? 2 : 0) + (w.long < 1.5 ? 1 : 0) };
+        return [{ wall, along, out, open, long: w.long, bad: (inside ? 4 : 0) + (Math.hypot(out.x, out.z) > radius - 1 ? 2 : 0) + (w.long < 1.5 ? 1 : 0) }];
       });
       spots.sort((a, b) => a.bad - b.bad || b.open - a.open || b.long - a.long || a.wall - b.wall);
       for (const s of spots) if (s.bad < 2 && (share === 0.5 || s.long > 3) && !(yield* ways.from(s.out)).some(({ x, z }) => this.inside(x, z))) return s;
       first ??= spots[0] ?? null;
     }
-    return first as Found;
+    return only ? null : (first as Found);
   }
 
   private inside(x: number, z: number): boolean {

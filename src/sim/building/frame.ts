@@ -91,14 +91,15 @@ function* bareFrame(place: PlaceFile, building: number, seed: number, doors: rea
   if (!all.some((s) => s.floor === 0 && s.shapes.length > 0)) return null;
   if (kept) return { ...reachedFrom(b, building, all, own, kept, ramp), metro };
   const fixed = [...wellsOf(place).filter((w) => w.building === building).map((w) => w.core), ...(metro?.stairs ?? [])];
-  let frame = yield* standing(b, building, all, own, [], ramp, fixed);
+  const slim = place.formatVersion > 4;
+  let frame = yield* standing(b, building, all, own, [], ramp, fixed, slim);
   // In a small building a stair may shut a corner off in ways that show only once the floor is planned.
   const banned: Core[] = [];
   for (let tries = 0; tries < TRIES; tries++) {
     const core = yield* inTheWay(frame);
     if (!core) return yield* withMoving({ ...frame, metro });
     banned.push(core);
-    const next = yield* standing(b, building, all, own, banned, ramp, fixed);
+    const next = yield* standing(b, building, all, own, banned, ramp, fixed, slim);
     if (next.shut.length <= frame.shut.length) frame = next;
   }
   return yield* withMoving({ ...frame, metro });
@@ -125,10 +126,10 @@ function* inTheWay(frame: Frame): Steps<Core | null> {
   return null;
 }
 
-function* standing(b: Building, building: number, all: readonly Storey[], own: readonly Door[], banned: readonly Core[], ramp: Frame['ramp'], fixed: readonly Omit<Core, 'id'>[]): Steps<Frame> {
+function* standing(b: Building, building: number, all: readonly Storey[], own: readonly Door[], banned: readonly Core[], ramp: Frame['ramp'], fixed: readonly Omit<Core, 'id'>[], slim: boolean): Steps<Frame> {
   // Down to a platform below ground lead only the stairs that are made for it.
   const lowest = Math.max(...fixed.filter((c) => !isWell(c) && !isEscalator(c)).map((c) => c.to), -9);
-  return reachedFrom(b, building, all, own, yield* placeCores(b, all.filter((s) => s.floor >= lowest), own, banned, ramp ?? null, fixed), ramp);
+  return reachedFrom(b, building, all, own, yield* placeCores(b, all.filter((s) => s.floor >= lowest), own, banned, ramp ?? null, fixed, slim), ramp);
 }
 
 /** What of a building can be reached with these stairs. */

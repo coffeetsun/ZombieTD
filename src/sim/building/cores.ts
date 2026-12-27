@@ -69,6 +69,8 @@ const [FIRST_AREA, EACH_AREA] = [600, 900];
 /** Below this many square metres a stair goes into whatever corner leaves the best room. */
 export const SMALL = 160;
 const LIFTS_FROM = 5;
+/** Since the fifth way of making a place a slim building of more floors than this has a lift if there is any room for one. */
+const SLIM_FROM = 6;
 /** Spots looked at after the first good one. */
 const ENOUGH = 600;
 const HOUSE = 3;
@@ -256,7 +258,7 @@ class Mason {
   /** Stairs that stand already: those of a hall up to its platforms, and escalators. The others stay clear of them, and are as many as without them. */
   private readonly fixed: readonly Core[];
 
-  constructor(b: Building, storeys: readonly Storey[], doors: readonly Door[], banned: readonly Core[], ramp: Ramp | null, fixed: readonly Core[]) {
+  constructor(b: Building, storeys: readonly Storey[], doors: readonly Door[], banned: readonly Core[], ramp: Ramp | null, fixed: readonly Core[], slim: boolean) {
     this.fixed = fixed;
     this.banned = banned;
     this.storeys = storeys;
@@ -271,6 +273,8 @@ class Mason {
           { ...PROPER, lift, open: false },
           { ...TIGHT, lift, open: false },
           { ...STEEP, lift, open: true },
+          // Over so many floors nobody lives without a lift, and rather climbs a steeper stair beside it.
+          ...(slim && above > SLIM_FROM ? [{ ...LADDER, lift: true, open: true }] : []),
           ...(lift ? [{ ...PROPER, lift: false, open: false }, { ...STEEP, lift: false, open: true }] : []),
           { ...LADDER, lift: false, open: true },
         ];
@@ -531,7 +535,7 @@ function middleOf(spots: readonly [number, number][], taken: readonly [number, n
 }
 
 /** `banned` are stairs that turned out to stand in the way, and `fixed` those that are placed already: they come last. */
-export function* placeCores(b: Building, storeys: readonly Storey[], doors: readonly Door[], banned: readonly Core[] = [], ramp: Ramp | null = null, fixed: readonly Omit<Core, 'id'>[] = []): Steps<Core[]> {
+export function* placeCores(b: Building, storeys: readonly Storey[], doors: readonly Door[], banned: readonly Core[] = [], ramp: Ramp | null = null, fixed: readonly Omit<Core, 'id'>[] = [], slim = false): Steps<Core[]> {
   const stand = fixed.map((c, i): Core => ({ ...c, id: -1 - i }));
-  return [...(yield* new Mason(b, storeys, doors, banned, ramp, stand).run()), ...stand];
+  return [...(yield* new Mason(b, storeys, doors, banned, ramp, stand, slim).run()), ...stand];
 }
