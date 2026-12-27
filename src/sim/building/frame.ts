@@ -8,8 +8,9 @@ import { namedAs, sortOf } from '../place/sort.ts';
 import { stationOf } from '../place/trade.ts';
 import { type Region, regionOf } from '../../content/regions.ts';
 import { type Age, ageOf } from './age.ts';
-import { at, type Core, isStraight, placeCores, SMALL } from './cores.ts';
+import { at, type Core, isEscalator, isStraight, isWell, placeCores, SMALL } from './cores.ts';
 import { wellsOf } from '../city/wells.ts';
+import { type Metro, metroOf } from './metro.ts';
 import type { Door } from './doors.ts';
 import { groundUse, isOpen } from './ground.ts';
 import { type Ramp, RAMP_FLOOR, rampAt, spotOfRamp, withoutRamp } from './ramp.ts';
@@ -36,6 +37,8 @@ export interface Frame {
   doors: Door[];
   /** The way down for cars. Null where there is none, and undefined in places from before there were any: a deck below has cars all the same there. */
   ramp: Ramp | null | undefined;
+  /** The platform below it, for a station whose trains run there. */
+  metro: Metro | null;
   rule: string;
   kind: Kind;
   /** Who rents what of it. */
@@ -81,21 +84,23 @@ function* bareFrame(place: PlaceFile, building: number, seed: number, doors: rea
   const own = mine.filter((d) => d.kind !== 'ramp');
   const way = mine.find((d) => d.kind === 'ramp');
   const ramp = way ? rampAt(way) : place.formatVersion < 3 ? undefined : null;
-  const all = storeysIn(b, seed).map((s) => (ramp && s.floor === 0 ? withoutRamp(s, ramp) : s));
+  const metro = metroOf(place, building);
+  const own_ = storeysIn(b, seed).map((s) => (ramp && s.floor === 0 ? withoutRamp(s, ramp) : s));
+  const all = metro ? [...metro.storeys, ...own_.filter((s) => s.floor >= 0)] : own_;
   if (!all.some((s) => s.floor === 0 && s.shapes.length > 0)) return null;
-  if (kept) return reachedFrom(b, building, all, own, kept, ramp);
-  const fixed = wellsOf(place).filter((w) => w.building === building).map((w) => w.core);
+  if (kept) return { ...reachedFrom(b, building, all, own, kept, ramp), metro };
+  const fixed = [...wellsOf(place).filter((w) => w.building === building).map((w) => w.core), ...(metro?.stairs ?? [])];
   let frame = yield* standing(b, building, all, own, [], ramp, fixed);
   // In a small building a stair may shut a corner off in ways that show only once the floor is planned.
   const banned: Core[] = [];
   for (let tries = 0; tries < TRIES; tries++) {
     const core = yield* inTheWay(frame);
-    if (!core) return frame;
+    if (!core) return { ...frame, metro };
     banned.push(core);
     const next = yield* standing(b, building, all, own, banned, ramp, fixed);
     if (next.shut.length <= frame.shut.length) frame = next;
   }
-  return frame;
+  return { ...frame, metro };
 }
 
 const TRIES = 16;
@@ -114,7 +119,9 @@ function* inTheWay(frame: Frame): Steps<Core | null> {
 }
 
 function* standing(b: Building, building: number, all: readonly Storey[], own: readonly Door[], banned: readonly Core[], ramp: Frame['ramp'], fixed: readonly Omit<Core, 'id'>[]): Steps<Frame> {
-  return reachedFrom(b, building, all, own, yield* placeCores(b, all, own, banned, ramp ?? null, fixed), ramp);
+  // Down to a platform below ground lead only the stairs that are made for it.
+  const lowest = Math.max(...fixed.filter((c) => !isWell(c) && !isEscalator(c)).map((c) => c.to), -9);
+  return reachedFrom(b, building, all, own, yield* placeCores(b, all.filter((s) => s.floor >= lowest), own, banned, ramp ?? null, fixed), ramp);
 }
 
 /** What of a building can be reached with these stairs. */
@@ -155,7 +162,7 @@ function reachedFrom(b: Building, building: number, all: readonly Storey[], own:
     const piece = pieceAt(c.from, c);
     return piece !== undefined && has(c.from, piece);
   });
-  return { building, id: b.id, storeys, cores: used.map((c, id) => ({ ...c, id })), doors: [...own], ramp, rule: ruleFor(b.kind), kind: b.kind, tenants: { doors: new Map(), floors: new Map(), left: [] }, station: null, sort: null, named: null, ground: null, age: { years: 0, wear: 0, era: 'new' }, region: 'elsewhere', shut, pieces: [], balconies: [] };
+  return { building, id: b.id, storeys, cores: used.map((c, id) => ({ ...c, id })), doors: [...own], ramp, metro: null, rule: ruleFor(b.kind), kind: b.kind, tenants: { doors: new Map(), floors: new Map(), left: [] }, station: null, sort: null, named: null, ground: null, age: { years: 0, wear: 0, era: 'new' }, region: 'elsewhere', shut, pieces: [], balconies: [] };
 }
 
 export const storeyOf = (frame: Frame, floor: number): Storey | undefined => storeyAt(frame.storeys, floor);

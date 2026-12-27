@@ -48,7 +48,7 @@ export interface ShopFront {
   panes: 0 | 1 | 2 | 3;
 }
 /** Rooms that shops of a mall or a station stand open to. */
-const HALLWAYS: ReadonlySet<string> = new Set(['corridor', 'hall', 'food-court', 'station-hall', 'metro-hall', 'bus-hall', 'ferry-hall', 'paid-hall']);
+const HALLWAYS: ReadonlySet<string> = new Set(['corridor', 'hall', 'food-court', 'station-hall', 'metro-hall', 'bus-hall', 'ferry-hall', 'paid-hall', 'platform-hall']);
 /** How often a front has a shutter, and how wide a pane is at most, in metres. */
 const [SHUTTERS, PANE] = [0.55, 1.65];
 /** An open front narrower than this has glass: a shutter needs something to roll over. */

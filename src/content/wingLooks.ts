@@ -130,6 +130,7 @@ const WORKS: Readonly<Record<string, WingLook>> = {
 /** Tiles that are washed every night, and concrete where it rains in. */
 const TERMINAL: Readonly<Record<string, WingLook>> = {
   'station-hall': looks(['tiles', 'white', 'brick', 'tiles-green'], ['tile', 'small-tiles', 'polished']),
+  'platform-hall': looks(['tiles', 'tiles-green', 'white'], ['tile', 'small-tiles']),
   'paid-hall': looks(['tiles', 'white', 'tiles-green'], ['tile', 'polished', 'small-tiles']),
   'metro-hall': looks(['tiles', 'tiles-green', 'white'], ['small-tiles', 'tile', 'red-tiles']),
   'bus-hall': looks(['white', 'plaster', 'blue'], ['polished', 'tile', 'lino']),

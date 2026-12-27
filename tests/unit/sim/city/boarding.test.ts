@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'vitest';
+import { runAll } from '../../../../src/core/steps.ts';
+import { onMetro } from '../../../../src/sim/building/metro.ts';
+import type { Spot } from '../../../../src/sim/city/levels.ts';
 import { heightIn } from '../../../../src/sim/building/house.ts';
 import { platformsIn } from '../../../../src/sim/city/platforms.ts';
 import { inStreet, onPlatform, stationsOf, walkThere } from '../../../helpers/boarding.ts';
@@ -30,6 +33,27 @@ describe.each(OPEN)('%s', (name, count) => {
       expect([p.id, back.reached, back.walk.at().level]).toEqual([p.id, true, 0]);
     }
   });
+});
+
+/** Those with a way down, by their place in the list, to a platform below ground. */
+const BELOW = [['bowdoin-square', 150], ['marina-bay-sands', 20], ['harvard-yard', 101], ['toa-payoh', 2], ['shibuya-crossing', 235]] as const;
+
+test.each(BELOW)('%s, building %i: from the street down to the platform and back', (name, building) => {
+  const station = stationsOf(name);
+  const metro = runAll(station.insides.houseSteps(building))?.frame.metro;
+  if (!metro) throw new Error('no platform below it');
+  const from = inStreet(station, metro);
+  if (!from) throw new Error('no street');
+  for (const [u, v] of [[metro.long / 2 - 9, 3], [-metro.long / 2 + 9, -3]] as const) {
+    const [x, z] = onMetro(metro, u, v);
+    const to: Spot = { x, z, level: 0, inside: { building, floor: metro.floor, stair: null } };
+    const there = walkThere(station, from, to);
+    const at = there.walk.at();
+    expect([there.reached, at.inside?.floor, Math.hypot(at.x - x, at.z - z) < 1.5]).toEqual([true, metro.floor, true]);
+    expect(heightIn(station.insides, at)).toBeCloseTo(-9 + 0.05, 1);
+    const back = walkThere(station, at, from);
+    expect([back.reached, back.walk.at().inside ?? null]).toEqual([true, null]);
+  }
 });
 
 test('places of the third way have none of it', () => {

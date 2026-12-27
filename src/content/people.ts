@@ -99,7 +99,7 @@ export const ROOM_CROWDS: Readonly<Record<string, number>> = {
   // Hotels.
   'hotel-lobby': 7, breakfast: 14, 'restaurant-hall': 10, 'room-single': 5, 'room-double': 5, 'room-twin': 5, 'room-family': 5, suite: 3, lounge: 5, 'hotel-bath': 2,
   // Malls and stations.
-  'food-court': 14, 'station-hall': 12, 'metro-hall': 14, 'bus-hall': 12, 'ferry-hall': 9, 'paid-hall': 16, 'waiting-room': 14, 'ticket-office': 6, service: 1,
+  'food-court': 14, 'station-hall': 12, 'metro-hall': 14, 'bus-hall': 12, 'ferry-hall': 9, 'paid-hall': 16, 'platform-hall': 18, 'waiting-room': 14, 'ticket-office': 6, service: 1,
   department: 7, grocery: 7, convenience: 12, restaurant: 14, noodles: 16, cafe: 14, bar: 4, fast_food: 16, bakery: 10, pharmacy: 9, bank: 8, office: 7,
   // Works and others.
   'warehouse-hall': 1.2, 'factory-hall': 4, 'garage-hall': 3, 'depot-hall': 2, deck: 0.5, ramp: 0, gallery: 5, stacks: 5, 'public-hall': 7, nave: 3, auditorium: 1,

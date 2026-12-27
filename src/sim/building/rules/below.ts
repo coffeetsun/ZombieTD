@@ -7,6 +7,7 @@ import { clinic } from './clinic.ts';
 import { decks } from './decks.ts';
 import { hotel } from './hotel.ts';
 import { mall } from './mall.ts';
+import { metro } from './metro.ts';
 import { offices } from './offices.ts';
 import { school } from './school.ts';
 import { hallFloor, type HallFloor, type Side } from './sides.ts';
@@ -27,6 +28,7 @@ const DRIVEN_TO: ReadonlySet<Frame['kind']> = new Set<Frame['kind']>(['office', 
 export function* below(frame: Frame, storey: Storey, rng: Rng, whole: Rng): Steps<FloorPlan> {
   const { area, floor } = storey;
   const own = OWN[frame.kind];
+  if (frame.metro) return yield* metro(frame, storey, rng, whole);
   const plant = (share: number, least: number, most: number): Side => ({ rooms: [['boiler-room', Math.min(most, Math.max(least, area * share))]], near: 'far' });
   // Where the map has shops below there are shops, and else by luck; every floor under those is for cars.
   const shops = frame.kind === 'mall' && floor === -1 && ((frame.tenants.floors.get(floor)?.length ?? 0) > 0 || whole.fork('below').next() < 0.5);

@@ -6,6 +6,7 @@ import { fill, indexAt, isFree, type WalkMap } from '../city/walk.ts';
 import { at, type Core, isStraight, longOf, offBox, OUTER, INNER, riseOf, stairBox, stepsBox, turnsOf, within } from './cores.ts';
 import { moreDoors } from './cut.ts';
 import type { Frame } from './frame.ts';
+import { onMetro, pitsOf } from './metro.ts';
 import type { FloorPlan, Wall } from './plan.ts';
 
 /** Metres. A door is narrower than two squares outside. On very large floors, where all stairs are wide, a little coarser. */
@@ -143,6 +144,11 @@ export function* walkSteps(plan: FloorPlan, frame: Frame): Steps<WalkMap> {
     const c = frame.cores[core] as Core;
     const [x, z] = at(c, c.land, 0);
     writeBox(map, x, z, Math.cos(c.turn), Math.sin(c.turn), stepsBox(c)[2] - c.land, -c.lane - RAIL, c.lane + RAIL);
+  }
+  // Nobody gets down to the tracks below ground.
+  if (frame.metro && plan.floor === frame.metro.floor) for (const { u0, u1, v0, v1 } of pitsOf(frame.metro)) {
+    const [x, z] = onMetro(frame.metro, u0, 0);
+    writeBox(map, x, z, frame.metro.dx, frame.metro.dz, u1 - u0, v0, v1);
   }
   for (let i = 0; i < map.clear.length; i++) {
     if (i % 400_000 === 399_999) yield STOP;

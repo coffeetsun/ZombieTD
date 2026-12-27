@@ -285,7 +285,8 @@ class Mason {
   /** The cores that a piece of floor has. */
   private on(storey: number, g: Ground): Core[] {
     const { floor } = this.storeys[storey] as Storey;
-    return this.cores.filter((c) => c.from <= floor && c.to >= floor && g.has(...at(c, c.land / 2, 0)));
+    // Stairs of a hall below ground count as any other. Those to a platform lead nowhere else, and escalators take the place of none.
+    return [...this.cores, ...this.fixed.filter((c) => !isWell(c) && !isEscalator(c))].filter((c) => c.from <= floor && c.to >= floor && g.has(...at(c, c.land / 2, 0)));
   }
 
   /** How many storeys further down a stair at this spot goes on. */
