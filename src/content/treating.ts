@@ -51,7 +51,7 @@ export const SHALLOW: Readonly<Partial<Record<ThingId, number>>> = { 'plaster-bo
 
 /** Sews it: how often it goes well for somebody who never did it, and what practice adds. */
 export const SEWS: Remedies = { 'suture-kit': r(0.72, 3), 'first-aid-kit': r(0.6, 6), 'sewing-kit': r(0.45, 8) };
-export const SEWN = { skill: 0.4, inPain: 0.8, /** What one that goes wrong makes it deeper by, and the health it costs. */ wrong: { deeper: 0.08, hurts: 0.02 } } as const;
+export const SEWN = { skill: 0.4, inPain: 0.8, /** From so much pain on. */ pain: 0.5, /** What one that goes wrong makes it deeper by, and the health it costs. */ wrong: { deeper: 0.08, hurts: 0.02 } } as const;
 
 /** Holds a sprain or a break still. */
 export const SPLINTS: Remedies = { splint: r(1, 1), 'table-leg': r(0.6, 1), umbrella: r(0.5, 1), crutch: r(0.6, 1) };

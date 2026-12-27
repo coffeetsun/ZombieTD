@@ -48,6 +48,8 @@ export function createFighting({ crowd, seed, walk, striker, guard, free, isShut
   /** Where they were sent last, and how long ago. */
   let sent: { x: number; z: number; ago: number } | null = null;
   let waited = 0;
+  /** How many looks for a way to one near by found none. */
+  let missed = 0;
   const own = (): Fight | null => {
     const now = crowd();
     if (now !== known) [known, fight, sent] = [now, now && new Fight(now, seed), null];
@@ -95,7 +97,8 @@ export function createFighting({ crowd, seed, walk, striker, guard, free, isShut
       run: runs && !isDown(target.act),
       face: { x: dx / Math.max(far, 1e-6), z: dz / Math.max(far, 1e-6) },
       found: ({ reached }) => {
-        if (!reached && far > GOES.close) breakOff('way');
+        missed = reached ? 0 : missed + 1;
+        if (!reached && (far > GOES.close || missed >= GOES.tries)) breakOff('way');
       },
     });
   };
@@ -103,7 +106,7 @@ export function createFighting({ crowd, seed, walk, striker, guard, free, isShut
   return {
     send(target, run = false) {
       own()?.send(target);
-      [sent, waited, runs] = [null, 0, run];
+      [sent, waited, missed, runs] = [null, 0, 0, run];
     },
     target: () => fight?.target ?? null,
     step(dt, steers) {

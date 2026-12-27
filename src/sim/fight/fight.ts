@@ -76,9 +76,9 @@ export class Fight {
 
   /** At another one, or at nobody. */
   send(target: Body | null): void {
+    // A blow that is on its way at the one that they let go of is called off. The shove that they gave by themselves is not.
+    if (this.blow && !this.blow.landed && this.blow.at === this.target && this.blow.at !== target) this.blow = null;
     this.target = target;
-    // A blow that is on its way still lands, but at nobody they have let go of.
-    if (this.blow && !this.blow.landed && this.blow.at !== target) this.blow = null;
   }
 
   /** Metres that they still have to go until the one that they were sent at is in reach. 0 when it is, or when there is none. */

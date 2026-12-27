@@ -1,10 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import { FRESH } from '../../../../src/content/body.ts';
 import { type ThingId, THING_IDS, THINGS } from '../../../../src/content/things.ts';
+import { CLEANS } from '../../../../src/content/treating.ts';
 import { TAKES_SO_MUCH } from '../../../../src/content/zombies.ts';
 import { HITS, KICK, SHOVE, WEAPONS_BY_ID } from '../../../../src/content/weapons.ts';
 import { createRng } from '../../../../src/core/rng.ts';
 import { type Blow, blowOf, freshSkills, lands, practised, type Striker, weaponOf, worn } from '../../../../src/sim/fight/blow.ts';
+
+import { mealOf, waterIn } from '../../../../src/sim/things/meal.ts';
 
 const fresh = (id: ThingId | null = null, more: Partial<Striker> = {}): Striker => ({ held: id && { id, n: 1 }, blows: 1, stamina: FRESH.stamina, winded: false, skills: freshSkills(), beside: 0, handFull: false, ...more });
 const STANDS = { away: false, lies: false };
@@ -114,11 +117,18 @@ describe('a blow', () => {
 });
 
 describe('wear', () => {
-  test('a bottle is gone after a few blows', () => {
-    let held: ReturnType<typeof worn> = { id: 'beer-bottle', n: 1 };
-    let blows = 0;
-    while (held && blows < 50) [held, blows] = [worn(held), blows + 1];
-    expect(blows).toBe(WEAPONS_BY_ID['beer-bottle']?.lasts);
+  test('what breaks is gone after a few blows, and a bottle after the first: how worn it is would be how full it is', () => {
+    const lasts = (id: ThingId, q?: number): number => {
+      let held: ReturnType<typeof worn> = { id, n: 1, ...(q === undefined ? {} : { q }) };
+      let blows = 0;
+      while (held && blows < 50) [held, blows] = [worn(held), blows + 1];
+      return blows;
+    };
+    expect(lasts('cooking-pot')).toBe(WEAPONS_BY_ID['cooking-pot']?.lasts);
+    for (const id of Object.keys(WEAPONS_BY_ID) as ThingId[]) {
+      const isUsedUp = mealOf({ id }) !== null || waterIn({ id }) !== null || (CLEANS[id]?.uses ?? 1) > 1;
+      if (isUsedUp) expect([lasts(id), lasts(id, 300)], id).toEqual([1, 1]);
+    }
   });
 
   test('a knife gets dull and does less, and is still a knife in the end', () => {

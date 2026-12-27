@@ -194,6 +194,21 @@ describe('a bite', () => {
     expect(feverish(1, (b) => medicate(b, EIGHT + 6 * HOUR), 6)).toBe(0);
   });
 
+  test('also when the fever has begun already: it is over within hours, and after the first day the medicine only shortens it', () => {
+    // The bite infects, and its fever comes as soon as one can.
+    const ill = later(give('bite', 'arm-left', 1, [0.0001, 0.999]), 22);
+    const at = EIGHT + 22 * HOUR;
+    expect(feverOf(ill, at)).toBeGreaterThan(0);
+    const cured = medicate(ill, at);
+    expect(feverOf(cured, at + INFECTION.stops * HOUR)).toBe(0);
+    expect(feverOf(ill, at + INFECTION.stops * HOUR)).toBeGreaterThan(0.5);
+    const late = EIGHT + 30 * HOUR;
+    expect(feverOf(medicate(later(ill, 8, { doing: 'stand' }, at), late), late + INFECTION.stops * HOUR)).toBeGreaterThan(0.5);
+    // One of a few days ago is not stopped because of a new bite.
+    const again = give('bite', 'leg-left', 0.5, [0.999, 0.999], later(ill, 20, { doing: 'stand' }, at), EIGHT + 42 * HOUR);
+    expect(feverOf(medicate(again, EIGHT + 43 * HOUR), EIGHT + (43 + INFECTION.stops) * HOUR)).toBeGreaterThan(0.5);
+  });
+
   test('the fever lasts three to five days, is slow, weak, thirsty and tired, dims what they see, and neither kills nor turns', () => {
     const bitten = give('bite', 'arm-left', 1, [0.01, 0.999]);
     let [from, until, worst] = [Infinity, 0, 0];

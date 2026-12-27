@@ -254,14 +254,17 @@ export function sew(body: Body, nth: number, good: boolean, _minute: number): Bo
 }
 export const splint = (body: Body, nth: number, _minute: number): Body => change(body, nth, (w) => (wants(w, 'splint') ? { ...w, sewn: true } : w));
 
-/** Takes the medicine against infection: no fever comes of a bite of the last day, and one that is there ends sooner, as does what festers. */
+/** Takes the medicine against infection: no fever comes of a bite of the last day, one that came of it is over within hours, an older one ends sooner, and so does what festers. */
 export function medicate(body: Body, minute: number): Body {
   const wounds = body.wounds.map((w) => ({
     ...w,
     taint: w.taint && minute - w.at > INFECTION.medicine * HOUR,
     ...(w.festers ? { festers: [w.festers[0], Math.min(w.festers[1], minute + FESTER.medicine * HOUR)] as const } : {}),
   }));
-  const ill = body.ill.map((i) => (i.kind === 'fever' && minute < i.until ? { ...i, until: Math.round(Math.max(i.from, minute) + (i.until - Math.max(i.from, minute)) * INFECTION.shortens) } : i));
+  /** It came of a bite that is not older than that. */
+  const isNew = (i: Ill): boolean => body.wounds.some((w) => w.kind === 'bite' && w.at <= i.from && minute - w.at <= INFECTION.medicine * HOUR);
+  const ends = (i: Ill): number => (isNew(i) ? Math.min(i.until, minute + INFECTION.stops * HOUR) : Math.max(i.from, minute) + (i.until - Math.max(i.from, minute)) * INFECTION.shortens);
+  const ill = body.ill.map((i) => (i.kind === 'fever' && minute < i.until ? { ...i, until: Math.round(ends(i)) } : i));
   return { ...body, wounds, ill: festering(ill, wounds), pills: { ...body.pills, medicine: minute } };
 }
 /** Takes something against pain or fever, or both. */

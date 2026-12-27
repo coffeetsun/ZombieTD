@@ -157,6 +157,21 @@ test('a door that is shut between them ends it before the door, and it is said o
   expect(Math.hypot(r.walk.at().x - at.x, r.walk.at().z - at.z)).toBeLessThan(0.1);
 });
 
+test('near by with no way there, they say so soon and stop trying', () => {
+  // On the roof of a car, as it were: seen, and out of reach.
+  const r = ringWith([away(1, 3, 40)]);
+  const foe = bodyAt(r, 3);
+  r.fighting.send(foe);
+  const send = r.walk.send.bind(r.walk);
+  r.walk.send = (_, more) => {
+    send({ x: r.walk.at().x, z: r.walk.at().z, level: 0 });
+    more?.found?.({ reached: false } as never);
+  };
+  r.play(4);
+  expect(r.stopped).toEqual(['way']);
+  expect(r.fighting.target()).toBeNull();
+});
+
 test('nobody is there any more: they stop, and nothing breaks', () => {
   const r = ringWith([away(1, 12, 40)]);
   r.fighting.send(bodyAt(r, 12));

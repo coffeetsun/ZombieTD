@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'vitest';
+import { LOADS } from '../../../../src/content/carry.ts';
 import { THINGS } from '../../../../src/content/things.ts';
 import { TOPS } from '../../../../src/content/looks.ts';
 import { createRng } from '../../../../src/core/rng.ts';
 import { defaultLook } from '../../../../src/sim/person/look.ts';
-import { allOf, type Carry, HOLDS, listIn, PLACES, startingCarry, wornIn } from '../../../../src/sim/things/carry.ts';
+import { allOf, type Carry, felt, HOLDS, listIn, PLACES, startingCarry, wornIn } from '../../../../src/sim/things/carry.ts';
 import type { Container } from '../../../../src/sim/things/contents.ts';
 import { createMoves, type Moves } from '../../../../src/sim/things/moves.ts';
 import { cut, type Stack } from '../../../../src/sim/things/stack.ts';
@@ -81,6 +82,18 @@ describe('hands', () => {
     expect(TOPS[moves.look.top]).toBe('coat');
     expect(allOf(moves.carry)).toEqual([{ id: 'jacket', n: 1, v: 0 }]);
     expect(moves.putOn({ from: 'hands', at: 9 })).toBe(false);
+  });
+
+  test('what is in the hand to fight with stays there as it wears, however much they carry', () => {
+    const { moves } = set(400, [{ id: 'sledgehammer', n: 1 }]);
+    // As much as one can lift, and the hammer on top of it.
+    moves.receive({ id: 'hiking-rucksack', n: 1 });
+    for (let i = 0; i < 120; i++) moves.receive({ id: 'tin-beans', n: 1 });
+    expect(felt(moves.carry)).toBeGreaterThan(LOADS.most - 450);
+    moves.hold({ from: 'source', source: 0, at: 0 });
+    expect(moves.carry.held?.id).toBe('sledgehammer');
+    moves.turn({ from: 'held', at: 0 }, 1, [{ id: 'sledgehammer', n: 1, q: 990 }]);
+    expect(moves.carry.held).toEqual({ id: 'sledgehammer', n: 1, q: 990 });
   });
 
   test('it is told of every change and of nothing else', () => {

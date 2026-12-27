@@ -458,6 +458,52 @@ describe('a wound', () => {
     expect(r.living.speed()).toBe(0);
   });
 
+  test('two bites of one moment on one place are treated each for itself', () => {
+    const r = rig('water');
+    r.give({ id: 'disinfectant', n: 1 }, { id: 'bandage-roll', n: 1 });
+    r.living.wound(bite);
+    r.living.wound({ ...bite, luck: [0.998, 0.998] });
+    for (const nth of [0, 1]) for (const does of ['clean', 'bind'] as const) {
+      r.living.treat(nth, does);
+      r.play(10);
+    }
+    expect(r.living.body.wounds.map((w) => [w.clean !== null, w.bound?.with])).toEqual([[true, 'bandage'], [true, 'bandage']]);
+    expect([has(r, 'disinfectant')?.q, has(r, 'bandage-roll')?.q]).toEqual([800, 334]);
+  });
+
+  test('whoever cannot stay awake any more is not woken again and again by blood', () => {
+    const r = rig('sleep', { start: { body: { ...freshLiving().body, rest: REST.least } } });
+    r.living.wound(bite);
+    r.play(2);
+    expect(r.living.sleeping()?.fell).toBe(true);
+    expect(r.news.filter((n) => n.say === 'fell' || n.say === 'woke').length).toBe(1);
+  });
+
+  test('in somebody’s hands nobody binds, eats, sits down or falls asleep', () => {
+    const r = rig('sit');
+    r.give({ id: 'bandage-roll', n: 1 }, { id: 'painkillers', n: 1 });
+    r.living.wound(bite);
+    r.held = 1;
+    r.living.treat(0, 'bind');
+    expect(r.living.doing()).toBeNull();
+    r.living.use(r.found);
+    expect([r.living.posture(), r.living.using()]).toEqual([null, null]);
+    r.held = 0;
+    r.living.treat(0, 'bind');
+    expect(r.living.doing()?.what).toBe('bind');
+  });
+
+  test('a wound is washed with the clean water and not with the bad', () => {
+    const r = rig('sleep');
+    r.living.wound(bite);
+    r.give({ id: 'water-bottle-small', n: 1, w: 1 }, { id: 'water-bottle-large', n: 1 });
+    r.living.treat(0, 'clean');
+    r.play(9);
+    expect(r.living.body.wounds[0]?.clean).not.toBeNull();
+    expect(has(r, 'water-bottle-small')?.q ?? 1000).toBe(1000);
+    expect(has(r, 'water-bottle-large')?.q).toBeLessThan(1000);
+  });
+
   test('what is learned and what is hurt is kept', () => {
     const r = rig('sleep');
     r.living.wound(bite);

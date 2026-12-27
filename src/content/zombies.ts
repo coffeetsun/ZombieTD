@@ -83,6 +83,8 @@ export const PRESS = { reach: 0.85, slows: [1, 0.72, 0.52, 0.4, 0.32], held: 3, 
  * grabbed. A blow in that time stops it, and so does a step away.
  */
 export const LURCH = {
+  /** On a stair they reach nobody who is so many metres higher or lower: the flights lie over each other. */
+  over: 1.2,
   /** Metres from which they begin, and within which they catch somebody. */
   from: 0.95,
   catches: 1.12,
@@ -99,6 +101,8 @@ export const STAGGERS = { lasts: [0.9, 1.4], back: 0.34, shoveLasts: [0.45, 0.85
 export const FALLS = { falls: 0.45, lies: [3.2, 5.4], rises: 1.5, back: 0.3 } as const;
 /** Held by them. */
 export const HOLD = {
+  /** How near they come to somebody whom they hold, in metres. */
+  near: 0.52,
   /** Seconds until somebody with all their breath is free of one, what is left of their strength without any, and how much longer each further one makes it. */
   free: 1.9,
   weak: 0.24,

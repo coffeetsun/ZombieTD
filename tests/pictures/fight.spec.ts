@@ -105,3 +105,31 @@ test('by touch: something is taken in the hand from the bag, and a wound is boun
   expect((await fight(page))?.wounds[0]?.bound?.with).toBe('bandage');
   await expect(bandage).toBeHidden();
 });
+
+test('whoever is held cannot take the lift, and whoever fights and takes it leaves the fight behind', async ({ page }) => {
+  await page.goto('/?shot=1&debug=1&ui=0&quality=low&place=marina-bay-sands&after=0.02');
+  await page.locator('body[data-ready="1"]').waitFor();
+  const told = await page.evaluate(() => {
+    const debug = window.__debug;
+    if (!debug) throw new Error('no debug');
+    // The first building with a lift that has a second floor.
+    let lift = null;
+    for (let b = 0; b < 400 && !lift; b++) if (debug.enter(b, 1) && debug.enter(b, 0)) lift = debug.liftSpot();
+    const own = debug.inside()?.building ?? -1;
+    if (!lift || !debug.enter(own, 0, lift)) throw new Error('no lift');
+    const floor = () => debug.person()?.inside?.floor;
+    debug.foes(1, 1);
+    debug.attack();
+    for (let i = 0; i < 200 && debug.fight()?.held === 0; i++) debug.play(0.1);
+    const held = debug.fight()?.held;
+    debug.ride(1);
+    debug.play(3);
+    const stayed = floor();
+    for (let i = 0; i < 200 && debug.fight()?.held !== 0; i++) debug.play(0.1);
+    debug.attack();
+    debug.ride(1);
+    debug.play(20);
+    return { held, stayed, target: debug.fight()?.target, then: floor() };
+  });
+  expect(told).toMatchObject({ held: 1, stayed: 0, target: null, then: 1 });
+});

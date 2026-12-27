@@ -128,9 +128,12 @@ export function takeOut(c: Carry, hold: Hold, at: number, n: number): { carry: C
 
 /** Makes something else of all that lies at a place of a hold, on the same spot. Null when it does not fit there, or belongs on another pile. */
 export function swap(c: Carry, look: Look, hold: Hold, at: number, s: Stack): Carry | null {
-  const list = swapped(listIn(c, hold), at, s);
+  const own = listIn(c, hold);
+  const [list, was] = [swapped(own, at, s), own[at]];
+  // The same thing a little more worn or used up stays where it is, also with somebody who carries too much already.
+  const isLess = was !== undefined && was.id === s.id && was.n === s.n && weightOf(s) <= weightOf(was);
   const without = takeOut(c, hold, at, Infinity).carry;
-  return list && canTake(without, look, hold, s) >= s.n ? withList(c, hold, list) : null;
+  return list && (isLess || canTake(without, look, hold, s) >= s.n) ? withList(c, hold, list) : null;
 }
 
 /** Puts a bag on, where such a one is carried. What was there comes off with all that is in it. */

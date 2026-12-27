@@ -49,7 +49,7 @@ export const WOUNDS: Readonly<Record<WoundKind, WoundFacts>> = {
 /** How much of what its kind does a wound does that is hardly deep: how much it weighs, bleeds and festers, as shares of what the deepest does. No wound weighs over `most`. */
 export const DEEP = { weighs: 0.45, bleeds: 0.4, festers: [0.6, 1.4], most: 1.3 } as const;
 /** What is left of the bleeding when it is sewn, or bound with what is made for it or with a rag, how much sooner it stops by itself then, and what sewing leaves of it at once. Less than `least`, health in an hour, is nothing that anybody notices. */
-export const BLEEDS = { sewn: 0.1, bandage: 0.06, rag: 0.22, sooner: { bound: 6, sewn: 6 }, sews: 0.3, least: 0.004 } as const;
+export const BLEEDS = { sewn: 0.1, bandage: 0.06, rag: 0.22, sooner: { bound: 6, sewn: 6 }, sews: 0.3, least: 0.004, /** So much of it wakes a sleeper. */ wakes: 0.012 } as const;
 /** With as many wounds as are kept, one more makes the nearest so much deeper. */
 export const DEEPER = 0.15;
 
@@ -104,7 +104,9 @@ export const FESTER = { after: [20, 44], lasts: [48, 84], takes: 0.0035, worse: 
 export const INFECTION = {
   often: [0.3, 0.75],
   cleaned: { within: 1, soon: 0.2, later: 0.75, until: 8 },
+  /** Hours after the bite within which the right medicine stops it, also a fever that has begun: that one is over in so many hours. */
   medicine: 24,
+  stops: 6,
   after: [9, 20],
   lasts: [72, 120],
   /** What the medicine leaves of the days of a fever that has begun. */
@@ -112,7 +114,7 @@ export const INFECTION = {
 } as const;
 
 /** What fever does: slow, weak, out of breath, thirsty, in need of rest; and how dim the edges of what they see are. It comes and goes over its first and last hours. */
-export const FEVER = { pace: 0.72, runs: false, breath: 2.1, hands: 1.5, blows: 0.62, water: 1.7, rest: 1.35, dims: 0.75, rises: 6, falls: 14, /** Pills against it take so much of that away. */ eased: 0.5 } as const;
+export const FEVER = { pace: 0.72, runs: false, breath: 2.1, hands: 1.5, blows: 0.62, water: 1.7, rest: 1.35, dims: 0.75, /** How far on it is when they cannot run any more, and hours that they sleep longer with it. */ noRun: 0.4, sleeps: 4, rises: 6, falls: 14, /** Pills against it take so much of that away. */ eased: 0.5 } as const;
 
 /** Pain: how much of the good of sleep a wound takes at its worst, and how much of all that wounds take a pill leaves, for so many hours. */
 export const PAIN = { sleep: 0.35, eased: 0.55, hours: 6 } as const;

@@ -122,6 +122,16 @@ describe('with nobody chosen', () => {
     expect(told.filter((o) => o.what === 'swings').map((o) => (o.what === 'swings' ? o.how : ''))).toEqual(['shove']);
     expect(scene.crowd.holding.length).toBe(1);
   });
+
+  test('that shove lands although they steer, which says in every frame that nobody is chosen', () => {
+    const { fight, told, play } = ring(alone());
+    const ends = (o: Told): boolean => o.what === 'lands' || o.what === 'misses' || o.what === 'held';
+    play(30, () => {
+      fight.send(null);
+      return told.some(ends);
+    });
+    expect(told.filter((o) => o.what === 'swings' || ends(o)).map((o) => o.what)).toEqual(['swings', 'lands']);
+  });
 });
 
 describe('held', () => {

@@ -7,7 +7,7 @@ import type { Core } from '../building/cores.ts';
 import { type Door, outsideOf } from '../building/doors.ts';
 import type { Frame } from '../building/frame.ts';
 import type { Placed } from '../building/furnish.ts';
-import { footOf, headOf, type House, type Ways } from '../building/house.ts';
+import { footOf, headOf, heightIn, type House, type Ways } from '../building/house.ts';
 import type { FloorPlan } from '../building/plan.ts';
 import { climb } from '../building/route.ts';
 import { type DoorStates, type HungDoor, shutOn, type Stories } from '../building/shutting.ts';
@@ -172,8 +172,6 @@ const ASIDE = [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1] as const;
 const AT_ONCE = 14;
 /** Metres from a door to the street within which somebody stands before it. */
 const BEFORE_DOOR = 2.6;
-/** Metres from whoever they hold. */
-const HOLDS_FROM = 0.52;
 /** Metres between two on a stair. */
 const ON_STAIR = 0.75;
 
@@ -212,10 +210,11 @@ export class Crowd {
   constructor(world: Surroundings, seed: number, { strays = [], shifts = new Map(), waiting = {}, dead }: CrowdKept = {}) {
     this.world = world;
     this.luck = createRng(seed).fork('crowd');
-    this.strays = [...strays];
+    this.dead = new Dead(dead);
+    // Whoever lies there does not walk about as well.
+    this.strays = strays.filter(({ origin }) => !this.dead.isSlain(origin));
     // They are out of the counts, near or not.
     for (const { origin } of strays) this.out.add(`${origin.from}/${origin.nth}`);
-    this.dead = new Dead(dead);
     for (const name of this.dead.names()) this.out.add(name);
     this.shifts = new Map(shifts);
     this.held = new Set(Object.entries(waiting).flatMap(([from, list]) => list.map((nth) => `${from}/${nth}`)));
@@ -240,6 +239,8 @@ export class Crowd {
     this.makeWays();
     let pressing = 0;
     for (const b of this.bodies) {
+      // Put down since the last frame.
+      if (this.gone.has(b)) continue;
       if (b.act) this.acts(b);
       else if (b.climb) this.climbs(b);
       else {
@@ -249,8 +250,8 @@ export class Crowd {
       if (b.reaches) pressing++;
     }
     this.pressing = pressing;
-    this.clear();
     if (this.holding.length > 0) this.holding = this.holding.filter((b) => b.act?.is === 'holds' && !this.gone.has(b));
+    this.clear();
   }
 
   /** One frame of the hours before it begins: nobody is there yet, but homes that the person goes into are known from then on. */
@@ -542,6 +543,7 @@ export class Crowd {
   /** Everybody who is not where the counts would have them, for the save. */
   kept(): Stray[] {
     const moved = this.bodies.filter((b) => {
+      if (this.gone.has(b)) return false;
       if (b.state !== 'still' || b.taken > 0) return true;
       const own = this.found.get(b.origin.from)?.list[b.origin.nth];
       return !own || whereOf(own.at) !== whereOf(b.at) || Math.hypot(own.at.x - b.at.x, own.at.z - b.at.z) > 0.3;
@@ -822,6 +824,11 @@ export class Crowd {
     const near = Math.hypot(b.at.x - this.person.at.x, b.at.z - this.person.at.z) < NEAR_BY;
     b.thinks = time + (near ? THINKS : THINKS_FAR) * (0.8 + 0.4 * luck.next());
     if (near && this.sees(b)) {
+      if (b.state === 'beating' && this.isShutBetween(whereOf(b.at), b.at, this.person.at)) {
+        // Through the glass of the door that it beats on: it goes on with that.
+        b.sure = time;
+        return;
+      }
       if (b.state !== 'hunting') {
         if (time - b.sure > MIND.beats || b.state !== 'beating') this.tell('noticed', b);
         this.send(b, this.personGoal, 'hunting');
@@ -987,7 +994,7 @@ export class Crowd {
     const cover = same ? this.coverOf(where) : null;
     const reached = b.reaches;
     b.reaches = false;
-    if (hunts && same && far <= LURCH.from && cover && isSeen(cover, b.at, goal.spot, false)) {
+    if (hunts && same && far <= LURCH.from && cover && isSeen(cover, b.at, goal.spot, false) && !this.isShutBetween(where, b.at, goal.spot)) {
       // At arm's length: they reach, and then they lurch.
       if (this.luck.next() < 0.08) this.tell('reach', b);
       this.turn(b, dx, dz, 1);
@@ -1140,7 +1147,7 @@ export class Crowd {
     [b.was, b.went, b.comes, b.moves] = [shown, time, time + MOVES, time + MOVES];
     if (time >= b.thinks) this.think(b);
     const { at } = this.person;
-    const before = Math.hypot(at.x - b.at.x, at.z - b.at.z) < PRESS.reach && at.inside?.stair?.core === c.core.id;
+    const before = Math.hypot(at.x - b.at.x, at.z - b.at.z) < PRESS.reach && this.isBesideOnStair(b);
     const behind = this.bodies.some((o) => o !== b && o.climb?.core === c.core && o.climb.to === c.to && o.climb.gone > c.gone && o.climb.gone - c.gone < ON_STAIR);
     const reached = b.reaches;
     b.reaches = before;
@@ -1199,10 +1206,30 @@ export class Crowd {
   isAtHand(b: Body, within: number): boolean {
     const { at } = this.person;
     if (Math.hypot(at.x - b.at.x, at.z - b.at.z) > within) return false;
-    if (b.climb) return at.inside?.stair?.core === b.climb.core.id && at.inside.building === b.at.inside?.building;
+    if (b.climb) return this.isBesideOnStair(b);
     if (whereOf(at) !== whereOf(b.at) || at.level !== b.at.level) return false;
     const cover = this.coverOf(whereOf(at));
-    return cover !== null && isSeen(cover, b.at, at, false);
+    return cover !== null && isSeen(cover, b.at, at, false) && !this.isShutBetween(whereOf(at), b.at, at);
+  }
+  /** Whether the person is on the same stair as one that climbs, and not on the flight over or under it. */
+  private isBesideOnStair(b: Body): boolean {
+    const { at } = this.person;
+    if (!b.climb || at.inside?.stair?.core !== b.climb.core.id || at.inside.building !== b.at.inside?.building) return false;
+    const { ways } = this.world;
+    return Math.abs(heightIn(ways, at) - heightIn(ways, b.at)) < LURCH.over;
+  }
+  /** Whether a door that is shut stands between two spots of a floor: hands do not go through glass either, though eyes do. */
+  private isShutBetween(where: Where, a: { x: number; z: number }, b: { x: number; z: number }): boolean {
+    const own = where === OUT ? null : this.floors.get(where);
+    if (!own?.shut) return false;
+    for (const d of own.held.doors) {
+      const [from, to] = [(a.x - d.x) * d.nx + (a.z - d.z) * d.nz, (b.x - d.x) * d.nx + (b.z - d.z) * d.nz];
+      if (from * to >= 0) continue;
+      const t = from / (from - to);
+      const [x, z] = [a.x + (b.x - a.x) * t - d.x, a.z + (b.z - a.z) * t - d.z];
+      if (Math.abs(z * d.nx - x * d.nz) <= d.width / 2 + 0.1 && !this.world.doors.isOpen(d)) return true;
+    }
+    return false;
   }
 
   /** One of them goes on with what a fight does with it. */
@@ -1221,7 +1248,7 @@ export class Crowd {
     // Close, with both hands on them.
     const [dx, dz] = [b.at.x - at.x, b.at.z - at.z];
     const far = Math.hypot(dx, dz) || 1;
-    if (!b.climb && far > HOLDS_FROM) this.shove(b, -dx / far, -dz / far, far - HOLDS_FROM, 0.12);
+    if (!b.climb && far > HOLD.near) this.shove(b, -dx / far, -dz / far, far - HOLD.near, 0.12);
     this.does(b, 'holds', Infinity);
     this.holding.push(b);
     this.tell('grabbed', b);

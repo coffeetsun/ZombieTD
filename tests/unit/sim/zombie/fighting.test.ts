@@ -59,7 +59,7 @@ describe('a lurch', () => {
     expect(waits(-1)).toBeLessThan(waits(1) * 0.75);
   });
 
-  test('a door between them stops it, and nobody is grabbed through a wall', () => {
+  test('nobody is grabbed through a wall', () => {
     const scene = yard([strayAt(0, at(0, 0.9), 0, 1)], at(0, -0.9));
     scene.play(6);
     expect(scene.crowd.holding).toEqual([]);
@@ -134,6 +134,30 @@ describe('one that is struck', () => {
     scene.stand(at(100, 60));
     scene.stand(at(0, 60));
     expect(scene.crowd.bodies).toEqual([]);
+  });
+
+  test('in the last moment of its lurch, it grabs nobody any more, and a save of that moment has it only once', () => {
+    const { scene, own } = facing();
+    const b = one(own);
+    until(scene, 12, () => b.act?.is === 'winds');
+    // The very frame in which it would have them in its hands is the next one.
+    if (b.act) b.act.until = scene.crowd.time;
+    expect(scene.crowd.strike(b, hit(b.tough + 1), scene.person.at)).toBe('dies');
+    expect(scene.crowd.kept()).toEqual([]);
+    scene.play(1 / 60);
+    expect([scene.crowd.holding.length, scene.crowd.bodies.length]).toEqual([0, 0]);
+  });
+
+  test('nobody comes back out of a save who lies there', () => {
+    const { scene, own } = facing();
+    const b = one(own);
+    const [stray] = scene.crowd.kept();
+    scene.crowd.strike(b, hit(b.tough + 1), scene.person.at);
+    scene.play(0.1);
+    if (!stray) throw new Error('nobody was there');
+    const again = sceneIn(PLACE, at(0, 60), { empty: true, kept: { strays: [stray], dead: scene.crowd.dead.kept() } });
+    again.play(1);
+    expect(again.crowd.bodies).toEqual([]);
   });
 });
 

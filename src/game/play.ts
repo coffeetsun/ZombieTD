@@ -226,10 +226,13 @@ export async function openWorld(
   let person: PersonView = createPerson(stage.scene, look, holds);
   let level = quality;
   let turned = new TurnedView(stage.scene, level, seed);
+  /** How bright they were drawn last: whoever is drawn anew is not bright for one frame in the dark. */
+  let lit: Parameters<PersonView['setLight']> | null = null;
   const redraw = (next: Look): void => {
     person.dispose();
     holds = inHand();
     person = createPerson(stage.scene, next, holds);
+    if (lit) person.setLight(...lit);
   };
   const lying = new Lying(stage.scene);
   const mark = createPathMark(stage.scene);
@@ -360,9 +363,16 @@ export async function openWorld(
     const { held } = things.moves.carry;
     return held && canHold(living.body, weaponOf(held.id)) ? held : null;
   };
+  let gripless = false;
+  /** Whoever cannot hold any more what they have in their hand is told so, once. */
+  const feelsGrip = (): void => {
+    const now = things.moves.carry.held !== null && gripped() === null;
+    if (now && !gripless) onNews({ say: 'cannot-hold' });
+    gripless = now;
+  };
   /** At one of them. Whoever has something in a hand that does not hold it any more is told so: they fight without it. */
   const goFor = (target: Body | null, run = false): void => {
-    if (target && things.moves.carry.held && !gripped()) onNews({ say: 'cannot-hold' });
+    if (target && gripless) onNews({ say: 'cannot-hold' });
     fighting.send(target, run);
   };
   const fighting: Fighting = createFighting({
@@ -496,6 +506,7 @@ export async function openWorld(
   const passes = (dt: number): void => {
     outbreak.step(Math.min(dt, LONGEST), time.clock(), someone(), walk.heading(), walk.busy());
     fighting.step(Math.min(dt, LONGEST), steering);
+    feelsGrip();
     living.pass(Math.min(dt, 0.5));
   };
   const frame = (real: number, wanted: { dx: number; dz: number }, settle = false, sure = settle): void => {
@@ -527,7 +538,8 @@ export async function openWorld(
     const gloom = walk.at().inside ? dark : (1 - glow) * night;
     const [open, room] = [personLight(sky), indoorLight(personLight(sky), night)];
     const [outside, within] = [dimmed(open, (1 - glow) * night, false), dimmed(room, dark, false)];
-    person.setLight(dimmed(walk.at().inside ? room : open, gloom, isLit), walk.at().inside ? 0 : night);
+    lit = [dimmed(walk.at().inside ? room : open, gloom, isLit), walk.at().inside ? 0 : night];
+    person.setLight(...lit);
     const hand = standing();
     const lamp = torch && LAMPS[torch.id];
     const beam = isLit && lamp && gloom > 0.05 ? { x: hand.x, y: hand.y + 1.15, z: hand.z, wx: walk.heading().x, wz: walk.heading().z, reach: lamp.reach, bright: lamp.bright * Math.min(0.85, gloom), ahead: lamp.ahead } : null;
@@ -749,7 +761,9 @@ export async function openWorld(
     },
     ride(floor) {
       const [core, at] = [liftHere(), walk.at()];
-      if (riding || !living.power() || !core || !at.inside || floor === at.inside.floor || floor < core.from || floor > core.to) return;
+      if (riding || !living.power() || !core || !at.inside || floor === at.inside.floor || floor < core.from || floor > core.to || outbreak.crowd?.holding.length) return;
+      // Whomever they fought stays behind.
+      fighting.send(null);
       walk.put(at);
       riding = { ...createRide(at.inside.floor, floor), core: core.id };
     },

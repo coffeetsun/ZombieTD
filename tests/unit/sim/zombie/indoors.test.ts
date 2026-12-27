@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { HOLDS } from '../../../../src/content/holds.ts';
 import { CLIMBS } from '../../../../src/content/zombies.ts';
 import type { FloorPlan } from '../../../../src/sim/building/plan.ts';
+import { climb } from '../../../../src/sim/building/route.ts';
 import { DoorStates, type HungDoor } from '../../../../src/sim/building/shutting.ts';
 import type { Spot } from '../../../../src/sim/city/levels.ts';
 import type { Placed } from '../../../../src/sim/building/furnish.ts';
@@ -192,3 +193,59 @@ test('behind a bed hides who crouches, and behind a wardrobe everybody', () => {
   expect([seen('wardrobe', false), seen('wardrobe', true)]).toEqual([false, false]);
   expect([seen('rug', false), seen('rug', true)]).toEqual([true, true]);
 });
+
+test.each(['front', 'inner-glass', 'shop'] as const)('through a door that is shut, %s, nobody is grabbed or struck; whoever sees them through it beats on it, and once it is open they are grabbed', (kind) => {
+  const states = new DoorStates();
+  const { scene, front, room } = home(1, ({ plan: p, front: f }) => [before(f, p, 0.45)], states);
+  const door = scene.insides.floors().find((f) => f.floor === 1)?.doors.find((d) => d.name === front.name) as HungDoor;
+  door.kind = kind;
+  // Whoever is behind it has shut it, and stands as near as one can.
+  states.set(door, true);
+  states.set(door, false);
+  const way = Math.sign((room.x - front.x) * front.nx + (room.z - front.z) * front.nz);
+  const near = { ...room, x: front.x + front.nx * way * 0.45, z: front.z + front.nz * way * 0.45 };
+  scene.stand(near);
+  const [b] = scene.crowd.bodies;
+  if (!b) throw new Error('nobody there');
+  let blows = 0;
+  scene.play(6, (n) => {
+    // It knows that somebody is there.
+    if (n % 60 === 0) scene.crowd.noise('run', near, true);
+    blows += scene.crowd.happened.filter((h) => h.what === 'beat').length;
+    expect(scene.crowd.holding).toEqual([]);
+    expect(scene.crowd.isAtHand(b, 2)).toBe(false);
+  });
+  // Through wood it only knows that there was something.
+  if (kind !== 'front') expect(blows).toBeGreaterThan(2);
+  states.set(door, true);
+  let held = 0;
+  scene.play(8, () => (held = Math.max(held, scene.crowd.holding.length)));
+  expect(held).toBe(1);
+}, 30_000);
+
+test('on a stair nobody is grabbed by one on the flight below, and by one beside them they are', () => {
+  const { scene } = home(1, () => []);
+  const house = scene.insides.house(0);
+  const core = house?.frame.cores.find((c) => c.from <= 0 && c.to >= 3);
+  if (!house || !core) throw new Error('no stair');
+  const along = (from: number, share: number) => {
+    const way = climb(house, core, from, from + 1);
+    const at = way[Math.round((way.length - 1) * share)] as Spot;
+    return { way, at };
+  };
+  const heldBy = (from: number): number => {
+    const me = along(2, 0.5).at;
+    const { way, at } = along(from, 0.5);
+    const own = sceneIn(PLACE, me, { empty: true, strays: [strayAt(0, inside(at.x, at.z, from))] });
+    own.stand(me);
+    const b = own.crowd.bodies[0];
+    if (!b) throw new Error('nobody there');
+    const long = way.slice(1).reduce((sum, q, i) => sum + Math.hypot(q.x - (way[i] as Spot).x, q.z - (way[i] as Spot).z), 0);
+    Object.assign(b, { at, climb: { core, way, gone: long / 2, long, to: from + 1 }, state: 'hunting', goal: 0, act: null });
+    let held = 0;
+    own.play(4, () => (held = Math.max(held, own.crowd.holding.length)));
+    return held;
+  };
+  expect(heldBy(1)).toBe(0);
+  expect(heldBy(2)).toBe(1);
+}, 30_000);

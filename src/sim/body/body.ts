@@ -65,7 +65,7 @@ export const isWorse = (a: Stage, than: Stage): boolean => STAGES.indexOf(a) > S
 export const isIll = ({ ill }: Pick<Body, 'ill'>, minute: number, kind: Ill['kind'] = 'stomach'): boolean => ill.some((i) => i.kind === kind && minute >= i.from && minute < i.until);
 
 /** What a fever does that is only so far on. */
-const ofFever = (on: number): Effect => ({ pace: 1 - (1 - FEVER.pace) * on, runs: on < 0.4, breath: 1 + (FEVER.breath - 1) * on, hands: 1 + (FEVER.hands - 1) * on, blows: 1 - (1 - FEVER.blows) * on });
+const ofFever = (on: number): Effect => ({ pace: 1 - (1 - FEVER.pace) * on, runs: on < FEVER.noRun, breath: 1 + (FEVER.breath - 1) * on, hands: 1 + (FEVER.hands - 1) * on, blows: 1 - (1 - FEVER.blows) * on });
 
 /** All that slows somebody down just now, taken together. */
 export function effectsOf(body: Body, minute: number): Effect {

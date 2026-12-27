@@ -225,12 +225,12 @@ Every number is on `docs/look/fight.html` with its table; `node scripts/fights.t
 |---|---|---|---|
 | bare hands | won 35%, away 65%; one in three has a wound | away 99%, nearly all with wounds | away 65%, dead 35% |
 | something grabbed (a pan) | won 91%, a wound in 21%; the pan breaks in 62% | away, 92% with wounds | away 74%, dead 26% |
-| something proper (a bat) | won 100% in 7 s, 98% with a bruise at most | won 82%, a wound in 52% | won 17%, away 75%, dead 8% |
-| a kitchen knife | won 99%, a wound in 23% | won 61%, a wound in 75% | won 14%, away 79%, dead 7% |
+| something proper (a bat) | won 100% in 7 s, 98% with a bruise at most | won 82%, a wound in 52% | won 18%, away 74%, dead 8% |
+| a kitchen knife | won 99%, a wound in 23% | won 61%, a wound in 76% | won 16%, away 77%, dead 7% |
 
 Bare hands with nobody running: 66 of 100 win against one, half of them in more than a minute, and 34 die; against two nobody lives.
 
-**Wounds**: a bite is gone after 6 days, a deep wound in the leg after 9 bound and after 5 sewn. A deep wound that nobody binds bleeds for most of a day and leaves 8% of all health. A bite brings a fever in 30 to 75 of 100 by how deep it is, in a fifth of that when it is cleaned within the hour, and never with antibiotics on the first day. A fever lasts three to five days: two thirds of the pace, a third of the blows.
+**Wounds**: a bite is gone after 6 days, a deep wound in the leg after 9 bound and after 5 sewn. A deep wound that nobody binds bleeds for most of a day and leaves 8% of all health. A bite brings a fever in 30 to 75 of 100 by how deep it is, in a fifth of that when it is cleaned within the hour, and with antibiotics within a day none comes, or one that has begun is over in six hours. A fever lasts three to five days: two thirds of the pace, a third of the blows.
 
 **What there is**: of 258 homes in eleven landmarks 60% have something to hit with (a kitchen knife in 19%, a bat in 1%) and 89% something to bind with, of which a roll of bandage is in 2%; 32% something that cleans, 14% stitches, none antibiotics. These are in 87% of hospitals and 42% of pharmacies. Nothing of this was changed: saves have it.
 
@@ -774,6 +774,9 @@ None of this can be tried in Safari from the cloud. **Start a new game for it** 
 ## To know
 
 - **What looks weakest in part 2, step 4, in order.** A blow is three drawings, and one does not see the arm of the turned that is hit; nothing splashes. Things that want both hands are often drawn in one. The person has one face in all of it. A wound is not seen on the person, only on the small figure, and neither is a bandage. The dead lie flat as they were drawn, all in two postures, also half on a kerb or with an arm through a wall. A bag in the hand is not drawn during a blow that is seen from in front. A fight has no sound (step 6), so being struck from behind is seen only by the edge of the screen and a line.
+- **A street that was cleared fills again.** Those put down never come back, but the counts beyond move on as if they still stood there, because the rule of the outbreak takes no notice of the player: of the six fullest stretches in Shibuya, cleared four hours in, half are in the counts of streets around a day later. Buildings hardly change. Whoever wants a street to stay empty needs a rule for it.
+- **Nothing gives a cut, a deep wound or a sprain yet**, only bites, scratches and bruises. So stitches and splints work and are of no use before glass, falls or cars hurt somebody.
+- A shut door of glass is one to them now: they see through it, beat on it, and neither side reaches through. Before this step they stood behind it and looked.
 - Fighting is learned so slowly that a week of it shows: after two hundred blows somebody puts one down in a third less time. Nothing says how practised one is.
 - Whoever is held while time is hurried is back at 1× at once. A fight itself cannot be hurried.
 - **What looks weakest in part 2, step 2, in order.** Somebody who sits is the drawing of one who crouches, half sunk into the sofa, and one who sleeps has their eyes open: there are no drawings for either. A lamp that the player switched lights the room and draws the turned, but its window is not lit when one looks at the house from the street: the city's panes follow their own rule. Light goes through walls a little: a torch lights the next room to a third. Rooms by day without power are as light as with it wherever they have a window. A stove in a kitchen always has a pan and a pot of its own, and a gas stove never runs out; only the small stove needs a pot and gas. Rice, pasta and flour all become one of two things that were there already (a box of rice, a box of leftovers). What is eaten or drunk does not show in the hands. Taps in parks are not used; ponds, rivers and fountains are.

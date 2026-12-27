@@ -292,6 +292,7 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
     if (rate !== 1) rate = 1;
   };
   const begin = (what: Doing['what'], seconds: number, done: () => void): void => {
+    if (heldBy() > 0) return;
     doing = { what, seconds: seconds * effectsOf(body, minute()).hands, share: 0, done };
   };
   const refuse = (why: Extract<News, { say: 'refused' }>['why']): void => on.news({ say: 'refused', why });
@@ -381,11 +382,12 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
     return own !== null && tapAt(utilities, minute()) !== 'dry' && own.live.things.some((p) => p.room === own.room && isTap(useOf(p.piece)));
   };
   const hasWater = (ml: number): boolean => ml === 0 || tapHere() || vessels().reduce((sum, v) => sum + v.ml * v.stack.n, 0) >= ml;
-  const takeWater = (ml: number): void => {
+  /** Out of a tap, or of what they carry: the bad first, or none of it where only clean water will do. */
+  const takeWater = (ml: number, isClean = false): void => {
     if (tapHere()) return;
     let wants = ml;
     while (wants > 0) {
-      const v = vessels().filter((o) => o.ml > 0).sort((a, b) => Number(b.stack.w ?? 0) - Number(a.stack.w ?? 0))[0];
+      const v = vessels().filter((o) => o.ml > 0 && !(isClean && o.stack.w === 1)).sort((a, b) => Number(b.stack.w ?? 0) - Number(a.stack.w ?? 0))[0];
       if (!v) break;
       const takes = Math.min(wants, v.ml);
       moves().turn(v.ref, 1, [filled({ ...bare(v.stack), n: 1 }, v.ml - takes, v.stack.w === 1)]);
@@ -488,17 +490,17 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
       if (!first) return refuse('no-remedy');
       begin(does, TREATS[does] * (1 - TREATS.skilled * skills.treat), () => {
         // The wound may be another one by now, and the thing somewhere else.
-        const at = body.wounds.findIndex((o) => o.at === w.at && o.place === w.place);
+        const at = body.wounds.findIndex((o) => o.at === w.at && o.place === w.place && o.luck[0] === w.luck[0] && o.luck[1] === w.luck[1]);
         const now = at < 0 ? null : remedyOf(does, body.wounds[at] as Wound);
         if (!now) return;
         if (now.ref && now.stack) moves().turn(now.ref, 1, usedOnce(now.stack, now.uses));
-        if (does === 'clean' && (!now.stack || now.stack.id === 'soap')) takeWater(WATER_CLEANS.ml);
+        if (does === 'clean' && (!now.stack || now.stack.id === 'soap')) takeWater(WATER_CLEANS.ml, true);
         const when = minute();
         if (does === 'clean') body = clean(body, at, now.good, when);
         else if (does === 'bind') body = bind(body, at, isBandage(now.good) ? 'bandage' : 'rag', when);
         else if (does === 'splint') body = splint(body, at, when);
         else {
-          const steady = (now.good + SEWN.skill * skills.treat) * (painOf(body, when) > 0.5 ? SEWN.inPain : 1);
+          const steady = (now.good + SEWN.skill * skills.treat) * (painOf(body, when) > SEWN.pain ? SEWN.inPain : 1);
           const good = createRng(seed).fork('sews', Math.round(when), at).next() < steady;
           body = sew(body, at, good, when);
           if (!good) on.news({ say: 'sewn-badly' });
@@ -636,7 +638,7 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
     using: () => using,
     use(found) {
       const use = found.use?.use;
-      if (!use) return;
+      if (!use || heldBy() > 0) return;
       stop();
       if (use.does === 'sit') posture = { how: 'sit', found, soft: use.soft };
       else if (use.does === 'sleep') posture = { how: 'lie', found, soft: use.soft };
@@ -646,11 +648,13 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
       } else using = { kind: 'cook', found, works: cookerWorks(use), boils: use.boils };
     },
     usePond() {
+      if (heldBy() > 0) return;
       stop();
       using = { kind: 'water', found: null, source: POND };
     },
     stop,
     lieDown() {
+      if (heldBy() > 0) return;
       stop();
       posture = { how: 'lie', found: null, soft: within((id) => id === 'sleeping-bag') ? SLEEP.bag : SLEEP.floor };
     },

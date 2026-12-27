@@ -82,9 +82,10 @@ export const WEAPONS_BY_ID: Readonly<Partial<Record<ThingId, Weapon>>> = {
   'frying-pan': w('grabbed', 'blunt', 'pan', 0.98, 1.1, 14, 0.62, 0.1, 0.03, 7, loud),
   'cooking-pot': w('grabbed', 'blunt', 'pan', 0.9, 1.25, 12, 0.6, 0.1, 0.034, 7, loud),
   kettle: w('grabbed', 'blunt', 'pan', 0.9, 1.15, 10, 0.5, 0.06, 0.028, 6, loud),
-  'wine-bottle': w('grabbed', 'blunt', 'bottle', 0.94, 1, 15, 0.56, 0.08, 0.024, 3, loud),
-  'beer-bottle': w('grabbed', 'blunt', 'bottle', 0.92, 0.95, 13, 0.5, 0.06, 0.022, 2, loud),
-  'spirits-bottle': w('grabbed', 'blunt', 'bottle', 0.94, 1, 15, 0.56, 0.08, 0.024, 3, loud),
+  // Bottles go to pieces with the first blow that lands: what the others keep of their wear is, with these, how full they are.
+  'wine-bottle': w('grabbed', 'blunt', 'bottle', 0.94, 1, 15, 0.56, 0.08, 0.024, 1, loud),
+  'beer-bottle': w('grabbed', 'blunt', 'bottle', 0.92, 0.95, 13, 0.5, 0.06, 0.022, 1, loud),
+  'spirits-bottle': w('grabbed', 'blunt', 'bottle', 0.94, 1, 15, 0.56, 0.08, 0.024, 1, loud),
   umbrella: w('grabbed', 'long', 'pole', 1.15, 1, 8, 0.46, 0.05, 0.022, 6, { loud: 'scuffle' }),
   'table-leg': w('grabbed', 'blunt', 'club', 1.1, 1.1, 15, 0.64, 0.12, 0.028, 6),
   plank: w('grabbed', 'blunt', 'club', 1.3, 1.9, 17, 0.8, 0.3, 0.062, 7, both),
@@ -148,8 +149,9 @@ export const GOES = {
   /** From so near they go right up to it, in metres, and stand at this share of what their weapon reaches. */
   close: 4,
   stands: 0.84,
-  /** Seconds between two looks at where it is by now. */
+  /** Seconds between two looks at where it is by now, and after so many without a way there they give up. */
   again: 0.3,
+  tries: 4,
 } as const;
 
 /** What practice does, at all of it: 1. */
