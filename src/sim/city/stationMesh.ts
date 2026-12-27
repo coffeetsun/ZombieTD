@@ -4,6 +4,7 @@ import type { Steps } from '../../core/steps.ts';
 import { area, distanceToRing } from '../../core/poly.ts';
 import { hash32 } from '../../core/rng.ts';
 import type { PlaceFile } from '../place/shape.ts';
+import { isRailway } from '../place/sort.ts';
 import { aroundOf } from './around.ts';
 import { type Boarding, boardingOf, type OpenStair, type Planks } from './boarding.ts';
 import type { SignSpot } from './buildings.ts';
@@ -424,8 +425,8 @@ const [BUILDING, POINT] = [60, 160];
 export function nameOf(place: PlaceFile, p: Platform): string | null {
   const off = (x: number, z: number): number => Math.min(...p.cuts.filter((_, i) => i % 6 === 0).map((c) => Math.hypot(c.x - x, c.z - z)));
   let [best, least]: [string | null, number] = [null, Infinity];
-  for (const b of place.buildings) {
-    if (b.kind !== 'station' || !b.name || b.sort === 'bus' || b.sort === 'ferry') continue;
+  for (const [i, b] of place.buildings.entries()) {
+    if (!b.name || !isRailway(place, i)) continue;
     const far = Math.min(...p.cuts.filter((_, i) => i % 6 === 0).map((c) => distanceToRing(b.rings[0] ?? [], c.x, c.z)));
     if (far < BUILDING && far < least) [best, least] = [b.name, far];
   }

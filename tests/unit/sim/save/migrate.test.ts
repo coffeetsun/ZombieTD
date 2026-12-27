@@ -185,7 +185,7 @@ test('version 11 goes on with the same body, whole and unpractised, with nothing
     living: { ...old.living, skills: { hands: 0, blunt: 0, blade: 0, long: 0, treat: 0 }, body: { ...old.living.body, ill: [{ kind: 'stomach', from: 3600, until: 5100 }], wounds: [], pills: { pain: 0, fever: 0, medicine: null } } },
   });
   expect(old).toEqual(v11());
-  expect(r.value.place).toEqual(placeOf('lalibela'));
+  expect(r.value.place).toEqual(placeOf('lalibela', 1, 3));
   // One of the turned who was somewhere else was not hurt either.
   const stray = ['somebody', 0, 0, 's0,0', 3, null, [1, 2, 0], 0.5, 0, null, null];
   const again = parseSave({ ...old, outbreak: { ...old.outbreak, strays: [stray] } });

@@ -119,3 +119,10 @@ export function sortOf(place: Pick<PlaceFile, 'buildings' | 'points'>, building:
     }
   }
 }
+
+/** Whether a building is a station of trains: not of buses or ships. No luck is asked for that. */
+export function isRailway(place: Pick<PlaceFile, 'buildings' | 'points'>, building: number): boolean {
+  if (place.buildings[building]?.kind !== 'station') return false;
+  const sort = sortOf(place, building, 0);
+  return sort !== 'bus' && sort !== 'ferry';
+}

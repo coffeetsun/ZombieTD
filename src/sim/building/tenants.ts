@@ -74,6 +74,9 @@ export function tenantsOf(place: PlaceFile, building: number, seed: number, door
       const own = list.splice(0, s.floor === 1 && s.area > MALL_FROM ? Math.floor(s.area / EACH_IN_MALL) : 1 + Math.floor(s.area / 200));
       if (own.length > 0) out.floors.set(s.floor, own);
     }
+    // And at last in the passages below it.
+    const below = storeys.find((s) => s.floor === -1 && s.area > MALL_FROM);
+    if (below && list.length > 0) out.floors.set(-1, list.splice(0, Math.floor(below.area / EACH_IN_MALL)));
     out.left.push(...[...list, ...order.filter((t) => t.trade === 'office')].map((t) => t.point as number));
     return out;
   }

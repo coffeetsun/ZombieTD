@@ -4,7 +4,7 @@ import { isTrade } from '../../../content/units.ts';
 import { type Seg, type Shape, segsOf, sizeOf } from '../../../core/planar.ts';
 import type { Rng } from '../../../core/rng.ts';
 import type { Steps } from '../../../core/steps.ts';
-import { at, type Core, corners, INNER, longOf } from '../cores.ts';
+import { at, type Core, corners, INNER, isWell, longOf } from '../cores.ts';
 import { Corridors } from '../corridors.ts';
 import { coreLines, coresOn, coreUse, cutFloor, movingOn, type Use } from '../cut.ts';
 import { aroundMoving, BESIDE as BESIDE_MOVING, PAST } from '../escalators.ts';
@@ -102,7 +102,9 @@ interface Unit {
 function* floorOf(frame: Frame, storey: Storey, whole: Rng): Steps<FloorPlan> {
   const { floor } = storey;
   const rng = whole.fork('floor', floor);
-  const cores = coresOn(frame, floor);
+  // Stairs up to a platform stand in the open as well, with their foot on this floor.
+  const cores = coresOn(frame, floor).filter((c) => !isWell(c));
+  const moving = [...movingOn(frame, floor), ...coresOn(frame, floor).filter(isWell)];
   const panes = panesFor({ ...frame, storeys: [storey] }, storey);
   const lines: Seg[] = [];
   const parts: Part[] = [];
@@ -115,7 +117,7 @@ function* floorOf(frame: Frame, storey: Storey, whole: Rng): Steps<FloorPlan> {
     const g = groundOf(shape);
     const luck = rng.fork('shape', n);
     const plan = LAY_OUTS.find((l) => g.size >= l.from) as (typeof LAY_OUTS)[number];
-    const laid = yield* concourses(frame, g, shape, cores.filter((c) => g.has(...at(c, c.land / 2, 0))), plan, floor === 0, movingOn(frame, floor).filter((c) => g.has(...at(c, longOf(c) / 2, 0))));
+    const laid = yield* concourses(frame, g, shape, cores.filter((c) => g.has(...at(c, c.land / 2, 0))), plan, floor === 0, moving.filter((c) => g.has(...at(c, longOf(c) / 2, 0))));
     ways.push({ ground: g, at: laid.at });
     lines.push(...laid.lines);
     const { turn } = laid;
@@ -376,7 +378,7 @@ function* eatIn(blocks: readonly Block[], blockOf: (s: Shape) => Block, panes: r
   const rects: Rect[] = [{ room: 'court', use: 'food-court', box: [-60, -60, 500, 500], entry: true }, ...Array.from({ length: count }, (_, i): Rect => ({ room: `stall ${i}`, use: 'stall', box: [i === 0 ? -60 : i * each, from, i === count - 1 ? 500 : (i + 1) * each, 500] }))];
   // A corner that is too small for a stall belongs to the tables.
   const m = plot.measure(rects);
-  const good = rects.filter((r) => r.entry || (m.size[m.rooms.findIndex((o) => o.room === r.room)] ?? 0) > 8);
+  const good = rects.filter((r) => r.entry || (m.size[m.rooms.findIndex((o) => o.room === r.room)] ?? 0) > 9.5);
   return {
     blocks: [...blocks.filter((b) => b !== of), ...rest],
     part: {

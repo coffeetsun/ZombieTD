@@ -9,6 +9,7 @@ import { doorsOfTrain, type Train, type TrainDoor, trainsAt, trainsBelow } from 
 import { storyOf } from '../sim/outbreak/story.ts';
 import type { Spread } from '../sim/outbreak/spread.ts';
 import type { PlaceFile } from '../sim/place/shape.ts';
+import { isRailway } from '../sim/place/sort.ts';
 import type { Insides } from './insides.ts';
 
 /** One train as it is drawn and gone into. */
@@ -46,7 +47,7 @@ const STEP = 0.75;
 export function createTrains({ place, insides, spread, isOpen }: { place: PlaceFile; insides: Insides; spread(): Spread | null; isOpen(door: Pick<HungDoor, 'name' | 'found'>): boolean }): Trains {
   const boarding = boardingOf(place);
   const open: readonly Standing[] = trainsAt(place, boarding).map((train) => ({ train, doors: doorsOfTrain(train) }));
-  const stations = place.buildings.flatMap((b, i) => (b.kind === 'station' ? [{ i, ...centroid(b.rings[0] ?? []) }] : []));
+  const stations = place.buildings.flatMap((b, i) => (isRailway(place, i) ? [{ i, ...centroid(b.rings[0] ?? []) }] : []));
   /** The building that a train in the open belongs to: what happened there happened to it. */
   const stationOf = open.map(({ train }) => {
     const p = boarding.platforms[train.platform ?? -1];

@@ -4,6 +4,7 @@ import { aroundOf } from '../city/around.ts';
 import { FLOOR } from '../city/mesh.ts';
 import { EDGE, PLATFORM_UP, platformsIn } from '../city/platforms.ts';
 import type { Building, PlaceFile, Street } from '../place/shape.ts';
+import { isRailway, sortOf } from '../place/sort.ts';
 import { type Core, MOVING, STRAIGHT } from './cores.ts';
 import { joined } from './outline.ts';
 import type { Storey } from './storeys.ts';
@@ -61,10 +62,10 @@ export function metroOf(place: PlaceFile, building: number): Metro | null {
 /** Whether the trains of a station run below it: it is no station of buses or ships, and has no platform in the open. */
 export function isBelow(place: PlaceFile, building: number): boolean {
   const b = place.buildings[building] as Building;
-  if (b.kind !== 'station' || b.sort === 'bus' || b.sort === 'ferry') return false;
+  if (!isRailway(place, building)) return false;
   const { x, z } = centroid(b.rings[0] ?? []);
   if (platformsIn(place).some((p) => p.cuts.some((c) => Math.hypot(c.x - x, c.z - z) < OPEN))) return false;
-  return b.sort === 'metro' || tunnelNear(place, x, z) !== null || !place.streets.some((s) => s.cls === 'rail' && s.level !== 'tunnel' && s.use !== 'bare' && nearOn(s, x, z).off < OPEN);
+  return sortOf(place, building, 0) === 'metro' || tunnelNear(place, x, z) !== null || !place.streets.some((s) => s.cls === 'rail' && s.level !== 'tunnel' && s.use !== 'bare' && nearOn(s, x, z).off < OPEN);
 }
 
 interface Near {

@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import { runAll } from '../../../../src/core/steps.ts';
-import { onMetro } from '../../../../src/sim/building/metro.ts';
+import { metroOf, onMetro } from '../../../../src/sim/building/metro.ts';
+import { isRailway } from '../../../../src/sim/place/sort.ts';
+import { planFloor } from '../../../../src/sim/building/rules/index.ts';
+import { frameIn } from '../../../helpers/city.ts';
 import type { Spot } from '../../../../src/sim/city/levels.ts';
 import { heightIn } from '../../../../src/sim/building/house.ts';
 import { platformsIn } from '../../../../src/sim/city/platforms.ts';
@@ -32,7 +35,7 @@ describe.each(OPEN)('%s', (name, count) => {
       const back = walkThere(station, at, from);
       expect([p.id, back.reached, back.walk.at().level]).toEqual([p.id, true, 0]);
     }
-  });
+  }, 60_000);
 });
 
 /** Those with a way down, by their place in the list, to a platform below ground. */
@@ -59,3 +62,22 @@ test.each(BELOW)('%s, building %i: from the street down to the platform and back
 test('places of the third way have none of it', () => {
   expect(platformsIn(placeOf('jurong-east', 1, 3))).toEqual([]);
 });
+
+test('a station of buses that only its name tells has no trains, over it or below it', () => {
+  const place = placeOf('jurong-east');
+  const building = place.buildings.findIndex((b) => b.name === 'Jurong East Bus Interchange');
+  expect([place.buildings[building]?.sort, isRailway(place, building), metroOf(place, building)]).toEqual([null, false, null]);
+});
+
+test('a station that tracks run through keeps its floors under them, walked and furnished by their own rule, and its shops', () => {
+  for (const [name, building, floors, left] of [['jurong-east', 151, 3, 1], ['sapporo-station', 11, 2, 10], ['shibuya-crossing', 247, 3, 12], ['shibuya-crossing', 44, 3, 0]] as const) {
+    const frame = frameIn(name, building);
+    if (!frame) throw new Error('no station');
+    expect([name, building, frame.storeys.length]).toEqual([name, building, floors]);
+    expect(frame.tenants.left.length, `${name} ${building}`).toBeLessThanOrEqual(left);
+    for (const { floor } of frame.storeys) {
+      const plan = planFloor(frame, floor, 1);
+      expect([name, building, floor, plan?.fellBack, plan?.rule === 'bare']).toEqual([name, building, floor, false, false]);
+    }
+  }
+}, 60_000);

@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { contains } from '../../../../../src/core/poly.ts';
 import type { Sort } from '../../../../../src/content/sorts.ts';
 import type { Frame } from '../../../../../src/sim/building/frame.ts';
 import type { FloorPlan, Room } from '../../../../../src/sim/building/plan.ts';
@@ -34,7 +35,15 @@ function gatesAcross({ plan, placed }: Full, hall: string, glass = true, least =
     }).sort((a, b) => a - b);
     expect(off.length, `a way of ${d.width} m`).toBeGreaterThan(0);
     // No lane is wider than for one, and none too narrow.
-    for (let i = 1; i < off.length; i++) expect((off[i] as number) - (off[i - 1] as number)).toBeCloseTo(1.2, 1);
+    for (let i = 1; i < off.length; i++) {
+      const [from, to] = [off[i - 1] as number, off[i] as number];
+      // Where a stair stands in the way itself there is none before it, nor before its door.
+      const stair = Array.from({ length: 12 }, (_, k) => from + ((to - from) * (k + 0.5)) / 12).some((u) => [1.2, 1.7, -1.2, -1.7].some((v) => {
+        const [x, z] = [d.x - u * d.nz + v * d.nx, d.z + u * d.nx + v * d.nz];
+        return plan.rooms.some((r) => r.use === 'core' && contains([r.ring, ...r.holes], x, z));
+      }));
+      if (!stair) expect(to - from).toBeCloseTo(1.2, 1);
+    }
     // All the way across, with glass at both ends, but where a stair or a wall is as near.
     if (glass) expect((off.at(-1) as number) - (off[0] as number)).toBeGreaterThan(d.width - 2.5);
     if (glass) expect(placed.filter((p) => p.piece === 'fence-glass' && Math.hypot(p.x - d.x, p.z - d.z) < d.width / 2 + 2.6).length).toBeGreaterThan(1);

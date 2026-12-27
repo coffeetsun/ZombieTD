@@ -1,3 +1,4 @@
+import { isRailway } from './sort.ts';
 import { type Shape, layOut, segsOf, sizeOf, spotIn, straighten, widthOf } from '../../core/planar.ts';
 import { area, centroid, contains, distanceToRing } from '../../core/poly.ts';
 import { joined } from '../building/outline.ts';
@@ -24,8 +25,8 @@ const [TRAIN_HALF, CARRIES] = [2, 1.35];
 const [LOWEST, LEAST, SLIM] = [2.55, 70, 4.5];
 /** Metres between two cuts across the tracks when a station is opened for them. */
 const COARSE = 8;
-
-const isRailway = (b: Building): boolean => b.kind === 'station' && b.sort !== 'bus' && b.sort !== 'ferry';
+/** So many points of the map find room along a station's hall. */
+const SHOPS_ABOVE = 22;
 
 /** Areas for platforms at stations that have none. */
 export function platformAreas(place: PlaceFile): Ground[] {
@@ -46,8 +47,8 @@ export function platformAreas(place: PlaceFile): Ground[] {
     there.push(...made);
     for (const r of rings) out.push({ rings: [r.map(round)], cls: 'paved', use: 'platform' });
   };
-  for (const b of place.buildings) {
-    if (!isRailway(b)) continue;
+  for (const [i, b] of place.buildings.entries()) {
+    if (!isRailway(place, i)) continue;
     const ring = b.rings[0] ?? [];
     const { x, z } = centroid(ring);
     at(ring, x, z);
@@ -179,7 +180,9 @@ function opened(b: Building, needs: readonly Need[]): Building {
   }
   const last = floors.length - 1;
   floors[last] = round(height - floors.slice(0, last).reduce((s, f) => s + f, 0));
-  return { ...b, rings: joined(onGround.map((p) => p.rings))[0] ?? b.rings, parts: parts.map((p) => ({ ...p, rings: p.rings.map((r) => r.map(round)) })), height, floors };
+  // The shops that were on them are below ground, where a station with trains through it has them.
+  const basements = floors.length < b.floors.length && b.shops.length > SHOPS_ABOVE ? Math.max(1, b.basements) : b.basements;
+  return { ...b, basements, rings: joined(onGround.map((p) => p.rings))[0] ?? b.rings, parts: parts.map((p) => ({ ...p, rings: p.rings.map((r) => r.map(round)) })), height, floors };
 }
 
 /** What stands on the ground, with those of one height as one, and without what lies wholly in something higher. */
@@ -219,8 +222,8 @@ export function withStations(place: PlaceFile): PlaceFile {
   const all: PlaceFile = more.length > 0 ? { ...place, ground: [...place.ground, ...more] } : place;
   const [runs, platforms] = [runsOf(all), platformsIn(all)];
   if (runs.length === 0) return all;
-  const buildings = all.buildings.map((b) => {
-    if (!isRailway(b)) return b;
+  const buildings = all.buildings.map((b, i) => {
+    if (!isRailway(all, i)) return b;
     const needs = needsOver(b, runs, platforms);
     // Tracks alone may run under a station or over it as they always did: only one with a platform in it is opened.
     return platforms.some((p) => p.cuts.some((c) => contains(b.rings, ...acrossAt(c, p.side, (c.near + c.far) / 2)))) ? opened(b, needs) : b;

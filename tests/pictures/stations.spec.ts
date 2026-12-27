@@ -1,0 +1,23 @@
+import { expect, test } from '@playwright/test';
+
+const [JURONG, SAPPORO, DIGBETH, ESTATE, BOSTON] = ['place=jurong-east', 'place=sapporo-station', 'place=digbeth', 'place=toa-payoh', 'place=bowdoin-square'];
+
+/** Stations that can be boarded: platforms with their trains, over the street, near the ground and below it; a car from inside; and escalators. */
+for (const [name, address] of [
+  ['viaduct', `${JURONG}&deck=1&x=100&z=140&distance=30&pitch=36&yaw=50`],
+  ['ground', `${DIGBETH}&deck=1&x=-255&z=-105&distance=24&pitch=32`],
+  ['below', `${ESTATE}&building=2&floor=-2&x=-142&z=-3&distance=20&pitch=42&yaw=20`],
+  ['car', `${JURONG}&deck=1&x=115.9&z=155.6&distance=12&pitch=40&yaw=90`],
+  ['car-fled', `${SAPPORO}&deck=1&x=-9.7&z=27.6&distance=12&pitch=42&hour=22&after=5`],
+  ['cab', `${JURONG}&deck=1&x=129.9&z=180.9&distance=9&pitch=45&yaw=200`],
+  ['hall', `${BOSTON}&building=150&floor=-1&distance=22&pitch=45`],
+  ['escalators', `${JURONG}&building=36&floor=1&x=206.4&z=139.8&distance=16&pitch=42`],
+  // Some two weeks on there is no power: the steps stand, and it is dark.
+  ['escalators-dead', `${JURONG}&building=36&floor=1&x=206.4&z=139.8&distance=16&pitch=42&after=400&torch=1`],
+] as const) {
+  test(`stations: ${name}`, async ({ page }) => {
+    await page.goto(`/?shot=1&ui=0&${address}`);
+    await page.locator('body[data-ready="1"]').waitFor();
+    await expect(page).toHaveScreenshot(`stations-${name}.png`);
+  });
+}

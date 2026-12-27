@@ -126,18 +126,41 @@ function gatesBefore(plan: FloorPlan, room: Room, people: Household): Placed[] {
     const [nx, nz] = [d.nx * way, d.nz * way];
     const put = (piece: string, u: number, v: number, across: boolean): Placed => ({ piece, x: d.x + nx * v - nz * u, z: d.z + nz * v + nx * u, y: 0, turn: Math.atan2(nz, nx) + (across ? Math.PI / 2 : 0), finish: people.paint % pieceOf(piece).finishes.length, room: room.id });
     const lanes = Math.max(1, Math.round(d.width / LANE));
-    const v = BEHIND + (from ? 0 : 0.5) + gate.size[1] / 2;
     const half = (lanes * LANE) / 2;
-    // One gate more than there are lanes: the last ones stand at the glass.
-    const row = Array.from({ length: lanes + 1 }, (_, i) => put('gate-ticket', -half + i * LANE, v, false));
+    const own = groundOf([room.ring, ...room.holes]);
+    /** The floor before every other door of the hall. */
+    const zones = plan.doors.filter((o) => o !== d && (o.a === room.id || o.b === room.id)).map((o): Quad => {
+      const into = o.a === room.id ? -1 : 1;
+      return { x: o.x + o.nx * into * 0.5, z: o.z + o.nz * into * 0.5, c: o.nx * into, s: o.nz * into, hw: o.width / 2 + 0.05, hd: 0.5, y0: 0, y1: 2 };
+    });
     // One can go on along the hall behind each of them, or it is not put there.
     const beyond = (p: Placed): Quad => {
       const far = (p.piece === 'gate-ticket' ? gate.size[1] : fence.size[0]) / 2 + WALKS / 2;
       return { x: p.x + nx * far, z: p.z + nz * far, c: nx, s: nz, hw: 0.1, hd: WALKS / 2, y0: 0, y1: 2 };
     };
     const side = half + gate.size[0] / 2 + fence.size[1] / 2 + 0.01;
-    // Where a wall is that near, it does what the glass would.
-    return [...row, ...[-1, 1].map((s) => put('fence-glass', s * side, (from ? INNER / 2 : OUTER) + fence.size[0] / 2 + 0.01, true))].filter((p) => !walls.some(({ w, q }) => Math.abs((w.bx - w.ax) * d.nx + (w.bz - w.az) * d.nz) > 0.1 * Math.hypot(w.bx - w.ax, w.bz - w.az) && meet(q, quadOf(p, pieceOf(p.piece)), 0.02)) && !walls.some(({ q }) => meet(q, beyond(p), 0)));
+    /** The line so far behind the way in, without what would stand in a wall, and whether all of it is in nobody's way. */
+    const line = (behind: number): { there: Placed[]; good: boolean } => {
+      // One gate more than there are lanes: the last ones stand at the glass.
+      const row = Array.from({ length: lanes + 1 }, (_, i) => put('gate-ticket', -half + i * LANE, behind + (from ? 0 : 0.5) + gate.size[1] / 2, false));
+      // Where a wall is that near, it does what the glass would.
+      const all = [...row, ...[-1, 1].map((s) => put('fence-glass', s * side, (from ? INNER / 2 : OUTER) + fence.size[0] / 2 + 0.01, true))].filter((p) => !walls.some(({ w, q }) => Math.abs((w.bx - w.ax) * d.nx + (w.bz - w.az) * d.nz) > 0.1 * Math.hypot(w.bx - w.ax, w.bz - w.az) && meet(q, quadOf(p, pieceOf(p.piece)), 0.02)) && !walls.some(({ q }) => meet(q, beyond(p), 0)));
+      const there = all.filter((p) => {
+        const { x, z, c, s, hw, hd } = quadOf(p, pieceOf(p.piece));
+        return own.holds(([[1, 1], [1, -1], [-1, -1], [-1, 1]] as const).map(([a, b]) => [x + c * hd * a - s * hw * b, z + s * hd * a + c * hw * b] as const));
+      });
+      return { there, good: there.length === all.length && !there.some((p) => zones.some((q) => meet(q, quadOf(p, pieceOf(p.piece)), 0))) };
+    };
+    const first = line(BEHIND);
+    if (first.good) return first.there;
+    // A little nearer or further, if that is in nobody's way. Where the hall is no deeper than that there are none.
+    for (const behind of [0.75, 1.3, 1.7, 2.2, 2.6, 3]) {
+      const other = line(behind);
+      if (other.good && other.there.length >= first.there.length) return other.there;
+    }
+    // Else without those before another door: a stair may come up right behind the way in.
+    const left = first.there.filter((p) => !zones.some((q) => meet(q, quadOf(p, pieceOf(p.piece)), 0)));
+    return left.filter((p) => p.piece === 'gate-ticket').length * 2 > lanes ? left : [];
   });
 }
 

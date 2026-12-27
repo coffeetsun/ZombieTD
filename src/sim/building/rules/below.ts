@@ -13,7 +13,7 @@ import { school } from './school.ts';
 import { hallFloor, type HallFloor, type Side } from './sides.ts';
 import { station } from './station.ts';
 
-export const BELOW = 2;
+export const BELOW = 3;
 const RULE = ['below', BELOW] as const;
 /** Square metres from which on cars stand under a house of firms, a hotel or shops, and under a block of flats. */
 const [CARS_FROM, CARS_UNDER_FLATS] = [900, 2500];
@@ -36,6 +36,8 @@ export function* below(frame: Frame, storey: Storey, rng: Rng, whole: Rng): Step
   const cars = frame.kind === 'parking' || frame.ramp ? true : frame.ramp === null ? false : (area > CARS_FROM && DRIVEN_TO.has(frame.kind) && !shops) || (area > CARS_UNDER_FLATS && frame.kind === 'flats');
   if (cars) return yield* decks(frame, storey, rng, whole, RULE, [plant(0.03, 14, 80), { rooms: [['stock', Math.min(40, area * 0.02)]], near: 'far' }]);
   if (own) return yield* own(frame, storey, rng, whole);
+  // Shops along concourses below a large station, where the map has more of them than its hall has room for.
+  if (frame.kind === 'station' && floor === -1 && frame.tenants.floors.has(floor)) return yield* mall(frame, storey, rng, whole);
   return yield* hallFloor(frame, storey, { rule: RULE, ...programmeOf(frame, area, plant), let: new Set() }, whole.fork('sides', floor));
 }
 

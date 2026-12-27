@@ -9,12 +9,15 @@ import { floorsOf } from '../src/sim/outbreak/gather.ts';
 import { frameIn } from '../tests/helpers/city.ts';
 import { type Landmark, RECORDED } from '../tests/helpers/landmarks.ts';
 import { placeOf } from '../tests/helpers/places.ts';
+import { onPlatform, stationsOf } from '../tests/helpers/boarding.ts';
+import { metroOf } from '../src/sim/building/metro.ts';
+import { trainsAt } from '../src/sim/city/trains.ts';
 
 /**
  * What the picture costs where a place is fullest, in the largest insides, and four hours after it began where the
  * turned stand closest, in a street and in a hall:
- * `node scripts/budget.ts [landmarks, by commas] [medium,low,high] [address of a preview] [turned|night]`:
- * with the last word only the views with the turned, and with a fight among them, or only those at night without power and with a torch, on the sixth day.
+ * `node scripts/budget.ts [landmarks, by commas] [medium,low,high] [address of a preview] [turned|night|stations]`:
+ * with `stations` only platforms with their trains; with the other two only the views with the turned, and with a fight among them, or only those at night without power and with a torch, on the sixth day.
  * Start `npm run preview` first. The budget is 400,000 triangles, 150 calls, 4 ms of script and 64 MB of textures at
  * High, and half of the first two at Medium.
  */
@@ -50,6 +53,20 @@ function largest(name: Landmark, most: number): { building: number; floor: numbe
     const floor = storeys.some((s) => s.floor === 1) && (b.kind === 'flats' || b.kind === 'office' || b.kind === 'hotel' || b.kind === 'hospital') ? 1 : 0;
     out.push({ building, floor, what: `${b.kind} ${building}, floor ${floor}, ${Math.round(size)} m²` });
   }
+  return out;
+}
+
+/** The platform whose trains are the most cars, and one below ground. */
+function platforms(name: Landmark): { address: string; what: string }[] {
+  const { place, boarding, insides } = stationsOf(name);
+  const out: { address: string; what: string }[] = [];
+  const all = trainsAt(place, boarding);
+  const [first] = boarding.platforms.map((p) => ({ p, cars: all.reduce((n, t) => n + t.cars.filter((c) => Math.hypot(c.x - p.x, c.z - p.z) < 100).length, 0) })).sort((a, b) => b.cars - a.cars);
+  const spot = first && onPlatform({ place, boarding, insides }, first.p, 0.5);
+  if (first && spot) out.push({ address: `deck=1&x=${spot.x}&z=${spot.z}`, what: `platform ${first.p.id}, ${first.cars} cars within 100 m` });
+  const below = place.buildings.findIndex((_, i) => metroOf(place, i) !== null);
+  const metro = below < 0 ? null : metroOf(place, below);
+  if (metro) out.push({ address: `building=${below}&floor=${metro.floor}&x=${metro.x}&z=${metro.z}`, what: `the platform below building ${below}` });
   return out;
 }
 
@@ -123,6 +140,7 @@ for (const name of wanted) {
   }
   const insides = only !== '' ? [] : largest(name, 6);
   const full = crowded(name);
+  const stations = only === '' || only === 'stations' ? platforms(name) : [];
   await Promise.all(levels.split(',').map(async (level) => {
     const quality = level as Quality;
     const [triangles, calls] = BUDGET[quality];
@@ -148,6 +166,16 @@ for (const name of wanted) {
         for (let i = 0; at && i < 500; i++) debug?.lay(ids[i % ids.length] as string, 3, { x: at.x + (i % 25) - 12, z: at.z + Math.floor(i / 25) - 10 });
       }, [...THING_IDS]);
       for (const [view, distance] of [['14.5 m', 14.5], ['60 m', 60]] as const) say(`${what}, 500 piles lying`, view, await costAt(page, distance, rad(50)));
+    }
+    // On a platform between trains, and below ground beside one.
+    for (const at of stations) {
+      await page.goto(`${server}/?shot=1&debug=1&ui=0&quality=${quality}&place=${name}&${at.address}`);
+      await page.locator('body[data-ready="1"]').waitFor({ timeout: 300_000 });
+      for (const [view, distance, pitch] of [['14.5 m', 14.5, rad(50)], ['60 m', 60, rad(50)], ['level', 30, rad(14)]] as const) say(at.what, view, await costAt(page, distance, pitch));
+    }
+    if (only === 'stations') {
+      for (const line of lines) console.log(line);
+      return void (await page.close());
     }
     // The turned: in the street, and together on a floor.
     const seen = async (where: string, views: readonly (readonly [string, number, number])[]): Promise<void> => {
