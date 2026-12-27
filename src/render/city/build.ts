@@ -14,6 +14,7 @@ import { Rain } from '../weather.ts';
 import { Cutaway } from './cutaway.ts';
 import type { Prop } from '../../sim/city/props.ts';
 import { PropField, shadowReach } from './props.ts';
+import { stationSigns } from '../../sim/city/stationMesh.ts';
 import { Signs } from './signs.ts';
 import { fewerCorners } from '../../core/poly.ts';
 import { bridgeMaterial, buildingMaterial, createLight, footMaterial, groundMaterial, landTexture, type Light, OPEN, spillMaterial, WITHOUT, type Without } from './material.ts';
@@ -36,6 +37,8 @@ export interface City {
   enter(at: { building: number; from: number } | null): void;
   /** These buildings have their doors drawn apart, so that they can open. */
   setOpen(buildings: readonly number[]): void;
+  /** Whether the person is on a platform: its roof is left out around them. */
+  setOnPlatform(on: boolean): void;
   /** Below the street there is nothing of the city. */
   setBuried(buried: boolean): void;
   /** What insides are lit and drawn with, as the city is. */
@@ -70,6 +73,8 @@ const FULL = Math.PI;
 /** The sun is never drawn lower than this, or shadows would be endless. */
 const LOWEST_SUN = (8 * Math.PI) / 180;
 const SHADOW_MAP = 2048;
+/** Metres around somebody on a platform in which its roof is not drawn. */
+const ROOFLESS = 17;
 /** What is around a basement. */
 const EARTH = '#171310';
 /** Metres from the person to a block from which on its balconies throw no shadows of their own: a tower has thousands of edges, and from there they are a few pixels. */
@@ -219,7 +224,7 @@ class BuiltCity implements City {
 
     this.group.add(warmUp(this.holed));
     this.field = new PropField(props, place.radius, this.light, this.cutaway.texture);
-    this.signs = new Signs(chunks.flatMap((c) => c.signs), place.radius, this.light, this.cutaway.texture);
+    this.signs = new Signs([...chunks.flatMap((c) => c.signs), ...stationSigns(place)], place.radius, this.light, this.cutaway.texture);
     if (this.signs.mesh) this.group.add(this.signs.mesh);
     this.group.add(this.around, this.sun, this.sun.target, this.field.group, this.dome.mesh, this.rain.group);
     this.sun.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
@@ -266,7 +271,7 @@ class BuiltCity implements City {
     flat(meshes.water, -3, 'draw');
     flat(meshes.streets, -2, 'any');
     if (meshes.bridges.indexes.length > 0) {
-      const decks = this.add(geometryOf(meshes.bridges), bridgeMaterial(radius, this.light, this.person, this.landMap, this.without));
+      const decks = this.add(geometryOf(meshes.bridges), bridgeMaterial(radius, this.light, this.person, this.landMap, this.without, this.roofless));
       decks.castShadow = decks.receiveShadow = true;
     }
   }
@@ -308,6 +313,11 @@ class BuiltCity implements City {
     this.open.value.set(buildings.slice(0, OPEN));
     const open = new Set(buildings.map((b) => this.chunkOf.get(b)));
     this.chunks.forEach((c, n) => (c.mesh.material = open.has(n) ? this.holed : this.walls));
+  }
+
+  private readonly roofless = { value: 0 };
+  setOnPlatform(on: boolean): void {
+    this.roofless.value = on ? ROOFLESS : 0;
   }
 
   setBuried(buried: boolean): void {

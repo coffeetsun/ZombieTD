@@ -18,7 +18,8 @@ import { LampSwitch, SWITCH_HIGH } from '../render/lampSwitch.ts';
 import { createPathMark } from '../render/pathMark.ts';
 import { Lying, type LyingOn } from '../render/lying.ts';
 import { type DoorsRule, outsideOf } from '../sim/building/doors.ts';
-import { footOf, headOf, heightIn } from '../sim/building/house.ts';
+import { isWell } from '../sim/building/cores.ts';
+import { footOf, headOf, heightIn, offOf } from '../sim/building/house.ts';
 import { freeIn } from '../sim/building/floorWalk.ts';
 import { toDoor, WITHIN } from '../sim/building/passing.ts';
 import { inLift, type Meant, pickAlong } from '../sim/building/pickInside.ts';
@@ -27,6 +28,7 @@ import type { Someone } from '../sim/zombie/crowd.ts';
 import { doorFinder, type Path } from '../sim/city/path.ts';
 import { doorFor, pick } from '../sim/city/pick.ts';
 import { propSteps } from '../sim/city/props.ts';
+import { isOnPlatform } from '../sim/city/boarding.ts';
 import { KnownHomes } from '../sim/outbreak/homes.ts';
 import { packOutbreak, type Remembered, unpackOutbreak } from '../sim/outbreak/kept.ts';
 import type { Look } from '../sim/person/look.ts';
@@ -209,8 +211,11 @@ export async function openWorld(
   const standing = (): { x: number; z: number; y: number } => ({ x: walk.at().x, z: walk.at().z, y: height(walk.at()) });
   /** Under a block that stands open somebody is still outdoors, as far as the camera goes. */
   const isIndoors = ({ x, z, inside }: Spot): boolean => inside != null && !(inside.floor === 0 && !inside.stair && insides.under(x, z) === inside.building);
-  /** The floor that is looked at from a spot, or null outside. */
-  const floorOf = (s: Spot): number | null => (s.inside ? (insides.house(s.inside.building)?.looksAt(s) ?? s.inside.floor) : null);
+  /** The floor that is looked at from a spot, or null outside, and high up on a stair that leads out onto a platform. */
+  const floorOf = (s: Spot): number | null => {
+    const house = s.inside && insides.house(s.inside.building);
+    return !s.inside || house?.leadsOut(s) ? null : (house?.looksAt(s) ?? s.inside.floor);
+  };
   const things: Things = createThings({
     place, seed, outside: map, props, insides, walk: () => walk, floorOf,
     start: { carry: carry ?? startingCarry(look), look, kept },
@@ -436,6 +441,7 @@ export async function openWorld(
     mark.show(path ? (hidden < 0 ? path.points : path.points.slice(0, hidden)) : null, path?.reached ?? true, height);
     mark.update(dt, view.orbit().distance);
     rooms.update(insides.floors(), stage.camera.position, { ...at, inside: spot.inside && floor !== null ? { building: spot.inside.building, floor } : null }, settle ? Infinity : dt, { car: living.power() ? carAt : () => ({ at: walk.at().inside?.floor ?? 0, way: 0 }), riding: riding?.core ?? null }, standOf, (f) => ({ power: living.power(), lit: sky.windowsLit, night, switched: living.switchedOn(f) }));
+    city.setOnPlatform(!spot.inside && spot.level === 1 && isOnPlatform(place, spot.x, spot.z));
     city.update(stage.camera, at, settle ? Infinity : dt);
     litter.update((floor ?? 0) < 0 ? null : outbreak.lying(at, litter.within), at);
     turned.update(outbreak.placed(spot, floor, city.topOf), at, stage.camera, view.orbit(), dt, settle || sure);
@@ -461,6 +467,10 @@ export async function openWorld(
     if (meant.kind === 'leaf') return goToDoor(meant.door, building, floor, run);
     const on = (f: number, [x, z]: readonly [number, number]): Spot => ({ x, z, level: 0, inside: { building, floor: f, stair: null } });
     if (meant.kind === 'door') return walk.send({ ...outsideOf(meant.door), level: 0 }, { run, found });
+    if (meant.kind === 'stair' && isWell(meant.core)) {
+      const [x, z] = offOf(meant.core, true);
+      return walk.send({ x, z, level: 1 }, { run, found });
+    }
     const target = meant.kind === 'floor' ? on(floor, [meant.x, meant.z]) : meant.kind === 'lift' ? on(floor, inLift(meant.core)) : meant.up ? on(floor + 1, headOf(meant.core)) : on(floor - 1, footOf(meant.core));
     walk.send(target, { run, found });
   };

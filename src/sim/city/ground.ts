@@ -14,6 +14,7 @@ import { railSteps, sectionSteps } from './rails.ts';
 import { drawBays, drawDrives, drawWays } from './carMarks.ts';
 import { type CarPlan, NO_CARS } from './cars.ts';
 import { drawGroundUse, edging, isForSomething } from './groundUses.ts';
+import { drawPosts, drawStations } from './stationMesh.ts';
 import { drawPlatform, drawStructure, platformsOf } from './structures.ts';
 import { type Brush, fillArea, fillRings, MeshBuilder, type MeshData, plain, type Point, soundRings, SURFACE, TILE_METRES } from './mesh.ts';
 import { inset } from './roofs.ts';
@@ -177,6 +178,8 @@ export function* groundSteps(place: PlaceFile, cars: CarPlan = NO_CARS): Steps<G
   yield* each(lines, (bridge) => deck(meshes.bridges, bridge.line, bridge.street, place.formatVersion < 3 ? null : marksOf(place, bridge.street), lines, onDeck), 1);
   yield* each(place.structures, (s) => drawStructure(meshes.bridges, place, s, (x, z) => onAnother(x, DECK, z, null, lines) || onDeck(x, z)), 4);
   yield* each(platformsOf(place), (s) => drawPlatform(meshes.bridges, place, s), 1);
+  yield* partOf(drawStations(meshes.bridges, place), { done, total });
+  drawPosts(meshes.bridges, place);
   const { ground, water, waterMask, bridges } = meshes;
   const green = yield* partOf(landSteps(place, radius + SKIRT), { done, total });
   yield { done, total };

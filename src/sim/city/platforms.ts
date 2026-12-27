@@ -1,7 +1,9 @@
 import { area, contains, distanceToRing, distanceToStretch } from '../../core/poly.ts';
+import { type Box, BoxGrid } from '../../core/grid.ts';
+import { runAll, type Steps } from '../../core/steps.ts';
 import type { PlaceFile } from '../place/shape.ts';
-import { type Around, aroundOf } from './around.ts';
-import { nearestOn, type Run, runsOf, spotOn } from './runs.ts';
+import { type Around, aroundOf, aroundSteps } from './around.ts';
+import { nearestOn, type Run, runSteps, spotOn } from './runs.ts';
 import { solidsOf } from './solids.ts';
 
 /**
@@ -74,18 +76,21 @@ export interface Platform {
 /** A spot of a platform: so many metres off the middle of its track. */
 export const acrossAt = (c: Pick<Cut, 'x' | 'z' | 'dx' | 'dz'>, side: 1 | -1, off: number): [x: number, z: number] => [c.x + c.dz * side * off, c.z - c.dx * side * off];
 
+const cellOf = (cx: number, cz: number): number => cx * 100_000 + cz;
 /** Tracks by squares, for asking which comes first on a line across one of them. */
 class Beside {
-  private readonly cells = new Map<string, { run: Run; i: number }[]>();
-  constructor(runs: readonly Run[]) {
+  private readonly cells = new Map<number, { run: Run; i: number }[]>();
+  *fill(runs: readonly Run[]): Steps<void> {
+    let done = 0;
     for (const run of runs) {
       for (let i = 1; i < run.line.length; i++) {
+        if (++done % 400 === 0) yield STOP;
         const [[ax, , az], [bx, , bz]] = [run.line[i - 1], run.line[i]] as [Run['line'][number], Run['line'][number]];
         for (let cx = Math.floor((Math.min(ax, bx) - ISLAND) / ISLAND); cx <= Math.floor((Math.max(ax, bx) + ISLAND) / ISLAND); cx++) {
           for (let cz = Math.floor((Math.min(az, bz) - ISLAND) / ISLAND); cz <= Math.floor((Math.max(az, bz) + ISLAND) / ISLAND); cz++) {
-            const list = this.cells.get(`${cx},${cz}`);
+            const list = this.cells.get(cellOf(cx, cz));
             if (list) list.push({ run, i });
-            else this.cells.set(`${cx},${cz}`, [{ run, i }]);
+            else this.cells.set(cellOf(cx, cz), [{ run, i }]);
           }
         }
       }
@@ -95,7 +100,7 @@ class Beside {
   /** The first other track on one side of a spot of a track. */
   next(own: number, x: number, z: number, wx: number, wz: number): { off: number; run: number; at: number; y: number } | null {
     let best: { off: number; run: number; at: number; y: number } | null = null;
-    for (const { run, i } of this.cells.get(`${Math.floor(x / ISLAND)},${Math.floor(z / ISLAND)}`) ?? []) {
+    for (const { run, i } of this.cells.get(cellOf(Math.floor(x / ISLAND), Math.floor(z / ISLAND))) ?? []) {
       if (run.id === own) continue;
       const [[ax, ay, az], [bx, by, bz]] = [run.line[i - 1], run.line[i]] as [Run['line'][number], Run['line'][number]];
       const [ex, ez] = [bx - ax, bz - az];
@@ -130,25 +135,35 @@ function throughs(rings: readonly (readonly number[])[], x: number, z: number, w
 
 const known = new WeakMap<PlaceFile, readonly Platform[]>();
 /** Every platform of a place, worked out once. None in places of older ways. */
-export function platformsIn(place: PlaceFile): readonly Platform[] {
-  const found = known.get(place) ?? (place.formatVersion < 4 ? [] : layAlong(place, runsOf(place), place.ground.filter((g) => g.use === 'platform').map((g) => g.rings)));
+export function* platformSteps(place: PlaceFile): Steps<readonly Platform[]> {
+  const found = known.get(place) ?? (place.formatVersion < 4 ? [] : yield* laySteps(place, yield* runSteps(place), place.ground.filter((g) => g.use === 'platform').map((g) => g.rings)));
   known.set(place, found);
   return found;
 }
+export const platformsIn = (place: PlaceFile): readonly Platform[] => known.get(place) ?? runAll(platformSteps(place));
+const STOP = { done: 0, total: 1 };
 
 type Look = Cut & { other: { run: number; at: number } | null };
 
 /** The platforms along these tracks where the areas say that there are some. */
-export function layAlong(place: PlaceFile, runs: readonly Run[], areas: readonly (readonly (readonly number[])[])[]): Platform[] {
+export const layAlong = (place: PlaceFile, runs: readonly Run[], areas: readonly (readonly (readonly number[])[])[]): Platform[] => runAll(laySteps(place, runs, areas));
+function* laySteps(place: PlaceFile, runs: readonly Run[], areas: readonly (readonly (readonly number[])[])[]): Steps<Platform[]> {
   if (runs.length === 0 || areas.length === 0) return [];
-  const beside = new Beside(runs);
-  const stands = new InWay(place);
+  yield* aroundSteps(place);
+  const beside = new Beside();
+  yield* beside.fill(runs);
+  yield STOP;
+  const stands = new InWay(place, yield* boxSteps(place));
+  yield STOP;
   const boxes = areas.map((rings) => boxOf(rings[0] ?? []));
   const found: { run: Run; side: 1 | -1; looks: Look[] }[] = [];
   for (const run of runs) {
     for (const side of [1, -1] as const) {
       const looks: (Look | null)[] = [];
-      for (let s = 0; s <= run.long; s += STEP) looks.push(lookAt(run, side, s));
+      for (let s = 0; s <= run.long; s += STEP) {
+        looks.push(lookAt(run, side, s));
+        if (looks.length % 40 === 39) yield STOP;
+      }
       // What is there in one stretch, over gaps that the map forgot.
       let now: Look[] = [];
       const close = (): void => {
@@ -174,6 +189,7 @@ export function layAlong(place: PlaceFile, runs: readonly Run[], areas: readonly
     // Where tracks part, two of them may have the same platform beside them.
     const isLaid = (l: Look): boolean => [l.near + 0.3, (l.near + l.far) / 2, l.far - 0.3].some((off) => out.some((p) => contains([p.ring], ...acrossAt(l, side, off))));
     const free = looks.filter((l) => !isTaken(run.id, side, l.s) && !isLaid(l));
+    yield STOP;
     for (const own of stretches(free)) {
       const made = platformOf(out.length, run, side, own, runs);
       if (!made) continue;
@@ -277,12 +293,22 @@ export function shortened(p: Platform, from: number, to: number, runs: readonly 
   return { ...p, edges, ...shapeOf(cuts, p.side) };
 }
 
-type Box = readonly [number, number, number, number];
 const boxOf = (ring: readonly number[]): Box => {
-  let [a, b, c, d] = [Infinity, Infinity, -Infinity, -Infinity];
+  let [a, b, c, d]: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
   for (let i = 0; i < ring.length; i += 2) [a, b, c, d] = [Math.min(a, ring[i] as number), Math.min(b, ring[i + 1] as number), Math.max(c, ring[i] as number), Math.max(d, ring[i + 1] as number)];
   return [a, b, c, d];
 };
+
+/** What each building covers. A station's own has nothing in it: platforms may lie in one. */
+function* boxSteps(place: PlaceFile): Steps<Box[]> {
+  const out: Box[] = [];
+  for (const b of place.buildings) {
+    out.push(boxOf(b.kind === 'station' ? [] : (b.rings[0] ?? [])));
+    if (out.length % 1500 === 0) yield STOP;
+  }
+  yield STOP;
+  return out;
+}
 
 /**
  * What a platform cannot go through: buildings that are no station, streets that cross the rails, the edge of the place.
@@ -293,21 +319,34 @@ class InWay {
   private readonly radius: number;
   private readonly bridges: { ax: number; az: number; bx: number; bz: number; half: number }[];
   private readonly decks: number[][][];
-  private readonly solids: { rings: readonly (readonly number[])[]; base: number; height: number; box: Box }[];
-  constructor(place: PlaceFile) {
+  private readonly buildings: PlaceFile['buildings'];
+  /** What stands of a building, worked out when somebody asks for it. */
+  private readonly solids = new Map<number, ReturnType<typeof solidsOf>>();
+  private readonly solidsBy: BoxGrid;
+  private readonly bridgesBy: BoxGrid;
+  constructor(place: PlaceFile, boxes: readonly Box[]) {
     this.around = aroundOf(place);
     this.radius = place.radius;
     this.bridges = place.streets.filter((s) => s.level === 'bridge' && s.cls !== 'rail').flatMap((s) => Array.from({ length: s.pts.length / 2 - 1 }, (_, i) => ({ ax: s.pts[i * 2] as number, az: s.pts[i * 2 + 1] as number, bx: s.pts[i * 2 + 2] as number, bz: s.pts[i * 2 + 3] as number, half: Math.max(1.2, s.width) / 2 + 0.8 })));
     this.decks = place.structures.filter((s) => s.cls === 'deck').map((s) => s.rings);
-    this.solids = place.buildings.filter((b) => b.kind !== 'station').flatMap((b) => solidsOf(b).map((s) => ({ ...s, box: boxOf(s.rings[0] ?? []) })));
+    this.buildings = place.buildings;
+    this.solidsBy = new BoxGrid(boxes);
+    this.bridgesBy = new BoxGrid(this.bridges.map((b): Box => [Math.min(b.ax, b.bx) - b.half, Math.min(b.az, b.bz) - b.half, Math.max(b.ax, b.bx) + b.half, Math.max(b.az, b.bz) + b.half]), 32);
+  }
+
+  private solidsAt(k: number): ReturnType<typeof solidsOf> {
+    const found = this.solids.get(k) ?? solidsOf(this.buildings[k] as PlaceFile['buildings'][number]);
+    this.solids.set(k, found);
+    return found;
   }
 
   isFree(c: Cut, side: 1 | -1): boolean {
     for (const off of [c.near + 0.2, (c.near + c.far) / 2, c.far - 0.2]) {
       const [x, z] = acrossAt(c, side, off);
       if (Math.hypot(x, z) > this.radius - 3) return false;
-      if (this.solids.some((s) => s.height > c.y + 0.3 && s.base < c.y + 4 && x > s.box[0] && x < s.box[2] && z > s.box[1] && z < s.box[3] && contains(s.rings, x, z))) return false;
-      if (this.bridges.some((b) => distanceToStretch(x, z, b.ax, b.az, b.bx, b.bz) < b.half) || this.decks.some((rings) => contains(rings, x, z))) return false;
+      const here: Box = [x, z, x, z];
+      if (this.solidsBy.within(here).some((k) => this.solidsAt(k).some((s) => s.height > c.y + 0.3 && s.base < c.y + 4 && contains(s.rings, x, z)))) return false;
+      if (this.bridgesBy.within(here).map((i) => this.bridges[i] as (typeof this.bridges)[number]).some((b) => distanceToStretch(x, z, b.ax, b.az, b.bx, b.bz) < b.half) || this.decks.some((rings) => contains(rings, x, z))) return false;
       if (c.y < STANDS_FROM && this.around.streetNear(x, z, 0.4, (s) => s.cls !== 'rail' && s.cls !== 'footpath' && s.cls !== 'steps')) return false;
     }
     return true;

@@ -127,7 +127,7 @@ test('version 8 keeps everything, and the person has the bags that they were dra
   const bag = (id: string) => ({ id, n: 1, in: [] });
   expect(r.value).toEqual({ ...v8(), version: 11, ...morning(old.seed as number), carry: { worn: {}, hands: [], pockets: [], back: bag('rucksack'), shoulder: bag('messenger-bag'), hand: null }, thingsRule: 1, opened: {}, lying: {} });
   expect(old).toEqual(v8());
-  expect(r.value.place).toEqual(placeOf('levittown'));
+  expect(r.value.place).toEqual(placeOf('levittown', 1, 3));
   // What they wear is still told by their look.
   expect(lookWith(r.value.person, r.value.carry)).toEqual(old.person);
   expect(Object.values(wornIn(r.value.person, r.value.carry.worn)).map((s) => s.id).sort()).toEqual(['boots', 'cap', 'glasses', 'hoodie', 'trousers']);
@@ -155,7 +155,7 @@ test('version 9 opens on the morning it begins, where the person stands, with al
   expect(r.value.player.building).not.toBeNull();
   expect(r.value.outbreak.began).toBe(beginsAt(1));
   expect(old).toEqual(v9());
-  expect(r.value.place).toEqual(placeOf('lalibela'));
+  expect(r.value.place).toEqual(placeOf('lalibela', 1, 3));
 });
 
 /** Lalibela on the sixth day, as saved before anybody was hungry: a house was searched, doors were shut, and there is milk in their hand. */
@@ -168,7 +168,7 @@ test('version 10 goes on where it was, at its hour, with a person who is rested 
   expect(r.value).toEqual({ ...v10(), version: 11, living: freshLiving() });
   expect(r.value.clock).toEqual({ day: 6, minute: 860 });
   expect(old).toEqual(v10());
-  expect(r.value.place).toEqual(placeOf('lalibela'));
+  expect(r.value.place).toEqual(placeOf('lalibela', 1, 3));
 });
 
 test('a save keeps its place', () => {

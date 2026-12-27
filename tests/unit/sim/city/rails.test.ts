@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { toMetres } from '../../../../src/core/geo.ts';
 import { runAll } from '../../../../src/core/steps.ts';
+import { boardingOf } from '../../../../src/sim/city/boarding.ts';
 import { buildGround } from '../../../../src/sim/city/ground.ts';
 import { railPierSteps } from '../../../../src/sim/city/railMesh.ts';
 import { railsOf, sectionSteps, type Track } from '../../../../src/sim/city/rails.ts';
@@ -154,7 +155,17 @@ describe('one by one', () => {
 });
 
 test('a railway for all of a place weighs little: a long straight viaduct is a few pieces', () => {
-  const { bridges } = buildGround(placeOf('jurong-east'));
+  // A copy, for which nobody has asked yet how its platforms are come to: they are weighed below.
+  const alone = buildGround({ ...placeOf('jurong-east') }).bridges.indexes.length / 3;
   // Six kilometres of track on 14 lines, their piers, 23 roofs and the footbridges.
-  expect(bridges.indexes.length / 3).toBeLessThan(14_000);
+  expect(alone).toBeLessThan(14_000);
+});
+
+test.each(['jurong-east', 'sapporo-station', 'shibuya-crossing', 'digbeth'] as const)('the platforms of %s with their roofs and stairs weigh little too', (name) => {
+  const place = { ...placeOf(name) };
+  const alone = buildGround({ ...place }).bridges.indexes.length / 3;
+  buildWalkMap(place);
+  const { platforms } = boardingOf(place);
+  expect(platforms.length).toBeGreaterThan(0);
+  expect((buildGround(place).bridges.indexes.length / 3 - alone) / platforms.length).toBeLessThan(1_600);
 });

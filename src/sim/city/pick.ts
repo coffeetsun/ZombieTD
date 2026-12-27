@@ -84,8 +84,8 @@ export function pick(place: PlaceFile, map: WalkMap, { from, to }: { from: At3; 
   }
   if (map.decks) {
     const long = Math.hypot(flat, dy);
-    // Decks are low: nothing above them needs looking at.
-    const first = dy < 0 ? Math.max(0, (from.y - 6) / -dy) : 0;
+    // Decks are low, and the platforms of a railway that goes over another hardly twice as high: nothing above them needs looking at.
+    const first = dy < 0 ? Math.max(0, (from.y - (place.formatVersion < 4 ? 6 : 13)) / -dy) : 0;
     for (let t = first; t < near; t += LOOK / long) {
       const [x, z] = [from.x + dx * t, from.z + dz * t];
       if (!isFree(map, x, z, 0, 1)) continue;

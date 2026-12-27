@@ -37,8 +37,8 @@ const sells = (p: PlaceFile): number => p.buildings.filter((b) => ['shop', 'food
 
 test('a place says which way of making it was used, and the older ones are still there', () => {
   const { raw, centre, radius } = landmark('levittown');
-  expect(made(raw, 1, centre, radius).formatVersion).toBe(3);
-  for (const way of [1, 2] as const) {
+  expect(made(raw, 1, centre, radius).formatVersion).toBe(4);
+  for (const way of [1, 2, 3] as const) {
     const old = makePlace(raw, 1, centre, radius, way);
     expect(old.ok && old.value.formatVersion).toBe(way);
   }

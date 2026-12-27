@@ -1,6 +1,8 @@
+import { type Box, BoxGrid } from '../../core/grid.ts';
+import { runAll, type Steps } from '../../core/steps.ts';
 import type { PlaceFile } from '../place/shape.ts';
 import type { DeckLine } from './bridges.ts';
-import { railsOf, type Track } from './rails.ts';
+import { railSteps, type Track } from './rails.ts';
 
 /**
  * The tracks of a place put together into runs: a run is what a train goes along without choosing, from one end to the
@@ -45,11 +47,13 @@ const STRAIGHT = 0.9;
 
 const known = new WeakMap<PlaceFile, readonly Run[]>();
 /** Worked out once for a place. Those whose rails are gone are not among them. */
-export function runsOf(place: PlaceFile): readonly Run[] {
-  const found = known.get(place) ?? findRuns(place);
+export function* runSteps(place: PlaceFile): Steps<readonly Run[]> {
+  const found = known.get(place) ?? (yield* findRuns(place));
   known.set(place, found);
   return found;
 }
+export const runsOf = (place: PlaceFile): readonly Run[] => known.get(place) ?? runAll(runSteps(place));
+const STOP = { done: 0, total: 1 };
 
 interface End {
   track: number;
@@ -73,9 +77,11 @@ function endOf({ line }: Track, track: number, end: 0 | 1): End {
   return { track, end, x, z, dx: (x - px) / long, dz: (z - pz) / long };
 }
 
-function findRuns(place: PlaceFile): Run[] {
-  const tracks = railsOf(place).filter((t) => t.street.use !== 'bare');
+function* findRuns(place: PlaceFile): Steps<Run[]> {
+  const tracks = (yield* railSteps(place)).filter((t) => t.street.use !== 'bare');
+  yield STOP;
   const ends = tracks.flatMap((t, i) => [endOf(t, i, 0), endOf(t, i, 1)]);
+  const order = new Map(ends.map((e, i) => [e, i]));
   /** The end that each end goes on with. */
   const next = new Map<End, End>();
   const cells = Map.groupBy(ends, (e) => `${Math.round(e.x / 4)},${Math.round(e.z / 4)}`);
@@ -86,10 +92,11 @@ function findRuns(place: PlaceFile): Run[] {
     return out;
   };
   // Of all that meet somewhere the straightest pairs are one run each.
-  const pairs = ends.flatMap((e, i) => nearTo(e).flatMap((o) => (ends.indexOf(o) > i ? [{ e, o, straight: -(e.dx * o.dx + e.dz * o.dz) }] : []))).filter((p) => p.straight > STRAIGHT && p.e.track !== p.o.track);
+  const pairs = ends.flatMap((e, i) => nearTo(e).flatMap((o) => ((order.get(o) as number) > i ? [{ e, o, straight: -(e.dx * o.dx + e.dz * o.dz) }] : []))).filter((p) => p.straight > STRAIGHT && p.e.track !== p.o.track);
   pairs.sort((a, b) => b.straight - a.straight);
   for (const { e, o } of pairs) if (!next.has(e) && !next.has(o)) (next.set(e, o), next.set(o, e));
 
+  yield STOP;
   const other = (e: End): End => ends[e.track * 2 + (1 - e.end)] as End;
   const done = new Set<number>();
   const runs: (Run & { first: End; last: End })[] = [];
@@ -123,11 +130,14 @@ function findRuns(place: PlaceFile): Run[] {
   for (const e of ends) if (!next.has(e) && !done.has(e.track)) add(e);
   for (const e of ends) if (!done.has(e.track)) add(e);
 
+  yield STOP;
   const tunnels = place.streets.filter((s) => s.cls === 'rail' && s.level === 'tunnel').flatMap((s) => [[s.pts[0], s.pts[1]], [s.pts.at(-2), s.pts.at(-1)]] as [number, number][]);
+  const boxes = new BoxGrid(runs.map((r): Box => boxOf(r.line)), 32);
   for (const run of runs) {
+    if (run.id % 4 === 3) yield STOP;
     for (const end of [0, 1] as const) {
       const { x, z } = end === 0 ? run.first : run.last;
-      const into = joinOf(runs, run.id, x, z);
+      const into = joinOf(boxes.within([x - TOUCHES, z - TOUCHES, x + TOUCHES, z + TOUCHES]).map((i) => runs[i] as Run), run.id, x, z);
       if (into) {
         run.ends[end] = { kind: 'joins', ...into };
         runs[into.run]?.joints.push({ at: into.at, run: run.id, end });
@@ -137,6 +147,13 @@ function findRuns(place: PlaceFile): Run[] {
   }
   for (const run of runs) run.joints.sort((a, b) => a.at - b.at || a.run - b.run);
   return runs.map(({ first: _, last: __, ...run }) => run);
+}
+
+/** What a line covers. */
+export function boxOf(line: DeckLine): Box {
+  let [a, b, c, d]: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [x, , z] of line) [a, b, c, d] = [Math.min(a, x), Math.min(b, z), Math.max(c, x), Math.max(d, z)];
+  return [a, b, c, d];
 }
 
 /** The run that goes past a spot, but not this one. */

@@ -1,13 +1,16 @@
+import { BoxGrid } from '../../core/grid.ts';
 import { contains, distanceToRing } from '../../core/poly.ts';
-import type { Steps } from '../../core/steps.ts';
+import { fillAll, partOf, type Steps } from '../../core/steps.ts';
 import type { PlaceFile } from '../place/shape.ts';
 import { aroundOf } from './around.ts';
-import { chartOf } from './chart.ts';
+import { type Chart, chartSteps } from './chart.ts';
 import { JOIN } from './levels.ts';
-import { acrossAt, type Cut, type Platform, platformsIn, shortened, STANDS_FROM } from './platforms.ts';
-import { nearestOn, runsOf } from './runs.ts';
+import { acrossAt, type Cut, type Platform, platformSteps, shortened, STANDS_FROM } from './platforms.ts';
+import { boxOf, nearestOn, type Run, runsOf } from './runs.ts';
 import { fill, indexAt, type WalkMap, write } from './walk.ts';
-import { type Well, wellsOf } from './wells.ts';
+import { columnsUnder, postsUnder } from './stationMesh.ts';
+import { platformThings, TAKES } from './stationThings.ts';
+import { type Well, wellSteps } from './wells.ts';
 
 /**
  * How one gets onto the platforms of a place from the street, and what of them can be walked on. Platforms are part of
@@ -78,21 +81,18 @@ export const boardingOf = (place: PlaceFile): Boarding => known.get(place) ?? NO
 /** Finds the ways onto all platforms and puts them on the walk map, which is finished but for this. */
 export function* boardSteps(map: WalkMap, place: PlaceFile): Steps<void> {
   if (place.formatVersion < 4) return;
-  const platforms = platformsIn(place);
+  const platforms = yield* partOf(platformSteps(place), STOP);
   if (platforms.length === 0) return void known.set(place, NOTHING);
   yield STOP;
   const had = known.get(place);
-  const found = had ?? { platforms: [...platforms], tops: platforms.map((p) => p.cuts.map((c) => c.y + p.up)), wells: wellsOf(place), stairs: [], planks: [], ways: platforms.map(() => 0) };
-  yield STOP;
+  const wells = yield* partOf(wellSteps(place), STOP);
+  const found = had ?? { platforms: [...platforms], tops: platforms.map((p) => p.cuts.map((c) => c.y + p.up)), wells, stairs: [], planks: [], ways: platforms.map(() => 0) };
   if (!had) {
-    const finder = new Finder(map, place, found);
-    for (const p of platforms) {
-      finder.waysTo(p);
-      yield STOP;
-    }
+    const finder = new Finder(map, place, found, yield* partOf(chartSteps(map), STOP));
+    for (const p of platforms) yield* finder.waysTo(p);
     known.set(place, reachable(found));
   }
-  yield* lay(map, boardingOf(place));
+  yield* lay(map, place, boardingOf(place));
 }
 const STOP = { done: 0, total: 1 };
 
@@ -118,16 +118,17 @@ class Finder {
   private readonly out: Boarding;
   private readonly place: PlaceFile;
   private readonly regions = new Set<number>();
-  private readonly chart: ReturnType<typeof chartOf>;
+  private readonly chart: Chart;
+  private readonly runs: BoxGrid;
 
-  constructor(map: WalkMap, place: PlaceFile, out: Boarding) {
-    [this.map, this.place, this.out] = [map, place, out];
-    this.chart = chartOf(map);
+  constructor(map: WalkMap, place: PlaceFile, out: Boarding, chart: Chart) {
+    [this.map, this.place, this.out, this.chart] = [map, place, out, chart];
+    this.runs = new BoxGrid(runsOf(place).map((r) => boxOf(r.line)), 32);
     this.regions.add(this.chart.largest);
     this.chart.size.forEach((size, region) => size >= ROOMY && this.regions.add(region));
   }
 
-  waysTo(p: Platform): void {
+  *waysTo(p: Platform): Steps<void> {
     const { out } = this;
     this.asked = p;
     const at: number[] = [];
@@ -138,10 +139,15 @@ class Finder {
     for (const w of out.wells) if (w.platform === p.id) count(w.at);
     const isApart = (s: number, by = APART): boolean => at.every((o) => Math.abs(o - s) > by);
     const now = (): Platform => out.platforms[p.id] as Platform;
-    for (const end of [0, 1] as const) if (at.length < ENOUGH && this.endComesDown(now(), end)) count((now().cuts.at(end === 0 ? 0 : -1) as Cut).s);
+    for (const end of [0, 1] as const) {
+      if (at.length < ENOUGH && (yield* this.endComesDown(now(), end))) count((now().cuts.at(end === 0 ? 0 : -1) as Cut).s);
+      yield STOP;
+    }
+    if (at.length >= ENOUGH) return;
     const spots = this.stairsFor(now());
-    for (const o of spots) {
+    for (const [i, o] of spots.entries()) {
       if (at.length >= ENOUGH) break;
+      if (i % 20 === 0) yield STOP;
       if (!isApart(o.s) || out.stairs.some((q) => Math.hypot(q.x - o.stair.x, q.z - o.stair.z) < 3) || !this.isGood(o.stair)) continue;
       out.stairs.push(o.stair);
       count(o.s);
@@ -155,11 +161,12 @@ class Finder {
   }
 
   /** Lets an end slope down to the ground, when from there one gets away: at once, or over rails. */
-  private endComesDown(p: Platform, end: 0 | 1): boolean {
+  private *endComesDown(p: Platform, end: 0 | 1): Steps<boolean> {
     const tops = this.out.tops[p.id] as number[];
     const [k0, way] = end === 0 ? [0, 1] : [p.cuts.length - 1, -1];
     // Where one cannot get away from its end the platform ends earlier, as long as a train still fits beside it.
     for (let k = k0; Math.abs((p.cuts[k] as Cut).s - (p.cuts[k0] as Cut).s) <= Math.max(0, p.long - KEPT); k += way) {
+      if (k % 4 === 0) yield STOP;
       const cut = p.cuts[k] as Cut;
       const top = tops[k] as number;
       if (top > LOW || top / SLOPE > p.long * 0.4) return false;
@@ -213,9 +220,13 @@ class Finder {
   /** The platform whose end is being looked at: what is cut off it is no platform. */
   private asked: Platform | null = null;
 
+  private runsNear(x: number, z: number, within: number): Run[] {
+    return this.runs.within([x - within, z - within, x + within, z + within]).map((i) => runsOf(this.place)[i] as Run);
+  }
+
   private railsAt(x: number, z: number): number {
     let [y, off] = [0, 4];
-    for (const run of runsOf(this.place)) {
+    for (const run of this.runsNear(x, z, off)) {
       const near = nearestOn(run, x, z);
       if (near.off < off) [y, off] = [heightOn(run, near.at), near.off];
     }
@@ -282,7 +293,7 @@ class Finder {
     }
     if (through) return true;
     // One beside a platform is not over tracks.
-    return !runsOf(this.place).some((r) => [0, 0.5, 1].some((t) => nearestOn(r, x + dx * long * t, z + dz * long * t).off < 2.6));
+    return ![0, 0.5, 1].some((t) => this.runsNear(x + dx * long * t, z + dz * long * t, 2.6).some((r) => nearestOn(r, x + dx * long * t, z + dz * long * t).off < 2.6));
   }
 }
 
@@ -295,11 +306,24 @@ const heightOn = (run: { line: readonly (readonly [number, number, number])[]; g
   return a[1] + ((b[1] - a[1]) * (at - (run.gone[k - 1] as number))) / long;
 };
 
+/** Whether a spot of the upper level is on a platform. */
+export const isOnPlatform = (place: PlaceFile, x: number, z: number): boolean => boardingOf(place).platforms.some((p) => Math.hypot(p.x - x, p.z - z) < p.long / 2 + 16 && contains([p.ring], x, z));
+
+const FEW = 6;
 /** The surface of a platform over a spot in it, by the cuts on both sides of it. */
 export function topAt(p: Platform, tops: readonly number[], x: number, z: number): number {
-  let best = 0;
+  // The nearest of every few cuts first, then the one among its neighbours that it lies straight across from.
+  let near = 0;
   let least = Infinity;
-  for (const [i, c] of p.cuts.entries()) {
+  for (let i = 0; i < p.cuts.length; i += FEW) {
+    const c = p.cuts[i] as Cut;
+    const off = (x - c.x) ** 2 + (z - c.z) ** 2;
+    if (off < least) [near, least] = [i, off];
+  }
+  let best = near;
+  least = Infinity;
+  for (let i = Math.max(0, near - FEW); i <= Math.min(p.cuts.length - 1, near + FEW); i++) {
+    const c = p.cuts[i] as Cut;
     const off = Math.abs((x - c.x) * c.dx + (z - c.z) * c.dz);
     if (off < least) [best, least] = [i, off];
   }
@@ -317,9 +341,10 @@ const SEES = 100;
 const DUCK = 2.6;
 const EASY = 10;
 
-function* lay(map: WalkMap, { platforms, tops, wells, stairs, planks }: Boarding): Steps<void> {
+function* lay(map: WalkMap, place: PlaceFile, found: Boarding): Steps<void> {
+  const { platforms, tops, wells, stairs, planks } = found;
   const n = map.clear.length;
-  map.decks ??= { high: new Int16Array(n).fill(-1), clear: new Int8Array(n).fill(-SEES), cost: new Uint8Array(n) };
+  map.decks ??= { high: yield* fillAll(new Int16Array(n), -1, STOP), clear: yield* fillAll(new Int8Array(n), -SEES, STOP), cost: new Uint8Array(n) };
   const { decks } = map;
   yield STOP;
   const spot = (i: number): [number, number] => [map.originX + ((i % map.width) + 0.5) * map.cell, map.originZ + (Math.floor(i / map.width) + 0.5) * map.cell];
@@ -354,6 +379,7 @@ function* lay(map: WalkMap, { platforms, tops, wells, stairs, planks }: Boarding
     yield STOP;
     const { ring } = p;
     for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+      if (i % 60 === 58) yield STOP;
       const [ax, az, bx, bz] = [ring[j], ring[j + 1], ring[i], ring[i + 1]] as [number, number, number, number];
       const high = topAt(p, own, (ax + bx) / 2, (az + bz) / 2);
       if (high * 100 < JOIN) continue;
@@ -407,9 +433,28 @@ function* lay(map: WalkMap, { platforms, tops, wells, stairs, planks }: Boarding
     }
   }
   yield STOP;
+  for (const p of platforms) {
+    yield STOP;
+    if (p.up > 0.5) for (const { x, z, half } of postsUnder(p, found)) stop(decks.clear, x, z, half);
+    for (const { x, z, half } of columnsUnder(place, p, tops[p.id] as number[])) stop(map.clear, x, z, half);
+  }
+  yield STOP;
+  for (const o of platformThings(found)) stop(decks.clear, o.x, o.z, TAKES[o.kind as keyof typeof TAKES][0], TAKES[o.kind as keyof typeof TAKES][1], o.kind === 'vending' ? o.turn + Math.PI / 2 : o.turn);
+  yield STOP;
+  map.boarded = true;
   aprons(map, foots);
   map.version++;
 
+  /** Something that stands there, square or turned. */
+  function stop(to: Int8Array, x: number, z: number, half: number, wide = half, turn = 0): void {
+    const [c, s, r] = [Math.cos(turn), Math.sin(turn), Math.max(half, wide) + 1.4];
+    fill(map, [[x - r, z - r, x + r, z - r, x + r, z + r, x - r, z + r]], (i) => {
+      const [px, pz] = [spot(i)[0] - x, spot(i)[1] - z];
+      const [u, v] = [Math.abs(px * c + pz * s) - half, Math.abs(pz * c - px * s) - wide];
+      const cm = Math.floor((u > 0 && v > 0 ? Math.hypot(u, v) : Math.max(u, v)) * 100);
+      if (cm < (to[i] as number)) to[i] = Math.max(-SEES, cm);
+    });
+  }
   function shut(i: number): void {
     if (map.blocked[i] === 0 || map.blocked[i] === RAILS) map.blocked[i] = 1;
     map.clear[i] = -Math.max(1, Math.abs(map.clear[i] as number));

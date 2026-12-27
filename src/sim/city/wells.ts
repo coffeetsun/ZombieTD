@@ -1,10 +1,11 @@
 import { contains } from '../../core/poly.ts';
+import { runAll, type Steps } from '../../core/steps.ts';
 import { at, type Core, corners, longOf, MOVING, OUTER, STRAIGHT } from '../building/cores.ts';
 import { groundOf } from '../building/room.ts';
 import { type Storey, storeysIn } from '../building/storeys.ts';
 import type { Building, PlaceFile } from '../place/shape.ts';
 import { FLOOR } from './mesh.ts';
-import { acrossAt, type Cut, type Platform, platformsIn } from './platforms.ts';
+import { acrossAt, type Cut, type Platform, platformSteps } from './platforms.ts';
 
 /**
  * The stairs that lead out of the hall of a station up onto the platforms over it, and beside them the escalators of a
@@ -34,14 +35,15 @@ const APART = 7;
 
 const known = new WeakMap<PlaceFile, readonly Well[]>();
 /** Worked out once for a place. None in places of older ways. */
-export function wellsOf(place: PlaceFile): readonly Well[] {
-  const found = known.get(place) ?? findWells(place);
+export const wellsOf = (place: PlaceFile): readonly Well[] => known.get(place) ?? runAll(wellSteps(place));
+export function* wellSteps(place: PlaceFile): Steps<readonly Well[]> {
+  const found = known.get(place) ?? (yield* findWells(place));
   known.set(place, found);
   return found;
 }
 
-function findWells(place: PlaceFile): Well[] {
-  const platforms = platformsIn(place);
+function* findWells(place: PlaceFile): Steps<Well[]> {
+  const platforms = yield* platformSteps(place);
   if (platforms.length === 0) return [];
   const out: Well[] = [];
   for (const [building, b] of place.buildings.entries()) {
@@ -49,7 +51,10 @@ function findWells(place: PlaceFile): Well[] {
     const over = platforms.filter((p) => p.cuts.some((c) => isUnder(b, c, p)));
     if (over.length === 0) continue;
     const storeys = storeysIn(b, 0).filter((s) => s.floor >= 0);
-    for (const p of over) out.push(...wellsFor(p, building, storeys));
+    for (const p of over) {
+      out.push(...wellsFor(p, building, storeys));
+      yield { done: 0, total: 1 };
+    }
   }
   return out;
 }

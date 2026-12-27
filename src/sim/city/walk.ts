@@ -32,6 +32,8 @@ export interface WalkMap {
   cost: Uint8Array;
   /** The bridges that people walk on. Null when there are none. */
   decks: Decks | null;
+  /** Its decks have platforms among them, which one gets to by the halls of stations: whoever stands on one stays there. */
+  boarded?: true;
   /** Goes up with every change, so that whoever worked something out from the map knows to do it again. */
   version: number;
 }
@@ -646,6 +648,8 @@ export function move(map: WalkMap, from: Spot, dx: number, dz: number, radius: n
 /** Somebody who can reach this many squares, or this share of a small place, is not shut in. */
 const ROOMY = 40_000;
 const ROOMY_SHARE = 0.2;
+/** The same on the platforms of a station. */
+const PLATFORM = 200;
 
 /**
  * The nearest spot to stand on from which there is somewhere to go. A courtyard with no way out will do only when there
@@ -659,7 +663,7 @@ export function nearestFree(map: WalkMap, x: number, z: number, radius: number, 
 
   const enough = Math.min(ROOMY, (Math.PI * reach * reach * ROOMY_SHARE) / (map.cell * map.cell));
   const chart = chartOf(map);
-  const roomy = (i: number, on: 0 | 1): boolean => chart.sizeAt(i, on) >= enough;
+  const roomy = (i: number, on: 0 | 1): boolean => chart.sizeAt(i, on) >= (map.boarded && on === 1 && level === 1 ? PLATFORM : enough);
 
   const [col, row] = [Math.floor((sx - map.originX) / map.cell), Math.floor((sz - map.originZ) / map.cell)];
   let shut: Spot | null = null;

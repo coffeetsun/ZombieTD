@@ -23,6 +23,8 @@ import { boxOf as boxAround } from './structures.ts';
 import { pitchedOf } from './buildings.ts';
 import { isOnTerrace, onTerrace, type Terrace, terraceOf } from './terrace.ts';
 import { stairSpot } from './trim.ts';
+import { boardingOf } from './boarding.ts';
+import { platformThings } from './stationThings.ts';
 import { countryRoads, countrySteps } from './country.ts';
 import { openSteps } from '../building/ground.ts';
 import { type Block, block, isFree, type WalkMap, walkSteps } from './walk.ts';
@@ -144,7 +146,7 @@ export function* propSteps(place: PlaceFile, seed: number, rule: DoorsRule = DOO
     yield* make.call(maker);
     yield { done: total, total };
   }
-  const props = yield* keepOpen(map, maker.props, doors, total);
+  const props = [...(yield* keepOpen(map, maker.props, doors, total)), ...platformThings(boardingOf(place))];
   // Whoever looks for a way needs it, and it takes too long to be made in the middle of play.
   yield* partOf(netSteps(map), { done: total, total });
   return { props, map, doors, cars };
@@ -256,6 +258,14 @@ class Maker {
     }
   }
 
+  /** Whether a platform is there, or somebody goes up to one or over the rails to it. */
+  private isBoarded(x: number, z: number): boolean {
+    const { platforms, stairs, planks } = boardingOf(this.place);
+    return stairs.some((s) => distanceToStretch(x, z, s.x - s.dx * 2.5, s.z - s.dz * 2.5, s.x + s.dx * s.long, s.z + s.dz * s.long) < s.wide / 2 + 0.7)
+      || planks.some((w) => distanceToStretch(x, z, w.ax, w.az, w.bx, w.bz) < w.wide / 2 + 1)
+      || platforms.some((p) => Math.hypot(p.x - x, p.z - z) < p.long / 2 + 16 && contains([p.ring], x, z));
+  }
+
   private isUnderWay(x: number, z: number, room: number): boolean {
     return (this.over.get(`${Math.floor(x / 16)},${Math.floor(z / 16)}`) ?? []).some(({ ax, az, bx, bz, half }) => distanceToStretch(x, z, ax, az, bx, bz) < half + room);
   }
@@ -276,6 +286,7 @@ class Maker {
   private fits(p: Prop, own?: Street, inBay = false): boolean {
     if (Math.hypot(p.x, p.z) > this.place.radius - 1) return false;
     if (!inBay && this.isDriven(p.x, p.z)) return false;
+    if (this.isBoarded(p.x, p.z)) return false;
     if (p.kind === 'tree' || p.kind === 'lamp') {
       const room = p.kind === 'tree' ? 2.2 : 0.6;
       if (this.overhead.length > 0 && this.isCovered(p.x, p.z, room)) return false;

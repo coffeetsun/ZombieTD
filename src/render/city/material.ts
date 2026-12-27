@@ -458,11 +458,11 @@ export interface Without {
 export const WITHOUT = 48;
 
 /** Bridges, with a round opening wherever one lies between the camera and the person at `person`. */
-export function bridgeMaterial(radius: number, light: Light, person: THREE.Vector3, landMap: THREE.DataTexture, without: Without): THREE.MeshLambertMaterial {
+export function bridgeMaterial(radius: number, light: Light, person: THREE.Vector3, landMap: THREE.DataTexture, without: Without, roofless: { value: number } = { value: 0 }): THREE.MeshLambertMaterial {
   return cityMaterial(radius, light, 'bridge', FLAT, (shader) => {
     // Decks never ask about land, but the shader has the question in it.
-    Object.assign(shader.uniforms, { uPerson: { value: person }, uWithout: { value: without.corners }, uCorners: without.count, uFrom: without.from, uLand: { value: landMap }, uLandAt: { value: new THREE.Vector2(0, 1) } });
-    shader.fragmentShader = shader.fragmentShader.replace('//more', `uniform vec3 uPerson;\nuniform vec2 uWithout[${WITHOUT}];\nuniform int uCorners;\nuniform float uFrom;${BLUR}`).replace(
+    Object.assign(shader.uniforms, { uPerson: { value: person }, uRoofless: roofless, uWithout: { value: without.corners }, uCorners: without.count, uFrom: without.from, uLand: { value: landMap }, uLandAt: { value: new THREE.Vector2(0, 1) } });
+    shader.fragmentShader = shader.fragmentShader.replace('//more', `uniform vec3 uPerson;\nuniform float uRoofless;\nuniform vec2 uWithout[${WITHOUT}];\nuniform int uCorners;\nuniform float uFrom;${BLUR}`).replace(
       '#include <clipping_planes_fragment>',
       `#include <clipping_planes_fragment>
         // Trains and footbridges of the map go right through some halls. Whoever is in one sees the hall.
@@ -474,6 +474,8 @@ export function bridgeMaterial(radius: number, light: Light, person: THREE.Vecto
           }
           if (within) discard;
         }
+        // Whoever is on a platform does not look at its roof from above.
+        if (uRoofless > 0.0 && vAt.y > uPerson.y + 2.05 && distance(vAt.xz, uPerson.xz) < uRoofless) discard;
         vec3 sight = uPerson - cameraPosition;
         float along = dot(vAt - cameraPosition, sight) / dot(sight, sight);
         // A deck lower than their chest hides no more than feet, and the one they stand on stays whole under them.
