@@ -1,4 +1,5 @@
 import { S } from '../content/strings/zh.ts';
+import type { Death } from '../sim/body/body.ts';
 import type { Clock } from '../sim/world/clock.ts';
 import { clockText } from './clockPanel.ts';
 import { button, h } from './dom.ts';
@@ -30,7 +31,7 @@ export function night(wake: () => void): Night {
 }
 
 /** The end of a life, and the moment that it goes back to. */
-export function deathScreen({ of, clock, back }: { of: 'thirst' | 'hunger'; clock: Clock; back: Clock }, again: () => void, words: (text: string, of: Clock) => string): HTMLElement {
+export function deathScreen({ of, clock, back }: { of: Death; clock: Clock; back: Clock }, again: () => void, words: (text: string, of: Clock) => string): HTMLElement {
   const go = button(S.goBack, () => {
     go.disabled = true;
     again();

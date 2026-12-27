@@ -7,6 +7,8 @@ import { runAll } from '../core/steps.ts';
 import { buildCity, type City } from '../render/city/build.ts';
 import { followStep, INDOORS, zoomStep } from '../render/follow.ts';
 import { InsideView } from '../render/inside/build.ts';
+import type { FightPose } from '../art/person/fight.ts';
+import type { WeaponShape } from '../content/weapons.ts';
 import type { Orbit } from '../render/orbit.ts';
 import { createPerson, dimmed, indoorLight, personLight, type PersonView } from '../render/person.ts';
 import type { Quality } from '../render/quality.ts';
@@ -23,12 +25,20 @@ import { freeIn } from '../sim/building/floorWalk.ts';
 import { toDoor, WITHIN } from '../sim/building/passing.ts';
 import { inLift, type Meant, pickAlong } from '../sim/building/pickInside.ts';
 import type { Spot } from '../sim/city/levels.ts';
-import type { Someone } from '../sim/zombie/crowd.ts';
+import type { Body, Someone } from '../sim/zombie/crowd.ts';
+import { someoneAt } from '../sim/zombie/point.ts';
+import { canHold } from '../sim/body/wounds.ts';
+import type { Stack } from '../sim/things/stack.ts';
+import { weaponOf } from '../sim/fight/blow.ts';
+import type { Told } from '../sim/fight/fight.ts';
+import { guardOf } from '../sim/things/guard.ts';
+import { createFighting, type Fighting } from './fighting.ts';
 import { doorFinder, type Path } from '../sim/city/path.ts';
 import { doorFor, pick } from '../sim/city/pick.ts';
 import { propSteps } from '../sim/city/props.ts';
 import { KnownHomes } from '../sim/outbreak/homes.ts';
 import { packOutbreak, type Remembered, unpackOutbreak } from '../sim/outbreak/kept.ts';
+import type { Death } from '../sim/body/body.ts';
 import type { Look } from '../sim/person/look.ts';
 import type { PlaceFile } from '../sim/place/shape.ts';
 import type { Clock } from '../sim/world/clock.ts';
@@ -40,7 +50,7 @@ import { floorName } from '../sim/building/stored.ts';
 import { FLOOR } from '../sim/city/mesh.ts';
 import { type Carry, startingCarry } from '../sim/things/carry.ts';
 import { STREET } from '../sim/things/contents.ts';
-import { intoBox } from '../sim/things/point.ts';
+import { intoBox, throughWall } from '../sim/things/point.ts';
 import type { Kept, Pile } from '../sim/things/stuff.ts';
 import type { Save } from '../sim/save/shape.ts';
 import type { Hold } from '../sim/save/store.ts';
@@ -68,7 +78,10 @@ import { type BodyPanel, bodyPanel, breathShown, signs } from '../ui/bodyPanel.t
 import { clockPanel } from '../ui/clockPanel.ts';
 import { deathScreen, night } from '../ui/night.ts';
 import { useMenu } from '../ui/useMenu.ts';
-import { inSay, knowsOf, menuOf, newsText } from './sayings.ts';
+import { FEVER } from '../content/wounds.ts';
+import { feltFever } from '../sim/body/wounds.ts';
+import { heldSign, veil, woundSign } from '../ui/woundFigure.ts';
+import { inSay, knowsOf, menuOf, newsText, pillsFor, woundLines } from './sayings.ts';
 import { isFailing, tapAt } from '../sim/world/utilities.ts';
 import type { Beside } from './doorways.ts';
 import { createOutbreak, meanwhileOf, minutesOf, type Outbreak, outbreakSteps, wayTo } from './outbreak.ts';
@@ -95,6 +108,12 @@ const CROUCHES = 0.5;
 const RUMMAGES = 1.2;
 /** Below this share of their pace somebody hangs their head. */
 const WORN = 0.86;
+/** Metres along their way within which a shut door stops whoever goes at one of the turned: before a hand would push it open. */
+const SHUT_AHEAD = 1.9;
+/** Metres within which the key goes at the nearest. */
+const NEAREST = 12;
+/** Metres within which they stand on their guard before the one that they fight. */
+const GUARDS = 4;
 /** Somebody this near to a door goes in when its building is tapped. */
 const AT_DOOR = 2.5;
 
@@ -116,6 +135,14 @@ export interface World {
   crouched(): boolean;
   crouch(on: boolean): void;
   setQuality(quality: Quality): void;
+  /** Whom they fight, and what they are doing about it. */
+  fighting: Fighting;
+  /** Sends them at one of the turned, or at nobody. */
+  fight(target: Body | null, run?: boolean): void;
+  /** Sends them at the nearest that they can see, or lets go of the one that they fight. */
+  fightNearest(): void;
+  /** How many hold them just now, and how nearly they are free, from 0 to 1. Null for none. */
+  held(): { by: number; share: number } | null;
   /** The days of the person: body, sleep, hurried time, lamps and taps. */
   living: Living;
   /** What they could use without going anywhere: something beside them, or water of the open country at their feet. Null for nothing. */
@@ -156,6 +183,8 @@ export interface World {
   sendTo(x: number, z: number, level?: 0 | 1, run?: boolean): void;
   /** Sends them to what is seen at a place on the screen: from -1 to 1 across it, and from the bottom up. */
   sendToSeen(right: number, up: number, run: boolean): void;
+  /** Whether one of the turned is at that place on the screen. */
+  isFoeAt(right: number, up: number): boolean;
   /** The person looks like this from now on. */
   setLook(look: Look): void;
   /** One frame: the clock goes on, the person walks, the camera follows, the city keeps up. */
@@ -167,7 +196,7 @@ export interface World {
 export async function openWorld(
   stage: Stage,
   view: View,
-  { place, look, start, quality, seed, clock, visited, doorsRule, carry, kept, outbreak: own = {}, plain = false, living: days = freshLiving(), onNews = () => undefined, onSafe = () => undefined, onDied = () => undefined, onShort = () => undefined, onPicked = () => undefined, onOpened = () => undefined, onLooks = () => undefined }: { place: PlaceFile; carry?: Carry; kept?: Kept; doorsRule?: DoorsRule; outbreak?: { began?: number; kept?: Remembered } | null; look: Look; start: Spot; visited?: Visited; quality: Quality; seed: number; clock: Clock; /** A still that shows nothing which only somebody who plays needs. */ plain?: boolean; living?: KeptLiving; onNews?: (news: News) => void; onSafe?: () => void; onDied?: (of: 'thirst' | 'hunger') => void; onShort?: () => void; onPicked?: (pile: Pile, taken: number) => void; onOpened?: (found: ReturnType<Things['open']>) => void; onLooks?: (look: Look) => void },
+  { place, look, start, quality, seed, clock, visited, doorsRule, carry, kept, outbreak: own = {}, plain = false, living: days = freshLiving(), onNews = () => undefined, onSafe = () => undefined, onDied = () => undefined, onShort = () => undefined, onPicked = () => undefined, onOpened = () => undefined, onLooks = () => undefined }: { place: PlaceFile; carry?: Carry; kept?: Kept; doorsRule?: DoorsRule; outbreak?: { began?: number; kept?: Remembered } | null; look: Look; start: Spot; visited?: Visited; quality: Quality; seed: number; clock: Clock; /** A still that shows nothing which only somebody who plays needs. */ plain?: boolean; living?: KeptLiving; onNews?: (news: News) => void; onSafe?: () => void; onDied?: (of: Death) => void; onShort?: () => void; onPicked?: (pile: Pile, taken: number) => void; onOpened?: (found: ReturnType<Things['open']>) => void; onLooks?: (look: Look) => void },
   onProgress: (share: number) => void,
 ): Promise<World> {
   const { props, map, doors, cars: bays } = await spread(propSteps(place, seed, doorsRule), (done, total) => onProgress((0.42 * done) / Math.max(1, total)));
@@ -188,17 +217,29 @@ export async function openWorld(
   });
   const startOutbreak = (kept?: Remembered): Outbreak => createOutbreak({ spread: counts, homes, insides, outside: map, props, seed, kept, air: () => ({ night: city.night(), rain: time.shown().sky.rain }), look: () => things.moves.look, power: powered });
   const city = await buildCity(stage.scene, place, quality, (done, total) => onProgress(0.5 + (0.5 * done) / total), { seed, props, doors, cars: bays });
-  let person: PersonView = createPerson(stage.scene, look);
+  /** What is drawn in their hand. */
+  const inHand = (): WeaponShape | null => {
+    const id = things.moves.carry.held?.id;
+    return id ? weaponOf(id).shape : null;
+  };
+  let holds: WeaponShape | null = carry?.held ? weaponOf(carry.held.id).shape : null;
+  let person: PersonView = createPerson(stage.scene, look, holds);
   let level = quality;
   let turned = new TurnedView(stage.scene, level, seed);
+  /** How bright they were drawn last: whoever is drawn anew is not bright for one frame in the dark. */
+  let lit: Parameters<PersonView['setLight']> | null = null;
   const redraw = (next: Look): void => {
     person.dispose();
-    person = createPerson(stage.scene, next);
+    holds = inHand();
+    person = createPerson(stage.scene, next, holds);
+    if (lit) person.setLight(...lit);
   };
   const lying = new Lying(stage.scene);
   const mark = createPathMark(stage.scene);
   const rooms = new InsideView(stage.scene, city);
   let litter = new Litter(stage.scene, city, level);
+  /** What is under the dead on the floor that is looked at. */
+  let pools = new Litter(stage.scene, city, level);
   const doorAt = doorFinder(place, doors);
   /** How the doors of a floor stand, by their places in its plan. */
   const standOf = ({ doors: hung }: LiveFloor) => (door: number) => {
@@ -253,7 +294,7 @@ export async function openWorld(
   };
   view.setOrbit({ ...view.orbit(), target: standing() });
   let outbreak = startOutbreak(own?.kept);
-  const someone = (): Someone => ({ at: walk.at(), speed: walk.speed(), crouched });
+  const someone = (): Someone => ({ at: walk.at(), speed: walk.speed(), crouched, hx: walk.heading().x, hz: walk.heading().z });
   const living: Living = createLiving({
     seed, start: days, clock: time.clock, walk: () => walk, things: () => things, insides, floorOf,
     night: () => city.night(),
@@ -261,6 +302,8 @@ export async function openWorld(
     isHunted: () => outbreak.isHunted(),
     wakes: () => outbreak.wakes(),
     isOpen: (d) => outbreak.doors.isOpen(d),
+    fights: () => fighting.isBusy(),
+    heldBy: () => outbreak.crowd?.holding.length ?? 0,
     on: {
       news: onNews,
       safe: onSafe,
@@ -269,6 +312,111 @@ export async function openWorld(
       power: (on) => outbreak.doors.slides(insides.floors().flatMap((f) => f.doors), on),
     },
   });
+  /** Whether the next two steps of their way go through a door that is shut. */
+  const isShutAhead = (): boolean => {
+    const at = walk.at();
+    const shut = insides.floors().filter((f) => (at.inside ? f.building === at.inside.building && f.floor === at.inside.floor : f.floor === 0)).flatMap((f) => f.doors).filter((d) => !outbreak.doors.isOpen(d) && Math.hypot(d.x - at.x, d.z - at.z) < d.width / 2 + SHUT_AHEAD);
+    if (shut.length === 0) return false;
+    let left = SHUT_AHEAD;
+    let from: { x: number; z: number } = at;
+    for (const to of walk.path()?.points.slice(1) ?? []) {
+      const far = Math.hypot(to.x - from.x, to.z - from.z);
+      for (const d of shut) {
+        const [a, b] = [(from.x - d.x) * d.nx + (from.z - d.z) * d.nz, (to.x - d.x) * d.nx + (to.z - d.z) * d.nz];
+        if (a * b > 0 || a === b) continue;
+        const t = a / (a - b);
+        const [x, z] = [from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t];
+        if (t * far <= left && Math.abs((z - d.z) * d.nx - (x - d.x) * d.nz) < d.width / 2 + 0.1) return true;
+      }
+      left -= far;
+      if (left <= 0) return false;
+      from = to;
+    }
+    return false;
+  };
+  /** What a fight does to them, to what they hold, and to who hears it. */
+  const suffers = (one: Told): void => {
+    if (one.what === 'breath') living.spends(one.by * living.effect().breath);
+    else if (one.what === 'hurt') living.hurts(one.by);
+    else if (one.what === 'learns') living.learn(one.skill, one.finishes);
+    else if (one.what === 'noise') outbreak.noise(one.kind, walk.at());
+    else if (one.what === 'wound') {
+      living.wound(one.wound);
+      onNews({ say: 'hurt', kind: one.wound.kind, place: one.wound.place, turned: one.turned });
+    } else if (one.what === 'swings' || one.what === 'held') {
+      // Whoever sat, searched or ate is on their feet.
+      things.stop();
+      living.startled();
+      if (one.what === 'held') onNews({ say: 'held' });
+    } else if (one.what === 'freed') onNews({ say: 'freed' });
+    else if (one.what === 'worn') {
+      const was = things.moves.carry.held;
+      if (!was) return;
+      things.moves.turn({ from: 'held', at: 0 }, 1, one.held ? [one.held] : []);
+      if (!one.held) onNews({ say: 'broke', id: was.id });
+      else if (one.held.q === 0 && was.q !== 0) onNews({ say: 'dull', id: was.id });
+    }
+  };
+  let guard: { look: Look | null; worn: Carry['worn'] | null; of: ReturnType<typeof guardOf> } = { look: null, worn: null, of: () => 0 };
+  /** What is in their hand, if it can still hold it. */
+  const gripped = (): Stack | null => {
+    const { held } = things.moves.carry;
+    return held && canHold(living.body, weaponOf(held.id)) ? held : null;
+  };
+  let gripless = false;
+  /** Whoever cannot hold any more what they have in their hand is told so, once. */
+  const feelsGrip = (): void => {
+    const now = things.moves.carry.held !== null && gripped() === null;
+    if (now && !gripless) onNews({ say: 'cannot-hold' });
+    gripless = now;
+  };
+  /** At one of them. Whoever has something in a hand that does not hold it any more is told so: they fight without it. */
+  const goFor = (target: Body | null, run = false): void => {
+    if (target && gripless) onNews({ say: 'cannot-hold' });
+    fighting.send(target, run);
+  };
+  const fighting: Fighting = createFighting({
+    crowd: () => (outbreak.begun() ? outbreak.crowd : null),
+    // Another fight than the last time that this game was opened, and the same for the same moves.
+    seed: createRng(seed).fork('fights', Math.round(minutesOf(clock))).int(0, 0xffffffff),
+    walk: () => walk,
+    striker() {
+      const { carry: has } = things.moves;
+      return { held: gripped(), blows: living.effect().blows, stamina: living.body.stamina, winded: living.body.winded, skills: living.skills, handFull: has.hand !== null };
+    },
+    guard(place_) {
+      const { look: own, carry: has } = things.moves;
+      if (guard.look !== own || guard.worn !== has.worn) guard = { look: own, worn: has.worn, of: guardOf(own, has.worn) };
+      return guard.of(place_);
+    },
+    free: () => !riding && !living.sleeping(),
+    isShutAhead,
+    on: { told: suffers, stopped: (why) => onNews({ say: why === 'door' ? 'behind-door' : 'no-way' }) },
+  });
+  /** Which of the turned a finger points at. */
+  const foeAt = (line: { from: { x: number; y: number; z: number }; to: Vector3 }): Body | null => {
+    const { crowd } = outbreak;
+    if (!crowd || !outbreak.begun()) return null;
+    const here = walk.at();
+    const floor = floorOf(here);
+    const list = outbreak.placed(here, floor, city.topOf).filter((p) => !p.dead && !p.hidden).map(({ body, x, y, z, down }) => ({ body: body as Body, x, y, z, lies: down && down.by > 0.5 ? { hx: down.hx, hz: down.hz } : null }));
+    if (list.length === 0) return null;
+    const house = here.inside && insides.house(here.inside.building);
+    const live = house && insides.floors().find((f) => f.building === house.frame.building && f.floor === floor);
+    const shown = house && floor !== null ? rooms.shownOn(house.frame.building, floor) : null;
+    const size = Math.hypot(line.to.x - line.from.x, line.to.y - line.from.y, line.to.z - line.from.z);
+    const roof = here.inside ? null : pick(place, map, line, city.topOf, insides.isOpen);
+    const far = roof && roof.building !== null ? Math.hypot(roof.x - line.from.x, roof.z - line.from.z) / Math.max(1e-6, Math.hypot(line.to.x - line.from.x, line.to.z - line.from.z)) : Infinity;
+    const up = new Vector3().setFromMatrixColumn(stage.camera.matrixWorld, 1);
+    const found = someoneAt(line, up, list, (_, at) => {
+      if (at / size > far + 0.8 / size) return true;
+      return (live?.mesh.walls ?? []).some((w, i) => {
+        const hit = throughWall(line, w, Math.min(w.top, shown?.wall(i) ?? Infinity));
+        return hit !== null && hit * size < at - 0.4;
+      });
+    });
+    return found?.body ?? null;
+  };
   /** Water that they stand beside out of doors, looked for now and then. */
   let [wet, looked]: [ReturnType<typeof waterBeside>, { x: number; z: number }] = [null, { x: Infinity, z: Infinity }];
   const waterHere = (): ReturnType<typeof waterBeside> => {
@@ -354,14 +502,19 @@ export async function openWorld(
   /** Seconds until the next sound of a search. */
   let rummage = 0;
   /** What goes on with the clock of the game: the hour, those who turned, the body. So many seconds of play at once, never more than a tenth where time is hurried. */
+  let steering = false;
   const passes = (dt: number): void => {
     outbreak.step(Math.min(dt, LONGEST), time.clock(), someone(), walk.heading(), walk.busy());
+    fighting.step(Math.min(dt, LONGEST), steering);
+    feelsGrip();
     living.pass(Math.min(dt, 0.5));
   };
   const frame = (real: number, wanted: { dx: number; dz: number }, settle = false, sure = settle): void => {
     // Whoever fell down for want of sleep is steered by nobody.
     const way = living.sleeping()?.fell ? { dx: 0, dz: 0 } : wanted;
     const steers = way.dx !== 0 || way.dz !== 0;
+    steering = steers;
+    if (steers && !outbreak.crowd?.holding.length) fighting.send(null);
     const speed = living.speed();
     const dt = speed === 0 ? 0 : real;
     if (speed > 1) {
@@ -385,13 +538,15 @@ export async function openWorld(
     const gloom = walk.at().inside ? dark : (1 - glow) * night;
     const [open, room] = [personLight(sky), indoorLight(personLight(sky), night)];
     const [outside, within] = [dimmed(open, (1 - glow) * night, false), dimmed(room, dark, false)];
-    person.setLight(dimmed(walk.at().inside ? room : open, gloom, isLit), walk.at().inside ? 0 : night);
+    lit = [dimmed(walk.at().inside ? room : open, gloom, isLit), walk.at().inside ? 0 : night];
+    person.setLight(...lit);
     const hand = standing();
     const lamp = torch && LAMPS[torch.id];
     const beam = isLit && lamp && gloom > 0.05 ? { x: hand.x, y: hand.y + 1.15, z: hand.z, wx: walk.heading().x, wz: walk.heading().z, reach: lamp.reach, bright: lamp.bright * Math.min(0.85, gloom), ahead: lamp.ahead } : null;
     city.setTorch(beam);
     turned.setLight(outside, within, night, beam);
     litter.setLight(outside, city.night());
+    pools.setLight(within, dark);
     toward = way.dx !== 0 || way.dz !== 0 ? { x: way.dx, z: way.dz } : walk.heading();
     if (riding) go(riding, dt);
     else walk.step(dt, way);
@@ -426,7 +581,10 @@ export async function openWorld(
     person.setWorn(living.effect().pace < WORN);
     if (posture?.how === 'lie' && on) person.lay(on);
     else if (on) person.place(on, { x: on.wx, z: on.wz }, 0, dt, view.orbit(), true);
-    else person.place(at, walk.heading(), walk.speed(), dt, view.orbit(), crouched);
+    else {
+      if (inHand() !== holds) redraw(things.moves.look);
+      person.place(at, walk.heading(), walk.speed(), dt, view.orbit(), crouched, fightPose());
+    }
     const wall = plain ? null : living.lampSwitch();
     plate.update(wall, hand.y, dimmed(room, dark, isLit), living.power());
     const path = walk.path();
@@ -438,8 +596,18 @@ export async function openWorld(
     rooms.update(insides.floors(), stage.camera.position, { ...at, inside: spot.inside && floor !== null ? { building: spot.inside.building, floor } : null }, settle ? Infinity : dt, { car: living.power() ? carAt : () => ({ at: walk.at().inside?.floor ?? 0, way: 0 }), riding: riding?.core ?? null }, standOf, (f) => ({ power: living.power(), lit: sky.windowsLit, night, switched: living.switchedOn(f) }));
     city.update(stage.camera, at, settle ? Infinity : dt);
     litter.update((floor ?? 0) < 0 ? null : outbreak.lying(at, litter.within), at);
+    const looked = floor === null || !spot.inside ? null : insides.floors().find((f) => f.building === spot.inside?.building && f.floor === floor);
+    pools.update(looked ? outbreak.pools(looked.building, looked.floor, looked.base + FLOOR) : null, at);
     turned.update(outbreak.placed(spot, floor, city.topOf), at, stage.camera, view.orbit(), dt, settle || sure);
     showLying(floor, (spot.inside ? within : outside) as readonly [number, number, number]);
+  };
+  /** What they are at in a fight, as it is drawn: on their guard while the one that they fight is near. */
+  const fightPose = (): FightPose | null => {
+    const doing = fighting.doing();
+    if (doing) return doing;
+    const { x, z } = walk.at();
+    const foe = fighting.target();
+    return foe && walk.speed() < 0.1 && Math.hypot(foe.at.x - x, foe.at.z - z) < GUARDS ? { is: 'ready', share: 0 } : null;
   };
   const lineAt = (right: number, up: number) => ({ from: { ...stage.camera.position }, to: new Vector3(right, up, 0.5).unproject(stage.camera) });
   const found = ({ reached }: Path): void => {
@@ -499,6 +667,8 @@ export async function openWorld(
       turned = new TurnedView(stage.scene, level, seed);
       litter.dispose();
       litter = new Litter(stage.scene, city, level);
+      pools.dispose();
+      pools = new Litter(stage.scene, city, level);
     },
     door: () => (riding ? null : outbreak.doorways.beside(walk.at())),
     turnDoor() {
@@ -507,8 +677,27 @@ export async function openWorld(
     },
     things,
     living,
+    fighting,
+    fight(target, run = false) {
+      if (riding) return;
+      things.stop();
+      outbreak.doorways.want(null);
+      if (walk.busy()) walk.put(walk.at());
+      goFor(target, run);
+    },
+    fightNearest() {
+      if (riding || !outbreak.crowd || !outbreak.begun()) return;
+      if (fighting.target()) return fighting.send(null);
+      const { crowd } = outbreak;
+      const near = crowd.bodies.filter((b) => crowd.isAtHand(b, NEAREST)).sort((a, b) => Math.hypot(a.at.x - walk.at().x, a.at.z - walk.at().z) - Math.hypot(b.at.x - walk.at().x, b.at.z - walk.at().z))[0];
+      if (near) goFor(near);
+    },
+    held() {
+      const doing = fighting.doing();
+      return doing?.is === 'held' ? { by: outbreak.crowd?.holding.length ?? 0, share: doing.share } : null;
+    },
     usable() {
-      if (riding || walk.busy() || living.posture() || living.using()) return null;
+      if (riding || walk.busy() || living.posture() || living.using() || fighting.isBusy()) return null;
       // Asked in every frame, and worked out again only after a step.
       const { x, z, inside } = walk.at();
       const name = `${x.toFixed(1)} ${z.toFixed(1)} ${inside?.building} ${inside?.floor} ${inside ? insides.house(inside.building)?.things(inside.floor).length : 0}`;
@@ -538,6 +727,7 @@ export async function openWorld(
     },
     reach() {
       if (riding) return;
+      fighting.send(null);
       const next = things.nearest();
       if (next) things.go(next, false);
     },
@@ -571,20 +761,25 @@ export async function openWorld(
     },
     ride(floor) {
       const [core, at] = [liftHere(), walk.at()];
-      if (riding || !living.power() || !core || !at.inside || floor === at.inside.floor || floor < core.from || floor > core.to) return;
+      if (riding || !living.power() || !core || !at.inside || floor === at.inside.floor || floor < core.from || floor > core.to || outbreak.crowd?.holding.length) return;
+      // Whomever they fought stays behind.
+      fighting.send(null);
       walk.put(at);
       riding = { ...createRide(at.inside.floor, floor), core: core.id };
     },
     sendInto(building, floor, x, z) {
+      fighting.send(null);
       things.stop();
       outbreak.doorways.want(null);
       walk.send({ x, z, level: 0, inside: { building, floor, stair: null } }, { found });
     },
     sendTo(x, z, level = 0, run = false) {
+      fighting.send(null);
       things.stop();
       outbreak.doorways.want(null);
       walk.send({ x, z, level }, { doorAt, found, run });
     },
+    isFoeAt: (right, up) => foeAt(lineAt(right, up)) !== null,
     sendToSeen(right, up, run) {
       if (riding) return;
       things.stop();
@@ -592,6 +787,13 @@ export async function openWorld(
       const line = lineAt(right, up);
       const here = walk.at();
       toSwitch = false;
+      // One of the turned comes before all else, and a tap on anything else breaks off.
+      const foe = foeAt(line);
+      if (foe) {
+        if (walk.busy()) walk.put(here);
+        return goFor(foe, run);
+      }
+      fighting.send(null);
       const wall = living.lampSwitch();
       if (wall && intoBox(line, { x: wall.x, z: wall.z, turn: Math.atan2(wall.nz, wall.nx), halfDeep: 0.1, halfWide: 0.17, foot: standing().y + SWITCH_HIGH - 0.19, top: standing().y + SWITCH_HIGH + 0.19 }) !== null) {
         if (wall.near) return living.turnLamp();
@@ -634,6 +836,7 @@ export async function openWorld(
       plate.dispose();
       turned.dispose();
       litter.dispose();
+      pools.dispose();
       lying.dispose();
       rooms.dispose();
       person.dispose();
@@ -761,10 +964,12 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     void keep();
   }
   function tellNews(news: News): void {
+    if (news.say === 'held') shutThings();
+    if (news.say === 'hurt' && !news.turned) edge.struck();
     const text = newsText(news);
     if (text) notify(text);
   }
-  async function dies(of: 'thirst' | 'hunger'): Promise<void> {
+  async function dies(of: Death): Promise<void> {
     shutThings();
     shutBody();
     const at = asItIs();
@@ -816,8 +1021,10 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     bodily?.element.remove();
     bodily = null;
   }
+  const edge = veil();
   const toggleBody = (): void => {
     if (!world || bodily) return shutBody();
+    shutThings();
     bodily = bodyPanel(look, shutBody);
     ui.append(bodily.element);
   };
@@ -912,7 +1119,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   };
   const openBag = world && button(S.bag, toggleBag);
   const crouch = (): void => world?.crouch(!world.crouched());
-  /** On a PC: E searches what is nearest, B or I opens the bag, Escape closes it; F shuts or opens the door beside them, C crouches and gets up again. */
+  /** On a PC: E searches what is nearest, B or I opens the bag, Escape closes it; F shuts or opens the door beside them, C crouches and gets up again, Q goes at the nearest of the turned or lets go of it. */
   const onKey = (e: KeyboardEvent): void => {
     if (over || !world || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     const { living } = world;
@@ -928,6 +1135,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     else if (e.code === 'KeyB' || e.code === 'KeyI') toggleBag();
     else if (e.code === 'KeyE') panel ? shutThings() : world.reach();
     else if (e.code === 'KeyF') world.turnDoor();
+    else if (e.code === 'KeyQ') world.fightNearest();
     else if (e.code === 'KeyC') crouch();
   };
   window.addEventListener('keydown', onKey);
@@ -965,9 +1173,14 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   const days = world?.living ?? null;
   const hours = days && clockPanel({ pause: () => days.pause(!days.isPaused()), rate: (r) => days.hurry(r), body: toggleBody });
   const told_ = days && signs(toggleBody);
+  const marks = days && woundSign(toggleBody);
+  const grip = days && heldSign();
   const menu = days && useMenu(() => days.stop());
   const dark = days && night(() => days.stop());
-  if (hours && told_ && menu && dark) ui.append(h('div', 'days', hours.element, told_.element), menu.element, dark.element);
+  if (hours && told_ && marks && grip && menu && dark) {
+    ui.prepend(edge.element);
+    ui.append(h('div', 'days', hours.element, h('div', 'state', told_.element, marks.element)), grip.element, menu.element, dark.element);
+  }
   /** What they were doing in the last frame: when it is done the screen of things shows what is left. */
   let busyWith = false;
   let stuck = false;
@@ -983,6 +1196,9 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     // A hold says what lies there.
     const piles = world?.liesAt(across(x), upward(y)) ?? [];
     if (piles.length > 0) notify(piles.map(inWords).join('、'));
+  }, (x, y) => {
+    // The thumb has its corner, but one of the turned may stand there on the screen too.
+    if (world?.isFoeAt(across(x), upward(y))) world.sendToSeen(across(x), upward(y), false);
   });
   deps.setStick(stick);
   deps.setWorld(world);
@@ -1009,10 +1225,13 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
         const now = world.time.clock();
         hours?.show({ clock: now, paused: days.isPaused(), rate: days.rate(), hidden: asleep || ended !== null });
         told_?.show(days.body, days.minute(), asleep || ended !== null);
+        marks?.show(days.body.wounds, days.minute(), asleep || ended !== null);
+        grip?.show(ended ? null : world.held());
+        edge.show(asleep || ended ? 0 : feltFever(days.body, days.minute()) * FEVER.dims);
         dark?.show(asleep ? now : null, !days.sleeping()?.fell);
         menu?.show(asleep || panel ? null : menuOf(days));
         const minute = days.minute();
-        bodily?.show({ body: days.body, minute, effect: days.effect(), power: !days.power() ? 'off' : isFailing(days.utilities, minute) ? 'failing' : 'on', tap: tapAt(days.utilities, minute), kept: keptAt });
+        bodily?.show({ body: days.body, minute, effect: days.effect(), power: !days.power() ? 'off' : isFailing(days.utilities, minute) ? 'failing' : 'on', tap: tapAt(days.utilities, minute), kept: keptAt, wounds: bodily ? woundLines(days) : [], pills: bodily ? pillsFor(days, world.things.moves) : [] });
         const doing = days.doing() !== null;
         if (busyWith && !doing) panel?.refresh();
         busyWith = doing;

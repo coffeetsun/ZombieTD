@@ -8,6 +8,10 @@ import type { Body } from '../sim/body/body.ts';
 import type { Look } from '../sim/person/look.ts';
 import type { Carry } from '../sim/things/carry.ts';
 import type { Pile } from '../sim/things/stuff.ts';
+import type { Place, WoundKind } from '../content/wounds.ts';
+import type { Wound } from '../sim/body/wounds.ts';
+import type { Skills } from '../sim/fight/blow.ts';
+import type { Treating } from '../sim/things/treat.ts';
 
 export interface Debug {
   stats(): ReturnType<Stage['stats']>;
@@ -76,6 +80,19 @@ export interface Debug {
   hurry(rate: number): void;
   /** Eats or drinks one helping of what they carry, or with nothing named drinks from what they stand at. False when that cannot be. */
   eat(id?: string): boolean;
+  /** The fight: whom they fight (how far off, and how much harm that one still takes), what they are doing, how many hold them, how many lie there for good, and what is in their hand. Null outside a game with a place. */
+  fight(): { target: { far: number; left: number; act: string | null } | null; doing: string | null; held: number; dead: number; hand: string | null; q: number | null; skills: Skills; wounds: readonly Wound[] } | null;
+  /** Puts so many of the turned before the person, so many metres off, who have seen them. */
+  foes(count: number, far?: number): void;
+  /** Goes at the nearest of them, or with `false` lets go of it. */
+  attack(on?: boolean): void;
+  /** Takes something in their hand to fight with, out of nowhere; without a name puts it away. */
+  hold(id?: string): void;
+  /** Gives them a wound, and treats one with what they have. */
+  wound(kind: WoundKind, place: Place, deep?: number): void;
+  treat(nth: number, does: Treating): void;
+  /** Fights on at once, for so many seconds at most, until nobody is left to fight or somebody is dead. */
+  fightOut(seconds: number): void;
   /** So many hours later at once. */
   later(hours: number): void;
   /** Goes to the nearest thing on the floor that can be used that way, and uses it. False when there is none. */

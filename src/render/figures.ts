@@ -108,6 +108,8 @@ export class Inks<K extends object> {
   readonly texture: THREE.DataTexture;
   private readonly pixels: Uint8Array;
   private readonly rows = new Map<K, number>();
+  /** Which state of somebody their colours are of. */
+  private readonly states = new Map<K, number>();
   private readonly free: number[];
 
   /** Row 0 is `first`. */
@@ -121,13 +123,20 @@ export class Inks<K extends object> {
     this.texture.needsUpdate = true;
   }
 
-  rowOf(key: K, make: () => Uint8Array): number | null {
+  /** Their row. With another `state` than before their colours are made anew. */
+  rowOf(key: K, make: () => Uint8Array, state = 0): number | null {
     const known = this.rows.get(key);
+    if (known !== undefined && this.states.get(key) !== state) {
+      this.pixels.set(make(), known * INKS * 4);
+      this.states.set(key, state);
+      this.texture.needsUpdate = true;
+    }
     if (known !== undefined) return known;
     const row = this.free.pop();
     if (row === undefined) return null;
     this.pixels.set(make(), row * INKS * 4);
     this.rows.set(key, row);
+    this.states.set(key, state);
     this.texture.needsUpdate = true;
     return row;
   }
@@ -137,6 +146,7 @@ export class Inks<K extends object> {
     for (const [key, row] of this.rows) {
       if (there.has(key)) continue;
       this.rows.delete(key);
+      this.states.delete(key);
       this.free.push(row);
     }
   }

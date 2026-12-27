@@ -10,6 +10,8 @@ export interface Routine {
   drinks: readonly (readonly [hour: number, ml: number])[];
   load: number;
   soft: number;
+  /** What they do about their wounds, asked each morning at eight. */
+  tends?: (body: Body, minute: number) => Body;
 }
 
 /** A plain day: up at seven, out in the morning and the afternoon, two meals, and to bed at eleven. */
@@ -48,6 +50,7 @@ export function liveDays(routine: Routine, days: number, body: Body = freshBody(
     for (let m = 0; m < 1440 && died === null; m += STEP) {
       const minute = (day - 1) * 1440 + 480 + m;
       const hour = ((480 + m) % 1440) / 60;
+      if (m === 0 && routine.tends) now = routine.tends(now, minute);
       const isAt = ([h]: readonly [number, number]): boolean => h >= hour && h < hour + STEP / 60;
       for (const e of routine.eats.filter(isAt)) now = swallow(now, { kcal: e[1], ml: 0 }, minute, seed);
       for (const e of routine.drinks.filter(isAt)) now = swallow(now, { kcal: 0, ml: e[1] }, minute, seed);

@@ -12,9 +12,14 @@ import { H, HAIR, LEGS, MIDDLE, NOSE, paletteOf, type Person, personOf, type Pos
  * own as well (`HURTS`): in one the stain on the chest is blood, in the next dirt, and in a third there is none.
  */
 
-/** The columns of a figure: standing, walking, and reaching, which is also how they beat on a door. */
-export const [STANDS, WALKS, REACHES] = [1, 4, 2] as const;
-export const COLUMNS = STANDS + WALKS + REACHES;
+/**
+ * The columns of a figure: standing, walking, and reaching, which is also how they beat on a door and how they hold
+ * somebody. Then what a fight does: drawn back to lurch, reeling from a blow, and lying, of which there are only two
+ * drawings, on the back (the first row) and on the face (the second).
+ */
+export const [STANDS, WALKS, REACHES, WINDS, REELS, LIES] = [1, 4, 2, 1, 1, 1] as const;
+export const COLUMNS = STANDS + WALKS + REACHES + WINDS + REELS + LIES;
+export const [WIND, REEL, LIE] = [STANDS + WALKS + REACHES, STANDS + WALKS + REACHES + WINDS, STANDS + WALKS + REACHES + WINDS + REELS] as const;
 /** The rows are those of the person's sheet: toward the camera, away, to the side, half toward and half away. */
 export const ROWS = 5;
 export const FIGURE = { width: COLUMNS * W, height: ROWS * H } as const;
@@ -67,17 +72,20 @@ export function turnedCell(look: Look, row: number, col: number): Uint8Array {
 function cellOf(person: Person, rng: Rng, row: number, col: number): Uint8Array {
   const c = new Pixels(W, H);
   const walks = col >= STANDS && col < STANDS + WALKS;
-  const reaches = col >= STANDS + WALKS;
+  const reaches = col >= STANDS + WALKS && col < WIND;
+  const [winds, reels, lies] = [col === WIND, col === REEL, col === LIE];
+  if (lies && row > 1) return c.slots;
   const stride = walks ? ((col - STANDS) / WALKS) * Math.PI * 2 : 0;
   // One arm is always half up. At a door they strike with one after the other.
-  const arms: Turned['arms'] = reaches ? (col === STANDS + WALKS ? [1.02, 0.82] : [0.72, 1.06]) : walks ? [0.58 + 0.08 * Math.sin(stride), 0.12 - 0.06 * Math.sin(stride)] : [0.1, 0.02];
-  const turned: Turned = { arms, hands: [] };
-  const pose: Pose = { stride, moving: walks, running: false, bob: 3 + (walks && Math.sin(stride) < -0.5 ? 1 : 0), breath: 0, turned };
+  const arms: Turned['arms'] = reaches ? (col === STANDS + WALKS ? [1.02, 0.82] : [0.72, 1.06]) : walks ? [0.58 + 0.08 * Math.sin(stride), 0.12 - 0.06 * Math.sin(stride)] : winds ? [1.72, 1.5] : reels ? [0.42, 0.7] : [0.1, 0.02];
+  const turned: Turned = { arms, hands: [], ...(lies ? { flung: true } : {}) };
+  const pose: Pose = { stride, moving: walks, running: false, bob: 3 + (walks && Math.sin(stride) < -0.5 ? 1 : 0) + (reels ? 1 : winds ? -1 : lies ? -2 : 0), breath: 0, turned };
   if (row === 2) fromSide(c, person, pose);
   else if (row > 2) fromCorner(c, person, pose, row === 4);
   else fromFront(c, person, pose, row === 1);
   mark(c, rng, row, pose.bob, turned.hands);
-  stoop(c, row, reaches);
+  if (winds || reels) reel(c, row, reels ? 1 : 0.55);
+  else if (!lies) stoop(c, row, reaches);
   c.outline(NOSE);
   return c.slots;
 }
@@ -121,6 +129,26 @@ function mark(c: Pixels, rng: Rng, row: number, bob: number, hands: readonly [nu
   lay(c, 'hem', (x, y) => y - 59.5 - Math.sin(x * 1.7) * 1.2, [6, 57, 44, 70]);
   // The shoe of the leg that steps.
   if (row === 0 || row === 1) lay(c, 'shoe', (x) => (row === 0 ? MIDDLE - x : x - MIDDLE), [6, 60, 42, H]);
+}
+
+/** The whole upper body goes back over the heels: before a lurch a little, from a blow by a lot. */
+function reel(c: Pixels, row: number, by: number): void {
+  const before = c.slots.slice();
+  // Seen from in front it goes to one side.
+  let share = (row === 2 ? -0.2 : row > 2 ? -0.14 : row === 0 ? -0.1 : 0.1) * by;
+  let forward = row > 1 ? 3.5 * by : 0;
+  const offAt = (y: number): number => Math.round(Math.max(0, 58 - y) * share + forward * Math.min(1, Math.max(0, 70 - y) / 14));
+  // Whoever is broad or holds an arm far out does not go so far: nothing may be cut off, nor the line around them.
+  const isOut = (from: number, to: number): boolean => before.some((s, i) => {
+    const x = (i % W) + offAt(Math.floor(i / W));
+    return s > 0 && (x < from || x > to);
+  });
+  while (forward > 0 && isOut(-W, W - 2)) forward -= 0.5;
+  for (let n = 9; n >= 0 && isOut(1, W - 2); n--) share *= n === 0 ? 0 : 0.8;
+  for (let y = 0; y < H; y++) {
+    const off = offAt(y);
+    for (let x = 0; x < W; x++) c.slots[y * W + x] = x - off >= 0 && x - off < W ? (before[y * W + x - off] as number) : 0;
+  }
 }
 
 /** The whole upper body hangs forward, and seen from in front the head falls to one side. */
@@ -184,8 +212,11 @@ const LOOKS_LIKE: Readonly<Record<Hurt, readonly (readonly [share: number, as: C
 /** Of all the turned, those who were bitten where it shows least: they are only pale. */
 const SPARED = 0.12;
 
-/** The colours of one of them, by palette slot: their own look gone grey, and what happened to them by `who`. */
-export function turnedInks(look: Look, who: Rng): Uint8Array {
+/** What blows leave on somebody: a stain where they were struck, and another once it was much. */
+const STRUCK: readonly (readonly Hurt[])[] = [[], ['chest', 'back'], ['chest', 'back', 'hair']];
+
+/** The colours of one of them, by palette slot: their own look gone grey, and what happened to them by `who`. `struck` says how badly they were beaten since: 0, 1 or 2. */
+export function turnedInks(look: Look, who: Rng, struck = 0): Uint8Array {
   const out = new Uint8Array(INKS * 4);
   const put = (slot: number, [r, g, b]: Rgb): void => out.set([r, g, b, 255], slot * 4);
   const own = paletteOf(look);
@@ -207,7 +238,7 @@ export function turnedInks(look: Look, who: Rng): Uint8Array {
   for (const hurt of HURTS) {
     const under = UNDER[hurt];
     let luck = who.next();
-    const cover = spared ? null : (LOOKS_LIKE[hurt].find(([share]) => (luck -= share) < 0)?.[1] ?? null);
+    const cover = STRUCK[struck]?.includes(hurt) ? 'blood' : spared ? null : (LOOKS_LIKE[hurt].find(([share]) => (luck -= share) < 0)?.[1] ?? null);
     for (let tone = 0; tone < 4; tone++) {
       const clean = inks[under[tone] as number] as Rgb;
       const at = (ramp: Rgb[], thick: number): Rgb => mixed(clean, ramp[tone] as Rgb, thick);
@@ -218,8 +249,8 @@ export function turnedInks(look: Look, who: Rng): Uint8Array {
 }
 
 /** One drawing by itself in the colours of somebody, for sheets to look at. */
-export function drawTurned(look: Look, who: Rng, row: number, col: number): Uint8ClampedArray<ArrayBuffer> {
-  const [inks, pixels] = [turnedInks(look, who), new Uint8ClampedArray(W * H * 4)];
+export function drawTurned(look: Look, who: Rng, row: number, col: number, struck = 0): Uint8ClampedArray<ArrayBuffer> {
+  const [inks, pixels] = [turnedInks(look, who, struck), new Uint8ClampedArray(W * H * 4)];
   turnedCell(look, row, col).forEach((slot, i) => slot > 0 && pixels.set(inks.subarray(slot * 4, slot * 4 + 4), i * 4));
   return pixels;
 }

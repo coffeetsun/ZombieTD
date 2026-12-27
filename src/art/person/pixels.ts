@@ -23,7 +23,7 @@ export function between(a: Spot, b: Spot): Spot[] {
 }
 
 /** Larger than any drawing of a person, and empty again after each use. */
-const PAINTED = new Uint8Array(64 * 96);
+const PAINTED = new Uint8Array(112 * 112);
 
 export class Pixels {
   readonly slots: Uint8Array;

@@ -34,19 +34,22 @@
 
 - **Part 2, step 2: the body, needs, time and sleep.** Branch `claude/part2-step2-body`. The person gets hungry, thirsty and tired over hours and days, eats and drinks out of the bag or straight from a cupboard, drinks and fills bottles at taps, cooks and boils at a stove, and sleeps in beds, on sofas and on the floor. A word and a small sign say what matters, and a panel says it in full. The clock stands at the upper right with a button that stops everything and four speeds; hurried time and sleep stop when something comes. Every room has its own lamps with a switch by the door; the power flickers, is cut and goes for good between day 4 and day 9, the water between day 7 and day 14, and then streets and rooms are dark, fridges are cupboards, lifts stand and panes are pushed apart by hand. Torches and batteries work and run down. Food goes off by its kind and by where it lies. Waking behind a closed door keeps that morning, and whoever dies of thirst or hunger goes back to it. Saves are version 11; an older one goes on at its hour with a person who is rested and fed. `docs/look/days.html` shows it.
 
+- **Part 2, step 4: fighting and wounds.** Branch `claude/part2-step4-fighting`. A tap on one of the turned sends the person at it, and they fight by themselves until it lies for good: they go up to it, wait for one that comes, face it, strike, and stop before a door that is shut. The stick, or a tap on anything else, breaks it off. 44 things can be held to fight with (拿在手里 in the bag), 21 of them good at it; each has its reach, noise and wear, and is seen in the hand. Bare hands shove and kick. The turned stagger, fall, get up again, draw back and lurch, and hold on: whoever is held struggles by themselves, by their breath, and is bitten and scratched meanwhile, less through thick clothes. Wounds of seven kinds on eleven places slow, tire and weaken, bleed, close in days, and fester when dirty; 身体 shows them on a small figure with buttons to clean, bind, sew and splint with what is at hand. A bite may bring a fever of days, which the right medicine stops. Fighting and treating are learned by doing. One may bleed to death, die of wounds or go down under three of them, and then goes back to the kept morning. Those put down stay where they fell, in streets and on floors, 240 at most; who falls on a stair lies on the landing. Saves are version 12. `docs/look/fight.html` shows it.
+
 ## Next
 
+- **The owner tries the fight by touch** (its list is the first below) and says what to turn: every number is in a table, named under "The tables of the fight".
 - **The owner starts a new game in their own neighbourhood** and says what is still wrong there: nobody here has seen it. Only new games have what step 10 changed.
 - **The owner plays part 1 as a whole on the iPad** (one list below, the most important first).
-- **The owner tries steps 1, 2 and 3 of part 2** (their lists are below, first).
+- **The owner tries steps 1, 2 and 3 of part 2** (their lists are below, after that of the fight).
 - **Portrait parts.** The second batch and the redraws are cut and on `docs/look/portraits.html`. Nine of the eleven poor parts were drawn again by `docs/portraits/again2-brief.md` and are in (folders `f-again2`, `m-again2`). The image agent could not make two show at the size of a portrait and left them: the woman's mark 07 and mouth 23, both scars on the lip. They stay in use as weak parts.
-- **Part 2, step 4: fighting and wounds.** The plan is `docs/superpowers/plans/2026-12-27-part2-step4-fighting.md`. It is being built (the owner said start on 27 Dec 2026), with running heard at 9 m in place of 15. What it finds ready is under "What step 4 finds".
-- **Asked by the owner on 27 Dec 2026, not planned yet:**
+- **Part 2, step 5: locks, clothes that protect, guns.** It has no plan yet. What it finds ready is under "What step 5 finds".
+- **Asked by the owner on 27 Dec 2026:**
   - **The person on the screen that makes them turns by the finger**, not by themselves. They turn by themselves only to show what was just changed (a bag on the back turns the back to the front).
   - **The player chooses their exact drawn portrait** when portraits come into the game, part by part. That exact combination is then given to nobody else; each part alone still is.
   - **Stations have no way to board.** Tracks are right now (two where there are two), but a station needs platforms at the height of the tracks, beside them, with ways up from the hall, and a train standing at some. Later a train can be taken and driven, so every station must be boardable.
   - **Escalators** in malls and stations; **stairs and lifts looked at again in every kind of building**. (Lifts already stop when the power fails.)
-  - The first, third and fourth of these are planned as one side step beside step 4: `docs/superpowers/plans/2026-12-27-side-stations-escalators.md`. It needs the owner's yes to start.
+  - The first, third and fourth of these are planned as one side step beside step 4: `docs/superpowers/plans/2026-12-27-side-stations-escalators.md`. It is being built on `claude/side-stations-escalators` (the owner said yes on 27 Dec 2026).
   - **Bicycles, motorbikes and a train that are ridden** go into the step for cars (part 2 design, step 7); **ropes and ladders** are step 7b there; **powers that move a person** (high jumps, walls, flight, floating things) are written into the whole-game design for part 4.
 - **Portraits.** All raw pictures are on the branch `portraits/full` (386 by the owner's image agent). The tool in `scripts/portraits/` cuts, stacks and repaints them, living and dead; `docs/look/portraits.html` is for the owner to judge. Nothing of it is in the game yet.
 - **Part 2, survival.** The owner answered the questions (`docs/superpowers/specs/2026-12-26-part2-questions.md`); the design is `docs/superpowers/specs/2026-12-26-part2-survival-design.md` and is approved (26 Dec 2026). Its section 15 is the order of steps; each needs a plan.
@@ -210,16 +213,175 @@ Working out three days takes 0.8 s at Marina Bay and under 0.5 s elsewhere, in s
 - **Step 2 joined these**: hurried time and sleep ask `isHunted()` and `wakes()`, panes that slide ask for power, and a torch or a lit window tells `light(at)`.
 - **For step 5**: `noise('force', at)` for a door or a thing that is broken open. What lies about (`src/sim/outbreak/aftermath.ts`) is scenery in a list of its own beside a floor's things: bags and cases there could be searched once containers have a name for them. Furniture that is pushed before a door can add to what it holds (`HOLDS`, `DoorStates.hit`).
 
-## What step 4 finds
+## What step 5 finds
 
-- **The body is there** (`src/sim/body/body.ts`): `hurt(body, share)` lowers its health, and at none it is dead: `Living` stops everything and `dies` in `play.ts` goes back to the kept morning. `diedOf` has to learn the new reasons, with their words (`died_…` in `zh.ts`). A wound that slows adds an `Effect` in `effectsOf`; fever is another `kind` of `ill`; both go into `BodySchema` and need a save version. Blows spend `stamina`, which running does now; `STAMINA.takes` has a place for it.
-- Bandages, medicine and the like are used by `Moves.turn` and a `Doing` in `living.ts` (what takes seconds, with the ring), and their buttons go into `knowsOf` in `sayings.ts`.
-- What wakes a sleeper is `wakes()` and `wokenBy`; pain and fever could be asked there. What stops hurried time is `isHunted()`.
-- Every body near the player is one of `crowd.bodies` with a place, a heading, a state and an `origin` (the count that they are of, and the how-manieth there) that stays the same. Whoever is within `PRESS.reach` (0.85 m) of the person and `hunting` stands there and reaches; that is where a bite begins.
-- `HURTS` in `src/art/person/turned.ts` are the wounds that are drawn today. A new body costs 512 bytes, so one that is hit can have a palette of its own.
-- A body that is put down has to be remembered like a `Stray` (`src/sim/outbreak/kept.ts`), and `shifts` takes it out of the count of its street or floor. Litter that stays (`lying`) is where the dead go.
-- `noise('shot', at)`, `'glass'`, `'force'` and `'car'` have their reach in `NOISES` and are used by nobody yet.
-- Doors keep how much they have taken (`DoorStates`), so a weapon or a shoulder can use the same blows.
+- **Clothes that protect are half there.** `src/content/guards.ts` says how often each garment, and what is worn over it, turns a bite or a scratch on each place, and `guardOf` (`src/sim/things/guard.ts`) puts together what somebody wears. A bite that is turned leaves a bruise. Boots, gloves and helmets of their own need places in `carry.worn`, which knows only the garments that are drawn.
+- **Guns** are another `rank` and `SHAPES` in `src/content/weapons.ts`, and another way of striking beside `blowOf`: `Fight` (`src/sim/fight/fight.ts`) begins a blow when its target is in reach, and everything after `lands` (what it does to one of them, falling, dying, the noise) asks only for harm and what it does. `noise('shot', at)` has its reach in `NOISES` and is used by nobody. A shot moves counts over 120 m (`shifts`): that was only tried over a few hours, so look at it over days. The drawings of a fight are in `src/art/person/fight.ts`: a gun needs two or three columns more.
+- **Forcing a door**: `noise('force', at)`, `DoorStates.hit` takes blows from whoever, and the weapon in the hand with its harm is `carry.held`. The ring over the head is any `Doing` in `living.ts`.
+- **A wound by accident** is one call: `Living.wound({ kind, place, deep, luck })`. Cuts from glass, sprains and breaks have their kinds, words, weights and days already, and only nothing gives them yet; splints work.
+- **What is mended**: `q` of a weapon goes down with each blow that lands (`worn` in `src/sim/fight/blow.ts`), and nothing puts it up again.
+- **Those put down can be searched** once they have containers: `outbreak.crowd.dead.lying` has who each was, and where.
+
+## Numbers from part 2, step 4
+
+Every number is on `docs/look/fight.html` with its table; `node scripts/fights.ts` and `node scripts/days.ts` make them again.
+
+**Fights**, three hundred of each, by somebody rested who runs when it gets bad:
+
+| With | One | Two at once | Three at once |
+|---|---|---|---|
+| bare hands | won 35%, away 65%; one in three has a wound | away 99%, nearly all with wounds | away 65%, dead 35% |
+| something grabbed (a pan) | won 91%, a wound in 21%; the pan breaks in 62% | away, 92% with wounds | away 74%, dead 26% |
+| something proper (a bat) | won 100% in 7 s, 98% with a bruise at most | won 82%, a wound in 52% | won 18%, away 74%, dead 8% |
+| a kitchen knife | won 99%, a wound in 23% | won 61%, a wound in 76% | won 16%, away 77%, dead 7% |
+
+Bare hands with nobody running: 66 of 100 win against one, half of them in more than a minute, and 34 die; against two nobody lives.
+
+**Wounds**: a bite is gone after 6 days, a deep wound in the leg after 9 bound and after 5 sewn. A deep wound that nobody binds bleeds for most of a day and leaves 8% of all health. A bite brings a fever in 30 to 75 of 100 by how deep it is, in a fifth of that when it is cleaned within the hour, and with antibiotics within a day none comes, or one that has begun is over in six hours. A fever lasts three to five days: two thirds of the pace, a third of the blows.
+
+**What there is**: of 258 homes in eleven landmarks 60% have something to hit with (a kitchen knife in 19%, a bat in 1%) and 89% something to bind with, of which a roll of bandage is in 2%; 32% something that cleans, 14% stitches, none antibiotics. These are in 87% of hospitals and 42% of pharmacies. Nothing of this was changed: saves have it.
+
+**A frame**: triangles and calls are what they were, also with four of them holding the person and sixty dead about (154,014 and 92 in Shibuya at High from 14.5 m, 177,316 and 106 from 60 m). The figures of the turned have ten drawings in a row and not seven, and the person a sheet for fighting: 66 to 69 MB of textures at High where it was 64 to 66, so a little more over the 64 that part 1 aimed at. The rules of the crowd with a fight among 146 take 0.2 ms, 99 frames of 100 under 0.7.
+
+**The save**: two hundred dead are 11 KB, and 4 KB in an exported file.
+
+### The tables of the fight
+
+Everything that the owner may want turned is a number in one of these:
+
+| Table | What it turns |
+|---|---|
+| `WEAPONS_BY_ID`, `SHOVE`, `KICK` in `src/content/weapons.ts` | each thing: reach, seconds, harm, how often one staggers or falls, breath, how long it lasts, noise |
+| `BLOWS`, `HITS`, `PRACTICE` there | how sure a blow is, what tiredness, wounds and a second one beside do to it, where it goes, what practice gives |
+| `GOES` there | how the person goes after one: how near they wait, how long, where they stand |
+| `LURCH`, `HOLD`, `STAGGERS`, `FALLS`, `TAKES_SO_MUCH`, `SPARE` in `src/content/zombies.ts` | theirs: how long a lurch is drawn back, how long being held lasts and how often it bites, how long they reel and lie, how much one takes, the shove that the person has to spare |
+| `DEAD` there | how many lie there at most |
+| `WOUNDS`, `TAKES_FROM`, `GRIP`, `HEALING`, `HEALS`, `BLEEDS`, `DEEP` in `src/content/wounds.ts` | what each wound costs, by kind and place, and how it heals and bleeds |
+| `INFECTION`, `FEVER`, `FESTER`, `PAIN`, `BITTEN` there | how often a bite infects, what the fever does and for how long, pain, where they bite |
+| `src/content/treating.ts` | what cleans, binds, sews and splints, how well, how often one of it does, and seconds |
+| `src/content/guards.ts` | what clothes turn |
+| `STAMINA` in `src/content/body.ts` | how breath comes back |
+
+## Part 2 step 4, before anything was changed
+
+`npm run check` passed; `npm test`: 3,532 tests in 201 files passed, 6 min 48 s here (commit 5d4aba8). Fourteen days of eight routines are recorded in `tests/unit/sim/body/fixtures/days-without-a-fight.json`: whoever is in no fight must still come out so.
+
+**What there is to fight and to treat with** (`node scripts/arms.ts`): the share of homes, shops, pharmacies and floors of hospitals that hold at least one thing with such a tag. Thirty homes of each landmark (or as many as there are), at most two of one building.
+
+| | Of | to hit with | to cut with | bandage | cleans | stitches | antibiotics | against pain | protects |
+|---|---|---|---|---|---|---|---|---|---|
+| home, marina-bay-sands | 12 | 50% | 33% | 92% | 33% | 17% | 0% | 25% | 17% |
+| home, shibuya-crossing | 30 | 57% | 57% | 83% | 13% | 10% | 0% | 0% | 7% |
+| home, sapporo-station | 30 | 53% | 53% | 90% | 20% | 10% | 0% | 17% | 30% |
+| home, levittown | 30 | 77% | 87% | 100% | 57% | 47% | 0% | 17% | 30% |
+| home, bowdoin-square | 30 | 60% | 40% | 100% | 33% | 3% | 0% | 17% | 10% |
+| home, harvard-yard | 30 | 70% | 67% | 87% | 30% | 17% | 0% | 7% | 37% |
+| home, digbeth | 5 | 60% | 60% | 100% | 40% | 20% | 0% | 20% | 40% |
+| home, lalibela | 30 | 43% | 47% | 73% | 23% | 10% | 0% | 17% | 20% |
+| home, kansas-crossroads | 1 | 100% | 0% | 100% | 0% | 100% | 0% | 0% | 0% |
+| home, toa-payoh | 30 | 67% | 53% | 83% | 37% | 3% | 0% | 20% | 7% |
+| home, jurong-east | 30 | 53% | 53% | 93% | 40% | 7% | 0% | 10% | 17% |
+| **home, all** | 258 | 60% | 56% | 89% | 32% | 14% | 0% | 14% | 20% |
+| **shop, all** | 267 | 69% | 58% | 61% | 35% | 10% | 1% | 13% | 18% |
+| **pharmacy, all** | 26 | 69% | 77% | 100% | 100% | 31% | 42% | 96% | 8% |
+| **hospital, all** | 63 | 87% | 87% | 98% | 95% | 83% | 87% | 90% | 73% |
+
+| Thing | Tags | home (258) | shop (267) | pharmacy (26) | hospital (63) |
+|---|---|---|---|---|---|
+| vinegar 醋 | cook clean | 9% | 9% | 0% | 14% |
+| beer-bottle 瓶装啤酒 | drink trade hit | 4% | 14% | 0% | 14% |
+| wine-bottle 红酒 | drink trade hit | 9% | 19% | 4% | 41% |
+| spirits-bottle 烈酒 | drink trade clean burn | 4% | 19% | 0% | 35% |
+| bandage-roll 绷带 | bandage | 2% | 1% | 96% | 87% |
+| plaster-box 创可贴 | bandage | 7% | 2% | 96% | 89% |
+| gauze-pack 无菌纱布 | bandage clean | 3% | 2% | 100% | 89% |
+| medical-tape 医用胶布 | bandage | 5% | 2% | 100% | 86% |
+| disinfectant 消毒水 | clean | 5% | 1% | 96% | 87% |
+| rubbing-alcohol 医用酒精 | clean burn | 3% | 2% | 96% | 90% |
+| cotton-wool 棉花球 | bandage | 9% | 13% | 96% | 94% |
+| painkillers 止痛药 | pain fever medicine | 14% | 13% | 96% | 90% |
+| antibiotics 抗生素 | infection medicine | 0% | 1% | 42% | 87% |
+| ointment 药膏 | clean medicine | 7% | 1% | 92% | 86% |
+| medical-scissors 绷带剪 | cut | 1% | 1% | 38% | 86% |
+| suture-kit 缝合包 | stitch | 0% | 1% | 31% | 83% |
+| first-aid-kit 急救箱 | bandage clean | 0% | 5% | 0% | 5% |
+| crutch 拐杖 | hit | 0% | 1% | 19% | 84% |
+| sanitary-pads 卫生巾 | bandage | 12% | 13% | 92% | 67% |
+| towel 毛巾 | wash bandage | 57% | 42% | 77% | 87% |
+| bleach 漂白水 | clean water | 7% | 11% | 65% | 65% |
+| hammer 羊角锤 | hit fix build | 0% | 7% | 0% | 0% |
+| wrench 扳手 | fix hit | 0% | 6% | 0% | 0% |
+| adjustable-spanner 活动扳手 | fix hit | 0% | 6% | 0% | 0% |
+| wire-cutters 剪线钳 | fix cut | 0% | 6% | 0% | 0% |
+| crowbar 撬棍 | pry hit | 0% | 6% | 0% | 0% |
+| axe 斧头 | hit cut saw | 0% | 4% | 0% | 0% |
+| hatchet 短斧 | hit cut saw | 0% | 3% | 0% | 0% |
+| sledgehammer 大锤 | hit pry | 0% | 5% | 0% | 0% |
+| shovel 铁锹 | dig hit | 1% | 2% | 0% | 0% |
+| pickaxe 十字镐 | dig hit | 0% | 0% | 0% | 0% |
+| garden-fork 园艺叉 | dig hit | 0% | 0% | 0% | 0% |
+| hoe 锄头 | dig hit | 0% | 1% | 0% | 0% |
+| garden-shears 园艺剪 | cut | 1% | 1% | 0% | 0% |
+| broom 扫帚 | hit | 2% | 3% | 0% | 0% |
+| mop 拖把 | hit | 1% | 2% | 0% | 0% |
+| plank 木板 | build burn hit | 0% | 3% | 0% | 0% |
+| sewing-kit 针线包 | fix stitch | 14% | 10% | 0% | 22% |
+| scissors 剪刀 | cut | 38% | 38% | 69% | 68% |
+| kitchen-knife 菜刀 | cut cooking | 19% | 22% | 12% | 35% |
+| cleaver 砍骨刀 | cut hit cooking | 11% | 16% | 8% | 25% |
+| frying-pan 平底锅 | cooking hit | 6% | 18% | 0% | 3% |
+| baseball-bat 棒球棍 | hit | 1% | 1% | 0% | 29% |
+| nail-bat 钉棍 | hit | 0% | 1% | 0% | 0% |
+| cricket-bat 板球拍 | hit | 0% | 0% | 0% | 17% |
+| golf-club 高尔夫球杆 | hit | 0% | 1% | 0% | 24% |
+| hockey-stick 曲棍球棍 | hit | 0% | 1% | 0% | 33% |
+| metal-pipe 铁管 | hit build | 0% | 1% | 0% | 0% |
+| table-leg 桌腿 | hit burn | 0% | 1% | 0% | 0% |
+| machete 砍刀 | cut hit | 0% | 1% | 0% | 0% |
+| hunting-knife 猎刀 | cut | 0% | 1% | 0% | 8% |
+| pocket-knife 折叠刀 | cut | 0% | 3% | 0% | 22% |
+| homemade-spear 自制长矛 | cut | 0% | 0% | 0% | 0% |
+| police-baton 警棍 | hit | 0% | 0% | 0% | 0% |
+| leather-jacket 皮夹克 | wear warm protect | 10% | 6% | 0% | 11% |
+| socks 袜子 | bandage | 62% | 12% | 0% | 78% |
+| work-boots 劳保鞋 | wear protect | 9% | 16% | 8% | 60% |
+| scarf 围巾 | warm bandage | 47% | 37% | 12% | 59% |
+| work-gloves 工作手套 | protect | 1% | 6% | 0% | 2% |
+| bike-helmet 自行车头盔 | protect | 0% | 1% | 0% | 37% |
+| motorcycle-helmet 摩托车头盔 | protect | 2% | 0% | 0% | 0% |
+| hard-hat 安全帽 | protect | 0% | 4% | 0% | 0% |
+| police-vest 防护背心 | wear protect | 0% | 0% | 0% | 0% |
+| firefighter-jacket 消防服 | protect | 0% | 0% | 0% | 0% |
+| knee-pads 护膝 | protect | 0% | 5% | 0% | 32% |
+| gas-mask 防毒面具 | protect | 0% | 0% | 0% | 0% |
+| umbrella 雨伞 | rain hit | 40% | 46% | 65% | 79% |
+
+So one flat in two has something to cut with, but that is mostly scissors: a kitchen knife lies in one in five, a cleaver in one in nine, a frying pan in one in sixteen, and an umbrella in two of five. Bats are in one home of a hundred. A real bandage is in one home of fifty; towels, socks and scarves, which can be torn, are in nine of ten. Needle and thread are in one of seven, painkillers in one of seven, and antibiotics in none: those are in pharmacies (two of five) and on nearly every floor of a hospital. Hammers, crowbars and axes are in one shop of fifteen, which are the hardware shops. What lies where is fixed (`thingsRule` 1), so step 4 takes it as it is.
+
+**What the turned cost to draw** (`node scripts/budget.ts shibuya-crossing,marina-bay-sands high,medium,low http://localhost:4173 turned`), at High and Medium:
+
+| Where | View | Quality | Triangles | Calls | Script | Textures |
+|---|---|---|---|---|---|---|
+| marina-bay-sands, a street, 15 of the turned | 14.5 m | medium | 84,639 | 45 | 2.9 ms | 29 MB |
+| marina-bay-sands, a street, 62 of the turned | level | medium | 87,130 | 50 | 4.0 ms | 29 MB |
+| marina-bay-sands, a street, 80 of the turned | 60 m | medium | 89,425 | 45 | 2.1 ms | 29 MB |
+| marina-bay-sands, a hall (building 4, floor 0), 24 of the turned | 14.5 m | medium | 115,077 | 58 | 3.7 ms | 31 MB |
+| marina-bay-sands, a hall (building 4, floor 0), 35 of the turned | 30 m | medium | 128,929 | 66 | 2.8 ms | 31 MB |
+| marina-bay-sands, a street, 15 of the turned | 14.5 m | high | 154,120 | 67 | 6.9 ms | 64 MB |
+| marina-bay-sands, a street, 62 of the turned | level | high | 156,750 | 77 | 5.1 ms | 64 MB |
+| marina-bay-sands, a street, 150 of the turned | 60 m | high | 175,605 | 79 | 4.0 ms | 64 MB |
+| marina-bay-sands, a hall (building 4, floor 0), 24 of the turned | 14.5 m | high | 197,345 | 88 | 3.1 ms | 66 MB |
+| marina-bay-sands, a hall (building 4, floor 0), 35 of the turned | 30 m | high | 216,700 | 101 | 2.8 ms | 66 MB |
+| shibuya-crossing, a street, 9 of the turned | 14.5 m | high | 154,162 | 92 | 4.7 ms | 64 MB |
+| shibuya-crossing, a street, 116 of the turned | level | high | 168,909 | 104 | 2.5 ms | 64 MB |
+| shibuya-crossing, a street, 139 of the turned | 60 m | high | 177,672 | 106 | 2.4 ms | 64 MB |
+| shibuya-crossing, a hall (building 115, floor 0), 20 of the turned | 14.5 m | high | 160,171 | 93 | 2.7 ms | 65 MB |
+| shibuya-crossing, a hall (building 115, floor 0), 40 of the turned | 30 m | high | 172,427 | 99 | 6.5 ms | 65 MB |
+| shibuya-crossing, a street, 9 of the turned | 14.5 m | medium | 78,179 | 60 | 6.8 ms | 29 MB |
+| shibuya-crossing, a street, 80 of the turned | level | medium | 86,810 | 67 | 1.9 ms | 29 MB |
+| shibuya-crossing, a street, 80 of the turned | 60 m | medium | 88,089 | 66 | 1.7 ms | 29 MB |
+| shibuya-crossing, a hall (building 115, floor 0), 20 of the turned | 14.5 m | medium | 91,057 | 59 | 2.1 ms | 30 MB |
+| shibuya-crossing, a hall (building 115, floor 0), 40 of the turned | 30 m | medium | 101,304 | 62 | 2.1 ms | 30 MB |
 
 ## Part 2 step 3, before anything was changed
 
@@ -542,6 +704,22 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 
 ## For the owner to try on the iPad, the most important first
 
+### The fight (part 2, step 4)
+
+Nothing of this has been felt by a finger: the numbers are right by the table and nobody knows whether they are right in the hand. Look at `docs/look/fight.html` first. Take a new game some hours in, near houses, with 中 or 高. In this order, each a few times:
+
+1. **One against one with bare hands.** Find one that stands alone and tap it. Is it easy to hit with a finger, also when it walks, and when it stands low on the left where your thumb steers? Is it clear what the person does by themselves? It should be long and frightening, and mostly end with walking away: is it, or is it only slow?
+2. **The same with a bat**, a hammer or a kitchen knife (背包, tap it, 拿在手里). Does it feel like something in the hand? Do you see when a blow lands, when it staggers, when it is down, and when it will not get up?
+3. **Two at once.** Do you see the second one come? When you tap the other one, does the person turn to it soon enough?
+4. **Getting away.** Steer off in the middle of a fight. Then let one hold you: is the bar and the pull clear, and does it last too long or too short? You can do nothing in it but wait: is that right, or do you want a button?
+5. **Behind a door.** Run into a house with one after you and push the door shut (关门).
+6. **After it.** Tap the small figure at the upper right: is it clear what to do first? Clean and bind a wound with what a home has (soap and water, a towel, a shirt). Is six seconds for a bandage right with somebody at the door?
+7. **Walk on hurt**: with a bitten arm, and with a deep wound in the leg. Is it a burden, or only a nuisance?
+8. **Does the iPad stay smooth** with ten of them around you and as many on the ground?
+9. **What only you can say:** is there too much blood, or too little? Are the lines about wounds good Chinese? Do the dead in the street stay too long?
+
+A keyboard: Q goes at the nearest, and lets go again.
+
 ### The outbreak (part 2, step 3)
 
 In a new game; look at `docs/look/outbreak.html` first.
@@ -602,6 +780,12 @@ None of this can be tried in Safari from the cloud. **Start a new game for it** 
 
 ## To know
 
+- **What looks weakest in part 2, step 4, in order.** A blow is three drawings, and one does not see the arm of the turned that is hit; nothing splashes. Things that want both hands are often drawn in one. The person has one face in all of it. A wound is not seen on the person, only on the small figure, and neither is a bandage. The dead lie flat as they were drawn, all in two postures, also half on a kerb or with an arm through a wall. A bag in the hand is not drawn during a blow that is seen from in front. A fight has no sound (step 6), so being struck from behind is seen only by the edge of the screen and a line.
+- **A street that was cleared fills again.** Those put down never come back, but the counts beyond move on as if they still stood there, because the rule of the outbreak takes no notice of the player: of the six fullest stretches in Shibuya, cleared four hours in, half are in the counts of streets around a day later. Buildings hardly change. Whoever wants a street to stay empty needs a rule for it.
+- **Nothing gives a cut, a deep wound or a sprain yet**, only bites, scratches and bruises. So stitches and splints work and are of no use before glass, falls or cars hurt somebody.
+- A shut door of glass is one to them now: they see through it, beat on it, and neither side reaches through. Before this step they stood behind it and looked.
+- Fighting is learned so slowly that a week of it shows: after two hundred blows somebody puts one down in a third less time. Nothing says how practised one is.
+- Whoever is held while time is hurried is back at 1× at once. A fight itself cannot be hurried.
 - **What looks weakest in part 2, step 2, in order.** Somebody who sits is the drawing of one who crouches, half sunk into the sofa, and one who sleeps has their eyes open: there are no drawings for either. A lamp that the player switched lights the room and draws the turned, but its window is not lit when one looks at the house from the street: the city's panes follow their own rule. Light goes through walls a little: a torch lights the next room to a third. Rooms by day without power are as light as with it wherever they have a window. A stove in a kitchen always has a pan and a pot of its own, and a gas stove never runs out; only the small stove needs a pot and gas. Rice, pasta and flour all become one of two things that were there already (a box of rice, a box of leftovers). What is eaten or drunk does not show in the hands. Taps in parks are not used; ponds, rivers and fountains are.
 - The body of the person knows no weather: neither cold nor wet.
 - Which day the power and the water fail follows from the seed, so one who dies and goes back finds the same days.

@@ -14,6 +14,12 @@ export const NOISES = {
   /** One of them beating on a door, and a door that gives. */
   beat: 22,
   crash: 40,
+  /** A fight: hands and feet, a blow that lands, metal on something, somebody who falls, and somebody who struggles to get free. */
+  scuffle: 6,
+  blow: 10,
+  clang: 16,
+  fall: 9,
+  struggle: 13,
   /** Looking through cupboards. */
   search: 5,
   force: 40,
@@ -71,6 +77,66 @@ export const RESTLESS = { day: 0.16, night: 0.62, room: 0.1 } as const;
 
 /** At arm's length they stop, reach and press. The more of them there are in reach, the slower somebody gets on. From so many in the way on they are held, and only part them bit by bit, by this share of their pace. */
 export const PRESS = { reach: 0.85, slows: [1, 0.72, 0.52, 0.4, 0.32], held: 3, ahead: 0.75, parts: 0.12 } as const;
+
+/**
+ * At arm's length they lurch: they draw back first, which one sees, and whoever is still there after so many seconds is
+ * grabbed. A blow in that time stops it, and so does a step away.
+ */
+export const LURCH = {
+  /** On a stair they reach nobody who is so many metres higher or lower: the flights lie over each other. */
+  over: 1.2,
+  /** Metres from which they begin, and within which they catch somebody. */
+  from: 0.95,
+  catches: 1.12,
+  /** Seconds that they draw back, and the share of it that is left behind somebody's back. */
+  winds: [0.8, 1.15],
+  behind: 0.6,
+  /** Seconds that they stand before somebody until the first, and after one that caught nothing. */
+  first: 0.55,
+  again: [1.3, 2.6],
+} as const;
+/** One that is struck stops for so many seconds, so many metres further back. A shove throws them further, and for less long. */
+export const STAGGERS = { lasts: [0.9, 1.4], back: 0.34, shoveLasts: [0.45, 0.85], shoved: 0.62 } as const;
+/** One that is thrown down: seconds to fall, to lie there, and to get up. */
+export const FALLS = { falls: 0.45, lies: [3.2, 5.4], rises: 1.5, back: 0.3 } as const;
+/** Held by them. */
+export const HOLD = {
+  /** How near they come to somebody whom they hold, in metres. */
+  near: 0.52,
+  /** Seconds until somebody with all their breath is free of one, what is left of their strength without any, and how much longer each further one makes it. */
+  free: 1.9,
+  weak: 0.24,
+  each: 0.7,
+  /** From behind they are harder to get rid of. */
+  behind: 1.45,
+  /** The share of all breath that a second of it costs. */
+  breath: 0.06,
+  /** For so many seconds nothing happens. Then each of them bites or scratches so often in so many seconds. */
+  first: 0.6,
+  draws: 0.5,
+  bites: 0.085,
+  scratches: 0.09,
+  /** How deep the bruise of one is that clothes turned, from least to most. */
+  turned: [0.2, 0.6],
+  /** What is left of their strength when nothing is left of their blows. */
+  hurt: 0.6,
+  /** Seconds between two times that the struggle is heard. */
+  heard: 1.6,
+  /** The share of them that fall when they are thrown off. The others stagger. */
+  falls: 0.28,
+  /** Held by so many with no breath left, somebody goes down under them: health a second, for each of them. */
+  overrun: { by: 3, takes: 0.03 },
+} as const;
+/** Metres within which others that are up count as beside somebody who fights. */
+export const BESIDE = 1.5;
+/** Seconds without any of them near until somebody has a shove to spare again, and what near is. */
+export const SPARE = { after: 5, near: 2.6 } as const;
+
+/** Those who were put down stay where they fell, so many of them; and of so many more only the stain. */
+export const DEAD = { most: 240, stains: 400 } as const;
+
+/** How much harm one of them takes until it lies for good, from the least to the most (`harm` in `weapons.ts`). */
+export const TAKES_SO_MUCH = [78, 128] as const;
 
 /** One of them beats this often on a door, in seconds, and from so near, in metres. */
 export const BEATS = { every: [1.1, 1.9], reach: 0.95 } as const;

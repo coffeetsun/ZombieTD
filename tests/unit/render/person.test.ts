@@ -53,7 +53,8 @@ test('they stand where they are put, 1.75 m tall, with their feet on the ground'
   if (!quad) throw new Error('nobody there');
   const box = new THREE.Box3().setFromObject(quad);
   expect(box.min.y).toBeCloseTo(0, 5);
-  expect(box.max.y).toBeCloseTo(1.75, 5);
+  // Without half of the uppermost of 72 rows of pixels.
+  expect(box.max.y).toBeCloseTo((1.75 * 71.5) / 72, 5);
   expect((box.min.x + box.max.x) / 2).toBeCloseTo(12, 5);
   expect((box.min.z + box.max.z) / 2).toBeCloseTo(-7, 5);
   person.dispose();

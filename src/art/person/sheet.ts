@@ -1,3 +1,4 @@
+import type { WeaponShape } from '../../content/weapons.ts';
 import type { Look } from '../../sim/person/look.ts';
 import { fromCorner, fromFront, fromSide } from './body.ts';
 import { Pixels } from './pixels.ts';
@@ -62,8 +63,8 @@ function crouchedCell(person: Person, row: number, col: number): Uint8Array {
 }
 
 /** Every drawing of one person who crouches. */
-export function drawCrouched(look: Look): Pick<Sheet, 'width' | 'height' | 'pixels' | 'cell' | 'rows'> {
-  return lay(look, CROUCHED.still + CROUCHED.walk, crouchedCell);
+export function drawCrouched(look: Look, weapon: WeaponShape | null = null): Pick<Sheet, 'width' | 'height' | 'pixels' | 'cell' | 'rows'> {
+  return lay(look, CROUCHED.still + CROUCHED.walk, crouchedCell, weapon);
 }
 
 /** Their head sinks between their shoulders: everything down to the neck comes so many pixels lower. */
@@ -90,14 +91,14 @@ export function drawCell(look: Look, row: number, col: number): Uint8ClampedArra
   return pixels;
 }
 
-/** With `worn` of somebody who can hardly go on. */
-export function drawSheet(look: Look, worn = false): Sheet {
-  return { ...lay(look, IDLE + WALK + RUN, (person, row, col) => cellOf(person, row, col, worn)), idle: IDLE, walk: WALK, run: RUN };
+/** With `worn` of somebody who can hardly go on, and with what they have in their hand to fight with. */
+export function drawSheet(look: Look, worn = false, weapon: WeaponShape | null = null): Sheet {
+  return { ...lay(look, IDLE + WALK + RUN, (person, row, col) => cellOf(person, row, col, worn), weapon), idle: IDLE, walk: WALK, run: RUN };
 }
 
 /** So many columns of drawings of one person beside each other, a row for each way they face. */
-function lay(look: Look, cols: number, draw: (person: Person, row: number, col: number) => Uint8Array): Pick<Sheet, 'width' | 'height' | 'pixels' | 'cell' | 'rows'> {
-  const person = personOf(look);
+function lay(look: Look, cols: number, draw: (person: Person, row: number, col: number) => Uint8Array, weapon: WeaponShape | null = null): Pick<Sheet, 'width' | 'height' | 'pixels' | 'cell' | 'rows'> {
+  const person: Person = { ...personOf(look), weapon };
   const palette = paletteOf(look);
   const width = W * cols;
   const height = H * ROWS.length;

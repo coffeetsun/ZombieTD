@@ -93,14 +93,14 @@ describe('eating and drinking', () => {
   });
 
   test('bad food makes some of them weak for a day, a few hours later, and nobody dies of it', () => {
-    const ill = Array.from({ length: 200 }, (_, i) => swallow(freshBody(), { kcal: 500, ml: 0, bad: 'spoiled' }, EIGHT + i, 7)).filter((b) => b.ill);
+    const ill = Array.from({ length: 200 }, (_, i) => swallow(freshBody(), { kcal: 500, ml: 0, bad: 'spoiled' }, EIGHT + i, 7)).filter((b) => b.ill.length > 0);
     expect(ill.length).toBeGreaterThan(90);
     expect(ill.length).toBeLessThan(150);
     const body = ill[0] as Body;
-    const from = (body.ill as NonNullable<Body['ill']>).from;
+    const from = (body.ill[0] as Body['ill'][number]).from;
     expect(isIll(body, from - 1)).toBe(false);
     expect(effectsOf(body, from + 1).runs).toBe(false);
-    expect(passed(body, 48 * 60, { doing: 'stand' }, EIGHT).ill).toBeNull();
+    expect(passed(body, 48 * 60, { doing: 'stand' }, EIGHT).ill).toEqual([]);
     expect(isDead(passed({ ...body, food: 2600, water: 2100 }, 24 * 60, { doing: 'stand' }, from))).toBe(false);
     expect(swallow(freshBody(), { kcal: 500, ml: 0, bad: 'spoiled' }, EIGHT, 7)).toEqual(swallow(freshBody(), { kcal: 500, ml: 0, bad: 'spoiled' }, EIGHT, 7));
   });
