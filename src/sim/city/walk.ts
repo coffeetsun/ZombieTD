@@ -6,6 +6,7 @@ import { chartOf } from './chart.ts';
 import { crossingSteps } from './ground.ts';
 import { type Decks, heightAt, JOIN, joins, type Spot, STEP } from './levels.ts';
 import { soundRings } from './mesh.ts';
+import { boardSteps } from './boarding.ts';
 import { railPierSteps } from './railMesh.ts';
 import { COLUMN_ACROSS, COLUMN_ALONG, PIER_FROM, railSteps, sectionSteps, TRACK_HALF } from './rails.ts';
 import { footOf, platformsOf, postsOf, rimOf } from './structures.ts';
@@ -231,6 +232,7 @@ export function* walkSteps(place: PlaceFile, open: ReadonlySet<number> = NONE): 
     // Those that stand on a deck are in nobody's way on the ground.
     for (const { x, z, half, from } of postsOf(place, s)) if (from === 0) block(map, { x, z, turn: 0, halfLong: half, halfWide: half, round: 0 });
   }
+  yield* partOf(boardSteps(map, place), { done: total, total });
   return map;
 }
 
@@ -575,7 +577,7 @@ function stamp(map: WalkMap, ax: number, az: number, bx: number, bz: number, kee
   }
 }
 
-const write = (map: WalkMap, ax: number, az: number, bx: number, bz: number, to: Int8Array = map.clear): void =>
+export const write = (map: WalkMap, ax: number, az: number, bx: number, bz: number, to: Int8Array = map.clear): void =>
   around(map, ax, az, bx, bz, SEES / 100, (i, off) => {
     const cm = Math.floor(off * 100);
     if (cm < (to[i] as number)) to[i] = cm;

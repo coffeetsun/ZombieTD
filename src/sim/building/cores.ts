@@ -21,7 +21,7 @@ export interface Core {
   lane: number;
   run: number;
   land: number;
-  /** The most that one flight climbs, in metres. A high storey goes around more than once. */
+  /** The most that one flight climbs, in metres. A high storey goes around more than once. From `STRAIGHT` on see there. */
   climb: number;
   /** The side of the stair that the lift is on, or 0 without one. */
   lift: -1 | 0 | 1;
@@ -31,6 +31,23 @@ export interface Core {
   /** A house's stair stands in the room, with no walls of its own. */
   open: boolean;
 }
+
+/**
+ * Stairs that go straight on, with both lanes side by side: one comes up at the other end of the box, and the floor
+ * before both ends is free. `climb` says so, because the stairs of a building that somebody was in are kept in the save,
+ * whose shape has no other place for it: from `STRAIGHT` on it is such a stair and from `MOVING` on a pair of
+ * escalators, up on the lane at negative `v` and down on the other. What is over that is how many metres it climbs when
+ * no storey says so: such a one leads out of a station's hall onto the platform over it, and `to` is then no storey.
+ */
+export const [STRAIGHT, MOVING] = [100, 200] as const;
+export const isStraight = (c: Pick<Core, 'climb'>): boolean => c.climb >= STRAIGHT;
+export const isEscalator = (c: Pick<Core, 'climb'>): boolean => c.climb >= MOVING;
+/** Whether it leads up onto a platform, which is out of doors. */
+export const isWell = (c: Pick<Core, 'climb'>): boolean => isStraight(c) && c.climb % STRAIGHT > 1e-6;
+/** Whether it stands on this floor. A stair up to a platform does so only where it begins. */
+export const serves = (c: Pick<Core, 'climb' | 'from' | 'to'>, floor: number): boolean => c.from <= floor && (isWell(c) ? floor === c.from : c.to >= floor);
+/** What a stair climbs from a storey of this height. */
+export const riseOf = (c: Pick<Core, 'climb'>, storey: number): number => (isWell(c) ? c.climb % STRAIGHT : storey);
 
 /** Metres. */
 export const OUTER = 0.3;
@@ -83,6 +100,8 @@ export const within = ({ x, z, turn }: Pick<Core, 'x' | 'z' | 'turn'>, px: numbe
 export type Box = [u0: number, v0: number, u1: number, v1: number];
 export const longOf = (c: Pick<Core, 'run' | 'land'>): number => c.run + c.land * 2;
 export const stairBox = (c: Pick<Core, 'run' | 'land' | 'lane'>): Box => [0, -c.lane, longOf(c), c.lane];
+/** Where the steps are: nobody stands there on a floor, and there is a hole in the floor that they come up through. */
+export const stepsBox = (c: Pick<Core, 'run' | 'land' | 'lane' | 'climb'>): Box => [c.land, -c.lane, isStraight(c) ? c.land + c.run : longOf(c), c.lane];
 /** The inside of the lift. */
 export const liftBox = (c: Pick<Core, 'lift' | 'lane'>): Box | null => {
   if (c.lift === 0) return null;
@@ -92,7 +111,7 @@ export const liftBox = (c: Pick<Core, 'lift' | 'lane'>): Box | null => {
 export const corners = (c: Pick<Core, 'x' | 'z' | 'turn'>, [u0, v0, u1, v1]: Box, grow = 0): [x: number, z: number][] => [at(c, u0 - grow, v0 - grow), at(c, u1 + grow, v0 - grow), at(c, u1 + grow, v1 + grow), at(c, u0 - grow, v1 + grow)];
 
 /** How often a stair goes around between two floors. */
-export const turnsOf = (c: Pick<Core, 'climb'>, height: number): number => Math.max(1, Math.ceil(height / (2 * c.climb) - 1e-6));
+export const turnsOf = (c: Pick<Core, 'climb'>, height: number): number => isStraight(c) ? 1 : Math.max(1, Math.ceil(height / (2 * c.climb) - 1e-6));
 
 /** How far a spot is from a box of a core, 0 inside it. */
 export function offBox(c: Pick<Core, 'x' | 'z' | 'turn'>, [u0, v0, u1, v1]: Box, x: number, z: number): number {
@@ -234,7 +253,11 @@ class Mason {
 
   private readonly banned: readonly Core[];
 
-  constructor(b: Building, storeys: readonly Storey[], doors: readonly Door[], banned: readonly Core[], ramp: Ramp | null) {
+  /** Stairs that stand already: those of a hall up to its platforms, and escalators. The others stay clear of them, and are as many as without them. */
+  private readonly fixed: readonly Core[];
+
+  constructor(b: Building, storeys: readonly Storey[], doors: readonly Door[], banned: readonly Core[], ramp: Ramp | null, fixed: readonly Core[]) {
+    this.fixed = fixed;
     this.banned = banned;
     this.storeys = storeys;
     this.doors = doors;
@@ -298,10 +321,11 @@ class Mason {
   private apart(storey: number, t: Tried, down: number): boolean {
     const [low, high] = [(this.storeys[storey - down] as Storey).floor, (this.storeys[storey] as Storey).floor];
     const boxes = (c: Tried): Box[] => [stairBox(c), liftBox(c)].filter((b) => b !== null);
-    return this.cores.every((c) => c.from > high || c.to < low || boxes(t).every((b) => {
+    return [...this.cores, ...this.fixed].every((c) => c.from > high || c.to < low || boxes(t).every((b) => {
       const [u0, v0, u1, v1] = b;
       const spots = [at(t, (u0 + u1) / 2, (v0 + v1) / 2), ...corners(t, b), at(t, (u0 + u1) / 2, v0), at(t, (u0 + u1) / 2, v1)];
-      return spots.every((p) => boxes(c).every((o) => offBox(c, o, ...p) > 2.4));
+      const near = isStraight(c) ? 1.6 : 2.4;
+      return spots.every((p) => boxes(c).every((o) => offBox(c, o, ...p) > near)) && (!isStraight(c) || boxes(c).every((o) => corners(c, o).every((p) => offBox(t, b, ...p) > near)));
     }));
   }
 
@@ -505,5 +529,8 @@ function middleOf(spots: readonly [number, number][], taken: readonly [number, n
   return middles[0] ?? [0, 0];
 }
 
-/** `banned` are stairs that turned out to stand in the way. */
-export const placeCores = (b: Building, storeys: readonly Storey[], doors: readonly Door[], banned: readonly Core[] = [], ramp: Ramp | null = null): Steps<Core[]> => new Mason(b, storeys, doors, banned, ramp).run();
+/** `banned` are stairs that turned out to stand in the way, and `fixed` those that are placed already: they come last. */
+export function* placeCores(b: Building, storeys: readonly Storey[], doors: readonly Door[], banned: readonly Core[] = [], ramp: Ramp | null = null, fixed: readonly Omit<Core, 'id'>[] = []): Steps<Core[]> {
+  const stand = fixed.map((c, i): Core => ({ ...c, id: -1 - i }));
+  return [...(yield* new Mason(b, storeys, doors, banned, ramp, stand).run()), ...stand];
+}

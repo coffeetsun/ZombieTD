@@ -3,7 +3,7 @@ import type { At, Part, Rows } from '../../content/patterns.ts';
 import type { Rng } from '../../core/rng.ts';
 import type { Steps } from '../../core/steps.ts';
 import { fill, type WalkMap } from '../city/walk.ts';
-import { at as inCore, type Core, INNER, longOf, OUTER } from './cores.ts';
+import { at as inCore, type Core, INNER, isStraight, longOf, OUTER, stepsBox } from './cores.ts';
 import { SHOULDER } from './floorWalk.ts';
 import { cornersOfPart, type HallPart, inPart, LANE, lanesOf, type Lead } from './halls.ts';
 import type { FloorPlan, Room } from './plan.ts';
@@ -340,9 +340,10 @@ export class Fit {
         const [x, z] = inCore(core, (u0 + u1) / 2, 0);
         return { x, z, c: Math.cos(core.turn), s: Math.sin(core.turn), hw: core.lane + 0.06 + over, hd: (u1 - u0) / 2, y0: 0, y1: 2.6 };
       };
-      this.walls.push(block(core.land - 0.02, longOf(core) + 0.05, 0));
+      this.walls.push(block(core.land - 0.02, stepsBox(core)[2] + 0.05, 0));
       // Whoever comes off a stair needs the floor before it.
       this.doorZones.push(block(-0.75, core.land, 0));
+      if (isStraight(core)) this.doorZones.push(block(stepsBox(core)[2], longOf(core) + 0.75, 0));
     }
     this.trimmed();
   }
@@ -408,7 +409,10 @@ export class Fit {
       if (this.part && !inPart(this.part, d.x + d.nx * way * off, d.z + d.nz * way * off)) continue;
       add(d.x + d.nx * way * off, d.z + d.nz * way * off);
     }
-    for (const c of cores) if (this.ground.has(...inCore(c, c.land / 2, 0))) add(...inCore(c, -0.2, 0));
+    for (const c of cores) if (this.ground.has(...inCore(c, c.land / 2, 0))) {
+      add(...inCore(c, -0.2, 0));
+      if (isStraight(c) && c.from < plan.floor) add(...inCore(c, longOf(c) + 0.2, 0));
+    }
     // Whoever comes along a lane goes on along it, and gets from there to every door of this part.
     for (const k of this.lanes.length > 0 ? this.cells : []) {
       if ((this.region[k] as number) <= 0) continue;

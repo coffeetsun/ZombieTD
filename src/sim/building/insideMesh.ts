@@ -5,7 +5,7 @@ import { insideIndex, type InsideId, leavesOf, SURFACES, tileIndex } from '../..
 import type { Steps } from '../../core/steps.ts';
 import { BEAM, cityColumn, column, COLUMN_LONGEST, columnTint } from '../city/columns.ts';
 import { type Brush, CUT, fillArea, fillRings, FLOOR, MeshBuilder, type MeshData, type Point, SURFACE, TILE_METRES } from '../city/mesh.ts';
-import { corners, INNER, longOf, OUTER } from './cores.ts';
+import { corners, INNER, OUTER, stepsBox } from './cores.ts';
 import type { Frame } from './frame.ts';
 import type { Placed } from './furnish.ts';
 import { looksOf } from './household.ts';
@@ -489,7 +489,7 @@ function floorOf(mesh: MeshBuilder, room: Room, look: RoomLook, plan: FloorPlan,
   for (const { core, down } of plan.stairs) {
     const c = frame.cores[core];
     if (!c || !down) continue;
-    const hole = corners(c, [c.land, -c.lane, longOf(c), c.lane]);
+    const hole = corners(c, stepsBox(c));
     const [x, z] = [hole.reduce((s, p) => s + p[0], 0) / 4, hole.reduce((s, p) => s + p[1], 0) / 4];
     if (inside(room.ring, x, z) && !room.holes.some((h) => inside(h, x, z))) rings.push(hole.flat());
   }

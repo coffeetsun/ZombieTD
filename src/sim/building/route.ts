@@ -3,10 +3,10 @@ import type { Spot } from '../city/levels.ts';
 import { findPath, type Path } from '../city/path.ts';
 import { chartOf } from '../city/chart.ts';
 import { indexAt, type WalkMap } from '../city/walk.ts';
-import { at, type Core } from './cores.ts';
+import { at, type Core, isStraight, isWell, longOf, within } from './cores.ts';
 import { turnHeight } from './floorWalk.ts';
 import { RAMP_FLOOR } from './ramp.ts';
-import { footOf, headOf, type House, type Ways } from './house.ts';
+import { footOf, headOf, type House, offOf, type Ways } from './house.ts';
 import type { Storey } from './storeys.ts';
 
 /** Ways are longer than a straight line by about this much inside. */
@@ -22,6 +22,8 @@ interface Gate {
   sides: Side[];
   core: Core | null;
   floor: number;
+  /** Of a stair that goes straight on which end: 0 its foot, 1 its head. The head of one out of a station is on the platform. */
+  end?: 0 | 1;
 }
 interface Side {
   house: House | null;
@@ -182,8 +184,13 @@ const lengthOf = (points: readonly Spot[]): number => points.slice(1).reduce((su
  * then each stretch between them on its own map.
  */
 export function* findRoute(ways: Ways, from: Spot, to: Spot): Steps<Path> {
-  if (!from.inside && !to.inside) return yield* underBlocks(ways, yield* findPath(ways.outside, from, to));
-  const houses: House[] = [];
+  const stations = yield* stationsAt(ways, from.level === 1 || to.level === 1 ? [from, to] : []);
+  if (!from.inside && !to.inside) {
+    const direct = yield* underBlocks(ways, yield* findPath(ways.outside, from, to));
+    // To a platform it may go through the hall below it.
+    if (direct.reached || stations.length === 0) return direct;
+  }
+  const houses: House[] = [...stations];
   for (const s of [from, to]) {
     if (!s.inside) continue;
     const house = yield* ways.houseSteps(s.inside.building);
@@ -213,7 +220,12 @@ export function* findRoute(ways: Ways, from: Spot, to: Spot): Steps<Path> {
       gates.push({ sides: [{ house: null, floor: 0, x, z, level: 0 }, { house, floor: RAMP_FLOOR, x, z, level: 0 }], core: null, floor: RAMP_FLOOR });
     }
     for (const core of house.frame.cores) {
-      for (let floor = core.from; floor <= core.to; floor++) {
+      for (let floor = core.from; isStraight(core) && floor <= core.to; floor++) {
+        const [foot, head] = [at(core, core.land * 0.42, 0), at(core, longOf(core) - core.land * 0.42, 0)];
+        if (floor < core.to) gates.push({ sides: [{ house, floor, x: foot[0], z: foot[1], level: 0 }], core, floor, end: 0 });
+        if (floor > core.from) gates.push({ sides: [isWell(core) ? { house: null, floor: 0, x: head[0], z: head[1], level: 1 } : { house, floor, x: head[0], z: head[1], level: 0 }], core, floor, end: 1 });
+      }
+      for (let floor = core.from; !isStraight(core) && floor <= core.to; floor++) {
         const [x, z] = at(core, core.land * 0.42, 0);
         gates.push({ sides: [{ house, floor, x, z, level: 0 }], core, floor });
       }
@@ -230,7 +242,10 @@ export function* findRoute(ways: Ways, from: Spot, to: Spot): Steps<Path> {
     return found;
   };
   const link = (a: Gate, b: Gate): { cost: number; a: Side | null; b: Side | null } | null => {
-    if (a.core && a.core === b.core && a.sides[0]?.house === b.sides[0]?.house) return Math.abs(a.floor - b.floor) === 1 ? { cost: CLIMB, a: null, b: null } : null;
+    if (a.core && a.core === b.core && a.end !== undefined) {
+      const [low, high] = a.floor < b.floor ? [a, b] : [b, a];
+      if (high.floor - low.floor === 1 && low.end === 0 && high.end === 1) return { cost: CLIMB, a: null, b: null };
+    } else if (a.core && a.core === b.core && a.sides[0]?.house === b.sides[0]?.house) return Math.abs(a.floor - b.floor) === 1 ? { cost: CLIMB, a: null, b: null } : null;
     let best: { cost: number; a: Side; b: Side } | null = null;
     for (const p of a.sides) {
       for (const q of b.sides) {
@@ -280,7 +295,7 @@ export function* findRoute(ways: Ways, from: Spot, to: Spot): Steps<Path> {
     const way = link(a, b);
     if (!way) return NOWHERE(from);
     if (!way.a || !way.b) {
-      push(climb(a.sides[0]?.house as House, a.core as Core, a.floor, b.floor));
+      push(climb((a.sides[0]?.house ?? b.sides[0]?.house) as House, a.core as Core, a.floor, b.floor));
       continue;
     }
     if (k === 1) push(begin.find((o) => o.side === way.a)?.points ?? [from]);
@@ -289,6 +304,10 @@ export function* findRoute(ways: Ways, from: Spot, to: Spot): Steps<Path> {
       const inside = s.house ? { building: s.house.frame.building, floor: s.floor, stair: null } : null;
       const core = g.core;
       if (!core || !next?.core || next.core !== core) return { x: s.x, z: s.z, level: s.level, ...(inside ? { inside } : {}) };
+      if (isStraight(core)) {
+        const [x, z] = arriving ? (next.floor > g.floor ? footOf(core) : headOf(core)) : offOf(core, next.floor < g.floor);
+        return { x, z, level: s.level, ...(inside ? { inside } : {}) };
+      }
       // Up begins at the first lane and ends at the second. Down is the other way round.
       const [x, z] = arriving === next.floor > g.floor ? footOf(core) : headOf(core);
       return { x, z, level: 0, ...(inside ? { inside } : {}) };
@@ -318,6 +337,7 @@ function leave(from: Spot, house: House | null): { side: Side; points: Spot[]; c
   if (!from.inside || !from.inside.stair || !house) return [{ side: { house, floor: from.inside?.floor ?? 0, x: from.x, z: from.z, level: from.level }, points: [from], cost: 0 }];
   const { floor, building, stair } = from.inside;
   const core = house.frame.cores[stair.core] as Core;
+  if (isStraight(core)) return leaveStraight(from, house, core);
   const { turns } = turnHeight(core, (house.storey(floor) as Storey).height);
   const whole = climb(house, core, floor, floor + 1);
   // The stretch of the stair's own line that is nearest to here, and from there both ways.
@@ -340,6 +360,39 @@ function leave(from: Spot, house: House | null): { side: Side; points: Spot[]; c
   ].map((o) => ({ ...o, points: o.points.map((p) => (p === from ? { ...p, inside: { building, floor, stair } } : p)) }));
 }
 
+/** The same on a stair that goes straight on: along the lane that they are on. */
+function leaveStraight(from: Spot, house: House, core: Core): { side: Side; points: Spot[]; cost: number }[] {
+  const { building, floor, stair } = from.inside as NonNullable<Spot['inside']>;
+  const [u, v] = within(core, from.x, from.z);
+  const [low, high] = [core.land * 0.42, longOf(core) - core.land * 0.42];
+  const end = (to: number, up: boolean): { side: Side; points: Spot[]; cost: number } => {
+    const [x, z] = at(core, to, v);
+    const out = up && isWell(core);
+    const on: Spot = out ? { x, z, level: 1 } : { x, z, level: 0, inside: { building, floor: up ? floor + 1 : floor, stair: null } };
+    return { side: { house: out ? null : house, floor: out ? 0 : up ? floor + 1 : floor, x, z, level: on.level }, points: [from, { x, z, level: 0, inside: { building, floor, stair } }, on], cost: (CLIMB * Math.abs(to - u)) / (high - low) };
+  };
+  return [end(high, true), end(low, false)];
+}
+
+/** The stations whose stairs lead up to the platforms that some spots are on. */
+function* stationsAt(ways: Ways, spots: readonly Spot[]): Steps<House[]> {
+  const out: House[] = [];
+  for (const s of spots) {
+    if (s.inside || s.level !== 1) continue;
+    const region = regionAt(ways.outside, s.x, s.z, 1);
+    for (const { building, x, z } of ways.wellsNear?.(s.x, s.z, PLATFORM) ?? []) {
+      if (out.some((h) => h.frame.building === building) || regionAt(ways.outside, x, z, 1) !== region) continue;
+      const house = yield* ways.houseSteps(building);
+      if (!house) continue;
+      yield* house.floorSteps(0);
+      out.push(house);
+    }
+  }
+  return out;
+}
+/** Metres along a platform within which its stairs are looked for. */
+const PLATFORM = 260;
+
 /** Along a stair from one floor to the next, up or down. */
 export function climb(house: House, core: Core, from: number, to: number): Spot[] {
   const low = Math.min(from, to);
@@ -352,6 +405,14 @@ export function climb(house: House, core: Core, from: number, to: number): Spot[
     const [x, z] = at(core, u, v);
     out.push({ x, z, level: 0, inside: inside ?? null });
   };
+  if (isStraight(core)) {
+    // Whoever goes down an escalator takes the lane that goes down.
+    const [[fx, fz], [hx, hz]] = to > from ? [footOf(core), offOf(core, true)] : [offOf(core, false), headOf(core)];
+    const stair = { core: core.id, turn: 0, landing: false };
+    for (const inside of [{ building, floor: low, stair: null }, { building, floor: low, stair }]) out.push({ x: fx, z: fz, level: 0, inside });
+    out.push({ x: hx, z: hz, level: 0, inside: { building, floor: low, stair } }, isWell(core) ? { x: hx, z: hz, level: 1 } : { x: hx, z: hz, level: 0, inside: { building, floor: low + 1, stair: null } });
+    return to > from ? out : out.reverse();
+  }
   put(near, -half, { building, floor: low, stair: null });
   for (let turn = 0; turn < turns; turn++) {
     const stair = { core: core.id, turn, landing: false };

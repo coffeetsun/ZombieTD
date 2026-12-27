@@ -8,7 +8,8 @@ import { namedAs, sortOf } from '../place/sort.ts';
 import { stationOf } from '../place/trade.ts';
 import { type Region, regionOf } from '../../content/regions.ts';
 import { type Age, ageOf } from './age.ts';
-import { at, type Core, placeCores, SMALL } from './cores.ts';
+import { at, type Core, isStraight, placeCores, SMALL } from './cores.ts';
+import { wellsOf } from '../city/wells.ts';
 import type { Door } from './doors.ts';
 import { groundUse, isOpen } from './ground.ts';
 import { type Ramp, RAMP_FLOOR, rampAt, spotOfRamp, withoutRamp } from './ramp.ts';
@@ -83,14 +84,15 @@ function* bareFrame(place: PlaceFile, building: number, seed: number, doors: rea
   const all = storeysIn(b, seed).map((s) => (ramp && s.floor === 0 ? withoutRamp(s, ramp) : s));
   if (!all.some((s) => s.floor === 0 && s.shapes.length > 0)) return null;
   if (kept) return reachedFrom(b, building, all, own, kept, ramp);
-  let frame = yield* standing(b, building, all, own, [], ramp);
+  const fixed = wellsOf(place).filter((w) => w.building === building).map((w) => w.core);
+  let frame = yield* standing(b, building, all, own, [], ramp, fixed);
   // In a small building a stair may shut a corner off in ways that show only once the floor is planned.
   const banned: Core[] = [];
   for (let tries = 0; tries < TRIES; tries++) {
     const core = yield* inTheWay(frame);
     if (!core) return frame;
     banned.push(core);
-    const next = yield* standing(b, building, all, own, banned, ramp);
+    const next = yield* standing(b, building, all, own, banned, ramp, fixed);
     if (next.shut.length <= frame.shut.length) frame = next;
   }
   return frame;
@@ -105,14 +107,14 @@ function* inTheWay(frame: Frame): Steps<Core | null> {
     const [shape] = s.shapes;
     if (!shape || s.area > SMALL * 1.5 || s.shapes.length > 1 || (seen.has(shape) && s.floor !== 0)) continue;
     seen.add(shape);
-    const own = frame.cores.filter((c) => c.from <= s.floor && c.to >= s.floor);
+    const own = frame.cores.filter((c) => c.from <= s.floor && c.to >= s.floor && !isStraight(c));
     if (own.length > 0 && !reaches(yield* openFloor(frame, s), frame).ok) return own[0] as Core;
   }
   return null;
 }
 
-function* standing(b: Building, building: number, all: readonly Storey[], own: readonly Door[], banned: readonly Core[], ramp: Frame['ramp']): Steps<Frame> {
-  return reachedFrom(b, building, all, own, yield* placeCores(b, all, own, banned, ramp ?? null), ramp);
+function* standing(b: Building, building: number, all: readonly Storey[], own: readonly Door[], banned: readonly Core[], ramp: Frame['ramp'], fixed: readonly Omit<Core, 'id'>[]): Steps<Frame> {
+  return reachedFrom(b, building, all, own, yield* placeCores(b, all, own, banned, ramp ?? null, fixed), ramp);
 }
 
 /** What of a building can be reached with these stairs. */

@@ -1,7 +1,7 @@
 import { layOutSteps, type NetEdge, type Seg, type Shape, segsOf, sizeOf, spotIn, straighten, widthOf } from '../../core/planar.ts';
 import { contains } from '../../core/poly.ts';
 import type { Steps } from '../../core/steps.ts';
-import { at, type Core, corners, INNER, liftBox, longOf, offBox, OUTER, stairBox, within } from './cores.ts';
+import { at, type Core, corners, INNER, liftBox, longOf, offBox, OUTER, serves, stairBox, stepsBox, within } from './cores.ts';
 import type { Frame } from './frame.ts';
 import type { FloorPlan, InnerDoor, Room, Wall } from './plan.ts';
 import { groundOf } from './room.ts';
@@ -81,7 +81,7 @@ export function coreUse(cores: readonly Core[], x: number, z: number): Use | nul
   return null;
 }
 
-export const coresOn = (frame: Frame, floor: number): Core[] => frame.cores.filter((c) => c.from <= floor && c.to >= floor);
+export const coresOn = (frame: Frame, floor: number): Core[] => frame.cores.filter((c) => serves(c, floor));
 
 interface Piece {
   use: Use;
@@ -186,7 +186,7 @@ class Doors {
       const oz = z - r.az - dz * t;
       if (ox * ox + oz * oz < least ** 2) return false;
     }
-    return this.cores.every((c) => offBox(c, [c.land, -c.lane, longOf(c), c.lane], x, z) >= PERSON - 0.05 + more);
+    return this.cores.every((c) => offBox(c, stepsBox(c), x, z) >= PERSON - 0.05 + more);
   }
 
   /** Whether nothing lies across the way through a door: two walls may run a hand's width apart. */

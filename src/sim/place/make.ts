@@ -12,6 +12,8 @@ import { type Standing, standAll } from './heights.ts';
 import { settleKinds } from './kindOf.ts';
 import { createNear } from './near.ts';
 import { layParks } from './parks.ts';
+import { withStations } from './stations.ts';
+import { TRAM_WIDTH } from '../city/runs.ts';
 import { type Land, placedBy } from './placed.ts';
 import type { RawFeatures } from './raw.ts';
 import type { Building, Fence, Ground, MapSpot, Need, PlaceFile, PlacePoint, Street } from './shape.ts';
@@ -22,8 +24,8 @@ const FEWEST_BUILDINGS = 30;
 /** With fewer than this the player is told that there is little here. */
 export const FEW_BUILDINGS = 30;
 /** The ways there are to make a place. A place in a save keeps the one it was made by, and is never made again. */
-export type Making = 1 | 2 | 3;
-const MAKING: Making = 3;
+export type Making = 1 | 2 | 3 | 4;
+const MAKING: Making = 4;
 /** Shops the map is less sure of than this are dropped. */
 const SURE = 0.75;
 /** Two pieces that share more than this of the smaller are two copies of one. */
@@ -347,7 +349,7 @@ function streetsOf(raw: RawFeatures, centre: LatLon, radius: number, making: Mak
     return lineInCircle(line, radius).map((pts) => ({
       pts: pts.map(round),
       cls,
-      width: round(road.width !== undefined && road.width > 0 ? Math.min(60, road.width) : (usual ?? WIDTH[cls])),
+      width: round(making > 3 && road.cls === 'tram' ? TRAM_WIDTH : road.width !== undefined && road.width > 0 ? Math.min(60, road.width) : (usual ?? WIDTH[cls])),
       level: road.level === 'unknown' ? ('ground' as const) : road.level,
       use,
       oneWay: making < 3 ? 0 : (road.oneWay ?? 0),
@@ -496,10 +498,11 @@ export function takenOut(raw: RawFeatures, seed: number, centre: LatLon, radius:
 
 /**
  * Turns loose map features into the game's own description of the place. The same input and seed always give the same
- * place. There are three ways: the first is that of all saves from before step 9, and it and the second give the same
+ * place. There are four ways: the first is that of all saves from before step 9, and it and the second give the same
  * for ever; the second makes more of a map that knows little (`guess.ts`), takes apart what is stacked, and tells fields
  * and woods from lawns; the third, of step 10, knows more of the map: what is no building (`standing.ts`), what the land
- * says of a building (`placed.ts`), and what streets, ground and small things are.
+ * says of a building (`placed.ts`), and what streets, ground and small things are; the fourth has stations that can be
+ * boarded (`stations.ts`).
  */
 export function makePlace(raw: RawFeatures, seed: number, centre: LatLon, radius: number, making: Making = MAKING): Result<PlaceFile, 'too-few-buildings'> {
   const all = draftAll(raw, centre, radius);
@@ -561,7 +564,7 @@ export function makePlace(raw: RawFeatures, seed: number, centre: LatLon, radius
     spots.push(...laid.spots);
   }
 
-  return ok({
+  const made: PlaceFile = {
     formatVersion: making,
     centre: { lat: centre.lat, lon: centre.lon },
     radius,
@@ -573,7 +576,8 @@ export function makePlace(raw: RawFeatures, seed: number, centre: LatLon, radius
     structures,
     spots,
     fences: making < 3 ? [] : fencesOf(raw, centre, radius),
-  });
+  };
+  return ok(making < 4 ? made : withStations(made));
 }
 
 /** Metres between two pins that are tried, and how much better one has to be. */

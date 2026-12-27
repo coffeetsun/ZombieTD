@@ -3,7 +3,7 @@ import { contains } from '../../core/poly.ts';
 import { runAll, type Steps } from '../../core/steps.ts';
 import { type Chart, chartOf, chartSteps } from '../city/chart.ts';
 import { fill, indexAt, isFree, type WalkMap } from '../city/walk.ts';
-import { at, type Box, type Core, longOf, offBox, OUTER, INNER, stairBox, turnsOf, within } from './cores.ts';
+import { at, type Core, isStraight, longOf, offBox, OUTER, INNER, riseOf, stairBox, stepsBox, turnsOf, within } from './cores.ts';
 import { moreDoors } from './cut.ts';
 import type { Frame } from './frame.ts';
 import type { FloorPlan, Wall } from './plan.ts';
@@ -142,7 +142,7 @@ export function* walkSteps(plan: FloorPlan, frame: Frame): Steps<WalkMap> {
   for (const { core } of plan.stairs) {
     const c = frame.cores[core] as Core;
     const [x, z] = at(c, c.land, 0);
-    writeBox(map, x, z, Math.cos(c.turn), Math.sin(c.turn), longOf(c) - c.land, -c.lane - RAIL, c.lane + RAIL);
+    writeBox(map, x, z, Math.cos(c.turn), Math.sin(c.turn), stepsBox(c)[2] - c.land, -c.lane - RAIL, c.lane + RAIL);
   }
   for (let i = 0; i < map.clear.length; i++) {
     if (i % 400_000 === 399_999) yield STOP;
@@ -197,7 +197,8 @@ function writeDisc(map: WalkMap, x: number, z: number, round: number): void {
 
 /**
  * Where somebody can stand on a stair, from the landing before its first flight, up, around at the back, and up again
- * to the landing above. Seen from above no spot of one turn lies over another, so its height is `heightOnStair`.
+ * to the landing above. Seen from above no spot of one turn lies over another, so its height is `heightOnStair`. One that
+ * goes straight on has a landing at both ends and the rail between its lanes.
  */
 export function stairWalk(c: Core): WalkMap {
   const box = stairBox(c);
@@ -209,7 +210,7 @@ export function stairWalk(c: Core): WalkMap {
     const [u, v] = within(c, x, z);
     // To the walls, and to the rail between the two flights, which runs on over the landing.
     const walls = Math.min(u - box[0], box[2] - u, v - box[1], box[3] - v);
-    const rail = Math.hypot(Math.max(0, u - c.land - c.run), v);
+    const rail = Math.hypot(Math.max(0, u - c.land - c.run, isStraight(c) ? c.land - u : 0), v);
     map.clear[i] = Math.max(-SEES, Math.min(SEES, Math.floor((Math.min(walls, rail) + SHOULDER) * 100)));
     map.blocked[i] = (map.clear[i] as number) >= 0 ? 0 : 1;
   }
@@ -232,13 +233,14 @@ export function landingWalk(c: Core): WalkMap {
 export function heightOnStair(c: Core, tall: number, x: number, z: number): number {
   const [u, v] = within(c, x, z);
   const share = Math.max(0, Math.min(1, (u - c.land) / c.run));
+  if (isStraight(c)) return share * tall;
   return v < 0 ? (share * tall) / 2 : tall - (share * tall) / 2;
 }
 
 /** The heights of the turns of a stair from one floor to the next. */
 export const turnHeight = (c: Core, storey: number): { turns: number; tall: number } => {
   const turns = turnsOf(c, storey);
-  return { turns, tall: storey / turns };
+  return { turns, tall: riseOf(c, storey) / turns };
 };
 
 /** The region of the floor right beside a spot, or -1. */
@@ -323,8 +325,11 @@ export function* reachSteps(plan: FloorPlan, frame: Frame, furnished?: { map: Wa
   const outer = plan.doors.filter((d) => d.outer !== null).map((d) => ({ room: d.a, region: near(d.x - d.nx * 0.65, d.z - d.nz * 0.65) }));
   const stairs = plan.stairs.map(({ core }) => {
     const c = frame.cores[core] as Core;
-    return { room: plan.rooms.find((r) => r.core === core && r.use === 'core')?.id ?? 0, region: near(...at(c, c.land * 0.45, 0)) };
-  });
+    const room = plan.rooms.find((r) => r.core === core && r.use === 'core')?.id ?? 0;
+    // One that goes straight on is left at its other end by whoever comes up.
+    const ends = !isStraight(c) ? [c.land * 0.45] : [...(c.to > plan.floor ? [c.land * 0.45] : []), ...(c.from < plan.floor ? [longOf(c) - c.land * 0.45] : [])];
+    return ends.map((u) => ({ room, region: near(...at(c, u, 0)) }));
+  }).flat();
   const cutOff = new Set<number>();
   const halves: number[] = [];
   // Everybody can go around by the street, so one door that leads on is enough.
@@ -399,4 +404,4 @@ export function freeIn(plan: FloorPlan, map: WalkMap, near?: { x: number; z: num
   return best.off < Infinity || !near ? { x: best.x, z: best.z } : near;
 }
 
-export const offLanes = (c: Core, x: number, z: number): number => offBox(c, [c.land, -c.lane, longOf(c), c.lane] as Box, x, z);
+export const offLanes = (c: Core, x: number, z: number): number => offBox(c, stepsBox(c), x, z);

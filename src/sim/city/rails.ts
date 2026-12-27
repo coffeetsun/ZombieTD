@@ -1,3 +1,4 @@
+import { contains, distanceToRing } from '../../core/poly.ts';
 import { runAll, type Steps } from '../../core/steps.ts';
 import type { PlaceFile, Street } from '../place/shape.ts';
 import type { DeckLine } from './bridges.ts';
@@ -191,6 +192,7 @@ function* crossingsOf(place: PlaceFile, at: readonly (readonly [number, number])
       else cells.set(key, [k]);
     });
   }
+  const isWithin = place.formatVersion < 4 ? null : withinStations(place);
   for (const [n, s] of place.streets.entries()) {
     if (n % 40 === 39) yield { done: 0, total: 1 };
     if (s.level === 'tunnel') continue;
@@ -214,11 +216,23 @@ function* crossingsOf(place: PlaceFile, at: readonly (readonly [number, number])
         if (e.bridge) {
           if (s.level === 'ground') over.any = true;
           else if (s.tier < own.tier) [over.any, over.tier] = [true, Math.max(over.tier, s.tier || 1)];
-        } else if (s.cls !== 'rail') out.level.add(t < 0.5 ? e.a : e.b);
+        } else if (s.cls !== 'rail' && !(isWithin && (s.cls === 'footpath' || s.cls === 'steps') && isWithin(ax + (bx - ax) * t, az + (bz - az) * t))) out.level.add(t < 0.5 ? e.a : e.b);
       }
     }
   }
   return out;
+}
+
+/** Metres around a platform that belong to its station. */
+const STATION_ROUND = 14;
+/**
+ * Whether a spot is at a station: on its platforms, or on the tracks beside them. The ways that people take there lead
+ * under the tracks and over them, whatever the map says of their height, so no track comes down to the ground for them.
+ * Asked since the fourth way, and of the platforms alone: buildings are cut to suit the tracks afterwards.
+ */
+function withinStations(place: PlaceFile): (x: number, z: number) => boolean {
+  const all = place.ground.flatMap((g) => (g.use === 'platform' && g.rings[0] ? [g.rings[0]] : []));
+  return (x, z) => all.some((ring) => contains([ring], x, z) || distanceToRing(ring, x, z) < STATION_ROUND);
 }
 
 /** The height of each piece that is on a bridge. */

@@ -4,7 +4,7 @@ import type { Ranks } from '../../content/ranks.ts';
 import type { Rng } from '../../core/rng.ts';
 import type { Steps } from '../../core/steps.ts';
 import type { WalkMap } from '../city/walk.ts';
-import { at as inCore, type Core, INNER, liftBox, longOf, OUTER } from './cores.ts';
+import { at as inCore, type Core, INNER, isStraight, liftBox, longOf, OUTER } from './cores.ts';
 import { meet, type Placed, type Quad, quadOf, SILL } from './fit.ts';
 import type { FloorPlan, Room } from './plan.ts';
 import { type Ground, groundOf } from './room.ts';
@@ -49,7 +49,7 @@ export function zonesOf(plan: FloorPlan, room: Room, cores: readonly Core[], { f
     out.push({ x, z, c: Math.cos(c.turn), s: Math.sin(c.turn), hd: 0.95, hw: (v1 - v0) / 2 + 0.3, y0: 0, y1: 9 });
     if (c.open) {
       const [mx, mz] = inCore(c, longOf(c) / 2, 0);
-      out.push({ x: mx, z: mz, c: Math.cos(c.turn), s: Math.sin(c.turn), hd: longOf(c) / 2 + 0.1, hw: c.lane + 0.1, y0: 0, y1: 9 });
+      out.push({ x: mx, z: mz, c: Math.cos(c.turn), s: Math.sin(c.turn), hd: longOf(c) / 2 + (isStraight(c) ? 1.6 : 0.1), hw: c.lane + 0.1, y0: 0, y1: 9 });
     }
   }
   return out;

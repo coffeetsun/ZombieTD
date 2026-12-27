@@ -2,7 +2,7 @@ import { runAll, type Steps } from '../../core/steps.ts';
 import { heightAt, type Inside, type Spot } from '../city/levels.ts';
 import { FLOOR } from '../city/mesh.ts';
 import { isFree, move, type WalkMap } from '../city/walk.ts';
-import { at, type Core, liftBox, offBox, within } from './cores.ts';
+import { at, type Core, isEscalator, isStraight, isWell, liftBox, longOf, offBox, riseOf, serves, within } from './cores.ts';
 import type { Door } from './doors.ts';
 import { heightOnStair, landingWalk, stairWalk, STOOP, turnHeight } from './floorWalk.ts';
 import type { Frame } from './frame.ts';
@@ -150,12 +150,19 @@ export class House {
     return storey.base + FLOOR;
   }
 
-  /** The floor that is looked at from there: halfway up a stair it is the next one. */
+  /** The floor that is looked at from there: halfway up a stair it is the next one. Up to a platform there is none: see `leadsOut`. */
   looksAt({ x, z, inside }: Spot): number {
     if (!inside) return 0;
     const storey = this.storey(inside.floor);
     if (!inside.stair || !storey) return inside.floor;
-    return this.height({ x, z, level: 0, inside }) - storey.base - FLOOR > storey.height / 2 + 1e-6 ? inside.floor + 1 : inside.floor;
+    const core = this.frame.cores[inside.stair.core] as Core;
+    return !isWell(core) && this.height({ x, z, level: 0, inside }) - storey.base - FLOOR > storey.height / 2 + 1e-6 ? inside.floor + 1 : inside.floor;
+  }
+
+  /** Whether somebody is so far up a stair to a platform that they look out over it. */
+  leadsOut({ x, z, inside }: Spot): boolean {
+    const [core, storey] = [inside?.stair && this.frame.cores[inside.stair.core], inside && this.storey(inside.floor)];
+    return core != null && storey != null && isWell(core) && heightOnStair(core, 1, x, z) * riseOf(core, storey.height) > storey.height - 1.2;
   }
 
   /** Everywhere else that a spot belongs to: a landing is part of a floor and of its stairs. */
@@ -163,11 +170,21 @@ export class House {
     if (!inside) return [];
     const { building, floor, stair } = inside;
     const out: Inside[] = [];
-    const cores = stair ? [this.frame.cores[stair.core] as Core] : this.frame.cores.filter((c) => c.from <= floor && c.to >= floor);
+    const cores = stair ? [this.frame.cores[stair.core] as Core] : this.frame.cores.filter((c) => serves(c, floor));
     for (const c of cores) {
       const [u, v] = within(c, x, z);
-      if (u < 0 || u > c.land + 0.05 || Math.abs(v) > c.lane) continue;
       const on = (f: number, turn: number, landing = false): Inside => ({ building, floor: f, stair: { core: c.id, turn, landing } });
+      if (isStraight(c)) {
+        if (Math.abs(v) > c.lane || u < 0 || u > longOf(c)) continue;
+        const [low, high] = [u < c.land + 0.05, u > c.land + c.run - 0.05];
+        if (stair ? low : low && c.to > floor) out.push(stair ? { building, floor, stair: null } : on(floor, 0));
+        if (high && !isWell(c)) {
+          if (stair) out.push({ building, floor: floor + 1, stair: null });
+          else if (c.from < floor) out.push(on(floor - 1, 0));
+        }
+        continue;
+      }
+      if (u < 0 || u > c.land + 0.05 || Math.abs(v) > c.lane) continue;
       const turnsFrom = (f: number): number => turnHeight(c, (this.storey(f) as Storey).height).turns;
       if (!stair) {
         if (v < 0 && c.to > floor) out.push(on(floor, 0));
@@ -201,6 +218,29 @@ export interface Ways {
   doorsNear(x: number, z: number, within: number): Door[];
   /** The block that stands open over a spot of the ground, or null. */
   under(x: number, z: number): number | null;
+  /** The stairs that lead up out of stations onto platforms, those within so many metres of a spot. None where nobody says. */
+  wellsNear?(x: number, z: number, within: number): WellAt[];
+}
+
+/** A stair out of a station's hall onto a platform: its building, and where its head is. */
+export interface WellAt {
+  building: number;
+  x: number;
+  z: number;
+}
+
+/** The stairs of known houses whose head on a platform is right here. */
+function headsAt(ways: Ways, x: number, z: number): Spot[] {
+  const out: Spot[] = [];
+  for (const { building } of ways.wellsNear?.(x, z, 3) ?? []) {
+    const house = ways.house(building);
+    for (const c of house?.frame.cores ?? []) {
+      if (!isWell(c)) continue;
+      const [u, v] = within(c, x, z);
+      if (u > c.land + c.run - 0.05 && u < longOf(c) && Math.abs(v) < c.lane) out.push({ x, z, level: 0, inside: { building, floor: c.from, stair: { core: c.id, turn: 0, landing: false } } });
+    }
+  }
+  return out;
 }
 
 /** Metres over the ground of any spot. */
@@ -214,6 +254,7 @@ const AT_DOOR = STOOP + 0.9;
 
 /** The spots right here on every map that this one belongs to. */
 function twins(ways: Ways, s: Spot): Spot[] {
+  if (!s.inside && s.level === 1) return headsAt(ways, s.x, s.z);
   if (!s.inside) {
     return ways.doorsNear(s.x, s.z, AT_DOOR).flatMap((d): Spot[] => {
       const floor = d.kind === 'ramp' ? RAMP_FLOOR : 0;
@@ -224,6 +265,8 @@ function twins(ways: Ways, s: Spot): Spot[] {
   const house = ways.house(s.inside.building);
   if (!house) return [];
   const out: Spot[] = house.besides(s).map((inside) => ({ x: s.x, z: s.z, level: 0, inside }));
+  const own = s.inside.stair && house.frame.cores[s.inside.stair.core];
+  if (own && isWell(own) && within(own, s.x, s.z)[0] > own.land + own.run - 0.05) out.push({ x: s.x, z: s.z, level: 1 });
   const { ramp } = house.frame;
   const goesOut = (d: Pick<Door, 'x' | 'z' | 'nx' | 'nz'>): boolean => (s.x - d.x) * d.nx + (s.z - d.z) * d.nz > 0.2 && Math.hypot(d.x - s.x, d.z - s.z) < AT_DOOR;
   if (ramp && s.inside.floor === RAMP_FLOOR && !s.inside.stair && goesOut(ramp.door)) out.push({ x: s.x, z: s.z, level: 0 });
@@ -264,9 +307,11 @@ export function moveAbout(ways: Ways, from: Spot, dx: number, dz: number, radius
   return here;
 }
 
-/** Where a stair is stepped onto and off, on the landing before it. */
+/** Where a stair is stepped onto from below, and from above, on the landing before it. Of escalators each way has a lane of its own. */
 export const footOf = (c: Core): [x: number, z: number] => at(c, c.land * 0.42, -c.lane / 2);
-export const headOf = (c: Core): [x: number, z: number] => at(c, c.land * 0.42, c.lane / 2);
+export const headOf = (c: Core): [x: number, z: number] => (isStraight(c) ? at(c, longOf(c) - c.land * 0.42, isEscalator(c) ? c.lane / 2 : -c.lane / 2) : at(c, c.land * 0.42, c.lane / 2));
+/** Where whoever came along a stair steps off it: at its head when they came up, at its foot when they came down. */
+export const offOf = (c: Core, up: boolean): [x: number, z: number] => (isStraight(c) ? (up ? at(c, longOf(c) - c.land * 0.42, -c.lane / 2) : at(c, c.land * 0.42, isEscalator(c) ? c.lane / 2 : -c.lane / 2)) : up ? headOf(c) : footOf(c));
 
 /** The spot so far inside a door to the street. */
 export const behindDoor = (d: Pick<Door, 'x' | 'z' | 'nx' | 'nz'>, deep: number): { x: number; z: number } => ({ x: d.x - d.nx * deep, z: d.z - d.nz * deep });

@@ -169,6 +169,8 @@ export function platformsOf(place: PlaceFile): readonly Structure[] {
 }
 
 function raisedPlatforms(place: PlaceFile): Structure[] {
+  // Since the fourth way they are laid along the tracks: see `platforms.ts`.
+  if (place.formatVersion > 3) return [];
   const areas = place.ground.filter((g) => g.use === 'platform');
   if (areas.length === 0) return [];
   const tracks = railsOf(place);

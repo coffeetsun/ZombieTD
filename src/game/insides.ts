@@ -3,8 +3,9 @@ import { type Door, ownGround } from '../sim/building/doors.ts';
 import { type Frame, frameSteps } from '../sim/building/frame.ts';
 import { packFloor, floorName, storedCores, unpackFloor } from '../sim/building/stored.ts';
 import type { Save } from '../sim/save/shape.ts';
-import { House, type Seen, type Ways } from '../sim/building/house.ts';
-import type { Core } from '../sim/building/cores.ts';
+import { House, type Seen, type Ways, type WellAt } from '../sim/building/house.ts';
+import { at as inCore, type Core, longOf } from '../sim/building/cores.ts';
+import { boardingOf } from '../sim/city/boarding.ts';
 import { isLarge } from '../sim/building/halls.ts';
 import { type InsideMesh, insideSteps, type Part } from '../sim/building/insideMesh.ts';
 import { stairsMesh } from '../sim/building/stairsMesh.ts';
@@ -150,6 +151,13 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     return out.sort((a, b) => a.off - b.off);
   };
 
+  /** The heads of the stairs that lead up to platforms, with the floor that each begins on. */
+  const heads = boardingOf(place).wells.map(({ building, core }) => {
+    const [x, z] = inCore(core, longOf(core) - core.land / 2, 0);
+    return { building, x, z, floor: core.from };
+  });
+  const headsNear = (x: number, z: number, within: number): (WellAt & { floor: number; off: number })[] => heads.map((h) => ({ ...h, off: Math.hypot(h.x - x, h.z - z) })).filter((h) => h.off <= within).sort((a, b) => a.off - b.off);
+
   function* houseSteps(building: number): Steps<House | null> {
     const known = held.get(building);
     if (known !== undefined) return known?.house ?? null;
@@ -217,6 +225,11 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
       const beside = isUnder(at) ? openAround(at).filter((b) => b !== building).map((b): Need => ({ building: b, floor: 0 })) : [];
       return [own, { ...own, within: ABOUT }, ...beside, ...beside.map((o) => ({ ...o, within: BEHIND_DOORS })), ...others, ...others.map((o) => ({ ...o, within: ABOUT })), ...[own, ...others].map((o) => ({ ...o, within: WHOLE }))];
     }
+    if (at.level === 1) {
+      // On a platform: the hall that its stairs lead down to.
+      const down = headsNear(at.x, at.z, FRAME);
+      if (down.length > 0) return [...down.filter((h) => h.off < GROUND).slice(0, 1).flatMap(({ building, floor }): Need[] => [{ building, floor }, { building, floor, within: BEHIND_DOORS }]), ...[...new Set(down.map((h) => h.building))].map((building): Need => ({ building, floor: null }))];
+    }
     const all = near(at.x, at.z, open.length > 0 ? OPEN_FRAME : FRAME);
     const close = all.filter((c) => c.off < FRAME || c.door.kind === 'open');
     const behind = [...new Set(close.filter((c) => c.door.kind !== 'open' && c.door.kind !== 'ramp' && c.off < GROUND).map((c) => c.door.building))].slice(0, MOST_GROUNDS);
@@ -236,6 +249,10 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
         if (off < (isOpen ? OPEN_GROUND : GROUND) + 3) close.add(door.building);
       }
     }
+    if (!at.inside && at.level === 1) for (const { building, off } of headsNear(at.x, at.z, GONE)) {
+      about.add(building);
+      if (off < GROUND + 3) close.add(building);
+    }
     for (const [name, { building }] of begun) if (at.inside?.building !== building && !about.has(building)) begun.delete(name);
     for (const [building, h] of held) {
       if (at.inside?.building === building) {
@@ -246,11 +263,11 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
         continue;
       }
       const wants = (floor: number): boolean => needs.some((n) => n.building === building && n.floor === floor);
-      const ground = wants(0) || wants(RAMP_FLOOR);
+      const ground = needs.some((n) => n.building === building && n.floor !== null);
       if (h && !ground && h.live.size > 0 && !close.has(building)) {
         h.live.clear();
         list = null;
-      } else if (h) for (const f of h.live.keys()) if (f !== 0 && !(f === RAMP_FLOOR && wants(f))) [list] = [null, h.live.delete(f)];
+      } else if (h) for (const f of h.live.keys()) if (f !== 0 && !wants(f)) [list] = [null, h.live.delete(f)];
       if (!about.has(building)) {
         held.delete(building);
         list = null;
@@ -306,6 +323,7 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     doorsNear: (x, z, within) => near(x, z, within).map((d) => d.door),
     isOpen: (building) => open.some((o) => o.building === building),
     under: (x, z) => open.find((o) => o.covers(x, z))?.building ?? null,
+    wellsNear: headsNear,
     update(at) {
       const began = now();
       // Whoever stands at a door is about to go in.

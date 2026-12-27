@@ -1,7 +1,7 @@
 import { contains } from '../../core/poly.ts';
 import type { At3 } from '../city/pick.ts';
 import { FLOOR } from '../city/mesh.ts';
-import { at, type Core, LIFT, INNER, longOf, offBox, liftBox, within } from './cores.ts';
+import { at, type Core, LIFT, INNER, isWell, offBox, liftBox, riseOf, serves, stepsBox, within } from './cores.ts';
 import type { Door } from './doors.ts';
 import { heightOnStair, turnHeight } from './floorWalk.ts';
 import type { House } from './house.ts';
@@ -76,7 +76,7 @@ export function pickAlong(house: House, floor: number, line: { from: At3; to: At
   if (!plan || !storey || dy >= -1e-9) return null;
   const foot = storey.base + FLOOR;
   const ground = (foot - from.y) / dy;
-  const cores = house.frame.cores.filter((c) => c.from <= floor && c.to >= floor);
+  const cores = house.frame.cores.filter((c) => serves(c, floor));
   let best: { t: number; meant: Meant } | null = null;
   const take = (t: number | null, meant: Meant): void => {
     if (t !== null && t <= ground + 1e-6 && (best === null || t < best.t)) best = { t, meant };
@@ -92,10 +92,10 @@ export function pickAlong(house: House, floor: number, line: { from: At3; to: At
     // Down along the line until it goes into the steps of a flight.
     const { tall } = turnHeight(core, storey.height);
     const top = drawnTo(core);
-    for (let t = Math.max(0, (foot + storey.height - from.y) / dy); t < ground; t += LOOK / size) {
+    for (let t = Math.max(0, (foot + riseOf(core, storey.height) - from.y) / dy); t < ground; t += LOOK / size) {
       const [x, y, z] = [from.x + dx * t, from.y + dy * t, from.z + dz * t];
       const [u, v] = within(core, x, z);
-      if (y > top || u < core.land || u > longOf(core) || Math.abs(v) > core.lane) continue;
+      if (y > top || u < core.land || u > stepsBox(core)[2] || Math.abs(v) > core.lane) continue;
       if (y > foot + heightOnStair(core, tall, x, z)) continue;
       take(t, { kind: 'stair', core, up: true });
       break;
@@ -110,7 +110,7 @@ export function pickAlong(house: House, floor: number, line: { from: At3; to: At
     const lift = liftBox(core);
     if (lift && offBox(core, lift, x, z) < INNER / 2) return { meant: { kind: 'lift', core }, t: ground };
     // Through the hole in the floor one sees the flight that comes up.
-    if (offBox(core, [core.land, -core.lane, longOf(core), core.lane], x, z) === 0) return { meant: { kind: 'stair', core, up: core.from >= floor }, t: ground };
+    if (offBox(core, stepsBox(core), x, z) === 0) return { meant: { kind: 'stair', core, up: core.from >= floor || isWell(core) }, t: ground };
   }
   return plan.rooms.some((r) => contains([r.ring, ...r.holes], x, z)) ? { meant: { kind: 'floor', x, z }, t: ground } : null;
 }

@@ -5,7 +5,7 @@ import { BEFORE, type Landmark, landmark, landmarkBefore } from './landmarks.ts'
 const known = new Map<string, PlaceFile>();
 
 /** A recorded landmark, made into a place: once for each worker, so nobody may change it. */
-export function placeOf(name: Landmark, seed = 1, making: 1 | 2 | 3 = 3): PlaceFile {
+export function placeOf(name: Landmark, seed = 1, making: 1 | 2 | 3 | 4 = 4): PlaceFile {
   const had = known.get(`${name} ${seed} ${making}`);
   if (had) return had;
   // The older ways are held to the recordings that they were made for.

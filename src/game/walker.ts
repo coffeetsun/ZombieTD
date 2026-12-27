@@ -86,6 +86,8 @@ function* search(map: WalkMap, ways: Ways | undefined, from: Spot, target: Spot,
   const to: Spot = there && !enter ? { ...outsideOf(there), level: 0 } : target;
   if (ways && (from.inside || to.inside)) return yield* findRoute(ways, from, to);
   const path = yield* findPath(map, from, to, doorAt ? { doorAt } : {});
+  // Onto a platform and away from it the way may lead through a station.
+  if (ways && !path.reached && (from.level === 1 || to.level === 1)) return yield* findRoute(ways, from, to);
   return ways ? yield* underBlocks(ways, path) : path;
 }
 
