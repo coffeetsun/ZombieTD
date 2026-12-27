@@ -1,5 +1,5 @@
 import type { HoldKind } from '../content/holds.ts';
-import type { SoundId } from '../content/sounds.ts';
+import { HEAR_FAR, type SoundId } from '../content/sounds.ts';
 import { contains } from '../core/poly.ts';
 import { type Listener, type SoundEngine } from '../render/sound/index.ts';
 import { isEscalator, isStraight } from '../sim/building/cores.ts';
@@ -8,6 +8,8 @@ import { isOnPlatform } from '../sim/city/boarding.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import { indexAt, type WalkMap } from '../sim/city/walk.ts';
 import type { PlaceFile } from '../sim/place/shape.ts';
+import type { Body } from '../sim/zombie/body.ts';
+import type { Happening } from '../sim/zombie/crowd.ts';
 import type { Insides } from './insides.ts';
 
 /**
@@ -21,9 +23,25 @@ const RUN_RATE = 13;
 const CREEP_RATE = 4.5;
 const RUNNING = 2.5;
 const CREEP_CELLS = 4;
+const CROWD_SCAN_EVERY = 0.45;
 
 const CARPET_USES = new Set(['bedroom', 'office', 'hotel-room', 'suite', 'library', 'theatre', 'mosque', 'meeting', 'lounge', 'living']);
 const TILE_USES = new Set(['bathroom', 'kitchen', 'toilet', 'lobby', 'corridor', 'hall', 'ward', 'shop', 'market', 'balcony', 'void', 'pool', 'station', 'mall']);
+
+/** Deterministic small hash for a body id string. */
+function bodyHash(id: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/** Deterministic pitch multiplier per body id so turned voices vary naturally. */
+function bodyPitch(id: string): number {
+  return 0.84 + ((bodyHash(id) % 1000) / 1000) * 0.32;
+}
 
 /** Maps a door's kind and direction (open/shut) to a synthesized door sound. */
 export function doorSound(kind: HoldKind, open: boolean): SoundId {
@@ -69,24 +87,74 @@ export function surfaceSound(spot: Spot, place: PlaceFile, map: WalkMap, insides
 }
 
 export interface WorldSound {
-  /** Updates listener, footsteps, and flushes queued sounds for one frame. */
-  step(dt: number, state: { spot: Spot; speed: number; crouched: boolean; yaw: number; seated: boolean; riding: boolean }): void;
+  /** Updates listener, footsteps, nearby turned cadence, and flushes queued sounds for one frame. */
+  step(
+    dt: number,
+    state: {
+      spot: Spot;
+      speed: number;
+      crouched: boolean;
+      yaw: number;
+      seated: boolean;
+      riding: boolean;
+      bodies?: readonly Body[] | undefined;
+    },
+  ): void;
   /** Called when a door is opened or pushed shut. */
   onDoor(door: HungDoor, open: boolean, at: Spot): void;
   /** Called when a lift ride starts or arrives. */
   onLift(what: 'start' | 'arrive', at: Spot): void;
+  /** Called with `outbreak.happened()` after each normal-speed step. */
+  onHappened(list: readonly Happening[], playerSpot: Spot): void;
 }
 
 export function createWorldSound(audio: SoundEngine | undefined, place: PlaceFile, map: WalkMap, insides: Insides): WorldSound {
   let walkClock = 0;
+  let crowdClock = 0;
+  let nextScan = 0;
   let lastCell = -1;
   let stepToggle = false;
+  const timers = new WeakMap<Body, { groan: number; step: number }>();
 
   /** Reusable listener object to avoid per-frame allocations. */
   const listener: Listener = { x: 0, z: 0, floor: null, building: null, yaw: 0 };
 
+  const roomOf = (spot: Spot): number | null => {
+    if (!spot.inside || spot.inside.stair) return null;
+    const live = insides.floors().find((f) => f.building === spot.inside?.building && f.floor === spot.inside?.floor);
+    if (!live) return null;
+    for (let i = 0; i < live.mesh.plan.rooms.length; i++) {
+      const r = live.mesh.plan.rooms[i]!;
+      if (contains([r.ring, ...r.holes], spot.x, spot.z)) return r.id;
+    }
+    return null;
+  };
+
+  /** True when two spots on the same building floor lie in different rooms (a wall between them). */
+  const isWalled = (a: Spot, b: Spot, roomA: number | null): boolean => {
+    if (!a.inside || !b.inside) return false;
+    if (a.inside.building !== b.inside.building || a.inside.floor !== b.inside.floor) return false;
+    if (roomA === null) return false;
+    const roomB = roomOf(b);
+    return roomB !== null && roomB !== roomA;
+  };
+
+  const queueAt = (id: SoundId, at: Spot, playerSpot: Spot, playerRoom: number | null, pitch = 1, gain = 1): void => {
+    if (!audio) return;
+    audio.queue({
+      id,
+      x: at.x,
+      z: at.z,
+      floor: at.inside ? at.inside.floor : null,
+      building: at.inside ? at.inside.building : null,
+      walled: isWalled(playerSpot, at, playerRoom),
+      pitch,
+      gain,
+    });
+  };
+
   return {
-    step(dt, { spot, speed, crouched, yaw, seated, riding }) {
+    step(dt, { spot, speed, crouched, yaw, seated, riding, bodies }) {
       if (!audio) return;
       listener.x = spot.x;
       listener.z = spot.z;
@@ -114,6 +182,45 @@ export function createWorldSound(audio: SoundEngine | undefined, place: PlaceFil
         lastCell = -1;
       }
 
+      if (dt > 0 && bodies && bodies.length > 0) {
+        crowdClock += dt;
+        if (crowdClock >= nextScan) {
+          nextScan = crowdClock + CROWD_SCAN_EVERY;
+          let playerRoom: number | null | undefined = undefined;
+          const getPlayerRoom = (): number | null => (playerRoom === undefined ? (playerRoom = roomOf(spot)) : playerRoom);
+
+          for (let i = 0; i < bodies.length; i++) {
+            const b = bodies[i]!;
+            const dx = b.at.x - spot.x;
+            const dz = b.at.z - spot.z;
+            if (dx * dx + dz * dz > HEAR_FAR * HEAR_FAR) continue;
+
+            let t = timers.get(b);
+            if (!t) {
+              const seed = bodyHash(b.who.id) % 1000;
+              t = {
+                groan: crowdClock + 1.5 + (seed / 1000) * 6,
+                step: crowdClock + 0.2 + ((seed * 7) % 1000) / 1000,
+              };
+              timers.set(b, t);
+            }
+
+            if (b.speed > 0.12 && !b.act && dx * dx + dz * dz <= 26 * 26 && crowdClock >= t.step) {
+              const hunting = b.state === 'hunting';
+              t.step = crowdClock + (hunting ? 0.72 : 1.05);
+              queueAt('turned-step', b.at, spot, getPlayerRoom(), bodyPitch(b.who.id), hunting ? 1.0 : 0.7);
+            }
+
+            if ((b.state === 'hunting' || b.state === 'wandering' || b.state === 'drawn') && !b.act && crowdClock >= t.groan) {
+              const hunting = b.state === 'hunting';
+              const jitter = ((bodyHash(b.who.id) + Math.floor(crowdClock * 10)) % 100) / 100;
+              t.groan = crowdClock + (hunting ? 2.8 + jitter * 2.6 : 5.5 + jitter * 6.5);
+              queueAt(hunting ? 'turned-hunt' : 'turned-groan', b.at, spot, getPlayerRoom(), bodyPitch(b.who.id));
+            }
+          }
+        }
+      }
+
       audio.flush(listener);
     },
     onDoor(door, open, at) {
@@ -137,5 +244,20 @@ export function createWorldSound(audio: SoundEngine | undefined, place: PlaceFil
         audio.queue({ id: 'lift-door', x: at.x, z: at.z, floor, building });
       }
     },
+    onHappened(list, playerSpot) {
+      if (!audio || list.length === 0) return;
+      const playerRoom = roomOf(playerSpot);
+      for (let i = 0; i < list.length; i++) {
+        const h = list[i]!;
+        const pitch = bodyPitch(h.body.who.id);
+        if (h.what === 'beat') queueAt('door-beat', h.at, playerSpot, playerRoom, 0.9 + (pitch - 0.84) * 0.5);
+        else if (h.what === 'gave') queueAt('door-crash', h.at, playerSpot, playerRoom, 0.95);
+        else if (h.what === 'noticed') queueAt('turned-hunt', h.at, playerSpot, playerRoom, pitch);
+        else if (h.what === 'groan' || h.what === 'woken' || h.what === 'reach') queueAt('turned-groan', h.at, playerSpot, playerRoom, pitch);
+        else if (h.what === 'lurch' || h.what === 'grabbed') queueAt('turned-lurch', h.at, playerSpot, playerRoom, pitch);
+        else if (h.what === 'fell' || h.what === 'died') queueAt('body-fall', h.at, playerSpot, playerRoom, 0.9 + (pitch - 0.84) * 0.4);
+      }
+    },
   };
 }
+

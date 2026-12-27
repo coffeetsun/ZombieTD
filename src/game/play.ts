@@ -592,7 +592,10 @@ export async function openWorld(
     if (sure) insides.settle(walk.at());
     else insides.update(walk.at());
     if (settle) outbreak.settle(time.clock(), someone());
-    else if (speed === 1) passes(dt);
+    else if (speed === 1) {
+      passes(dt);
+      worldSound.onHappened(outbreak.happened(), walk.at());
+    }
     shine(dt);
     zoom(Math.min(dt, LONGEST));
     const [spot, at, floor] = [walk.at(), standing(), floorOf(walk.at())];
@@ -631,6 +634,7 @@ export async function openWorld(
         yaw: view.orbit().yaw,
         seated: posture !== null,
         riding: riding !== null,
+        bodies: speed === 1 && outbreak.begun() ? outbreak.crowd?.bodies : undefined,
       });
     }
   };
