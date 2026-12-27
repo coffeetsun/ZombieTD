@@ -48,8 +48,7 @@ import { someOf, type Stack } from '../sim/things/stack.ts';
 import { thingsPanel } from '../ui/thingsPanel.ts';
 
 const QUALITY_SETTING = 'quality';
-const SOUND_MUTED_SETTING = 'sound-muted';
-const SOUND_VOLUME_SETTING = 'sound-volume';
+const SOUND_SETTING = 'sound';
 /** In still pictures it begins at nine. */
 const BEGAN = 9 * 60;
 const clockAt = (minute: number): Clock => ({ day: 1 + Math.floor(minute / 1440), minute: minute % 1440 });
@@ -369,11 +368,15 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
     const holds = createHolds();
     const chosen = await store.readSetting(QUALITY_SETTING);
     let quality = QUALITIES.find((q) => q === chosen) ?? firstQuality(navigator.hardwareConcurrency);
-    const savedMuted = await store.readSetting(SOUND_MUTED_SETTING);
-    const savedVol = await store.readSetting(SOUND_VOLUME_SETTING);
-    const initialMuted = savedMuted === '1' ? true : savedMuted === '0' ? false : SOUND_DEFAULTS.muted;
-    const parsedVol = savedVol !== null ? Number(savedVol) : NaN;
-    const initialVol = Number.isFinite(parsedVol) ? Math.max(0, Math.min(1, parsedVol)) : SOUND_DEFAULTS.volume;
+    const savedSound = await store.readSetting(SOUND_SETTING);
+    let initialMuted: boolean = SOUND_DEFAULTS.muted;
+    let initialVol: number = SOUND_DEFAULTS.volume;
+    if (savedSound) {
+      const [m, v] = savedSound.split(':');
+      if (m === '1' || m === '0') initialMuted = m === '1';
+      const parsedVol = Number(v);
+      if (Number.isFinite(parsedVol)) initialVol = Math.max(0, Math.min(1, parsedVol));
+    }
     audio.setMuted(initialMuted);
     audio.setVolume(initialVol);
     const seed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
@@ -400,8 +403,7 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
         },
         sound: audio,
         setSound(next) {
-          void store.writeSetting(SOUND_MUTED_SETTING, next.muted ? '1' : '0');
-          void store.writeSetting(SOUND_VOLUME_SETTING, String(next.volume));
+          void store.writeSetting(SOUND_SETTING, `${next.muted ? '1' : '0'}:${next.volume}`);
         },
         setStick: (next) => (stick = next),
         setWorld: (next) => (world = next),

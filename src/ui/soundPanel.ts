@@ -48,7 +48,7 @@ export function soundPanel(
 
   const panel = h(
     'div',
-    'look',
+    'sound-panel',
     h('div', 'row', h('span', '', S.sound), onBtn, offBtn),
     h('div', 'row', h('span', '', S.volume), slider, told),
   );
