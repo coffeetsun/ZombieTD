@@ -13,6 +13,11 @@ interface Migration {
   run(old: object): object;
 }
 
+/**
+ * The morning that the game goes back to lies beside its save without the place, and with only the names of its floors
+ * and stairs (`morning.ts`). It is made whole from the running save, which was brought up to date before, and then goes
+ * through these as well: a migration that changes `place`, `floors` or `stairs` must leave alone what has the new shape.
+ */
 const MIGRATIONS: readonly Migration[] = [
   { from: 0, run: (old) => ({ ...old, version: 1, floors: {}, playedSeconds: 0 }) },
   // `place` was always null before it had a shape.

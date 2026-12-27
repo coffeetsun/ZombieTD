@@ -358,7 +358,9 @@ export async function openWorld(
     outbreak.step(Math.min(dt, LONGEST), time.clock(), someone(), walk.heading(), walk.busy());
     living.pass(Math.min(dt, 0.5));
   };
-  const frame = (real: number, way: { dx: number; dz: number }, settle = false, sure = settle): void => {
+  const frame = (real: number, wanted: { dx: number; dz: number }, settle = false, sure = settle): void => {
+    // Whoever fell down for want of sleep is steered by nobody.
+    const way = living.sleeping()?.fell ? { dx: 0, dz: 0 } : wanted;
     const steers = way.dx !== 0 || way.dz !== 0;
     const speed = living.speed();
     const dt = speed === 0 ? 0 : real;
@@ -697,7 +699,8 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   let panel: ThingsPanel | null = null;
   /** The save of the last sleep, as this tab knows it, and when that is. */
   let kept: Save | null = null;
-  let keptAt: Clock | null = await store.morningAt(save.id);
+  const morning = await store.morningAt(save.id);
+  let keptAt: Clock | null = morning.ok ? morning.value : null;
   /** They died: nothing is written any more but the morning that the game goes back to. */
   let ended: Save | null = null;
   let { backup } = save;
@@ -987,13 +990,15 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     const { frame } = world;
     stage.onFrame((dt) => {
       frame(dt, steer(stick.read(), view.orbit().yaw));
-      lift?.show(world?.lift() ?? null, world?.rides() ?? null);
+      const cabin = world?.lift() ?? null;
+      lift?.show(cabin, world?.rides() ?? null);
       const door = world?.door() ?? null;
       const outbreak = world?.outbreak();
-      const usable = panel ? null : (world?.usable() ?? null);
-      const torch = days?.torch() ?? null;
+      // The buttons of a lift stand where more than two of these would cover them.
+      const usable = panel || cabin ? null : (world?.usable() ?? null);
+      const torch = cabin ? null : (days?.torch() ?? null);
       const { dark: gloom } = days?.here() ?? { dark: 0 };
-      const wall = days?.power() && !panel ? days.lampSwitch() : null;
+      const wall = days?.power() && !panel && !cabin ? days.lampSwitch() : null;
       const lamp = wall?.near ? wall : null;
       thumb?.show({ door: door && { open: door.open, free: door.free }, crouched: world?.crouched() ?? false, loud: outbreak?.loud() ?? 0, use: usable ? S[`use_${usable.does}`] : null, lamp: lamp ? lamp.on : null, torch: torch && (torch.on || gloom > 0.3) ? torch.on : null, breath: days ? breathShown(days.body) : null });
       const isStuck = world?.stuckLift() ?? false;
@@ -1004,13 +1009,15 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
         const now = world.time.clock();
         hours?.show({ clock: now, paused: days.isPaused(), rate: days.rate(), hidden: asleep || ended !== null });
         told_?.show(days.body, days.minute(), asleep || ended !== null);
-        dark?.show(asleep ? now : null);
+        dark?.show(asleep ? now : null, !days.sleeping()?.fell);
         menu?.show(asleep || panel ? null : menuOf(days));
         const minute = days.minute();
         bodily?.show({ body: days.body, minute, effect: days.effect(), power: !days.power() ? 'off' : isFailing(days.utilities, minute) ? 'failing' : 'on', tap: tapAt(days.utilities, minute), kept: keptAt });
         const doing = days.doing() !== null;
         if (busyWith && !doing) panel?.refresh();
         busyWith = doing;
+        // Batteries go into the torch, and a lamp runs empty, while the bag is open.
+        panel?.sync();
       }
       if (outbreak && !told && outbreak.begun()) {
         told = true;
@@ -1032,7 +1039,8 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     });
   }
   // One that has none yet gets it now: a new game, and a save from before there were any.
-  if (world && !keptAt) keepMorning();
+  // Storage that does not answer just now may well have one, which is not to be lost.
+  if (world && morning.ok && !keptAt) keepMorning();
   stage.start();
   hold.onAsked(keep);
   hold.onLost(lost);

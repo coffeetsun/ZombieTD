@@ -675,17 +675,19 @@ const POOLS = `
     on = 1.0;
     if (room < 0) return uIndoor;
     vec2 own = texelFetch(uRoomLights, ivec2(room % 128, room / 128), 0).rg;
-    on = own.r;
+    on = step(0.5, own.r);
     return mix(uDay * max(on, mix(0.16, 1.0, own.g)), mix(uDark, uLamps, on), max(uNight, (1.0 - own.g) * (1.0 - on) * 0.4));
   }
   vec3 torchIn(int room, vec3 at) {
     return uTorch.w <= 0.0 ? vec3(0.0) : torchAt(at) * (room == uTorchRoom || room < 0 ? 1.0 : 0.3);
   }
-  float poolAt(vec2 at, float on) {
+  // Walls of a room beside a hall touch its squares: they are lit by their own room when its lamps are off.
+  float poolAt(vec2 at, int room, float on) {
     vec2 to = (at - uPoolBox.xy) / ${POOL_CELL.toFixed(2)};
     if (to.x < 0.0 || to.y < 0.0 || to.x >= uPoolBox.z || to.y >= uPoolBox.w) return 1.0;
     float lamp = texelFetch(uPools, ivec2(to), 0).g * 255.0;
     if (lamp < 0.5) return 1.0;
+    if (room >= 0 && on < 0.5 && texelFetch(uRoomLights, ivec2(room % 128, room / 128), 0).r > 0.1) return 1.0;
     float near = floor(texture(uPools, (floor(at * 16.0) / 16.0 - uPoolBox.xy) / ${POOL_CELL.toFixed(2)} / uPoolBox.zw).r * 6.0 + 0.5) / 6.0;
     return mix(0.64, mix(0.74, 1.14, near), on) + near * on * uNight * 0.45;
   }`;
@@ -731,7 +733,7 @@ const ROOM = `
     int room = roomOf(vAt);
     float on;
     vec3 light = roomLight(room, on);
-    shine += surface.rgb * (light * side * poolAt(vAt.xz, on) + torchIn(room, vAt)) + surface.rgb * max(surface.a * 2.0 - 1.0, 0.0) * 0.6 * uPower;
+    shine += surface.rgb * (light * side * poolAt(vAt.xz, room, on) + torchIn(room, vAt)) + surface.rgb * max(surface.a * 2.0 - 1.0, 0.0) * 0.6 * uPower;
     if (vMore.z == ${SURFACE.wall} && vAt.y > vLevel - 0.09) shine = vec3(0.012, 0.01, 0.014);
     surface = vec4(0.0);
   }`;
@@ -807,7 +809,7 @@ const FURNITURE = `
     }
     vec3 way = abs(normalize(cross(dFdx(vAt), dFdy(vAt))));
     float side = way.y > 0.6 ? 1.06 : mix(0.74, 0.88, way.x * way.x);
-    shine += surface.rgb * (light * side * poolAt(vAt.xz, on) * (1.0 - lit) + torchIn(room, vAt)) + surface.rgb * vec3(1.0, 0.84, 0.6) * lit * 1.5;
+    shine += surface.rgb * (light * side * poolAt(vAt.xz, room, on) * (1.0 - lit) + torchIn(room, vAt)) + surface.rgb * vec3(1.0, 0.84, 0.6) * lit * 1.5;
     surface = vec4(0.0);
   }`;
 

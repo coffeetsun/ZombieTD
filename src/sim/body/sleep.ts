@@ -8,6 +8,8 @@ export interface Sleep {
   until: number | null;
   soft: number;
   closed: boolean;
+  /** They fell down for want of sleep: nothing wakes them but a noise, and nobody steers them. */
+  fell?: boolean;
 }
 
 const HOUR = 60;

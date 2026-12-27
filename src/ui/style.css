@@ -986,6 +986,9 @@ progress::-webkit-progress-value {
   justify-content: flex-end;
   gap: 8px;
 }
+.detail .actions .own {
+  display: contents;
+}
 .detail .actions button {
   padding: 8px 14px;
 }

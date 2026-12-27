@@ -18,6 +18,8 @@ export interface ThingsPanel {
   element: HTMLElement;
   /** Shows everything as it is now. */
   refresh(): void;
+  /** Shows it anew when something came, went or moved that nobody did here. To be asked every frame. */
+  sync(): void;
   /** Chooses one of the tiles, counted from the first: for stills. */
   choose(nth: number): void;
   /** Lets go of fingers and timers. */
@@ -81,6 +83,10 @@ export function thingsPanel(moves: Moves, on: { close(): void; say(text: string)
   let source = 0;
   let chosen: Chosen | null = null;
   let many = 1;
+  /** What lay where when it was drawn last. */
+  let drawnAs = '';
+  /** Which thing the chosen one is, so that no other takes its place. */
+  let chosenId: string | undefined;
   const groundAt = (): number => moves.sources.length - 1;
 
   const tabs = h('div', 'tabs');
@@ -135,6 +141,7 @@ export function thingsPanel(moves: Moves, on: { close(): void; say(text: string)
   const choose = (c: Chosen | null): void => {
     chosen = c;
     const s = c && stackOf(c);
+    chosenId = s?.id;
     many = s ? s.n : 1;
     for (const el of element.querySelectorAll('button.thing')) el.setAttribute('aria-pressed', String(sameChoice(chosen, refs.get(el) as Chosen)));
     showDetail();
@@ -165,6 +172,17 @@ export function thingsPanel(moves: Moves, on: { close(): void; say(text: string)
     many = Math.max(1, Math.min(many, s.n));
     const count = h('output', '', `${many}`);
     const actions = h('div', 'actions');
+    /** What can be done by how they are, which says how many it is about. */
+    const own = h('span', 'own');
+    const fillOwn = (): void => {
+      own.replaceChildren(
+        ...(c.from === 'worn' || c.from === 'bag' ? [] : (on.knows?.actions(s, c, many) ?? [])).map((d) => {
+          const b = button(d.label, d.does, d.primary ? 'primary' : '');
+          b.disabled = d.can === false;
+          return b;
+        }),
+      );
+    };
     const slider = h('input', '');
     slider.type = 'range';
     slider.min = '1';
@@ -175,6 +193,7 @@ export function thingsPanel(moves: Moves, on: { close(): void; say(text: string)
       many = Math.max(1, Math.min(s.n, n));
       slider.value = String(many);
       count.textContent = `${many}`;
+      fillOwn();
     };
     slider.addEventListener('input', () => set(Number(slider.value)));
     const add = (label: string, does: () => unknown, look: '' | 'primary' = '', can = true): void => {
@@ -192,11 +211,8 @@ export function thingsPanel(moves: Moves, on: { close(): void; say(text: string)
     } else {
       if (c.from === 'source') add(S.take, () => moves.take(c.source, c.at, many), 'primary', moves.room(one, null) > 0);
       else if (source !== groundAt()) add(S.putIn, () => moves.give(c.from as Hold, c.at, many, source), 'primary', moves.room(one, { source }) > 0);
-      for (const d of on.knows?.actions(s, c, many) ?? []) {
-        const b = button(d.label, d.does, d.primary ? 'primary' : '');
-        b.disabled = d.can === false;
-        actions.append(b);
-      }
+      fillOwn();
+      actions.append(own);
       if (garment) add(S.putOn, () => moves.putOn(c));
       if (bag) add(S.carryIt, () => moves.putOn(c));
       if (c.from !== 'source') {
@@ -215,9 +231,12 @@ export function thingsPanel(moves: Moves, on: { close(): void; say(text: string)
     );
   }
 
+  const lies = (): string => [...HOLDS.map((hold) => listIn(moves.carry, hold)), ...moves.sources.map((_, i) => moves.inSource(i))].map((list) => list.map((s) => `${s.id}${s.n}`).join()).join(';');
   let drawn: Look | null = null;
   function refresh(): void {
     source = Math.min(source, groundAt());
+    drawnAs = lies();
+    chosenId = chosen ? stackOf(chosen)?.id : undefined;
     const { carry, look } = moves;
     tabs.replaceChildren(
       ...moves.sources.map((o, i) => {
@@ -305,6 +324,11 @@ export function thingsPanel(moves: Moves, on: { close(): void; say(text: string)
   return {
     element,
     refresh,
+    sync() {
+      if (lies() === drawnAs) return;
+      if (chosen && stackOf(chosen)?.id !== chosenId) chosen = null;
+      refresh();
+    },
     choose(nth) {
       const el = element.querySelectorAll('button.thing')[nth];
       const ref = el && refs.get(el);

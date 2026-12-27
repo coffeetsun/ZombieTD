@@ -263,3 +263,91 @@ test('thirst ends it, once', () => {
   expect(r.died).toBe('thirst');
   expect(r.living.speed()).toBe(0);
 });
+
+describe('what a review found', () => {
+  const tired = { body: { ...freshLiving().body, rest: 1 } };
+  test('whoever is woken by the button wakes, and an hour of it counts', () => {
+    const r = rig('sleep', { minute: 22 * 60, start: tired });
+    r.living.use(r.found);
+    r.living.sleep(false);
+    r.play(2);
+    r.living.stop();
+    expect(r.living.sleeping()).toBeNull();
+    expect(r.news.at(-1)).toMatchObject({ say: 'woke', why: 'nap', safe: true });
+    // A key for the speed does nothing meanwhile.
+    r.living.use(r.found);
+    r.living.sleep(false);
+    r.living.hurry(60);
+    r.living.stop();
+    expect(r.living.rate()).toBe(1);
+  });
+
+  test('whoever falls down for want of sleep lies there, however hard they steer', () => {
+    const r = rig('sit', { start: { body: { ...freshLiving().body, rest: REST.least + 0.001 } } });
+    r.play(0.3);
+    expect(r.living.sleeping()?.fell).toBe(true);
+    for (let i = 0; i < 20; i++) {
+      r.living.step(0.02, true);
+      r.living.stop();
+    }
+    expect(r.living.sleeping()).not.toBeNull();
+    r.play(8);
+    expect(r.living.sleeping()).toBeNull();
+    expect(r.news.filter((n) => n.say === 'fell')).toHaveLength(1);
+    expect(r.news.at(-1)).toMatchObject({ say: 'woke', why: 'fell' });
+    expect(r.living.body.rest).toBeGreaterThan(REST.least + 2);
+  });
+
+  test('a moment close to death does not take the place of the last good morning', () => {
+    const r = rig('sleep', { start: { body: { ...freshLiving().body, water: -2500, health: 0.5 } } });
+    r.living.use(r.found);
+    r.living.sleep(true);
+    r.play(4);
+    expect(r.living.sleeping()).toBeNull();
+    expect(r.safe).toBe(0);
+    expect(r.news.at(-1)).toMatchObject({ say: 'woke', safe: false, weak: true });
+  });
+
+  const lit = (r: Rig): void => {
+    r.living.turnTorch();
+    expect(r.living.torch()?.on).toBe(true);
+  };
+  test('a torch that burns in the same bag moves nothing: a meal is eaten, and what was behind it stays behind it', () => {
+    const r = rig('sit', { minute: 22 * 60, start: { body: { ...freshLiving().body, food: 100 } } });
+    r.give({ id: 'rucksack', n: 1 }, { id: 'torch', n: 1, q: 900 }, { id: 'bread-loaf', n: 1 }, { id: 'book', n: 1 });
+    lit(r);
+    const at = r.moves.carry.back?.in?.findIndex((s) => s.id === 'bread-loaf') ?? -1;
+    r.play(9.5);
+    r.living.consume({ from: 'back', at }, 1);
+    r.play(6);
+    expect(r.living.body.food).toBeGreaterThan(700);
+    expect(r.moves.carry.back?.in?.map((s) => s.id)).toEqual(['torch', 'bread-loaf', 'book']);
+    expect(r.moves.carry.back?.in?.[0]?.q).toBeLessThan(900);
+  });
+
+  test('on the small stove what is raw is cooked, never what is cooked already, and nothing comes out of nowhere', () => {
+    const r = rig('sit');
+    r.give({ id: 'rucksack', n: 1 }, { id: 'cooking-pot', n: 1 }, { id: 'gas-canister', n: 1 }, { id: 'raw-chicken', n: 1, c: 1 }, { id: 'raw-chicken', n: 2 });
+    for (let i = 0; i < 2; i++) {
+      r.living.camp();
+      const raw = r.living.cookable().find((c) => c.stack.id === 'raw-chicken') as { ref: Parameters<Living['cook']>[0] };
+      r.living.cook(raw.ref, 1);
+      r.play(15);
+    }
+    const birds = allOf(r.moves.carry).filter((s) => s.id === 'raw-chicken');
+    expect(birds.reduce((n, s) => n + s.n, 0)).toBe(3);
+    expect(birds.every((s) => s.c === 1)).toBe(true);
+    expect(has(r, 'gas-canister')?.q).toBe(820);
+  });
+
+  test('what is missing for a meal is said before anything is spent', () => {
+    const r = rig('sit');
+    r.give({ id: 'camping-stove', n: 1 }, { id: 'gas-canister', n: 1 }, { id: 'cooking-pot', n: 1 }, { id: 'rice-bag', n: 1 });
+    r.living.camp();
+    const [rice] = r.living.cookable();
+    r.living.cook((rice as NonNullable<typeof rice>).ref, 1);
+    // There may be a tap in the room of a house: then it has water.
+    if (r.living.doing() === null) expect(r.news.at(-1)).toEqual({ say: 'refused', why: 'no-water' });
+    expect(has(r, 'gas-canister')).toEqual({ id: 'gas-canister', n: 1 });
+  });
+});

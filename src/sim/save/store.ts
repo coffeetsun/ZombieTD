@@ -25,7 +25,7 @@ export interface SaveStore {
   /** With `morning` it is also what the game goes back to: the save of the last sleep, kept beside the running one. */
   write(save: Save, now: number, morning?: boolean): Promise<Result<void, 'storage-failed' | 'changed-elsewhere'>>;
   /** When the kept morning is, or null when there is none. */
-  morningAt(id: string): Promise<Clock | null>;
+  morningAt(id: string): Promise<Result<Clock | null, 'storage-failed'>>;
   /** The kept morning, whole again. */
   loadMorning(id: string): Promise<Result<Save, SaveProblem | 'missing' | 'storage-failed'>>;
   remove(id: string): Promise<void>;

@@ -3,6 +3,8 @@ import { button, h } from './dom.ts';
 
 /** One thing that can be done at a bed, a tap or a stove. */
 export interface Choice {
+  /** What it is about, where the label alone does not say: another one means another button. */
+  key?: string;
   label: string;
   primary?: boolean;
   can?: boolean;
@@ -28,7 +30,7 @@ export function useMenu(close: () => void): UseMenu {
   return {
     element,
     show(menu) {
-      const name = menu ? JSON.stringify([menu.title, menu.lines, menu.choices.map((c) => [c.label, c.can, c.primary])]) : '';
+      const name = menu ? JSON.stringify([menu.title, menu.lines, menu.choices.map((c) => [c.key, c.label, c.can, c.primary])]) : '';
       if (name === shown) return;
       shown = name;
       element.hidden = menu === null;

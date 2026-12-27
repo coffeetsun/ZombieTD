@@ -168,11 +168,12 @@ test('a finger that the system took away without a word spoils nothing that come
     expect((await orbit()).pitch).toBe(before.pitch);
     await touch.up();
     await leave(blur);
-    await touch.down({ x: 300, y: 100, id: 6 });
-    await touch.down({ x: 300, y: 100, id: 6 }, { x: 400, y: 100, id: 7 });
-    await touch.move({ x: 250, y: 100, id: 6 }, { x: 450, y: 100, id: 7 });
+    // Below the clock, which reaches far to the left on a screen so small.
+    await touch.down({ x: 300, y: 160, id: 6 });
+    await touch.down({ x: 300, y: 160, id: 6 }, { x: 400, y: 160, id: 7 });
+    await touch.move({ x: 250, y: 160, id: 6 }, { x: 450, y: 160, id: 7 });
     await expect.poll(async () => (await orbit()).distance, `a pinch, ${blur}`).toBeLessThan(before.distance * 0.7);
-    await touch.move({ x: 300, y: 100, id: 6 }, { x: 400, y: 100, id: 7 });
+    await touch.move({ x: 300, y: 160, id: 6 }, { x: 400, y: 160, id: 7 });
     await touch.up();
   }
   // The thumb steers too, and does not turn the camera.

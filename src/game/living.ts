@@ -1,5 +1,5 @@
 import { FLICKERS } from '../content/utilities.ts';
-import { NAP_TAKES, NIGHT_TAKES, REST, SLEEP, type Effect } from '../content/body.ts';
+import { HEALTH, NAP_TAKES, NIGHT_TAKES, REST, SLEEP, type Effect } from '../content/body.ts';
 import { BLEACH, COOKING, GAS, LAMPS, VESSELS } from '../content/keeping.ts';
 import { RATES } from '../content/time.ts';
 import { pieceOf } from '../content/furniture.ts';
@@ -14,7 +14,7 @@ import type { HungDoor } from '../sim/building/shutting.ts';
 import { lightOf } from '../sim/building/roomLight.ts';
 import { floorName } from '../sim/building/stored.ts';
 import { windowsOf } from '../sim/building/windows.ts';
-import { type Act, type Body, diedOf, effectsOf, isDead, passed, roomForWater, swallow } from '../sim/body/body.ts';
+import { type Act, type Body, diedOf, effectsOf, isDead, passed, roomForWater, stagesOf, swallow } from '../sim/body/body.ts';
 import { counts, isTired, type Sleep, softness, type Woken, wokenBy } from '../sim/body/sleep.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import type { Living as Kept } from '../sim/save/living.ts';
@@ -22,7 +22,7 @@ import { changedTo } from '../sim/things/ageing.ts';
 import { allOf, felt, HOLDS, listIn } from '../sim/things/carry.ts';
 import { cookedOf, filled, type Helping, helpingOf, lightIn, type Refused, waterIn } from '../sim/things/meal.ts';
 import type { Moves, Ref } from '../sim/things/moves.ts';
-import { bare, type Stack } from '../sim/things/stack.ts';
+import { bare, same, type Stack } from '../sim/things/stack.ts';
 import { coldOf } from '../content/cold.ts';
 import { rainedBetween } from '../sim/world/rained.ts';
 import { drawnFrom, POND, type Source, sourceOf } from '../sim/world/taps.ts';
@@ -53,7 +53,7 @@ export type Using = { kind: 'water'; found: Found | null; source: Source } | { k
 
 /** Something that the player should be told. */
 export type News =
-  | { say: 'woke'; why: Woken | 'noise' | 'fell'; safe: boolean; minutes: number }
+  | { say: 'woke'; why: Woken | 'noise' | 'fell'; safe: boolean; /** It would have been kept, but they are close to death: the last good morning stays. */ weak: boolean; minutes: number }
   | { say: 'fell' | 'hunted' | 'moving' | 'power-warns' | 'power-off' | 'power-cut' | 'power-back' | 'water-brown' | 'water-off' | 'ill' | 'winded' | 'batteries' | 'torch-out' | 'not-tired' | 'kept' }
   | { say: 'refused'; why: Refused | 'no-water' | 'no-pot' | 'no-power' | 'no-gas' | 'no-fire' | 'nothing-to-boil' | 'nothing-to-fill' | 'dry' };
 
@@ -247,11 +247,16 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
     if (!sleep) return;
     const [was, at] = [sleep, minute()];
     sleep = null;
-    const safe = why !== 'noise' && counts(was, at);
-    on.news({ say: 'woke', why, safe, minutes: Math.round(at - was.from) });
+    const good = why !== 'noise' && counts(was, at);
+    // Going back to a morning on which nobody can be saved any more would be no way back.
+    const weak = good && (body.health < HEALTH.bad || stagesOf(body).food === 'dying' || stagesOf(body).water === 'dying');
+    const safe = good && !weak;
+    on.news({ say: 'woke', why, safe, weak, minutes: Math.round(at - was.from) });
     if (safe) on.safe();
   };
   const stop = (): void => {
+    if (sleep?.fell) return;
+    wake('nap');
     [doing, using, posture] = [null, null, null];
     if (rate !== 1) rate = 1;
   };
@@ -301,6 +306,26 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
       const ml = waterIn(stack);
       return ml === null ? [] : [{ ref: { from: hold, at } as Ref, stack, ml }];
     }));
+  /** One of these, first of what they carry and then of what stands open before them. */
+  const nearest = (id: ThingId): Ref | null => {
+    const own = carried(id);
+    if (own) return own;
+    for (let source = 0; source < moves().sources.length; source++) {
+      const at = moves().inSource(source).findIndex((s) => s.id === id);
+      if (at >= 0) return { from: 'source', source, at };
+    }
+    return null;
+  };
+  const canPurify = (): boolean => nearest('water-filter') !== null || nearest('bleach') !== null;
+  /** Where a thing lies now that lay at `ref`: its place may have moved while hands were busy. Null when it is gone, or is not what it was. */
+  const again = (ref: Ref, was: Stack): { ref: Ref; stack: Stack } | null => {
+    const all: Ref[] = [ref, ...HOLDS.flatMap((from) => listIn(moves().carry, from).map((_, at): Ref => ({ from, at }))), ...moves().sources.flatMap((_, source) => moves().inSource(source).map((_, at): Ref => ({ from: 'source', source, at })))];
+    for (const o of all) {
+      const stack = moves().stackAt(o);
+      if (stack && same(bare(stack), bare(was))) return { ref: o, stack };
+    }
+    return null;
+  };
   const cooker = (): { boils: boolean } | null => {
     if (using?.kind !== 'cook') return null;
     if (using.works) return { boils: using.boils };
@@ -309,29 +334,24 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
   };
   /** A small stove burns gas of a canister, and wants a pot. */
   const burnsOwn = (): boolean => using?.kind === 'cook' && using.found === null;
-  const takeGas = (): boolean => {
-    if (!burnsOwn()) return true;
-    const ref = carried('gas-canister');
+  const hasGas = (): boolean => !burnsOwn() || nearest('gas-canister') !== null;
+  const takeGas = (): void => {
+    const ref = burnsOwn() ? nearest('gas-canister') : null;
     const s = ref && moves().stackAt(ref);
-    if (!ref || !s) {
-      refuse('no-gas');
-      return false;
-    }
+    if (!ref || !s) return;
     const left = (s.q ?? 1000) - GAS;
     moves().turn(ref, 1, left > 0 ? [{ ...bare(s), n: 1, q: left }] : []);
-    return true;
   };
   const hasPot = (): boolean => !burnsOwn() || within((id) => id === 'cooking-pot' || id === 'frying-pan' || id === 'kettle');
   /** Water for the pot: out of a tap in the same room, or of what they carry. Bad water is good enough, because it boils. */
-  const waterFor = (ml: number): boolean => {
-    if (ml === 0) return true;
+  const tapHere = (): boolean => {
     const own = liveHere();
-    if (own && tapAt(utilities, minute()) !== 'dry' && own.live.things.some((p) => p.room === own.room && isTap(useOf(p.piece)))) return true;
+    return own !== null && tapAt(utilities, minute()) !== 'dry' && own.live.things.some((p) => p.room === own.room && isTap(useOf(p.piece)));
+  };
+  const hasWater = (ml: number): boolean => ml === 0 || tapHere() || vessels().reduce((sum, v) => sum + v.ml * v.stack.n, 0) >= ml;
+  const takeWater = (ml: number): void => {
+    if (tapHere()) return;
     let wants = ml;
-    if (vessels().reduce((sum, v) => sum + v.ml * v.stack.n, 0) < ml) {
-      refuse('no-water');
-      return false;
-    }
     while (wants > 0) {
       const v = vessels().filter((o) => o.ml > 0).sort((a, b) => Number(b.stack.w ?? 0) - Number(a.stack.w ?? 0))[0];
       if (!v) break;
@@ -339,7 +359,6 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
       moves().turn(v.ref, 1, [filled({ ...bare(v.stack), n: 1 }, v.ml - takes, v.stack.w === 1)]);
       wants -= takes;
     }
-    return true;
   };
   const isTap = (use: Use | null): boolean => use?.does === 'water' && use.mains && !use.dirty;
 
@@ -390,10 +409,11 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
     pause: (stands) => void (paused = stands),
     rate: () => rate,
     hurry(next) {
+      if (sleep) return;
       paused = false;
       const wanted = RATES.find((r) => r === next) ?? 1;
       if (wanted > 1 && isHunted()) return on.news({ say: 'hunted' });
-      if (wanted > 1 && (walk().busy() || walk().speed() > 0.05)) return on.news({ say: 'moving' });
+      if (wanted > 1 && !posture && (walk().busy() || walk().speed() > 0.05)) return on.news({ say: 'moving' });
       rate = wanted;
     },
     pass(seconds) {
@@ -416,12 +436,12 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
       if (sleep) {
         if (wakes()) return wake('noise');
         const why = wokenBy(body, sleep, at);
-        if (why) wake(why);
+        if (why) wake(sleep.fell ? 'fell' : why);
       } else if (body.rest <= REST.least + 0.01 && !isHunted()) {
         // Nobody stays awake for ever.
         walk().put(walk().at());
         posture ??= { how: 'lie', found: null, soft: SLEEP.floor };
-        sleep = { from: at, until: at + SLEEP.falls * 60, soft: SLEEP.floor * SLEEP.open, closed: closed() === true };
+        sleep = { from: at, until: at + SLEEP.falls * 60, soft: SLEEP.floor * SLEEP.open, closed: closed() === true, fell: true };
         on.news({ say: 'fell' });
       }
     },
@@ -429,7 +449,7 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
       if (paused || dead) return;
       real += dt;
       const moving = steers || walk().busy() || walk().speed() > 0.05;
-      if (moving) {
+      if (moving && !sleep?.fell) {
         if (rate > 1) rate = 1;
         [doing, using, posture] = [null, null, null];
         if (sleep) wake('nap');
@@ -524,13 +544,12 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
     consume(ref, many) {
       const first = helping(ref, many);
       if (typeof first === 'string') return refuse(first);
-      const was = JSON.stringify(moves().stackAt(ref));
+      const was = moves().stackAt(ref) as Stack;
       begin(first.does, first.seconds, () => {
-        // Something may have been moved meanwhile.
-        if (JSON.stringify(moves().stackAt(ref)) !== was) return;
-        const now = helping(ref, many);
-        if (typeof now === 'string') return;
-        moves().turn(ref, now.n, now.left);
+        const found = again(ref, was);
+        const now = found && helping(found.ref, many);
+        if (!now || typeof now === 'string') return;
+        moves().turn(found.ref, now.n, now.left);
         body = swallow(body, now, minute(), seed);
       });
     },
@@ -573,13 +592,16 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
       if (!made) return;
       if (!hasPot()) return refuse('no-pot');
       if (made.ml > 0 && !at.boils) return refuse('no-fire');
+      if (!hasGas()) return refuse('no-gas');
+      if (!hasWater(made.ml)) return refuse('no-water');
       begin('cook', COOKING.cook * (burnsOwn() ? COOKING.small : 1), () => {
-        const now = moves().stackAt(ref);
-        const done = now?.id === s.id ? cookedOf(now, many, coldAt(ref), ages()) : null;
-        if (!done || !waterFor(done.ml) || !takeGas()) return;
-        // Water may have gone out of a bottle in the same bag: what is cooked is found again.
-        const own = moves().stackAt(ref)?.id === s.id ? ref : carried(s.id);
-        if (own) moves().turn(own, done.n, done.into);
+        // Nothing is spent before it is known that there is something to cook.
+        const now = again(ref, s);
+        const done = now && cookedOf(now.stack, many, coldAt(now.ref), ages());
+        if (!done || !hasGas() || !hasWater(done.ml)) return;
+        moves().turn(now.ref, done.n, done.into);
+        takeWater(done.ml);
+        takeGas();
       });
     },
     boil() {
@@ -587,23 +609,25 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
       if (!at) return;
       if (!at.boils) return refuse('no-fire');
       if (!hasPot()) return refuse('no-pot');
+      if (!hasGas()) return refuse('no-gas');
       if (!vessels().some((v) => v.stack.w)) return refuse('nothing-to-boil');
       begin('boil', COOKING.boil * (burnsOwn() ? COOKING.small : 1), () => {
-        if (!takeGas()) return;
+        if (!hasGas()) return;
+        takeGas();
         for (let v = vessels().find((o) => o.stack.w); v; v = vessels().find((o) => o.stack.w)) moves().turn(v.ref, v.stack.n, [filled(bare(v.stack), v.ml, false)]);
       });
     },
-    canPurify: () => within((id) => id === 'water-filter' || id === 'bleach'),
+    canPurify,
     purify(ref) {
       const s = moves().stackAt(ref);
       const ml = s && waterIn(s);
       if (!s?.w || !ml) return;
       begin('boil', 3, () => {
-        const now = moves().stackAt(ref);
-        if (now?.id !== s.id) return;
-        moves().turn(ref, now.n, [filled(bare(now), ml, false)]);
+        const now = again(ref, s);
+        if (!now || !canPurify()) return;
+        moves().turn(now.ref, now.stack.n, [filled(bare(now.stack), ml, false)]);
         if (within((id) => id === 'water-filter')) return;
-        const bleach = carried('bleach');
+        const bleach = nearest('bleach');
         const b = bleach && moves().stackAt(bleach);
         if (bleach && b) moves().turn(bleach, 1, (b.q ?? 1000) > BLEACH ? [changedTo(b, { ...bare(b), n: 1, q: (b.q ?? 1000) - BLEACH }, null, ages())] : []);
       });

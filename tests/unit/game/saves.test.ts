@@ -528,16 +528,16 @@ describe('the morning that a game goes back to', () => {
   test('it is kept beside the running save, stays as it was, and comes back whole', async () => {
     const store = await openSaves(new IDBFactory());
     expect(await store.write(early, 1)).toEqual(ok(undefined));
-    expect(await store.morningAt('a')).toBeNull();
+    expect(await store.morningAt('a')).toEqual(ok(null));
     expect(await store.loadMorning('a')).toEqual(err('missing'));
     await store.write(early, 2, true);
     await store.write(late, 3);
-    expect(await store.morningAt('a')).toEqual({ day: 2, minute: 400 });
+    expect(await store.morningAt('a')).toEqual(ok({ day: 2, minute: 400 }));
     // What was played and taken out as a file does not go back.
     expect(await store.loadMorning('a')).toEqual(ok({ ...early, playedSeconds: 5000, backup: late.backup }));
     expect(await store.load('a')).toEqual(ok(late));
     await store.remove('a');
-    expect(await store.morningAt('a')).toBeNull();
+    expect(await store.morningAt('a')).toEqual(ok(null));
   });
 
   test('it goes out with the file and comes back with it, under another id too', async () => {
@@ -548,10 +548,28 @@ describe('the morning that a game goes back to', () => {
     if (!file.ok) throw new Error('no file');
     const other = await openSaves(new IDBFactory());
     await other.importFile(file.value, 'c', 5);
-    expect(await other.morningAt('a')).toEqual({ day: 2, minute: 400 });
+    expect(await other.morningAt('a')).toEqual(ok({ day: 2, minute: 400 }));
     const again = await other.importFile(file.value, 'c', 6);
     expect(again.ok && again.value.id).toBe('c');
     const back = await other.loadMorning('c');
     expect(back.ok && [back.value.id, back.value.clock, Object.keys(back.value.floors), back.value.place]).toEqual(['c', early.clock, ['b:0'], early.place]);
   });
+});
+
+test('a morning that cannot be read just now is not the same as none', async () => {
+  const factory = new IDBFactory();
+  const store = await openSaves(factory);
+  await store.write(withPlace, 1);
+  expect(await store.morningAt('a')).toEqual(ok(null));
+  await store.write(withPlace, 2, true);
+  expect(await store.morningAt('a')).toEqual(ok(withPlace.clock));
+  const real = IDBObjectStore.prototype.get;
+  IDBObjectStore.prototype.get = function () {
+    throw new Error('not now');
+  };
+  try {
+    expect(await store.morningAt('a')).toEqual(err('storage-failed'));
+  } finally {
+    IDBObjectStore.prototype.get = real;
+  }
 });

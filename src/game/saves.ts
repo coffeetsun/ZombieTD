@@ -237,9 +237,17 @@ export async function openSaves(factory?: IDBFactory, storage: Partial<Pick<Stor
   };
 
   /** The kept morning as it was written, or null. */
+  const readMorning = async (id: string): Promise<Result<unknown, 'storage-failed'>> => {
+    if (state === 'refused') return ok(null);
+    try {
+      return ok((await run('readonly', [MORNINGS], (store) => store(MORNINGS).get(id) as IDBRequest<unknown>)) ?? null);
+    } catch {
+      return err('storage-failed');
+    }
+  };
   const morningIn = async (id: string): Promise<unknown> => {
-    if (state === 'refused') return null;
-    return (await run('readonly', [MORNINGS], (store) => store(MORNINGS).get(id) as IDBRequest<unknown>).catch(() => null)) ?? null;
+    const read = await readMorning(id);
+    return read.ok ? read.value : null;
   };
 
   try {
@@ -282,9 +290,11 @@ export async function openSaves(factory?: IDBFactory, storage: Partial<Pick<Stor
     // `taken` is only said to whoever asked for a fresh one.
     write: (save, now, morning = false) => put(save.id, now, save, morning ? { morning: morningOf(save) } : {}) as Promise<Result<void, 'storage-failed' | 'changed-elsewhere'>>,
     async morningAt(id) {
-      const clock = prop(await morningIn(id), 'clock');
+      const read = await readMorning(id);
+      if (!read.ok) return read;
+      const clock = prop(read.value, 'clock');
       const [day, minute] = [prop(clock, 'day'), prop(clock, 'minute')];
-      return typeof day === 'number' && typeof minute === 'number' ? { day, minute } : null;
+      return typeof day === 'number' && typeof minute === 'number' ? ok({ day, minute }) : ok(null);
     },
     async loadMorning(id) {
       const [morning, found] = [await morningIn(id), await get(id)];

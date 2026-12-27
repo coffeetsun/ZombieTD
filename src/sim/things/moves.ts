@@ -3,9 +3,9 @@ import { VESSELS } from '../../content/keeping.ts';
 import { type Slot, THINGS } from '../../content/things.ts';
 import type { Look } from '../person/look.ts';
 import { type Ages, type Freshness, freshnessOf, hoursLeft, moved, NO_AGES } from './ageing.ts';
-import { canTake, type Carry, type Hold, listIn, lookWith, type Place, put, stow, strap, takeOff, takeOut, unstrap, wear } from './carry.ts';
+import { canTake, type Carry, type Hold, listIn, lookWith, type Place, put, stow, strap, swap, takeOff, takeOut, unstrap, wear } from './carry.ts';
 import type { Container } from './contents.ts';
-import { added, bare, bulkOf, bulkOfAll, type Stack, without } from './stack.ts';
+import { added, bare, bulkOf, bulkOfAll, type Stack, swapped, without } from './stack.ts';
 import type { Pile, Stuff } from './stuff.ts';
 
 /** What lies before somebody: something they have opened, or the floor around their feet. */
@@ -61,7 +61,11 @@ export interface Moves {
   setDown(place: Place, down?: boolean): boolean;
   /** How many of these would go: into a hold, a source, or with `null` wherever they can carry them. */
   room(s: Stack, to: Hold | { source: number } | null): number;
-  /** Uses so many of a thing up, or makes something else of them: what is given comes in their place, or where there is room. How many went. */
+  /**
+   * Uses so many of a thing up, or makes something else of them: what is given comes in their place, or where there is
+   * room. When none of them is left, the first of it lies on the very same spot, so that nothing behind it moves: a torch
+   * that burns must not make another thing of what somebody has their finger on. How many went.
+   */
   turn(ref: Ref, n: number, into: readonly Stack[]): number;
   /** How a food is just now where it lies, and how many hours it still keeps there. */
   freshness(ref: Ref): { is: Freshness; hours: number } | null;
@@ -260,12 +264,17 @@ export function createMoves(stuff: Stuff, start: { carry: Carry; look: Look }, g
       const s = stackAt(ref);
       if (!s) return 0;
       const gone = Math.min(n, s.n);
+      const [first, ...others] = into;
+      const whole = gone === s.n && first !== undefined;
       if (ref.from === 'source' && containers[ref.source]) {
         // It stays in there, on the clock of that place.
-        let list = without(listOf(ref.source), ref.at, gone);
+        const { litres } = containers[ref.source] as Container;
+        const same = whole ? swapped(listOf(ref.source), ref.at, first) : null;
+        const fits = same !== null && bulkOfAll(same) <= litres + 1e-9;
+        let list = fits ? same : without(listOf(ref.source), ref.at, gone);
         const over: Stack[] = [];
-        for (const o of into) {
-          if (bulkOfAll(list) + bulkOf(o) <= (containers[ref.source] as Container).litres + 1e-9) list = added(list, o);
+        for (const o of fits ? others : into) {
+          if (bulkOfAll(list) + bulkOf(o) <= litres + 1e-9) list = added(list, o);
           else over.push(moved(o, coldIn(ref.source), null, ages()));
         }
         write(ref.source, list);
@@ -274,8 +283,10 @@ export function createMoves(stuff: Stuff, start: { carry: Carry; look: Look }, g
         lift(ref, gone);
         for (const o of into) drop(o);
       } else {
-        lift(ref, gone);
-        for (const o of into) {
+        const same = whole ? swap(carry, look, ref.from, ref.at, first) : null;
+        if (same) carry = same;
+        else lift(ref, gone);
+        for (const o of same ? others : into) {
           const { carry: next, left } = put(carry, look, ref.from, o);
           carry = next;
           keep(left);

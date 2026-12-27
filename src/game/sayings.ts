@@ -23,7 +23,7 @@ const NEWS: Readonly<Record<Exclude<News, { why: unknown }>['say'], string>> = {
   ill: S.youAreIll, winded: S.winded, batteries: S.newBatteries, 'torch-out': S.torchOut, 'not-tired': S.notTired, kept: S.dayKept,
 };
 export function newsText(news: News): string {
-  if (news.say === 'woke') return `${S[`woke_${news.why}`]}${news.safe ? S.dayKept : ''}`;
+  if (news.say === 'woke') return `${S[`woke_${news.why}`]}${news.safe ? S.dayKept : news.weak ? S.dayNotKept : ''}`;
   if (news.say === 'refused') return S[`no_${news.why}`];
   return NEWS[news.say];
 }
@@ -55,7 +55,7 @@ export function menuOf(living: Living): Menu | null {
     return {
       title: using.found ? pieceName(using.found.piece) : S.stoveSmall,
       lines: [!using.works ? S.stoveDead : all.length > 0 ? S.cookHint : S.nothingToCook],
-      choices: [...all.slice(0, 8).map(({ ref, stack }) => ({ label: inWords(stack), can: free, does: () => living.cook(ref, stack.n) })), ...(using.works && using.boils ? [{ label: S.boilAll, can: free, does: () => living.boil() }] : [])],
+      choices: [...all.slice(0, 8).map(({ ref, stack }) => ({ key: JSON.stringify(ref), label: inWords(stack), can: free, does: () => living.cook(ref, stack.n) })), ...(using.works && using.boils ? [{ label: S.boilAll, can: free, does: () => living.boil() }] : [])],
     };
   }
   return null;

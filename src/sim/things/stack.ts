@@ -63,6 +63,11 @@ export function added(list: readonly Stack[], more: Stack): Stack[] {
   return at < 0 ? [...list, more] : list.map((s, i) => (i === at ? joined(s, more) : s));
 }
 
+/** The list with something else at a place, so that nothing behind it moves. Null when there is a pile that it would lie on. */
+export function swapped(list: readonly Stack[], at: number, s: Stack): Stack[] | null {
+  return list.some((o, i) => i !== at && same(o, s)) ? null : list.map((o, i) => (i === at ? s : o));
+}
+
 /** The list without so many of what lies at a place of it. */
 export function without(list: readonly Stack[], at: number, n: number): Stack[] {
   return list.flatMap((s, i) => (i !== at ? [s] : s.n > n ? [{ ...s, n: s.n - n }] : []));

@@ -39,7 +39,9 @@ const goUse = (page: Page, does: 'sleep' | 'sit' | 'water' | 'cook') =>
     const d = window.__debug;
     for (const floor of [0, 1, 2]) {
       if (!d?.enter(house, floor) || !d.use(what)) continue;
-      for (let i = 0; i < 60 && !d.days()?.using && !d.days()?.posture; i++) d.play(0.5);
+      // What they were at before is still so until they set off.
+      const there = () => (what === 'sit' || what === 'sleep' ? d.days()?.posture : d.days()?.using?.startsWith(what));
+      for (let i = 0; i < 60 && !there(); i++) d.play(0.5);
       return true;
     }
     return false;
@@ -60,7 +62,13 @@ test('two days by touch: eat, drink from a tap, sleep behind a shut door, wake t
   await page.getByRole('button', { name: S.bag }).tap();
   await page.locator('.holds .thing').first().tap();
   await expect(page.locator('.detail .state')).toContainText(S.isFresh);
-  await page.locator('.detail').getByRole('button', { name: /^吃/ }).tap();
+  // The button says how many, and follows the slider.
+  const eats = page.locator('.detail').getByRole('button', { name: /^吃/ });
+  await expect(eats).toHaveText('吃6个');
+  await page.locator('.detail').getByRole('button', { name: S.lessOne }).tap();
+  await expect(eats).toHaveText('吃5个');
+  await page.locator('.detail').getByRole('button', { name: S.moreOne }).tap();
+  await eats.tap();
   await expect.poll(async () => (await days(page))?.body.food ?? 0, { timeout: 40_000 }).toBeGreaterThan(500);
   await expect(page.locator('.holds .thing')).toHaveCount(0);
   await tap(page, S.close);

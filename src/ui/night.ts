@@ -5,19 +5,21 @@ import { button, h } from './dom.ts';
 
 export interface Night {
   readonly element: HTMLElement;
-  /** Null while nobody sleeps. */
-  show(clock: Clock | null): void;
+  /** Null while nobody sleeps. Whoever fell down for want of sleep has no button to wake by. */
+  show(clock: Clock | null, wakes?: boolean): void;
 }
 /** The dark over the picture while somebody sleeps, with the hours going by. */
 export function night(wake: () => void): Night {
   const hour = h('p', 'hour');
-  const element = h('div', 'asleep', h('p', '', S.asleep), hour, button(S.wakeUp, wake));
+  const up = button(S.wakeUp, wake);
+  const element = h('div', 'asleep', h('p', '', S.asleep), hour, up);
   element.setAttribute('role', 'status');
   element.hidden = true;
   let shown = '';
   return {
     element,
-    show(clock) {
+    show(clock, wakes = true) {
+      up.hidden = !wakes;
       const text = clock ? clockText(clock) : '';
       if (text === shown) return;
       shown = text;

@@ -6,7 +6,8 @@ import type { LeafLine } from '../../sim/building/pickInside.ts';
 import { contains } from '../../core/poly.ts';
 import { type City, geometryOf, warmUp } from '../city/build.ts';
 import type { Placed } from '../../sim/building/furnish.ts';
-import type { Pools } from '../../sim/building/pools.ts';
+import { isHall, type Pools } from '../../sim/building/pools.ts';
+import type { Room } from '../../sim/building/plan.ts';
 import { type Burning, lightOf, roomIn, type RoomMap } from '../../sim/building/roomLight.ts';
 import { windowsOf } from '../../sim/building/windows.ts';
 import type { Frame } from '../../sim/building/frame.ts';
@@ -206,7 +207,8 @@ class FloorView {
     this.burnt = name;
     const data = this.told.lights.image.data as Uint8Array;
     lightOf(plan, this.data.lamps, windowsOf(this.data.frame, plan), burning).forEach(({ on, day }, i) => {
-      data[i * 2] = on ? 255 : 0;
+      // Between the two: off, and no hall.
+      data[i * 2] = on ? 255 : isHall(plan.rooms[i] as Room) ? 0 : 60;
       data[i * 2 + 1] = Math.round(day * 255);
     });
     this.told.lights.needsUpdate = true;

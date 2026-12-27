@@ -338,6 +338,7 @@ export const S = {
   woke_noise: '有动静，惊醒了！',
   woke_fell: '醒了，浑身疼。',
   dayKept: '这一刻记住了。',
+  dayNotKept: '身子太差，这一刻没有记住。',
   fellAsleep: '撑不住，倒下就睡着了。',
   notTired: '还不困，只能打个盹。',
   powerWarns: '灯闪了几下。电恐怕撑不了几天了。',
