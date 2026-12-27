@@ -182,6 +182,8 @@ Approved by the owner ("this order is right, start with the place").
 | 6 | The base | Recruits, jobs, production, defence design |
 | 7 | The road | Driving out to another city, with things happening on the way |
 
+**Powers that move a person (the owner, 27 Dec 2026).** Among the 异能 and 变异 of part 4, on the slow timeline: jumping high, walking and climbing on walls, flying, and moving or floating things by will. So nothing built before then may take for granted that a person stands on a floor: walls, roofs and the air over a street are places where somebody can be.
+
 Parts 1 to 3 together are the first real game. Parts 4 to 7 each add a layer without redoing what is below. The place comes first because everything stands on it and it carries the biggest risk: real map data, every building enterable, smooth on an iPad.
 
 ## 14. Left to each part's design
