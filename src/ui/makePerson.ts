@@ -3,7 +3,9 @@ import { BOTTOMS, BUILDS, CARRIED, CLOTH_COLOURS, EYE_COLOURS, FACE_SHAPES, GEND
 import { S } from '../content/strings/zh.ts';
 import type { Rng } from '../core/rng.ts';
 import { defaultLook, type Look, randomLook } from '../sim/person/look.ts';
+import { followFingers } from '../render/fingers.ts';
 import { button, h } from './dom.ts';
+import { dragged, toward, turnFor } from './turning.ts';
 
 export type RowKey = 'gender' | 'build' | 'skin' | 'faceShape' | 'eyeColour' | 'hair' | 'hairColour' | 'top' | 'topColour' | 'bottom' | 'bottomColour' | 'shoes' | 'carried' | 'marks';
 
@@ -103,9 +105,18 @@ export interface Maker {
 const [W, H] = [48, 72];
 /** All the way around, from toward to the right, away and to the left: the row of the sheet, and whether it is turned over. */
 const TURNS = [[0, false], [3, false], [2, false], [4, false], [1, false], [4, true], [2, true], [3, true]] as const;
-/** Seconds they show each side, and drawings a second. */
-const SIDE = 1;
+/** Seconds for each eighth when they turn by themselves, and drawings a second. */
+const EIGHTH = 0.09;
 const STEPS = 8;
+
+/** How much of what is different between two looks each side shows, in pixels. */
+export const shownBy = (was: Look, now: Look): number[] =>
+  TURNS.map(([row]) => {
+    const [a, b] = [drawCell(was, row, 0), drawCell(now, row, 0)];
+    let n = 0;
+    for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2] || a[i + 3] !== b[i + 3]) n++;
+    return n;
+  });
 
 function paint(canvas: HTMLCanvasElement, look: Look, row: number, col: number, [x, y, w, h_]: Part, flip = false): void {
   const ctx = canvas.getContext('2d');
@@ -119,13 +130,15 @@ function paint(canvas: HTMLCanvasElement, look: Look, row: number, col: number, 
   ctx.drawImage(whole, x, y, w, h_, 0, 0, w, h_);
 }
 
-/** The screen where somebody makes their person: large on one side, turning and walking; what can be chosen on the other. */
+/** The screen where somebody makes their person: large on one side, walking on the spot; what can be chosen on the other. They face whoever looks and turn by a finger. */
 export function makePerson(from: Look | null, rng: Rng, on: { note: string; done(look: Look): void; back(): void; /** Whether they can choose clothes and bags too: only before a game begins. In play these are things. */ clothes?: boolean }): Maker {
   let look: Look = structuredClone(from ?? defaultLook());
+  let turning = false;
   const { clothes = true } = on;
   const own = clothes ? ROWS : ROWS.filter((r) => !OF_THINGS.has(r.key)).map((r) => (r.key === 'marks' ? { ...r, choices: (l: Look) => r.choices(l).filter((at) => !WORN_MARKS.has(at)) } : r));
   const figure = h('canvas', 'figure');
   figure.setAttribute('aria-hidden', 'true');
+  const stand = h('div', 'stand', figure, h('div', 'turns', arrow('left', S.turnLeft, -1), arrow('right', S.turnRight, 1)));
   const rows = h('div', 'rows');
   const warning = h('p', 'warning');
   warning.setAttribute('role', 'alert');
@@ -135,7 +148,7 @@ export function makePerson(from: Look | null, rng: Rng, on: { note: string; done
     button(S.random, () => change(clothes ? randomise(rng) : dressedAs(look, randomise(rng)))),
     button(S.back, on.back),
   ];
-  const element = h('main', 'maker', h('div', 'stand', figure), h('section', 'panel', h('h2', '', S.personTitle), h('p', 'quiet', on.note), rows, warning, h('div', 'choices', ...buttons)));
+  const element = h('main', 'maker', stand, h('section', 'panel', h('h2', '', S.personTitle), h('p', 'quiet', on.note), rows, warning, h('div', 'choices', ...buttons)));
 
   /** Small pictures that are still to be drawn. They come a few at a time, so that a tap is answered at once. */
   let waiting: (() => void)[] = [];
@@ -186,6 +199,30 @@ export function makePerson(from: Look | null, rng: Rng, on: { note: string; done
     if (working === null) work();
   }
 
+  /** The way they face, the one that they are turning to, and when they turn on. */
+  let [facing, goal, turnsAt] = [0, 0, 0];
+  function arrow(side: 'left' | 'right', name: string, by: number): HTMLButtonElement {
+    const el = button(side === 'left' ? '‹' : '›', () => {
+      facing = goal = (facing + by + TURNS.length) % TURNS.length;
+    });
+    el.setAttribute('aria-label', name);
+    return el;
+  }
+  followFingers<{ x: number; from: number }>(stand, {
+    down(e) {
+      // Only the first finger turns them, and none that is on an arrow.
+      if (turning || (e.target instanceof Element && e.target.closest('button'))) return null;
+      turning = true;
+      if (e.isTrusted) stand.setPointerCapture(e.pointerId);
+      goal = facing;
+      return { x: e.clientX, from: facing };
+    },
+    move(e, was) {
+      facing = goal = dragged(was.from, e.clientX - was.x);
+    },
+    gone: () => void (turning = false),
+  });
+
   let loop: number | null = null;
   let began = 0;
   let shown = '';
@@ -194,7 +231,8 @@ export function makePerson(from: Look | null, rng: Rng, on: { note: string; done
     loop = requestAnimationFrame(walk);
     began ||= now;
     const seconds = calm ? 0 : (now - began) / 1000;
-    const [row, flip] = TURNS[Math.floor(seconds / SIDE) % TURNS.length] as (typeof TURNS)[number];
+    if (facing !== goal && now >= turnsAt) [facing, turnsAt] = [calm ? goal : toward(facing, goal), now + EIGHTH * 1000];
+    const [row, flip] = TURNS[facing] as (typeof TURNS)[number];
     const col = calm ? 0 : 2 + (Math.floor(seconds * STEPS) % 6);
     const next = `${row} ${col} ${flip}`;
     if (next === shown) return;
@@ -202,6 +240,7 @@ export function makePerson(from: Look | null, rng: Rng, on: { note: string; done
     paint(figure, look, row, col, [0, 0, W, H], flip);
   };
   function change(to: Look): void {
+    goal = turnFor(shownBy(look, to), goal);
     look = to;
     shown = '';
     show();

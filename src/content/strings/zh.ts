@@ -100,6 +100,8 @@ export const S = {
 
   personTitle: '你是谁？',
   personNote: '以后还可以改。',
+  turnLeft: '向左转',
+  turnRight: '向右转',
   appearance: '外貌',
   random: '随机',
   done: '完成',
