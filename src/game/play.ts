@@ -630,6 +630,8 @@ export async function openWorld(
     turned.update(outbreak.placed(spot, floor, city.topOf), at, stage.camera, view.orbit(), dt, settle || sure);
     showLying(floor, (spot.inside ? within : outside) as readonly [number, number, number]);
     if (!settle) {
+      const useNow = living.using();
+      const tapRunning = useNow?.kind === 'water' && useNow.source.is !== 'pond' && tapAt(living.utilities, living.minute()) !== 'dry';
       worldSound.step(dt, {
         spot,
         speed: walk.speed(),
@@ -646,6 +648,11 @@ export async function openWorld(
         health: living.body.health,
         held: (outbreak.crowd?.holding.length ?? 0) > 0,
         asleep: living.sleeping() !== null,
+        rain: sky.rain,
+        indoors: isIndoors(spot),
+        power: living.power(),
+        glow,
+        tapRunning,
       });
     }
   };

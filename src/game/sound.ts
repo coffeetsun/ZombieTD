@@ -4,7 +4,7 @@ import type { WeaponSkill } from '../content/weapons.ts';
 import type { NoiseKind } from '../content/zombies.ts';
 import { contains } from '../core/poly.ts';
 import { type Listener, type SoundEngine } from '../render/sound/index.ts';
-import { isEscalator, isStraight } from '../sim/building/cores.ts';
+import { isEscalator, isStraight, serves } from '../sim/building/cores.ts';
 import type { HungDoor } from '../sim/building/shutting.ts';
 import { isOnPlatform } from '../sim/city/boarding.ts';
 import type { Spot } from '../sim/city/levels.ts';
@@ -116,10 +116,15 @@ export interface WorldSoundState {
   health?: number | undefined;
   held?: boolean | undefined;
   asleep?: boolean | undefined;
+  rain?: number | undefined;
+  indoors?: boolean | undefined;
+  power?: boolean | undefined;
+  glow?: number | undefined;
+  tapRunning?: boolean | undefined;
 }
 
 export interface WorldSound {
-  /** Updates listener, footsteps, nearby turned cadence, hands, body beds, and flushes queued sounds. */
+  /** Updates listener, footsteps, nearby turned cadence, hands, body and world beds, and flushes queued sounds. */
   step(dt: number, state: WorldSoundState): void;
   /** Called when a door is opened or pushed shut. */
   onDoor(door: HungDoor, open: boolean, at: Spot): void;
@@ -137,6 +142,9 @@ export function createWorldSound(audio: SoundEngine | undefined, place: PlaceFil
   let walkClock = 0;
   let crowdClock = 0;
   let nextScan = 0;
+  let nextEnvScan = 0;
+  let cachedFridge = 0;
+  let cachedEscalator = 0;
   let lastCell = -1;
   let stepToggle = false;
   let lastDoing: string | null = null;
@@ -182,8 +190,46 @@ export function createWorldSound(audio: SoundEngine | undefined, place: PlaceFil
     });
   };
 
+  /** Scans nearby fridges and escalators on the current floor (at most every 0.45 s). */
+  const scanEnv = (spot: Spot): void => {
+    cachedFridge = 0;
+    cachedEscalator = 0;
+    if (!spot.inside) return;
+    const house = insides.house(spot.inside.building);
+    if (house) {
+      const floor = spot.inside.floor;
+      const onCore = spot.inside.stair?.core ?? null;
+      for (let i = 0; i < house.frame.cores.length; i++) {
+        const c = house.frame.cores[i]!;
+        if (!isEscalator(c)) continue;
+        if (onCore === c.id) {
+          cachedEscalator = 0.16;
+          break;
+        }
+        if (!serves(c, floor)) continue;
+        const d = Math.hypot(c.x - spot.x, c.z - spot.z);
+        if (d < 14) {
+          const t = 1 - d / 14;
+          cachedEscalator = Math.max(cachedEscalator, t * t * 0.14);
+        }
+      }
+    }
+    const live = insides.floors().find((f) => f.building === spot.inside?.building && f.floor === spot.inside?.floor);
+    if (live) {
+      for (let i = 0; i < live.things.length; i++) {
+        const p = live.things[i]!;
+        if (!p.piece.includes('fridge') && !p.piece.includes('freezer') && !p.piece.includes('cooler')) continue;
+        const d = Math.hypot(p.x - spot.x, p.z - spot.z);
+        if (d < 7) {
+          const t = 1 - d / 7;
+          cachedFridge = Math.max(cachedFridge, t * 0.055);
+        }
+      }
+    }
+  };
+
   return {
-    step(dt, { spot, speed, crouched, yaw, seated, riding, bodies, doing = null, lampOn, torchOn, stamina = 1, winded = false, health = 1, held = false, asleep = false }) {
+    step(dt, { spot, speed, crouched, yaw, seated, riding, bodies, doing = null, lampOn, torchOn, stamina = 1, winded = false, health = 1, held = false, asleep = false, rain = 0, indoors = false, power = true, glow = 1, tapRunning = false }) {
       if (!audio) return;
       listener.x = spot.x;
       listener.z = spot.z;
@@ -221,6 +267,30 @@ export function createWorldSound(audio: SoundEngine | undefined, place: PlaceFil
       audio.setBed('breath', breathGain);
       audio.setBed('heartbeat', heartGain);
 
+      // World ambient beds: rain, wind, power hum & fridges, escalators, running tap.
+      if (dt > 0) {
+        crowdClock += dt;
+        if (crowdClock >= nextEnvScan) {
+          nextEnvScan = crowdClock + CROWD_SCAN_EVERY;
+          scanEnv(spot);
+        }
+      }
+      const rainGain = rain > 0.01 ? rain * (indoors ? 0.10 : 0.26) : 0;
+      const rainHz = indoors ? 620 + rain * 220 : 1550 + rain * 900;
+      audio.setBed('rain', rainGain, rainHz);
+
+      const windGain = indoors ? (rain > 0.4 ? 0.016 : 0) : 0.042 + rain * 0.055;
+      audio.setBed('wind', windGain, 300 + rain * 150);
+
+      const humGain = power && indoors ? (0.032 + cachedFridge) * Math.max(0.15, glow) : 0;
+      audio.setBed('hum', humGain);
+
+      const escGain = power && spot.inside ? cachedEscalator * Math.max(0.2, glow) : 0;
+      audio.setBed('escalator', escGain);
+
+      const tapGain = tapRunning ? (doing === 'fill' || doing === 'drink' || doing === 'clean' ? 0.16 : 0.055) : 0;
+      audio.setBed('tap', tapGain);
+
       if (dt > 0 && speed >= 0.05 && !seated && !riding) {
         walkClock += dt;
         const cell = crouched
@@ -242,7 +312,6 @@ export function createWorldSound(audio: SoundEngine | undefined, place: PlaceFil
       }
 
       if (dt > 0 && bodies && bodies.length > 0) {
-        crowdClock += dt;
         if (crowdClock >= nextScan) {
           nextScan = crowdClock + CROWD_SCAN_EVERY;
           let playerRoom: number | null | undefined = undefined;
