@@ -1,0 +1,161 @@
+{
+ "bowdoin-square": "e9b1840e7150",
+ "bowdoin-square, doors 4": {
+  "doors": "8059e12efa4d",
+  "props": "a7b20c09d943",
+  "walk": "287b71058409",
+  "ground": "22648a6f49ac",
+  "land": "23ec7041020f",
+  "buildings": "fe01e14ae13e",
+  "signs": "0727f6fb12b2",
+  "howMany": 6509
+ },
+ "bowdoin-square, stations": {
+  "platforms": "26f5043faf45",
+  "ways": [],
+  "stairs": "411da8821c8a",
+  "trains": "26f5043faf45",
+  "halls": "fb6ed4c21856"
+ },
+ "digbeth": "05cf06c99516",
+ "digbeth, doors 4": {
+  "doors": "ba8488a02e4b",
+  "props": "22218771469a",
+  "walk": "be5248d35fb3",
+  "ground": "6b439a9a07e0",
+  "land": "b8f16bf0b3a5",
+  "buildings": "eb476d83a6c7",
+  "signs": "d42f12b9acfc",
+  "howMany": 4603
+ },
+ "digbeth, stations": {
+  "platforms": "eb1b3bfcb332",
+  "ways": [
+   2,
+   2,
+   1,
+   2
+  ],
+  "stairs": "090930b0d27c",
+  "trains": "c51dd72f970f",
+  "halls": "26f5043faf45"
+ },
+ "harvard-yard": "e17e5c6ce730",
+ "harvard-yard, stations": {
+  "platforms": "26f5043faf45",
+  "ways": [],
+  "stairs": "411da8821c8a",
+  "trains": "26f5043faf45",
+  "halls": "3b0135795194"
+ },
+ "jurong-east": "2263e09d4d09",
+ "jurong-east, doors 4": {
+  "doors": "7e892c332ad1",
+  "props": "260a78033151",
+  "walk": "abbdf1e93f6f",
+  "ground": "77738b888384",
+  "land": "c68c05664a51",
+  "buildings": "a3a4d59408f4",
+  "signs": "dae3f8bc527b",
+  "howMany": 9971
+ },
+ "jurong-east, stations": {
+  "platforms": "940e7213b84f",
+  "ways": [
+   4,
+   4,
+   4
+  ],
+  "stairs": "d35b2903a69f",
+  "trains": "405749aa73f1",
+  "halls": "bb7b62f5f7e4"
+ },
+ "kansas-crossroads": "c8d8814543f8",
+ "lalibela": "f90f158abf8d",
+ "levittown": "7c462a6eee57",
+ "levittown, doors 4": {
+  "doors": "d7a79732e04c",
+  "props": "f9a15c397ccd",
+  "walk": "d4bb07e00ef9",
+  "ground": "c18f121f5061",
+  "land": "2f14f1f6daf3",
+  "buildings": "56e80bf41f7a",
+  "signs": "501f1fd2b06c",
+  "howMany": 3625
+ },
+ "marina-bay-sands": "927a9b3e65bc",
+ "marina-bay-sands, stations": {
+  "platforms": "26f5043faf45",
+  "ways": [],
+  "stairs": "411da8821c8a",
+  "trains": "26f5043faf45",
+  "halls": "b4fa71ebe541"
+ },
+ "sapporo-station": "017a21a544c9",
+ "sapporo-station, doors 4": {
+  "doors": "2e2c28836281",
+  "props": "5b47ae688e15",
+  "walk": "6e2391b06113",
+  "ground": "03241ba3fe60",
+  "land": "a0a280f4b681",
+  "buildings": "8ba0fe45c2c5",
+  "signs": "fa6dcb0fa6e7",
+  "howMany": 4257
+ },
+ "sapporo-station, stations": {
+  "platforms": "9a9835e98a7e",
+  "ways": [
+   4,
+   4,
+   4,
+   4,
+   4,
+   2,
+   2
+  ],
+  "stairs": "a6ae4ba50b6e",
+  "trains": "b5d9be2054f7",
+  "halls": "14a36b9291ce"
+ },
+ "shibuya-crossing": "ef61385d9113",
+ "shibuya-crossing, doors 4": {
+  "doors": "2cbade1d1fac",
+  "props": "949bfe4ffd6a",
+  "walk": "611f4431b0c3",
+  "ground": "e09d4d067df4",
+  "land": "21f4658716df",
+  "buildings": "31f5db69778e",
+  "signs": "84743ca48453",
+  "howMany": 5179
+ },
+ "shibuya-crossing, stations": {
+  "platforms": "977da506e56a",
+  "ways": [
+   2,
+   1,
+   3,
+   1
+  ],
+  "stairs": "f67bc4925d00",
+  "trains": "54658766a683",
+  "halls": "a540728ef7dd"
+ },
+ "toa-payoh": "8ab3d4d2e51b",
+ "toa-payoh, doors 4": {
+  "doors": "f5ad46553fbe",
+  "props": "2915904a5c11",
+  "walk": "50f99abccee2",
+  "ground": "1af91521809f",
+  "land": "26f3843d3be9",
+  "buildings": "149b5d97afda",
+  "signs": "586b9b2c173b",
+  "howMany": 4336
+ },
+ "toa-payoh, stations": {
+  "platforms": "26f5043faf45",
+  "ways": [],
+  "stairs": "411da8821c8a",
+  "trains": "26f5043faf45",
+  "halls": "6441af994d81"
+ }
+}
