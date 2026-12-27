@@ -17,8 +17,8 @@ for (const [name, address] of [
   ['hotel-corridor', `${SINGAPORE}&building=7d232bb7-aed7-4f8c-b4a8-f26a0fc0366c&floor=3&x=-50.9&z=111.8&distance=13&pitch=50&yaw=30`],
   ['hotel-double', `${SINGAPORE}&building=7d232bb7-aed7-4f8c-b4a8-f26a0fc0366c&floor=3&x=-25.7&z=75.1&distance=11&pitch=50&yaw=30`],
   ['hotel-suite', `${SINGAPORE}&building=c0a6ec89-c631-477b-a861-190d100ae8b7&floor=6&x=-768&z=16&distance=13&pitch=50&yaw=30`],
-  ['concourse', `${SAPPORO}&building=862c6075-de84-4186-9d44-c0274100a3fa&floor=0&x=-135&z=122&distance=22&pitch=45&yaw=210`],
-  ['food-court', `${SHIBUYA}&building=90d817ee-b8cf-478d-9205-0bb9f431115b&floor=6&x=-98.6&z=-190.7&distance=18&pitch=45&yaw=300`],
+  ['concourse', `${SAPPORO}&building=862c6075-de84-4186-9d44-c0274100a3fa&floor=0&x=-112&z=107&distance=26&pitch=45&yaw=210`],
+  ['food-court', `${SHIBUYA}&building=90d817ee-b8cf-478d-9205-0bb9f431115b&floor=6&x=-98.6&z=-198&distance=18&pitch=45&yaw=300`],
   ['department-store', `${SHIBUYA}&building=28365600-1fac-437a-bc6e-873114dfbb2e&floor=4&x=-2&z=216&distance=18&pitch=46&yaw=210`],
 ] as const) {
   test(`work: ${name}`, async ({ page }) => {
