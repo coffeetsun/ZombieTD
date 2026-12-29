@@ -228,7 +228,11 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
     const begun = life.played;
     let [fights, runs, cornered, fought, fled] = [false, false, 0, false, false];
     const downs = crowd?.dead.lying.length ?? 0;
+    let [last, idle] = [-1, 0];
     while (life.played - begun < 240) {
+      idle = life.played === last ? idle + 1 : 0;
+      last = life.played;
+      if (idle > 20) tick();
       if (crowd?.holding.length) {
         tick();
         // Free again, they have a moment to get away in.
@@ -452,7 +456,11 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
     const was = handling;
     handling = true;
     try {
+      let last = -1;
       for (let list = follows(); list.length > 0 && life.played < until; list = follows()) {
+        // One over them or below them can be neither fought nor run from: a moment is waited, or time would never go on.
+        if (life.played === last) wait(1);
+        last = life.played;
         // One by itself is dealt with by whoever can.
         if (crowd.holding.length || (list.length === 1 && stands(list) && near(list[0] as Turned) < 6) || near(list[0] as Turned) < 1.5) {
           deal();
