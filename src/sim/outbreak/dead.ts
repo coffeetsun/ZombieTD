@@ -69,15 +69,15 @@ export class Dead {
   }
 
   /** What they lie on goes along. */
-  carry(over: (at: Spot) => Spot): void {
+  carry(over: (at: Spot, name: string) => Spot): void {
     let went = false;
     this.lying = this.lying.map((f) => {
-      const at = over(f.at);
+      const at = over(f.at, `dead ${f.origin.from}/${f.origin.nth}`);
       if (at === f.at) return f;
       went = true;
       return { ...f, at };
     });
-    this.stains = this.stains.map(over);
+    this.stains = this.stains.map((at) => over(at, `stain ${at.x},${at.z}`));
     if (went) this.version++;
   }
 

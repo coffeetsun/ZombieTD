@@ -11,6 +11,8 @@ import { airHeight, longOf, onClimb, onRoof } from '../../../src/sim/climb/climb
 import { noRigs, type Rigs } from '../../../src/sim/climb/rigs.ts';
 import type { PaneDoor } from '../../../src/sim/climb/windows.ts';
 import type { Spot } from '../../../src/sim/city/levels.ts';
+import { isFree } from '../../../src/sim/city/walk.ts';
+import { Ground } from '../../../src/sim/vehicle/ground.ts';
 import { propsAndMap } from '../../../src/sim/city/props.ts';
 import { defaultLook } from '../../../src/sim/person/look.ts';
 import { allOf, startingCarry } from '../../../src/sim/things/carry.ts';
@@ -45,17 +47,17 @@ interface Scene {
   does(how: How, what?: 'ladder' | 'rope'): void;
   has(id: ThingId): number;
 }
-function scene(at: Spot, things: readonly (readonly [ThingId, number])[] = [], start: Rigs = noRigs(), doors = new DoorStates()): Scene {
-  const insides = createInsides(PLACE, CITY.map, CITY.doors, 1, undefined, undefined, { stories: () => QUIET, power: () => true, left: () => [], locks: () => ({ minute: 480, none: false }) });
+function scene(at: Spot, things: readonly (readonly [ThingId, number])[] = [], start: Rigs = noRigs(), doors = new DoorStates(), map = CITY.map): Scene {
+  const insides = createInsides(PLACE, map, CITY.doors, 1, undefined, undefined, { stories: () => QUIET, power: () => true, left: () => [], locks: () => ({ minute: 480, none: false }) });
   insides.settle(at);
   const look = defaultLook();
   const moves = createMoves(createStuff(1), { carry: startingCarry(look), look }, () => ({ place: 'here', x: 0, z: 0 }));
   for (const [id, n] of things) moves.receive({ id, n });
   let work: { left: number; done(): void } | null = null;
   const s: Partial<Scene> & Pick<Scene, 'said' | 'wounds' | 'fell' | 'spent' | 'lies' | 'body' | 'guards' | 'begun' | 'minute'> = { guards: () => 0, begun: 0, minute: 500, said: [], wounds: [], fell: [], spent: 0, lies: [], body: freshBody() };
-  const walk: Walk = createWalk(CITY.map, at, undefined, insides, undefined, undefined, undefined, (c, up) => climber.pace(c, up));
+  const walk: Walk = createWalk(map, at, undefined, insides, undefined, undefined, undefined, (c, up) => climber.pace(c, up));
   const climber: Climber = createClimber({
-    place: PLACE, seed: 1, insides, outside: CITY.map, props: CITY.props, start, doors: () => doors, walk: () => walk, moves: () => moves, body: () => s.body, load: () => 0, breath: () => 1, minute: () => s.minute,
+    place: PLACE, seed: 1, insides, outside: map, props: CITY.props, start, doors: () => doors, walk: () => walk, moves: () => moves, body: () => s.body, load: () => 0, breath: () => 1, minute: () => s.minute,
     stuck: () => false, guard: (o) => s.guards(o), work: (_, seconds, done) => void (work = { left: seconds, done }), noise: () => undefined, lays: (o) => void s.lies.push(o), locked: (p) => void doors.force(p, true),
     begins: () => void s.begun++,
     on: { tell: ({ say }) => void s.said.push(say), spends: (by) => void ((s.spent += by), (s.body = { ...s.body, stamina: Math.max(0, s.body.stamina - by) })), hurt: (w) => void s.wounds.push(w), fell: (by) => void s.fell.push(by), sounds: () => undefined },
@@ -93,6 +95,25 @@ function before(s: Scene, floor: number, can: How): PaneDoor {
   }
   throw new Error(`no pane for ${can}`);
 }
+
+describe('a car under a window', () => {
+  test('the turned that climb out of it come down beside a car that was left there, and not in it', () => {
+    const ground = new Ground(CITY.map, new Map());
+    const s = scene(inside(0, 0, -26), [], noRigs(), new DoorStates(), ground.map);
+    const pane = before(s, 0, 'through');
+    const [climb] = s.climber.sills(0);
+    const out = climb?.ends[0] as Spot;
+    expect(isFree(ground.map, out.x, out.z, 0.2)).toBe(true);
+    // Its side a hand's breadth before the wall, its middle to the left of the window.
+    const at = { x: pane.x + pane.nx * 1.1 - pane.nz * 1.6, z: pane.z + pane.nz * 1.1 + pane.nx * 1.6, turn: Math.atan2(pane.nx, -pane.nz), halfLong: 2.1, halfWide: 0.85, round: 0 };
+    ground.put('a car', at, 0);
+    expect(isFree(ground.map, out.x, out.z, 0)).toBe(false);
+    for (const { ends: [low] } of s.climber.sills(0)) expect(low && isFree(ground.map, low.x, low.z, 0.2)).toBe(true);
+    // And once it is gone they come out where they did.
+    ground.lift('a car');
+    expect(s.climber.sills(0)[0]?.ends[0]).toMatchObject({ x: out.x, z: out.z });
+  });
+});
 
 describe('panes', () => {
   test('from inside one is unlatched, opened, climbed out of, and in again', () => {

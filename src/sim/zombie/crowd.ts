@@ -15,7 +15,7 @@ import { type Climb, isAloft, longOf, onClimb } from '../climb/climb.ts';
 import { closedBy, type DoorStates, type HungDoor, shutOn, type Stories } from '../building/shutting.ts';
 import { heightAt, type Spot } from '../city/levels.ts';
 import { carAt, type Train } from '../city/trains.ts';
-import { indexAt, isFree, type WalkMap } from '../city/walk.ts';
+import { indexAt, isFree, room, type WalkMap } from '../city/walk.ts';
 import type { Hit } from '../fight/blow.ts';
 import { Dead, type KeptDead } from '../outbreak/dead.ts';
 import { BELOW_GROUND, type Found, floorNameOf, floorsOf, inStreet, inTrain, onFloor, stretchName, trainName } from '../outbreak/gather.ts';
@@ -660,13 +660,13 @@ export class Crowd {
   }
 
   /** A train goes: whoever is in it goes along, on their feet or not. `by` says where a spot of it is now, and how far that turned. */
-  carry(train: Train, by: (at: { x: number; z: number }) => { x: number; z: number; turn: number } | null): void {
-    const over = <T extends Spot>(at: T): T => {
-      const to = at.inside || at.level !== 1 ? null : by(at);
+  carry(train: Train, by: (at: { x: number; z: number }, name?: string) => { x: number; z: number; turn: number } | null): void {
+    const over = <T extends Spot>(at: T, name?: string): T => {
+      const to = at.inside || at.level !== 1 ? null : by(at, name);
       return to ? { ...at, x: to.x, z: to.z } : at;
     };
     for (const b of this.bodies) {
-      const to = b.climb || b.at.inside || b.at.level !== 1 ? null : by(b.at);
+      const to = b.climb || b.at.inside || b.at.level !== 1 ? null : by(b.at, `${b.origin.from}/${b.origin.nth}`);
       if (!to) continue;
       const was = by(b.was) ?? { x: b.was.x + to.x - b.at.x, z: b.was.z + to.z - b.at.z };
       [b.at, b.was] = [{ ...b.at, x: to.x, z: to.z }, { x: was.x, z: was.z }];
@@ -674,7 +674,7 @@ export class Crowd {
       [b.hx, b.hz] = [b.hx * c - b.hz * s, b.hx * s + b.hz * c];
     }
     this.strays = this.strays.map((s) => {
-      const at = over(s.at);
+      const at = over(s.at, `${s.origin.from}/${s.origin.nth}`);
       return at === s.at ? s : { ...s, at };
     });
     for (const g of this.goals.values()) if (g.id !== 0) g.spot = over(g.spot);
@@ -1127,7 +1127,9 @@ export class Crowd {
     if (!map) return void ([b.moves, b.comes] = [time + dt, time]);
     if (b.state === 'hunting') this.last.set(b, this.person.at);
     const from = { x: b.at.x, z: b.at.z };
-    if (b.state === 'still') {
+    if (where === OUT && this.comesOut(b, map, PACE.drawn * b.pace * Math.min(dt, MOVES_FAR))) {
+      // First of all out from under what was put down on it.
+    } else if (b.state === 'still') {
       dt = 0.5;
       this.spread(b, where, map, dt * 0.3);
     } else if (b.state === 'wandering') this.wander(b, where, map, dt);
@@ -1139,6 +1141,26 @@ export class Crowd {
     b.comes = time + dt;
     b.moves = time + dt * (0.92 + 0.16 * luck.next());
     b.speed = Math.hypot(b.at.x - from.x, b.at.z - from.z) / dt;
+  }
+
+  /** Whoever a car was left on, or so near to that no step of theirs finds room, goes to where there is more. False for whoever stands free. */
+  private comesOut(b: Body, map: WalkMap, by: number): boolean {
+    const { at: { x, z, level } } = b;
+    const here = room(map, x, z, level);
+    if (here >= BODY.round - 0.01) return false;
+    // In the middle of a car it is as far to all sides, and so one looks further.
+    for (const far of [0.25, 0.7, 1.3]) {
+      const [gx, gz] = [room(map, x + far, z, level) - room(map, x - far, z, level), room(map, x, z + far, level) - room(map, x, z - far, level)];
+      const steep = Math.hypot(gx, gz);
+      if (steep < 0.02) continue;
+      const to = { x: x + (gx / steep) * by, z: z + (gz / steep) * by };
+      const { shut, level: doorsOn } = this.hungOn(OUT);
+      if (room(map, to.x, to.z, level) < here - 1e-6 || (shut && level === doorsOn && shut[indexAt(map, to.x, to.z)] === 1)) continue;
+      b.at = { ...b.at, ...to };
+      this.turn(b, gx, gz, Math.PI);
+      return true;
+    }
+    return false;
   }
 
   private turn(b: Body, x: number, z: number, most: number): void {

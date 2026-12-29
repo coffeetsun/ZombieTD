@@ -84,6 +84,8 @@ export interface Insides extends Ways {
   readonly tried: Set<string>;
   /** Somebody stands before a wall of this building, far from its doors: its ground floor is wanted as well. Null for none. */
   ask(building: number | null): void;
+  /** Somebody drives toward the ramp of this building: the deck below it is made while they are still on their way, or its gate would be shut to them. Null for none. */
+  drivesTo(building: number | null): void;
   /** One frame: makes what is needed soon, a little at a time, and lets go of what is far. */
   update(at: Spot): void;
   /** Makes everything that is needed here at once: for stills, and when a save is opened. */
@@ -268,6 +270,7 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
   };
   const leadsTo = ({ air }: Spot): { building: number; floor: number } | undefined => air?.climb?.ends.flatMap((e) => (e?.inside ? [{ building: e.inside.building, floor: e.inside.floor }] : []))[0];
   let asked: number | null = null;
+  let lane: number | null = null;
   const onFoot = (at: Spot): Need[] => {
     if (asked === null || at.inside || at.level !== 0) return usual(at);
     const own: Need = { building: asked, floor: 0 };
@@ -294,7 +297,7 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     const close = all.filter((c) => c.off < FRAME || c.door.kind === 'open');
     const behind = [...new Set(close.filter((c) => c.door.kind !== 'open' && c.door.kind !== 'ramp' && c.off < GROUND).map((c) => c.door.building))].slice(0, MOST_GROUNDS);
     const grounds = [...new Set([...behind, ...openAround(at)])];
-    const lanes = close.filter((c) => c.door.kind === 'ramp' && c.off < GROUND).map((c): Need => ({ building: c.door.building, floor: RAMP_FLOOR })).slice(0, 1);
+    const lanes = [...(lane === null ? [] : [lane]), ...close.filter((c) => c.door.kind === 'ramp' && c.off < GROUND).map((c) => c.door.building)].map((building): Need => ({ building, floor: RAMP_FLOOR })).slice(0, 1);
     return [...lanes, ...grounds.map((building): Need => ({ building, floor: 0 })), ...grounds.map((building): Need => ({ building, floor: 0, within: BEHIND_DOORS })), ...[...new Set(close.map((c) => c.door.building))].map((building): Need => ({ building, floor: null }))];
   };
 
@@ -315,9 +318,9 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
       close.add(h.building);
       for (const floor of hallFloors(h)) halls.add(`${h.building}/${floor}`);
     }
-    if (asked !== null && !at.inside) {
-      about.add(asked);
-      close.add(asked);
+    for (const own of at.inside ? [] : [asked, lane]) if (own !== null) {
+      about.add(own);
+      close.add(own);
     }
     const over = leadsTo(at);
     if (over) {
@@ -391,6 +394,7 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
 
   return {
     ask: (building) => void (asked = building),
+    drivesTo: (building) => void (lane = building),
     outside,
     doors,
     tried: new Set<string>(),
@@ -404,7 +408,7 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     update(at) {
       const began = now();
       // Whoever stands at a door is about to go in.
-      const most = waits(at) ? WAITED_FOR : at.inside || near(at.x, at.z, AT_DOOR).length > 0 ? HURRY : BUDGET;
+      const most = waits(at) ? WAITED_FOR : at.inside || lane !== null || near(at.x, at.z, AT_DOOR).length > 0 ? HURRY : BUDGET;
       update(at, () => now() - began > most);
     },
     settle: (at) => {

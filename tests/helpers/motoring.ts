@@ -1,8 +1,11 @@
+import { STRETCH } from '../../src/content/time.ts';
 import type { Story } from '../../src/content/outbreak.ts';
 import { runAll } from '../../src/core/steps.ts';
 import { createLiving, type Living, type News } from '../../src/game/living.ts';
 import { createMotoring, type Motoring } from '../../src/game/motoring.ts';
+import { createRails, type Rails } from '../../src/game/rails.ts';
 import { createThings, type Things } from '../../src/game/things.ts';
+import { createTrains } from '../../src/game/trains.ts';
 import { createWalk, type Walk } from '../../src/game/walker.ts';
 import type { Clock } from '../../src/sim/world/clock.ts';
 import type { GivenWound } from '../../src/sim/body/wounds.ts';
@@ -12,6 +15,7 @@ import { startingCarry } from '../../src/sim/things/carry.ts';
 import type { NoiseKind } from '../../src/content/zombies.ts';
 import type { Hands } from '../../src/sim/vehicle/drive.ts';
 import { Fleet, type KeptVehicles, type Vehicle } from '../../src/sim/vehicle/fleet.ts';
+import { Railway } from '../../src/sim/vehicle/railway.ts';
 import { wheelSteps } from '../../src/sim/vehicle/wheels.ts';
 import type { PlaceFile } from '../../src/sim/place/shape.ts';
 import { cityOf } from './city.ts';
@@ -24,6 +28,8 @@ export interface Drive {
   place: PlaceFile;
   fleet: Fleet;
   motoring: Motoring;
+  /** Its trains, and the cab of the one that they are in. */
+  rails: Rails;
   walk: Walk;
   things: Things;
   living: Living;
@@ -51,18 +57,21 @@ export function driveIn(name: Landmark, at: { x: number; z: number }, { kept, st
   const city = cityOf(name);
   const clock: Clock = { day: 1, minute: 720 };
   const fleet = new Fleet({ place, seed: 1, map: city.map, props: city.props, under: city.under, wheels: runAll(wheelSteps(place, 1, city.map, city.doors)), story: () => story, days: () => 0, kept: vehicles });
+  const railway = new Railway(place, fleet.ground, vehicles?.trains, () => fleet.all.filter((v) => v.at !== v.home).map((v) => v.at));
   const scene = sceneIn(place, { ...at, level: 0 }, { empty: true, ...told }, { ...city, map: fleet.ground.map });
   const { insides, crowd } = scene;
+  const trains = createTrains({ place, insides, spread: () => null, isOpen: (d) => scene.states.isOpen(d), railway });
+  Object.assign(scene.world, { trainDoors: () => trains.all(), inTrain: trains.holds, trainNow: (id: string) => railway.train(id) });
   const walk = createWalk(fleet.ground.map, { ...at, level: 0 }, undefined, insides);
   const look = defaultLook();
   const out = { told: [] as string[], noises: [] as NoiseKind[], wounds: [] as GivenWound[], health: 0, thrown: 0, feet: [] as { x: number; z: number }[] };
   const things = createThings({
     place, seed: 1, outside: fleet.ground.map, props: city.props, parked: () => fleet.all.filter((v) => v.facts.is === 'car' && v !== motoring.aboard()).map((v) => ({ id: v.id, ...v.at, variant: v.variant, home: v.home, seats: v.facts.seats })),
-    insides, walk: () => walk, floorOf: (s) => s.inside?.floor ?? null, start: { carry: startingCarry(look), look }, on: { short: () => undefined, picked: () => undefined, opened: () => undefined, looks: () => undefined },
+    insides, walk: () => walk, floorOf: (s) => s.inside?.floor ?? null, beside: () => motoring.door(), start: { carry: startingCarry(look), look }, on: { short: () => undefined, picked: () => undefined, opened: () => undefined, looks: () => undefined },
   });
   const living: Living = createLiving({
     seed: 1, start: body, clock: () => clock, walk: () => walk, things: () => things, insides, floorOf: (s) => s.inside?.floor ?? null, night: () => 0, lit: () => 0, isHunted: () => crowd.isHunted(), wakes: () => crowd.wakes(), isOpen: () => false,
-    rides: () => motoring.rides(), heldBy: () => crowd.holding.length,
+    rides: () => motoring.rides() ?? rails.rides(), heldBy: () => crowd.holding.length,
     on: { news: (n: News) => void (n.say === 'woke' && out.told.push(`woke ${n.why} ${n.safe}`)), safe: () => undefined, died: () => out.told.push('died') },
   });
   const motoring: Motoring = createMotoring({
@@ -83,24 +92,48 @@ export function driveIn(name: Landmark, at: { x: number; z: number }, { kept, st
       sounds: () => undefined, shards: () => undefined, mounts: () => undefined,
     },
   });
+  const rails: Rails = createRails({
+    railway, trains, insides, walk: () => walk, things: () => things, living: () => living, floorOf: (s) => s.inside?.floor ?? null, crowd: () => crowd,
+    doors: { shut: (d) => void scene.states.set(d, false) },
+    noise(kind, spot) {
+      out.noises.push(kind);
+      crowd.noise(kind, spot, true);
+    },
+    wheels: motoring,
+    on: { tell: (text) => void out.told.push(text), sounds: () => undefined },
+  });
   const drive: Drive = Object.assign(out, {
-    place, fleet, motoring, walk, things, living, scene, clock,
+    place, fleet, motoring, rails, walk, things, living, scene, clock,
     play(seconds: number, hands: Hands | (() => Hands) = STILL, each?: () => void) {
       for (let i = 0; i < Math.round(seconds * 30); i++) {
         const dt = 1 / 30;
-        clock.minute += dt * 0.6;
-        if (clock.minute >= 1440) [clock.day, clock.minute] = [clock.day + 1, clock.minute - 1440];
+        const rate = living.speed();
+        const goes = (by: number): void => {
+          clock.minute += by * 0.6;
+          if (clock.minute >= 1440) [clock.day, clock.minute] = [clock.day + 1, clock.minute - 1440];
+        };
+        let hurried = 0;
+        if (rate > 1) for (let left = dt * rate; left > 1e-6 && living.speed() > 1; left -= STRETCH) {
+          const by = Math.min(left, STRETCH);
+          goes(by);
+          crowd.step(by, scene.person);
+          living.pass(by);
+          hurried += by;
+        } else goes(dt);
         if (!motoring.aboard()) {
           walk.step(dt, { dx: 0, dz: 0 });
           walk.find();
         }
-        motoring.step(dt, typeof hands === 'function' ? hands() : hands);
+        motoring.step(dt, typeof hands === 'function' ? hands() : hands, hurried);
+        rails.step(dt);
         living.step(dt, false);
         things.step(dt);
         insides.settle(walk.at());
         scene.person = { at: walk.at(), speed: walk.speed(), crouched: false, hx: walk.heading().x, hz: walk.heading().z, cabin: motoring.cabin() };
-        crowd.step(dt, scene.person);
-        living.pass(dt);
+        if (rate <= 1) {
+          crowd.step(dt, scene.person);
+          living.pass(dt);
+        }
         each?.();
       }
     },

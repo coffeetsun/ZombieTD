@@ -3,7 +3,7 @@ import { CAR } from '../../content/trains.ts';
 import { TRAIN } from '../../content/vehicles.ts';
 import { hash32 } from '../../core/rng.ts';
 import { boardingOf, underTrains } from '../city/boarding.ts';
-import type { WalkMap } from '../city/walk.ts';
+import { isFree, type WalkMap } from '../city/walk.ts';
 import { carAt, carsGoing, inCar, liftOffDecks, ofCar, type Stamped, stampOnDecks, type Train, trainsAt } from '../city/trains.ts';
 import { nearestOn, type Run, runsOf, spotOn } from '../city/runs.ts';
 import type { PlaceFile } from '../place/shape.ts';
@@ -31,6 +31,10 @@ export interface Went {
 const [NOWHERE, ON] = [6, 8];
 /** Metres that stay free before a car on the rails, from its middle, and how high rails are that a car can stand on. */
 const [CAR_LONG, LOW] = [5, 1];
+/** Metres from the middle of one train to that of the next within which they would touch, and from which on one goes over the other. */
+const [ABREAST, OVER] = [CAR.half * 2 + 0.15, 3];
+/** Metres from the middle of somebody to their side. */
+const ROOM = 0.3;
 
 /**
  * The trains of a place in the open, wherever they are by now. Somebody in a cab starts one; it goes along its run at a set
@@ -75,6 +79,26 @@ export class Railway {
   at({ x, z }: { x: number; z: number }): Train | undefined {
     return this.list.find((t) => carAt(t, x, z) !== null);
   }
+  /**
+   * Where somebody stands who was in a train when the game was kept: there, or as near to it in the same car as there is
+   * room. A train that stopped or went on between two platforms lies across the squares of the walk map in its own way, and
+   * the spot that somebody had in it may be in none that is free. Null for who was in no train.
+   */
+  within({ x, z }: { x: number; z: number }): { x: number; z: number; level: 1 } | null {
+    const t = this.at({ x, z });
+    const car = t?.cars[carAt(t, x, z) ?? -1];
+    if (!car) return null;
+    const { map } = this.ground;
+    if (isFree(map, x, z, ROOM, 1)) return { x, z, level: 1 };
+    let best: { x: number; z: number; level: 1 } = { x, z, level: 1 };
+    let least = Infinity;
+    for (let u = -CAR.long / 2; u <= CAR.long / 2; u += 0.2) for (let v = -CAR.half; v <= CAR.half; v += 0.2) {
+      const [px, pz] = inCar(car, u, v);
+      const far = Math.hypot(px - x, pz - z);
+      if (far < least && isFree(map, px, pz, ROOM, 1)) [best, least] = [{ x: px, z: pz, level: 1 }, far];
+    }
+    return best;
+  }
   /** Whether it has an engine of its own: then it goes when the power is gone. */
   hasEngine(t: Train): boolean {
     return regionOf(this.place.centre) === 'north-america' || hash32('own engine', t.id) % 1000 < TRAIN.own * 1000;
@@ -99,6 +123,12 @@ export class Railway {
       const off = way > 0 ? o.from - t.to : t.from - o.to;
       if (off > -1 && off - TRAIN.before < best.metres) best = { metres: off - TRAIN.before, what: 'train', platform: null, side: t.side };
     }
+    // Where rails come together one of another line may stand in the way as well.
+    for (const o of this.list) {
+      if (o.run === null || o.run === t.run) continue;
+      const first = this.reaches(o, run, t, way);
+      if (first - TRAIN.before < best.metres) best = { metres: first - TRAIN.before, what: 'train', platform: null, side: t.side };
+    }
     for (const p of boardingOf(this.place).platforms) for (const e of p.edges) {
       if (e.run !== t.run) continue;
       // In the middle of it, or as far along it as a train that is longer than it reaches.
@@ -116,6 +146,19 @@ export class Railway {
       best = { metres: before, what: 'blocked', platform: null, side: t.side };
     }
     return best.metres < NOWHERE ? null : best;
+  }
+  /** Metres from the nose of a train to where another one, that stands on other rails, reaches over its run. */
+  private reaches(o: Train, run: Run, t: Train, way: 1 | -1): number {
+    let first = Infinity;
+    for (const c of o.cars) {
+      if (nearestOn(run, c.x, c.z).off > CAR.long / 2 + ABREAST) continue;
+      for (let u = -CAR.long / 2; u <= CAR.long / 2; u += CAR.long / 10) {
+        const { at, off } = nearestOn(run, ...inCar(c, u, 0));
+        const before = way > 0 ? at - t.to : t.from - at;
+        if (off < ABREAST && before > 0 && before < first && Math.abs(spotOn(run, at).y + t.up - c.y) < OVER) first = before;
+      }
+    }
+    return first;
   }
   /** Whether it can go on its battery alone: only where it stands at no platform, and only to one. */
   crawls(t: Train, way: 1 | -1): boolean {
@@ -179,10 +222,22 @@ export class Railway {
     }
     return best;
   }
+  /**
+   * Takes one off the decks. Two on tracks side by side have squares in common, and each remembers what was there before it:
+   * so those that were put down after it are lifted first, and stand there again once it is gone. The one that goes was put down last.
+   */
   private lifts(map: WalkMap, t: Train): void {
     const own = this.stamps.get(t.id);
-    if (own) liftOffDecks(map, own);
+    if (!own) return;
+    const order = [...this.stamps.keys()];
+    const later = order.slice(order.indexOf(t.id) + 1);
+    for (const id of later.toReversed()) liftOffDecks(map, this.stamps.get(id) as Stamped);
+    liftOffDecks(map, own);
     this.stamps.delete(t.id);
+    for (const id of later) {
+      const again = stampOnDecks(map, this.train(id) as Train, false);
+      if (again) this.stamps.set(id, again);
+    }
   }
   private stands(map: WalkMap, t: Train, goes: boolean): void {
     const own = stampOnDecks(map, t, goes);
@@ -192,6 +247,19 @@ export class Railway {
     this.version++;
   }
 }
+
+/** Where something of a name is after a step of a train, or null when it does not go along. */
+export type GoesAlong = (at: { x: number; z: number }, name?: string) => { x: number; z: number; turn: number } | null;
+/**
+ * What goes along with a train on one journey: all that was in it. What it only goes over or under, on a bridge across its
+ * rails, is on the upper level too and at the same spot of the map. That was not in it before it came there, and is known by its name in `past`.
+ */
+export const goesAlong = (was: Train, now: Train, past: Set<string>): GoesAlong => (at, name) => {
+  const to = carriedBy(was, now, at);
+  if (name === undefined) return to;
+  if (!to && carriedBy(now, now, at)) past.add(name);
+  return past.has(name) ? null : to;
+};
 
 /** Where something that was in a train is once the train has moved: in the same car, on the same spot of it. Null for what was not in it. */
 export function carriedBy(was: Train, now: Train, at: { x: number; z: number }): { x: number; z: number; turn: number } | null {

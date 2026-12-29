@@ -129,7 +129,6 @@ import { shardsAt } from '../sim/outbreak/aftermath.ts';
 import { VehiclesView } from '../render/vehicles.ts';
 import { createChase } from '../render/chase.ts';
 import { driving, handsOf } from '../ui/driving.ts';
-import { isFree } from '../sim/city/walk.ts';
 import { createWalk, LONGEST, PERSON, type Walk } from './walker.ts';
 import { createWorldSound, type WorldSoundState } from './sound.ts';
 import { createWorldTime, type WorldTime } from './worldTime.ts';
@@ -293,7 +292,8 @@ export async function openWorld(
     return door ? 'shut' : isUnhung(from, to) ? 'wait' : null;
   }, (climb, up) => climber.pace(climb, up));
   // Whoever was in a train that stands between two platforms is there still, though no way leads there.
-  if (!start.inside && start.level === 1 && railway.at(start) && isFree(map, start.x, start.z, 0.1, 1)) walk.put(start);
+  const aboard = start.inside || start.air || start.level !== 1 ? null : railway.within(start);
+  if (aboard) walk.put(aboard);
   /** They stand before a door that does not open. Another time they take another one, where there is one. */
   const barred = (door: HungDoor): void => {
     const at = walk.at();
@@ -359,6 +359,7 @@ export async function openWorld(
   const things: Things = createThings({
     place, seed, outside: map, props, insides, walk: () => walk, floorOf,
     parked: () => cars_,
+    beside: () => motoring.door(),
     start: { carry: carry ?? startingCarry(look), look, kept },
     hindered: () => living.hindered(),
     dead: () => outbreak.crowd?.dead.lying ?? [],
@@ -714,6 +715,7 @@ export async function openWorld(
     crowd: () => (outbreak.begun() ? outbreak.crowd : null),
     doors: { shut: (d) => void outbreak.doors.set(d, false) },
     noise: (kind, at) => outbreak.noise(kind, at),
+    wheels: motoring,
     on: { tell: (text) => onNews({ say: 'words', text }), sounds: (id, pitch, gain) => worldSound.onHand(id, pitch, gain) },
   });
   const chase = createChase();
@@ -854,12 +856,15 @@ export async function openWorld(
     if (steers && !outbreak.crowd?.holding.length) fighting.send(null);
     const speed = living.speed();
     const dt = speed === 0 ? 0 : real;
+    /** Seconds of play that went by at once. */
+    let hurried = 0;
     if (speed > 1) {
       // Hurried time goes by in many small stretches, each like one of a slow frame, and stops within one of them when something comes.
       const until = performance.now() + (living.sleeping() ? HURRY.asleep : HURRY.awake);
       for (let left = Math.min(real, LONGEST) * speed; left > 1e-6 && living.speed() > 1; left -= STRETCH) {
         time.step(Math.min(left, STRETCH));
         passes(Math.min(left, STRETCH));
+        hurried += Math.min(left, STRETCH);
         if (!sure && performance.now() > until) break;
       }
     } else time.step(dt);
@@ -897,8 +902,9 @@ export async function openWorld(
     // Whoever falls asleep up there loses their hold.
     if (living.sleeping() && walk.at().air?.climb) climber.falls();
     climber.step(dt);
-    motoring.step(speed > 1 ? 0 : dt, hands);
-    const taken = rails.step(speed > 1 ? 0 : Math.min(dt, LONGEST));
+    // What rolls goes on at its own pace also when somebody falls asleep in it.
+    motoring.step(dt, hands, hurried);
+    const taken = rails.step(Math.min(dt, LONGEST));
     if (taken) {
       // What looks at them goes along too.
       const { target, ...orbit } = view.orbit();

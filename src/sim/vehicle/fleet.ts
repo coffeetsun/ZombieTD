@@ -169,6 +169,14 @@ export class Fleet {
     this.moved(v);
   }
 
+  /** A train goes, and those that were pushed into it go along: `by` says where a spot of it is now, and how far that turned. */
+  carry(by: (at: { x: number; z: number }, name: string) => { x: number; z: number; turn: number } | null): void {
+    for (const v of this.all) {
+      const to = v.at.level === 1 && !v.at.inside ? by(v.at, v.id) : null;
+      if (to) this.moves(v, { ...v.at, x: to.x, z: to.z, turn: v.at.turn + to.turn });
+    }
+  }
+
   /** It is left there. */
   put(v: Vehicle, to: Pose): void {
     this.stateOf(v);

@@ -12,7 +12,9 @@ import { fill } from '../core/fill.ts';
 import { createRng, type Rng } from '../core/rng.ts';
 import type { GivenWound } from '../sim/body/wounds.ts';
 import type { Place } from '../content/wounds.ts';
+import { freeIn } from '../sim/building/floorWalk.ts';
 import { heightIn } from '../sim/building/house.ts';
+import { RAMP_FLOOR } from '../sim/building/ramp.ts';
 import type { Inside, Spot } from '../sim/city/levels.ts';
 import { isFree, type WalkMap } from '../sim/city/walk.ts';
 import { weaponOf } from '../sim/fight/blow.ts';
@@ -25,12 +27,14 @@ import { vehicleWays } from '../sim/vehicle/about.ts';
 import { battered, burstsAt, dented, runsInto, thrown, topples, WINDOW_GIVES } from '../sim/vehicle/crash.ts';
 import { able, drive, type Hands, isFast, type Motion, NO_HANDS, standingAt, STEP, type Ways } from '../sim/vehicle/drive.ts';
 import { type Fleet, keyOfVehicle, type KeptVehicles, type Pose, type Vehicle } from '../sim/vehicle/fleet.ts';
+import type { GoesAlong } from '../sim/vehicle/railway.ts';
 import type { Condition } from '../sim/vehicle/found.ts';
 import { isDown } from '../sim/zombie/body.ts';
 import { type Body, type Cabin, type Crowd, offBox } from '../sim/zombie/crowd.ts';
 import type { Insides } from './insides.ts';
 import type { Living } from './living.ts';
-import type { Things } from './things.ts';
+import { DECK, type Things } from './things.ts';
+import { STREET } from '../sim/things/contents.ts';
 import type { Walk } from './walker.ts';
 
 /** Something that can be done at a vehicle or in it, in words. */
@@ -117,11 +121,18 @@ export interface Motoring {
   /** Goes up to one, and stands before it. */
   go(v: Vehicle, run: boolean): void;
   leave(): void;
-  /** One frame, in place of walking for whoever is aboard. */
-  step(dt: number, hands: Hands): void;
+  /** What they are in goes, and all that stands there: for a train. */
+  carry(by: GoesAlong): void;
+  /**
+   * One frame, in place of walking for whoever is aboard. Of time that is hurried `hurried` seconds of play went by in it:
+   * an engine that is on goes on for as long, and what still rolls comes to rest at its own pace.
+   */
+  step(dt: number, hands: Hands, hurried?: number): void;
   /** What can be done just now, and what one sees. Null when they are at none. */
   menu(all: boolean): { title: string; lines: string[]; ways: Way[] } | null;
   getOut(): boolean;
+  /** Where they would stand if they got out of a car now. Null on two wheels and on foot, and where no door opens. */
+  door(): Spot | null;
   engine(): void;
   horn(): void;
   dash(): Dash | null;
@@ -142,10 +153,16 @@ export interface Motoring {
 
 /** Metres: how near one stands to be at it, and how far one may go from it. */
 const [THERE, AWAY] = [0.75, 1.3];
+/** Metres that one may stand higher than what they are at. */
+const ARM = 1;
+/** Metres from which on one drives toward a ramp. */
+const RAMP_SEEN = 30;
 /** Seconds between two times that an engine is heard. */
 const HEARD = 0.8;
 /** Kilometres a turn of the pedals... in metres: so far goes a bicycle while its pedals go round once. */
 const ROUND = 4.2;
+/** So many steps of a drive are gone in one frame at the most: a fifth of a second. */
+const MOST_STEPS = 12;
 /** Slower than this one may get out. */
 const STANDS = 0.6;
 /** Metres a second at which somebody who has no breath left still pedals. */
@@ -185,6 +202,20 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
   const highAt = (p: Pose): number => heightIn(insides, spotOf(p));
   const mapAt = (inside: Inside | null | undefined): WalkMap | null => (inside ? (insides.house(inside.building)?.mapOf(inside) ?? null) : insides.outside);
 
+  /** Under a block that stands open the street goes on, whichever of the two a spot there says. */
+  const isUnder = ({ x, z, inside }: Pick<Pose, 'x' | 'z' | 'inside'>): boolean => inside != null && inside.floor === 0 && !inside.stair && insides.under(x, z) === inside.building;
+  /** Whether two are on one ground: on one floor, or out of doors and not one over the other. */
+  const isBy = (a: Spot, b: Spot): boolean => {
+    const [f, g] = [a, b].map((s) => (s.inside && !isUnder(s) ? s.inside : null));
+    return f && g ? f.building === g.building && f.floor === g.floor : !f && !g && Math.abs(heightIn(insides, a) - heightIn(insides, b)) < ARM;
+  };
+  /** Where one could ride from there: in the street, on a bridge, and in a car park that has a ramp. Null in a house, where one only pushes. */
+  const ridesFrom = (at: Pose): Pose | null => {
+    if (!at.inside) return at;
+    if (at.inside.floor === RAMP_FLOOR && insides.house(at.inside.building)?.frame.ramp) return at;
+    return isUnder(at) && isFree(insides.outside, at.x, at.z, 0.3) ? { x: at.x, z: at.z, turn: at.turn, level: 0 } : null;
+  };
+
   const carried = (test: (s: Stack) => boolean): { ref: Ref; stack: Stack } | null => {
     for (const hold of HOLDS) for (const [at, stack] of listIn(moves().carry, hold).entries()) if (test(stack)) return { ref: { from: hold, at }, stack };
     return null;
@@ -219,6 +250,14 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
   /** They sit in it from now on, or on it. */
   const mount = (v: Vehicle, engine = false): void => {
     const at = v.at;
+    if (fleet.stateOf(v).key === 'by') {
+      // The key on the ground beside it stays there when it is driven off.
+      const spot = standBy(v, walk().at());
+      if (spot && !at.inside) {
+        fleet.change(v, { key: 'away' });
+        things().stuff.lay(at.level === 1 ? DECK : STREET, spot, { id: 'car-key', n: 1, k: keyOfVehicle(v) });
+      }
+    }
     if (v.at === v.home || fleet.ground.isStanding(v.id)) fleet.take(v);
     fleet.moves(v, { ...at });
     const m = standingAt({ ...at }, highAt(at));
@@ -229,6 +268,14 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
     walk().ride(spotOf(at), headOf(at.turn));
     on.mounts();
   };
+  /** Whoever gets off under a block that stands open is on its ground floor, as if they had walked in: its stairs and lifts are there. */
+  const onFeet = (at: Spot): Spot => {
+    const building = at.inside || at.level === 1 ? null : insides.under(at.x, at.z);
+    const inside = building === null ? null : { building, floor: 0, stair: null };
+    const house = building === null ? undefined : insides.house(building);
+    const [plan, map] = [house?.known(0), inside && house?.mapOf(inside)];
+    return plan && map && inside ? { ...freeIn(plan, map, at), level: 0, inside } : at;
+  };
   /** Where it stands from now on. */
   const parks = (v: Vehicle, at: Pose): void => fleet.put(v, at);
   const getOut = (forced = false): boolean => {
@@ -237,7 +284,8 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
     if (!forced && Math.abs(now.speed) > STANDS) return say(V.sayMoving), false;
     parks(v, now.at);
     const spot = standBy(v, now.at, true) ?? standBy(v, now.at);
-    if (!spot && !forced) {
+    // On two wheels one only has to stand up.
+    if (!spot && !forced && v.facts.is === 'car') {
       // Nothing opens there: they stay in it, and it stays where it is.
       fleet.take(v);
       fleet.moves(v, now.at);
@@ -246,7 +294,7 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
     }
     seat = null;
     living().stop();
-    walk().ride({ ...spotOf(v.at), ...(spot ?? {}) }, headOf(v.at.turn));
+    walk().ride(onFeet({ ...spotOf(v.at), ...(spot ?? {}) }), headOf(v.at.turn));
     if (v.facts.is === 'car') on.sounds('car-door', 0.94);
     on.mounts();
     return true;
@@ -447,6 +495,9 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
   };
   const ridesOff = (v: Vehicle): void => {
     if (handsFull()) return say(V.sayHandsFull);
+    const from = ridesFrom(v.at);
+    if (!from) return say(V.sayIndoors);
+    if (from !== v.at) fleet.moves(v, from);
     mount(v);
   };
 
@@ -481,7 +532,7 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
       }
       return [...out, ...repairs(v)];
     }
-    out.push({ key: 'on', label: is === 'car' ? V.getIn : V.getOn, primary: state.key !== 'by', does: () => {
+    if (is === 'car' || ridesFrom(v.at)) out.push({ key: 'on', label: is === 'car' ? V.getIn : V.getOn, primary: state.key !== 'by', does: () => {
       if (is === 'car') on.sounds('car-door');
       if (is === 'car') mount(v);
       else ridesOff(v);
@@ -489,7 +540,7 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
     if (is === 'car') {
       out.push({ key: 'boot', label: V.boot, does: () => looksInto(v, 'boot') }, { key: 'cabin', label: V.cabin, does: () => looksInto(v, 'cabin') });
       if (state.key === 'in') out.push({ key: 'key', label: V.takeKey, does: () => takesKey(v) });
-    } else out.push({ key: 'push', label: V.push, does: () => pushes(v) });
+    } else out.push({ key: 'push', label: V.push, primary: !ridesFrom(v.at), does: () => pushes(v) });
     return [...out, ...repairs(v)];
   };
   const looksInto = (v: Vehicle, part: 'boot' | 'cabin'): void => things().lookInto({ id: v.id, ...v.at, variant: v.variant, home: v.home, seats: v.facts.seats }, part);
@@ -536,7 +587,7 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
     const to = Math.atan2(way.z, way.x);
     const turn = was + Math.atan2(Math.sin(to - was), Math.cos(to - was)) * 0.25;
     const side = 0.52;
-    fleet.moves(v, { x: at.x - Math.sin(turn) * side, z: at.z + Math.cos(turn) * side, turn, level: at.level, inside: at.inside ? { ...at.inside, stair: null } : null });
+    fleet.moves(v, { x: at.x - Math.sin(turn) * side, z: at.z + Math.cos(turn) * side, turn, level: at.level, inside: at.inside && !isUnder(at) ? { ...at.inside, stair: null } : null });
   };
   const letGo = (): void => {
     const v = pushing;
@@ -623,8 +674,26 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
     }
   };
 
+  /** The building whose ramp somebody drives toward, forwards or backwards. */
+  const rampAhead = ({ at: { x, z, turn }, speed }: Motion): number | null => {
+    if (Math.abs(speed) < 1) return null;
+    const [hx, hz] = [Math.cos(turn) * Math.sign(speed), Math.sin(turn) * Math.sign(speed)];
+    const door = insides.doorsNear(x, z, RAMP_SEEN).find((d) => d.kind === 'ramp' && (d.x - x) * hx + (d.z - z) * hz > 0.5 * Math.hypot(d.x - x, d.z - z));
+    return door?.building ?? null;
+  };
   let real = 0;
-  const step = (dt: number, given: Hands): void => {
+  /** So much of what is in the tank goes. Without any the engine is off. */
+  const burns = (s: Seat, litres: number): boolean => {
+    const fuel = Math.max(0, fleet.stateOf(s.v).fuel - litres);
+    fleet.change(s.v, { fuel });
+    if (fuel > 0) return true;
+    s.engine = false;
+    on.sounds('engine-off');
+    say(V.sayDry);
+    return false;
+  };
+  const idling = (s: Seat, seconds: number): number => ((seconds * 0.6) / 60) * s.v.facts.idles;
+  const step = (dt: number, given: Hands, hurried = 0): void => {
     real += dt;
     const at = walk().at();
     // Nobody takes a bicycle along up a ladder.
@@ -636,19 +705,30 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
     if (toward && !walk().busy()) {
       const { v, stand } = toward;
       toward = null;
-      if (Math.hypot(at.x - stand.x, at.z - stand.z) < THERE) {
+      if (Math.hypot(at.x - stand.x, at.z - stand.z) < THERE && isBy(at, spotOf(v.at))) {
         beside = v;
         // What is not locked and has no key to turn is simply taken.
-        if (v.facts.is === 'bicycle' && !fleet.stateOf(v).locked && fleet.stateOf(v).flat === 0) ridesOff(v);
+        if (v.facts.is === 'bicycle' && !fleet.stateOf(v).locked && fleet.stateOf(v).flat === 0 && ridesFrom(v.at)) ridesOff(v);
       }
     }
     if (beside && at.air) beside = null;
     if (beside && !seat) {
       const box = { ...beside.at, halfLong: beside.facts.long / 2, halfWide: beside.facts.wide / 2 };
-      if (offBox(box, at) > AWAY || (beside.at.inside?.building ?? null) !== (at.inside?.building ?? null)) beside = null;
+      if (offBox(box, at) > AWAY || !isBy(at, spotOf(beside.at))) beside = null;
     }
     const s = seat;
+    insides.drivesTo(s && !s.now.at.inside ? rampAhead(s.now) : null);
     if (!s || dt <= 0) return;
+    if (hurried > 0) {
+      // Whoever takes the wheel has time go at its own pace again.
+      if (given.pedal !== 0 || given.wheel !== 0) living().hurry(1);
+      if (s.engine && burns(s, idling(s, hurried)) && (s.heard -= hurried) <= 0) {
+        s.heard = HEARD;
+        noise('idles', spotOf(s.now.at));
+      }
+      // Somebody who fell asleep at the wheel rolls on until the car stands.
+      if (Math.abs(s.now.speed) < 0.05) return;
+    }
     const { v } = s;
     const { facts } = v;
     const held = (crowd()?.holding.length ?? 0) > 0;
@@ -672,10 +752,11 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
     if (tired) can.top = Math.min(can.top, SPENT);
     if (facts.is === 'bicycle') can.top *= Math.min(1, living().effect().pace * 1.05);
     const ways: Ways = vehicleWays(insides, s.now.at, feet());
-    s.rest += dt;
+    // A frame longer than that was a stop, for a car like for whoever walks: what was missed is not made up for.
+    s.rest = Math.min(s.rest + dt, MOST_STEPS * STEP);
     let metres = 0;
     const before = s.now;
-    for (let n = 0; s.rest >= STEP && n < 12; n++) {
+    while (s.rest >= STEP) {
       s.rest -= STEP;
       s.was = s.now;
       const { motion, met } = drive(s.now, hands, facts, can, ways);
@@ -703,15 +784,8 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
     const wants = facts.is === 'car' ? -Math.max(-0.05, Math.min(0.05, turned * s.now.speed * 0.007)) : Math.max(-0.5, Math.min(0.5, (turned * s.now.speed) / 9.8));
     s.leans += (wants - s.leans) * Math.min(1, dt * 7);
     if (s.engine) {
-      const burns = (metres / 1000) * facts.each + ((dt * 0.6) / 60) * facts.idles;
       const now = fleet.stateOf(v);
-      const fuel = Math.max(0, now.fuel - burns);
-      fleet.change(v, { fuel });
-      if (fuel <= 0) {
-        s.engine = false;
-        on.sounds('engine-off');
-        say(V.sayDry);
-      } else if (now.engine < CRASH.hurt && luckOf('stalls', v).next() < dt * 0.02 * (1 + (CRASH.hurt - now.engine) * 6)) {
+      if (burns(s, (metres / 1000) * facts.each + idling(s, dt)) && now.engine < CRASH.hurt && luckOf('stalls', v).next() < dt * 0.02 * (1 + (CRASH.hurt - now.engine) * 6)) {
         s.engine = false;
         on.sounds('engine-off');
         say(V.sayStalls);
@@ -739,7 +813,7 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
 
   const isSeen = (v: Vehicle, floor: number | null, building: number | null): boolean => {
     const { inside } = v.at;
-    if (inside) return building === inside.building && floor === inside.floor;
+    if (inside && !isUnder(v.at)) return building === inside.building && floor === inside.floor;
     return (floor ?? 0) >= 0;
   };
 
@@ -766,9 +840,10 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
       return best;
     },
     nearest(within_) {
-      const { x, z, inside, level, air } = walk().at();
-      if (air) return null;
-      return fleet.around(x, z, within_ + 2.4).find((v) => v !== seat?.v && v.at.level === level && (v.at.inside?.building ?? null) === (inside?.building ?? null) && offBox({ ...v.at, halfLong: v.facts.long / 2, halfWide: v.facts.wide / 2 }, { x, z }) < within_) ?? null;
+      const at = walk().at();
+      const { x, z } = at;
+      if (at.air) return null;
+      return fleet.around(x, z, within_ + 2.4).find((v) => v !== seat?.v && isBy(at, spotOf(v.at)) && offBox({ ...v.at, halfLong: v.facts.long / 2, halfWide: v.facts.wide / 2 }, { x, z }) < within_) ?? null;
     },
     standFor: (v, near) => standBy(v, near),
     go(v, run) {
@@ -782,7 +857,16 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
       const far = Math.hypot(dx, dz) || 1;
       [toward, beside] = [{ v, stand }, null];
       if (Math.hypot(at.x - stand.x, at.z - stand.z) < 0.15) return walk().put(at);
-      walk().send({ ...spotOf(v.at), ...stand, inside: v.at.inside ?? null }, { run, face: { x: dx / far, z: dz / far }, found: ({ reached }) => void (!reached && on.tell(S.cannotReach)) });
+      walk().send(onFeet({ ...spotOf(v.at), ...stand, inside: v.at.inside ?? null }), { run, face: { x: dx / far, z: dz / far }, found: ({ reached }) => void (!reached && on.tell(S.cannotReach)) });
+    },
+    carry(by) {
+      fleet.carry(by);
+      if (!seat || seat.v.at.level !== 1 || seat.v.at.inside) return;
+      const along = (m: Motion): Motion => {
+        const to = by(m.at);
+        return to ? { ...m, at: { ...m.at, x: to.x, z: to.z, turn: m.at.turn + to.turn } } : m;
+      };
+      [seat.now, seat.was] = [along(seat.now), along(seat.was)];
     },
     leave: () => void ([beside, toward] = [null, null]),
     step,
@@ -795,6 +879,11 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
       return { title: nameOfVehicle(v), lines: looks(v, state, false), ways: outside(v) };
     },
     getOut: () => getOut(),
+    door() {
+      if (!seat || seat.v.facts.is !== 'car') return null;
+      const spot = standBy(seat.v, seat.v.at, true);
+      return spot && { ...spotOf(seat.v.at), ...spot };
+    },
     engine,
     horn,
     dash() {
@@ -875,7 +964,7 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
       mount(v, runs && v.facts.is !== 'bicycle');
     },
   };
-  if (first) {
+  if (first && (first.facts.is === 'car' || ridesFrom(first.at))) {
     // They sat in it when the game was kept, and sit in it now. Its engine is off.
     const at = first.at;
     fleet.take(first);

@@ -79,6 +79,7 @@ export const V = {
   sayFull: '油箱是满的。',
   sayNoOut: '门打不开，旁边没有地方。',
   sayHandsFull: '手里拿着东西，骑不了车。',
+  sayIndoors: '屋里骑不了，推着走吧。',
   sayThrown: '你被甩了出去。',
   sayPulled: '你被拽了下来。',
   sayWindow: '车窗被打碎了！',
