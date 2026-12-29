@@ -5,6 +5,8 @@ import { isFree } from '../../../src/sim/city/walk.ts';
 import { type Hold, HOLDS, listIn } from '../../../src/sim/things/carry.ts';
 import { someOf } from '../../../src/sim/things/stack.ts';
 import { strayAt } from '../../helpers/crowd.ts';
+import type { Door } from '../../../src/sim/building/doors.ts';
+import { cityOf } from '../../helpers/city.ts';
 import { type Drive, driveIn } from '../../helpers/motoring.ts';
 
 /** The first long wide road of Levittown: a spot of it and the way it goes. */
@@ -261,4 +263,30 @@ describe('the save', () => {
     expect(again.walk.at().x).toBeCloseTo(d.walk.at().x, 0);
     expect(again.motoring.getOut()).toBe(true);
   });
+});
+
+describe('car parks below ground', () => {
+  for (const name of ['sapporo-station', 'harvard-yard', 'bowdoin-square', 'toa-payoh'] as const) {
+    test(`one drives in by the ramp of ${name}, down to the deck, and out again backwards`, () => {
+      const door = cityOf(name).doors.find((o) => o.kind === 'ramp') as Door;
+      const from = { x: door.x + door.nx * 5, z: door.z + door.nz * 5, turn: Math.atan2(-door.nz, -door.nx) };
+      const d = driveIn(name, { x: from.x, z: from.z });
+      const v = d.sit('hatchback', from);
+      let least = 0;
+      // Slowly, by eye: so far in that all of it is on the slope or below.
+      for (let i = 0; i < 40 && (d.motoring.motion()?.high ?? 0) > -1.8; i++) {
+        const { speed } = d.motoring.motion() as { speed: number };
+        d.play(0.5, { wheel: 0, pedal: speed < 2.5 ? 0.6 : speed > 3.5 ? -0.3 : 0 });
+        least = Math.min(least, d.motoring.motion()?.high ?? 0);
+      }
+      expect(least).toBeLessThan(-1.7);
+      expect(d.walk.at().inside).toMatchObject({ building: door.building, floor: -1 });
+      expect(d.motoring.motion()?.at.inside).toMatchObject({ building: door.building, floor: -1 });
+      expect(d.health).toBe(0);
+      for (let i = 0; i < 60 && d.motoring.motion()?.at.inside; i++) d.play(0.5, { wheel: 0, pedal: (d.motoring.motion()?.speed ?? 0) > -2.5 ? -0.7 : 0 });
+      expect(d.motoring.motion()?.at.inside ?? null).toBeNull();
+      expect(Math.abs(d.motoring.motion()?.high ?? 9)).toBeLessThan(0.3);
+      expect(d.motoring.aboard()).toBe(v);
+    });
+  }
 });

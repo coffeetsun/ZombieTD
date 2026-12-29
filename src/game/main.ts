@@ -28,7 +28,7 @@ import { searchRing } from '../ui/searchRing.ts';
 import type { Offer } from './locksmith.ts';
 import { putFoes, putInHand, putRounds, showFight } from './fightStill.ts';
 import { putOnAll, showLocks } from './lockStill.ts';
-import { boardHere, drives, driveScreen, nearestOf, showVehicles } from './driveStill.ts';
+import { inCab, boardHere, drives, driveScreen, nearestOf, showVehicles } from './driveStill.ts';
 import { actions } from '../ui/actions.ts';
 import { inSay, knowsOf, lockMenu, menuOf, pillsFor, woundLines } from './sayings.ts';
 import type { Save } from '../sim/save/shape.ts';
@@ -232,6 +232,12 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
       const v = world && (world.motoring.fleet.get(kind) ?? nearestOf(world, kind));
       if (v) world?.motoring.go(v, true);
       return v?.id ?? null;
+    },
+    train(starts = false) {
+      if (!world) return null;
+      if (starts && inCab(world)) world.rails.start();
+      const menu = world.rails.menu();
+      return { moving: world.rails.railway.moving(), lines: menu?.lines ?? [], offers: menu?.ways.map((w) => w.key) ?? [], kept: world.rails.railway.kept() };
     },
     atVehicle: (key) => world?.motoring.menu(true)?.ways.find((w) => w.key === key)?.does(),
     setVehicle(id, change) {

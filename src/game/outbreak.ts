@@ -95,7 +95,7 @@ export interface Outbreak {
   // through a cupboard makes `noise('search', at)`, and a lamp that is lit in the dark is told with `light`.
   isHunted(): boolean;
   wakes(): boolean;
-  light(at: { x: number; z: number }): void;
+  light(at: { x: number; z: number }, reach?: number): void;
   kept(): Remembered;
 }
 
@@ -332,8 +332,8 @@ export function createOutbreak({ spread, homes, insides, outside, props, seed, k
     slows: (dx, dz) => (begun && crowd ? crowd.slows(dx, dz) : 1),
     isHunted: () => begun && (crowd?.isHunted() ?? false),
     wakes: () => begun && (crowd?.wakes() ?? false),
-    light(at) {
-      if (begun) crowd?.light(at);
+    light(at, reach) {
+      if (begun) crowd?.light(at, reach);
     },
     kept: () => ({ rule: spread?.rule ?? kept?.rule ?? SPREAD_RULE, began: spread?.began ?? 0, strays: begun && crowd ? crowd.kept() : (kept?.strays ?? []), shifts: crowd?.shifts ?? new Map(), doors: doors.kept(), homes: homes.kept(), waiting: begun && crowd ? crowd.waiting() : (kept?.waiting ?? {}), dead: crowd?.dead.kept() ?? kept?.dead ?? NOBODY_DEAD }),
   };

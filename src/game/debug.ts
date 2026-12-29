@@ -106,6 +106,8 @@ export interface Debug {
   boardHere(kind: string, turn?: number, runs?: boolean): string | null;
   /** So many seconds of driving at once: the wheel from -1 to 1, and the pedals. */
   drive(wheel: number, pedal: number, seconds: number): void;
+  /** The train that goes, and what can be done in the cab they are in. With `true` they are put into the nearest cab and start it. */
+  train(starts?: boolean): { moving: { id: string; speed: number; way: number; left: number } | null; lines: string[]; offers: string[]; kept: Record<string, number> } | null;
   /** Goes at the nearest of them, or with `false` lets go of it. */
   attack(on?: boolean): void;
   /** Takes something in their hand to fight with, out of nowhere; without a name puts it away. */

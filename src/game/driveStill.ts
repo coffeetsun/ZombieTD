@@ -1,6 +1,9 @@
+import { CAR } from '../content/trains.ts';
 import { type VehicleKind } from '../content/vehicles.ts';
 import { driving } from '../ui/driving.ts';
 import { useMenu } from '../ui/useMenu.ts';
+import { inCar } from '../sim/city/trains.ts';
+import { isFree } from '../sim/city/walk.ts';
 import type { Vehicle } from '../sim/vehicle/fleet.ts';
 import { isVehicleKind } from '../sim/vehicle/fleet.ts';
 import type { World } from './play.ts';
@@ -33,9 +36,33 @@ export function boardHere(world: World, v: Vehicle, turn: number, runs: boolean)
   world.motoring.board(v, { runs });
 }
 
+/** Puts them at the controls of the nearest train that can go somewhere. False where there is none. */
+export function inCab(world: World): boolean {
+  const { railway } = world.rails;
+  const at = world.walk.at();
+  const cabs = railway.trains.flatMap((t) => ([1, -1] as const).flatMap((way) => {
+    const car = way > 0 ? t.cars.at(-1) : t.cars[0];
+    if (!car || !railway.ahead(t, way)) return [];
+    const spots = [0.6, 0.4, 0.8, 0.2, 0].flatMap((u) => [0, 0.2, -0.2, 0.4, -0.4].map((v) => inCar(car, way * (CAR.cab + u), v)));
+    const spot = spots.find(([x, z]) => isFree(world.motoring.fleet.ground.map, x, z, 0.3, 1));
+    return spot ? [{ x: spot[0], z: spot[1], hx: car.dx * way, hz: car.dz * way, far: Math.hypot(spot[0] - at.x, spot[1] - at.z) }] : [];
+  })).sort((a, b) => a.far - b.far);
+  const [best] = cabs;
+  if (!best) return false;
+  world.walk.ride({ x: best.x, z: best.z, level: 1 }, { x: best.hx, z: best.hz });
+  world.frame(0, { dx: 0, dz: 0 }, true);
+  return true;
+}
+
 export function showVehicles(world: World, shot: Shot): void {
   const { vehicle } = shot;
   if (!vehicle) return;
+  if (vehicle.kind === 'train') {
+    if (!inCab(world)) return;
+    if (vehicle.go > 0) world.rails.start();
+    for (let i = 0; i < Math.max(1.5, vehicle.go) * 30; i++) world.frame(1 / 30, { dx: 0, dz: 0 }, true);
+    return world.frame(0, { dx: 0, dz: 0 }, true);
+  }
   const v = nearestOf(world, vehicle.kind);
   if (!v) return;
   const { motoring } = world;

@@ -110,6 +110,7 @@ import { createMishaps, type Mishaps } from './mishaps.ts';
 import { createThings, DECK, type Parked, type Things } from './things.ts';
 import type { Placed as Lies } from '../sim/building/furnish.ts';
 import { createTrains, type Pointed, type Trains } from './trains.ts';
+import { HEADLAMPS } from '../content/vehicles.ts';
 import { createMotoring, type Motoring } from './motoring.ts';
 import { createRails, type Rails } from './rails.ts';
 import { Railway } from '../sim/vehicle/railway.ts';
@@ -144,8 +145,6 @@ const SHUT_AHEAD = 1.9;
 const NEAREST = 12;
 /** Metres within which they stand on their guard before the one that they fight. */
 const GUARDS = 4;
-/** The lamps of what is driven: metres that they reach, how bright they are, and that they shine ahead. */
-const HEADLAMPS = { reach: 34, bright: 1.25, ahead: true } as const;
 /** Metres that the camera looks ahead for each metre a second. */
 const AHEAD = 0.32;
 /** Somebody this near to a door goes in when its building is tapped. */
@@ -668,6 +667,8 @@ export async function openWorld(
     if (shining > 0 || city.night() < 0.5) return;
     shining = 0.5;
     const at = walk.at();
+    const drives = motoring.aboard();
+    if (drives) return void (!at.inside && motoring.runs() && drives.facts.is !== 'bicycle' && outbreak.light(at, HEADLAMPS.seen));
     const torch = living.torch()?.on ?? false;
     if (!at.inside) return void (torch && outbreak.light(at));
     if (!torch && !living.here().lamp) return;
