@@ -4,6 +4,8 @@ import { chartOf } from '../../../../src/sim/city/chart.ts';
 import { findPath } from '../../../../src/sim/city/path.ts';
 import { runAll } from '../../../../src/core/steps.ts';
 import { indexAt, isFree } from '../../../../src/sim/city/walk.ts';
+import { joins } from '../../../../src/sim/city/levels.ts';
+import { outsideWays } from '../../../../src/sim/vehicle/drive.ts';
 import { boxOfVehicle, freshVehicles, keyOfVehicle, type Vehicle } from '../../../../src/sim/vehicle/fleet.ts';
 import { foundLike } from '../../../../src/sim/vehicle/found.ts';
 import { homeKey } from '../../../../src/sim/things/keys.ts';
@@ -71,6 +73,31 @@ test('the ground under a car that left is free, and under one that was put down 
   expect(map.clear).toEqual(clear);
   expect(map.blocked).toEqual(blocked);
   expect(map.version).toBe(version);
+});
+
+test('a car left at the foot of a bridge stands in the way on the ground too, where that and the ramp are one', () => {
+  const { map: base } = cityOf('shibuya-crossing');
+  const [clear, blocked] = [base.clear.slice(), base.blocked.slice()];
+  const { ground } = fleetOf('shibuya-crossing');
+  const { map } = ground;
+  const highAt = (x: number, z: number): number => map.decks?.high[indexAt(map, x, z)] ?? -1;
+  let asked = 0;
+  for (let i = 0; i < base.clear.length && asked < 12; i += 41) {
+    if (!joins(base, i) || (base.decks?.clear[i] ?? 0) < 95 || (base.clear[i] as number) < 95) continue;
+    const [x, z] = [base.originX + ((i % base.width) + 0.5) * base.cell, base.originZ + (Math.floor(i / base.width) + 0.5) * base.cell];
+    // Its middle two metres further up the ramp, its tail over this spot.
+    const turn = [0, 0.4, 0.8, 1.2, 1.6, 2, 2.4, 2.8, 3.2, 3.6, 4, 4.4, 4.8, 5.2, 5.6, 6].find((a) => highAt(x + Math.cos(a) * 2, z + Math.sin(a) * 2) >= 30 && highAt(x + Math.cos(a) * 2, z + Math.sin(a) * 2) < 90);
+    if (turn === undefined) continue;
+    asked++;
+    ground.put('a car', { x: x + Math.cos(turn) * 2, z: z + Math.sin(turn) * 2, turn, halfLong: 2.2, halfWide: 0.9, round: 0 }, 1);
+    expect(isFree(map, x, z, 0, 0)).toBe(false);
+    expect(isFree(map, x, z, 0, 1)).toBe(false);
+    expect(outsideWays(map).room(x, z, 0)).toBeLessThan(0);
+    ground.lift('a car');
+  }
+  expect(asked).toBe(12);
+  expect(map.clear).toEqual(clear);
+  expect(map.blocked).toEqual(blocked);
 });
 
 test('whoever walks goes around a car that was put in their way, once it is worked out', () => {

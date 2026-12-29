@@ -1,4 +1,5 @@
 import { alikeAs, chartSteps, isCharted } from '../city/chart.ts';
+import { joins } from '../city/levels.ts';
 import type { Steps } from '../../core/steps.ts';
 import { netSteps } from '../city/path.ts';
 import { type Beside, type Block, eachBeside, type WalkMap } from '../city/walk.ts';
@@ -103,11 +104,11 @@ export class Ground {
       if (only && !only.has(i)) return;
       const cm = Math.max(-100, Math.floor(off * 100));
       const high = map.decks?.high[i] ?? -1;
-      if (level === 0) {
+      // At the foot of a ramp the ground and the deck are one, and a car there is in the way on both.
+      if (level === 0 || joins(map, i)) {
         if (cm < (map.clear[i] as number)) map.clear[i] = cm;
         if (off < 0 && map.blocked[i] === 0) map.blocked[i] = THING;
       }
-      // At the foot of a ramp the ground and the deck are one.
       if (map.decks && high >= 0 && (level === 1 || high < 100) && cm < (map.decks.clear[i] as number)) map.decks.clear[i] = cm;
     });
   }
