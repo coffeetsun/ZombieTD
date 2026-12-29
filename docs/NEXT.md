@@ -497,6 +497,30 @@ One is no danger to whoever has a gun, three are one with a pistol or a shotgun 
 | `GUNS`, `ROUNDS_IN`, `SHOTS`, `PRACTICE.shot` in `src/content/weapons.ts` | each gun: seconds, range, how sure, how often the head, harm, loading, how many it holds and has in it when found; what makes a shot less sure |
 | `NOISES.shot`, `COMES`, `CALLED_AGAIN` in `src/content/zombies.ts` | how far a shot is heard, and what share of those further off comes nearer |
 
+## Numbers from part 2, step 7b
+
+**Before anything was built** (`node scripts/climbs.ts [landmarks] [so many buildings of each]`, under a minute for one landmark; these with 220 buildings of each). Windows are panes at least 0.5 by 0.55 m whose frame opens; whole fronts of glass, shops and halls only break.
+
+| Place | Buildings with a window at street level that opens | with glass there that does not | Sill, the middle one | Reached by hand (1.75 m) | First floors with such a window: a ladder of 4 m reaches | 5 m | 6 m | Balconies on the first floor | Flat roofs: a ladder of 4 m reaches | 5 m | 6 m |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| marina-bay-sands | 41% | 23% | 0.69 | 100% | 26% | 63% | 100% | 3% | 48% | 75% | 76% |
+| shibuya-crossing | 65% | 86% | 1.38 | 81% | 19% | 49% | 95% | 10% | 4% | 6% | 7% |
+| sapporo-station | 63% | 69% | 0.88 | 100% | 26% | 63% | 100% | 19% | 12% | 28% | 29% |
+| levittown | 91% | 11% | 0.94 | 100% | 93% | 98% | 100% | 6% | 45% | 73% | 77% |
+| bowdoin-square | 70% | 22% | 0.88 | 95% | 83% | 91% | 98% | 35% | 4% | 5% | 5% |
+| harvard-yard | 82% | 53% | 0.88 | 97% | 26% | 63% | 90% | 18% | 11% | 13% | 13% |
+| digbeth | 34% | 59% | 0.88 | 100% | 12% | 74% | 100% | 2% | 6% | 23% | 32% |
+| lalibela | 58% | 18% | 0.81 | 100% | 91% | 100% | 100% | 4% | 63% | 73% | 76% |
+| kansas-crossroads | 67% | 50% | 1.38 | 100% | 100% | 100% | 100% | 17% | 20% | 60% | 80% |
+| toa-payoh | 42% | 39% | 0.69 | 100% | 54% | 79% | 100% | 18% | 27% | 40% | 40% |
+| jurong-east | 39% | 19% | 0.75 | 100% | 53% | 82% | 100% | 14% | 41% | 66% | 66% |
+
+Low enough to be climbed over (railings, hedges, garden walls, in pieces of 2 m): 920 at Marina Bay, 659 in Lalibela, 574 in Digbeth, 394 at Harvard, 184 at Bowdoin Square, 86 in Levittown, under 30 in the others.
+
+**A rope** is in 1 to 6% of homes, 0.4 to 15% of shops and 7 to 11% of parked cars. **A ladder** is in no home at all under the first rule for things, and in 0 to 2% of shops: it takes 40 litres and hardly fits into anything. But one stands or hangs as furniture in 11 to 53% of all buildings that are no homes (3% in Shibuya).
+
+**Decided from it.** The ladder is **5 m** long: it reaches the first floor of two buildings in three, and not that over a high shop. Nothing changes in the rule for things: whoever comes to a piece of furniture that has a ladder among it (`LADDERS` in `src/content/climbing.ts`) may take one along, once, and the save knows from where. Ropes are looked for in the boots of cars.
+
 ## Part 2 step 4, before anything was changed
 
 `npm run check` passed; `npm test`: 3,532 tests in 201 files passed, 6 min 48 s here (commit 5d4aba8). Fourteen days of eight routines are recorded in `tests/unit/sim/body/fixtures/days-without-a-fight.json`: whoever is in no fight must still come out so.

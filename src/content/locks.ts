@@ -40,6 +40,11 @@ export const LOCKS = {
   cell: lock('key', false, by(10, 0.08)),
   armoury: lock('key', true, by(10, 0.07)),
   cage: lock('small', false, by(6, 0.36)),
+  /** The latch of a window: no key and no pick, only a hand from inside. */
+  latch: lock(null, true, null),
+  /** Glass that never opens, and a window behind bars. */
+  fixed: lock(null, false, null),
+  grille: lock(null, false, null),
   // Things that hold things.
   small: lock('small', false, by(4, 0.45)),
   cabinet: lock('small', false, by(5, 0.34)),
@@ -119,6 +124,7 @@ export const DOOR_BREAKS: Readonly<Record<HoldKind, Breaks>> = {
   slide: breaks(6, 3, 2, glass),
   carriage: breaks(null, 6, 3, glass),
   shutter: breaks(null, 45, 10),
+  window: breaks(2, 1, 2, glass),
 };
 export const BOX_BREAKS: Readonly<Record<'small' | 'cabinet' | 'glass' | 'machine' | 'guns' | 'safe', Breaks>> = {
   small: breaks(7, 4, 1),
