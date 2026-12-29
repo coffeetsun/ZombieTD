@@ -52,7 +52,8 @@
 
 - **The owner tries driving** (the first list below) and says what to turn: "The tables of driving" names them.
 - **The owner tries windows, ladders and ropes** (its list is the one after that).
-- **Step 5 is on `main` and was not deployed on 29 Dec 2026** (the day's Vercel limit was spent by another project): deploy once with what is finished next.
+- **Steps 5, 7 and 7b are on `main` (`583fcec`, save version 16) and were not deployed on 29 Dec 2026** (the day's Vercel limit was spent by another project): the main session deploys once on the next day.
+- **Step 8, the finish of part 2, is being built** (`docs/superpowers/plans/2026-12-29-part2-step8-finish.md`, branch `claude/part2-step8-finish`): somebody who lives two weeks with no screen, balance by that table, a second reading of step 7, budgets, a long played test, the roughest edges, `docs/look/part2.html`.
 - **Until Tuesday 29 Dec 2026, 4:00 in Singapore, easy work goes to the owner's Antigravity** (the owner, 27 Dec 2026: usage here is low). Its prompts are in `docs/handoff/antigravity-prompts.md`; it works on branches `antigravity/…` and writes a report into `docs/handoff/`. The main session checks and merges.
 - **The owner listens** (the first list below). How loud and how far each sound is stands in `src/content/sounds.ts`, how it is made in `src/render/sound/synth.ts`: nobody has heard any of it on a real speaker yet, only measured it.
 - **Left of the mending** (`docs/superpowers/plans/2026-12-27-mending-after-step4.md`): task 6 of part A, escalators in hotels and towers that stand open. Their walls are walls of the plan: shelves and pictures are set against them, and the turned do not see through them. Glass there is a new kind of wall for the plans of new games, with a rule's version for floors that were visited, and not a change of drawing.
