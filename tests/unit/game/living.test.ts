@@ -55,7 +55,7 @@ function rig(kind: 'sleep' | 'sit' | 'water' | 'cook', { day = 1, minute = 480, 
   const moves: Moves = createMoves(createStuff(1), { carry: startingCarry(look), look }, () => ({ place: 'x', x: 0, z: 0 }), () => living.ages());
   const living: Living = createLiving({
     seed: 1, start: { ...freshLiving(), ...start }, clock: () => out.clock, walk: () => walk, things: () => ({ moves }) as Things, insides, floorOf: () => live.floor,
-    night: () => (out.clock.minute < 360 || out.clock.minute > 1140 ? 1 : 0), lit: () => 0.3, isHunted: () => out.hunted, wakes: () => out.hunted, isOpen: (d) => states.isOpen(d), heldBy: () => out.held, fights: () => out.held > 0,
+    night: () => (out.clock.minute < 360 || out.clock.minute > 1140 ? 1 : 0), lit: () => 0.3, isHunted: () => out.hunted, wakes: () => out.hunted, isOpen: (d) => states.isOpen(d), isLocked: (d) => states.isLocked(d), heldBy: () => out.held, fights: () => out.held > 0,
     on: { news: (n) => void out.news.push(n), safe: () => void out.safe++, died: (of) => void (out.died = of) },
   });
   const found: Found = { piece: placed.piece, containers: [], stand: at, face: { x: 0, z: 1 }, top: { x: 0, y: 0, z: 0 }, use: { use: useOf(placed.piece) as NonNullable<ReturnType<typeof useOf>>, placed, place: floorName(live.frame.id, live.floor), key: `${placed.piece}@${spotOf(placed)}`, base: live.base } };
@@ -103,6 +103,20 @@ describe('a night in a bed', () => {
     r.play(5);
     expect(r.living.sleeping()).toBeNull();
     expect(r.safe).toBe(0);
+  });
+
+  test('behind doors that are locked they are locked in, and sleep better for it', () => {
+    const night = (locked: boolean): { shut: string | null; soft: number } => {
+      const r = rig('sleep', { minute: 22 * 60, start: { body: { ...freshLiving().body, rest: 1 } } });
+      const street = insides.floors().flatMap((f) => (f.building === HOUSE && f.floor === 0 ? f.doors : [])).filter((d) => d.outer !== null);
+      if (locked) for (const d of street) r.states.lock({ ...d, lock: 'home' });
+      r.living.use(r.found);
+      r.living.sleep(false);
+      return { shut: r.living.shutIn(), soft: r.living.sleeping()?.soft ?? 0 };
+    };
+    const [plain, safe] = [night(false), night(true)];
+    expect([plain.shut, safe.shut]).toEqual(['closed', 'locked']);
+    expect(safe.soft).toBeGreaterThan(plain.soft);
   });
 
   test('something that comes wakes them, and nobody lies down with it there', () => {

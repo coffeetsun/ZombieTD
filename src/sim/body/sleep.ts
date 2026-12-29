@@ -19,10 +19,10 @@ const hourOf = (minute: number): number => (minute % 1440) / HOUR;
 const isNight = (hour: number): boolean => hour >= SLEEP.night[0] || hour < SLEEP.night[1];
 
 /** How well somebody sleeps where they lie. `soft` is what the bed gives, and pain takes from it. */
-export function softness(soft: number, body: Body, { closed, lit, extras }: { closed: boolean; lit: boolean; extras: number }, minute = 0): number {
+export function softness(soft: number, body: Body, { closed, locked = false, lit, extras }: { closed: boolean; locked?: boolean; lit: boolean; extras: number }, minute = 0): number {
   const { food, water } = stagesOf(body);
   const needy = isWorse(food, 'low') || isWorse(water, 'low');
-  return Math.min(1.1, soft + extras * SLEEP.extra) * (closed ? 1 : SLEEP.open) * (lit ? SLEEP.lit : 1) * (needy ? SLEEP.needy : 1) * (1 - PAIN.sleep * painOf(body, minute));
+  return Math.min(1.1, soft + extras * SLEEP.extra) * (closed ? (locked ? SLEEP.locked : 1) : SLEEP.open) * (lit ? SLEEP.lit : 1) * (needy ? SLEEP.needy : 1) * (1 - PAIN.sleep * painOf(body, minute));
 }
 
 /** Whether they could fall asleep for the night, and not only for a nap. */

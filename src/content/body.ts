@@ -89,7 +89,7 @@ export const FRESH = { food: 2200, water: 1800, rest: 15, stamina: 1, health: 1 
 /** Sleep: what makes it worse or better, and when it ends. Hours, and shares of what an hour gives. */
 export const SLEEP = {
   /** A door that stands open, a lamp that burns, a need that presses, lying on the bare floor. */
-  open: 0.7, lit: 0.93, needy: 0.88, floor: 0.6,
+  open: 0.7, /** And behind a door that is locked they sleep deeper than behind one that is only shut. */ locked: 1.08, lit: 0.93, needy: 0.88, floor: 0.6,
   /** A sleeping bag on the floor; a pillow and a blanket that they carry add so much each. */
   bag: 0.88, extra: 0.04,
   /** Somebody this rested does not fall asleep for the night, only for a nap. */

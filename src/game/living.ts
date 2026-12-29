@@ -92,6 +92,8 @@ export interface LivingOf {
   heldBy?(): number;
   /** Whether a door that can be shut stands open. */
   isOpen(door: HungDoor): boolean;
+  /** And whether one that is shut is locked. */
+  isLocked?(door: HungDoor): boolean;
   on: {
     news(news: News): void;
     /** Behind a closed door for an hour or more: from here on the game can go back to this moment. */
@@ -147,6 +149,8 @@ export interface Living {
   lieDown(): void;
   /** Whether what they are in is shut off, for whoever wants to sleep. Null outside. */
   closed(): boolean | null;
+  /** The same, and whether every door of it is locked. */
+  shutIn(): 'open' | 'closed' | 'locked' | null;
   sleep(nap: boolean): void;
   /** Eats or drinks of a thing. */
   consume(ref: Ref, many: number): void;
@@ -201,7 +205,7 @@ const BREATHLESS = 12 * 60;
 /** From so dark on somebody needs a lamp. */
 export const DARK = 0.5;
 
-export function createLiving({ seed, start, clock, walk, things, insides, floorOf, night, lit, isHunted, wakes, isOpen, fights = () => false, heldBy = () => 0, on }: LivingOf): Living {
+export function createLiving({ seed, start, clock, walk, things, insides, floorOf, night, lit, isHunted, wakes, isOpen, isLocked = () => false, fights = () => false, heldBy = () => 0, on }: LivingOf): Living {
   const utilities = utilitiesOf(seed);
   let { body, skills } = start;
   let torchOn = start.torch;
@@ -318,7 +322,8 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
     return { doing: speed < 0.1 ? 'stand' : speed > 2.2 ? 'run' : 'walk', load };
   };
 
-  const closed = (): boolean | null => {
+  /** Whether the rooms around them are shut off, by doors that are so. Null outside. */
+  const shutBy = (is: (d: HungDoor) => boolean): boolean | null => {
     const own = liveHere();
     if (!own) return null;
     const { live, room } = own;
@@ -326,13 +331,19 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
     // In a house the stair stands in a room, and leads to nobody else once the doors to the street are shut.
     const isHouse = live.frame.kind === 'house';
     const ground = isHouse ? insides.floors().find((f) => f.building === live.building && f.floor === 0) : undefined;
-    const isShut = ground !== undefined && ground.doors.every((d) => d.outer === null || !isOpen(d));
+    const isShut = ground !== undefined && ground.doors.every((d) => d.outer === null || is(d));
     const stairs = new Set(isShut ? [] : live.frame.cores.filter((c) => plan.stairs.some((s) => s.core === c.id) && !plan.rooms.some((r) => r.core === c.id)).flatMap((c) => plan.rooms.find((r) => contains([r.ring, ...r.holes], ...footOf(c)))?.id ?? []));
     const homes = hasHomes(plan, live.frame) ? homeOfRooms(plan) : null;
     return closedAround(plan, room, (door) => {
       const d = live.doors.find((o) => o.door === door);
-      return d !== undefined && !isOpen(d);
+      return d !== undefined && is(d);
     }, (r) => plan.rooms[r]?.use === 'corridor' || stairs.has(r) || (homes !== null && homes[r] === -1)).closed;
+  };
+  const closed = (): boolean | null => shutBy((d) => !isOpen(d));
+  /** Shut off by doors that are locked, whatever stands open or ajar between those. */
+  const shutIn = (): 'open' | 'closed' | 'locked' | null => {
+    const now = closed();
+    return now === null ? null : !now ? 'open' : shutBy(isLocked) ? 'locked' : 'closed';
   };
   const opens = (): 'opener' | 'knife' | null => (within((id) => id === 'tin-opener') ? 'opener' : within((id) => THINGS[id].tags.includes('cut') || THINGS[id].tags.includes('pry')) ? 'knife' : null);
   const coldAt = (ref: Ref) => {
@@ -675,6 +686,7 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
       posture = { how: 'lie', found: null, soft: within((id) => id === 'sleeping-bag') ? SLEEP.bag : SLEEP.floor };
     },
     closed,
+    shutIn,
     isSeen() {
       const own = liveHere();
       return own !== null && night() > 0.5 && here().lamp && windowsOf(own.live.frame, own.live.mesh.plan).some((g) => g.room === own.room);
@@ -687,7 +699,7 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
       const isClosed = closed() === true;
       const extras = Number(within((id) => id === 'pillow')) + Number(within((id) => id === 'blanket'));
       [rate, doing, paused] = [1, null, false];
-      sleep = { from: at, until: nap ? at + SLEEP.nap * 60 : null, soft: softness(posture.soft, body, { closed: isClosed, lit: here().lamp, extras }, at), closed: isClosed };
+      sleep = { from: at, until: nap ? at + SLEEP.nap * 60 : null, soft: softness(posture.soft, body, { closed: isClosed, locked: shutIn() === 'locked', lit: here().lamp, extras }, at), closed: isClosed };
     },
     helping,
     consume(ref, many) {

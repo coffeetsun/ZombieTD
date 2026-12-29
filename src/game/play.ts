@@ -25,6 +25,7 @@ import { type DoorsRule, outsideOf } from '../sim/building/doors.ts';
 import { type Core, isWell, serves } from '../sim/building/cores.ts';
 import { footOf, headOf, heightIn, liftOn, offOf, outOfLift } from '../sim/building/house.ts';
 import { freeIn } from '../sim/building/floorWalk.ts';
+import { isInside } from '../sim/building/locks.ts';
 import { runsInto, toDoor, WITHIN } from '../sim/building/passing.ts';
 import type { HungDoor } from '../sim/building/shutting.ts';
 import { inLift, type Meant, pickAlong } from '../sim/building/pickInside.ts';
@@ -240,7 +241,12 @@ export async function openWorld(
   });
   /** They stand before a door that does not open. Another time they take another one, where there is one. */
   const barred = (door: HungDoor): void => {
-    if (door.outer !== null) insides.tried.add(door.name);
+    const at = walk.at();
+    if (door.outer !== null) {
+      insides.tried.add(door.name);
+      // The step before it belongs to the street and to the floor behind it. While it is shut they are in the street, and see nothing of the rooms.
+      if (at.inside && !isInside(door, at)) walk.put({ x: at.x, z: at.z, level: 0 });
+    }
     smith.face({ door });
   };
   /** Whether a step goes in by a door whose leaf is not hung yet: the floor behind it is planned, and not made. */
@@ -340,6 +346,7 @@ export async function openWorld(
     isHunted: () => outbreak.isHunted(),
     wakes: () => outbreak.wakes(),
     isOpen: (d) => outbreak.doors.isOpen(d),
+    isLocked: (d) => outbreak.doors.isLocked(d),
     fights: () => fighting.isBusy(),
     heldBy: () => outbreak.crowd?.holding.length ?? 0,
     on: {

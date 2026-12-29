@@ -43,6 +43,8 @@ test('open doors, light and hunger make it worse, a blanket better, and only a c
   expect(softness(1, freshBody(), well)).toBe(1);
   expect(softness(1, freshBody(), { ...well, closed: false })).toBeLessThan(0.8);
   expect(softness(1, freshBody(), { ...well, lit: true })).toBeLessThan(1);
+  // Behind a lock one sleeps deeper than behind a door that is only shut.
+  expect(softness(0.9, freshBody(), { ...well, locked: true })).toBeGreaterThan(softness(0.9, freshBody(), well));
   expect(softness(0.6, freshBody(), { ...well, extras: 2 })).toBeGreaterThan(0.6);
   expect(softness(1, { ...freshBody(), food: -100 }, well)).toBeLessThan(1);
   const nap: Sleep = { from: 100, until: 160, soft: 1, closed: true };

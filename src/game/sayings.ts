@@ -61,7 +61,7 @@ export function menuOf(living: Living): Menu | null {
     const sleeps = posture.soft !== null;
     return {
       title: posture.found ? (posture.how === 'sit' ? S.sitting : S.lying) : S.onFloor,
-      lines: sleeps ? [`${closed === null ? S.outOfDoors : closed ? S.isClosed : S.isOpen}${living.isSeen() ? S.lampSeen : ''}`] : [],
+      lines: sleeps ? [`${closed === null ? S.outOfDoors : living.shutIn() === 'locked' ? S.isLocked : closed ? S.isClosed : S.isOpen}${living.isSeen() ? S.lampSeen : ''}`] : [],
       choices: sleeps ? [{ label: S.sleepNight, primary: true, does: () => living.sleep(false) }, { label: S.sleepNap, does: () => living.sleep(true) }] : [],
     };
   }
@@ -103,7 +103,7 @@ export function lockMenu(smith: Locksmith, living: Living, isLocked: (l: Locked)
   return {
     title,
     lines: [S[`lock_${lock}`], ways.length === 0 ? S.noWayIn : ways[0]?.how === 'key' ? '' : S.loudHint].filter((l) => l !== ''),
-    choices: offers.map((o, nth) => ({ key: o.how, label: label(o), primary: nth === 0 && o.how !== 'knock', does: () => smith.does(o.how) })),
+    choices: offers.map((o, nth) => ({ key: o.how, label: label(o), primary: nth === 0 && (o.how === 'key' || o.how === 'cut' || (o.how === 'pick' && (o.chance ?? 0) >= 0.1)), does: () => smith.does(o.how) })),
   };
 }
 
