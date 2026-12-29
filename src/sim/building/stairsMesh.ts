@@ -12,6 +12,9 @@ const SLAB = 0.14;
 const RAIL = 0.92;
 const POST = 0.04;
 
+/** Metres over the feet of the floor (whose own face lies 12 mm over them) that the plates of an escalator are. */
+const COMB = 0.022;
+
 const wears = (tile: InsideId): Brush => plain(insideIndex(tile), [255, 255, 255], CUT.follow);
 
 /** How many steps one flight of this height has. */
@@ -91,9 +94,9 @@ function straight(mesh: MeshBuilder, c: Core, storey: Storey): void {
         mesh.face([p(u, y + RAIL + 0.08, v - 0.06), p(out, y + RAIL + 0.08, v - 0.06), p(out, y + RAIL + 0.08, v + 0.06), p(u, y + RAIL + 0.08, v + 0.06)], [0, 1, 0], () => [0.5, 0.5]);
       }
     }
-    // Combs, where the steps go under the floor.
+    // Combs, where the steps go under the floor. They lie clearly over it: at the height of the floor itself the two flickered.
     mesh.brush = coloured('lift-floor', [214, 216, 220]);
-    for (const [u, y, way] of [[first, base, -1], [last, base + tall, 1]] as const) mesh.face([p(u, y + 0.012, -c.lane + 0.1), p(u + way * 0.9, y + 0.012, -c.lane + 0.1), p(u + way * 0.9, y + 0.012, c.lane - 0.1), p(u, y + 0.012, c.lane - 0.1)], [0, 1, 0], FLAT);
+    for (const [u, y, way] of [[first, base, -1], [last, base + tall, 1]] as const) mesh.face([p(u, y + COMB, -c.lane + 0.1), p(u + way * 0.9, y + COMB, -c.lane + 0.1), p(u + way * 0.9, y + COMB, c.lane - 0.1), p(u, y + COMB, c.lane - 0.1)], [0, 1, 0], FLAT);
   } else {
     lane(-c.lane, c.lane);
     for (const v of [-c.lane, 0, c.lane]) {

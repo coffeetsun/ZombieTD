@@ -10,6 +10,9 @@ import { isMoving } from '../../../../src/sim/building/escalators.ts';
 import { type Frame, frameOf } from '../../../../src/sim/building/frame.ts';
 import { furnishing } from '../../../../src/sim/building/furnish.ts';
 import { planFloor } from '../../../../src/sim/building/rules/index.ts';
+import { HAIR } from '../../../../src/sim/building/insideMesh.ts';
+import { stairsMesh } from '../../../../src/sim/building/stairsMesh.ts';
+import { FLOOR, type MeshData } from '../../../../src/sim/city/mesh.ts';
 import { packFloor, type StoredFloor, unpackFloor } from '../../../../src/sim/building/stored.ts';
 import type { FloorPlan } from '../../../../src/sim/building/plan.ts';
 import type { Spot } from '../../../../src/sim/city/levels.ts';
@@ -55,6 +58,25 @@ describe('who has them', () => {
       }
     }
   }, 60_000);
+});
+
+test('the plates at both ends lie clearly over the floor: at the same height the two flicker through each other', () => {
+  const f = frameIn('toa-payoh', 6) as Frame;
+  const [c] = moving(f) as [Core];
+  const storey = f.storeys.find((s) => s.floor === c.from) as Frame['storeys'][number];
+  const { positions, normals } = (stairsMesh(f, storey) as { mesh: MeshData }).mesh;
+  // Where the floors are that they lie on: see `floorOf` in `insideMesh.ts`.
+  const floors = [storey.base, storey.base + storey.height].map((y) => y + FLOOR + HAIR);
+  let [near, least] = [0, Infinity];
+  for (let i = 0; i < positions.length; i += 3) {
+    if ((normals[i + 1] as number) < 0.99) continue;
+    const over = Math.min(...floors.map((y) => Math.abs((positions[i + 1] as number) - y)));
+    if (over > 0.03) continue;
+    near++;
+    least = Math.min(least, over);
+  }
+  expect(near).toBeGreaterThan(0);
+  expect(least).toBeGreaterThan(0.005);
 });
 
 describe('being carried', () => {

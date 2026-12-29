@@ -112,7 +112,7 @@ const GLASS_HIGH = 2.45;
 /** How far a rolled shutter comes down from the top of its opening, and out of the wall on both sides, in metres. */
 const [ROLL, ROLL_OUT] = [0.3, 0.1];
 /** Floors lie this much over the one that a cut building shows from outside, and nothing but the outer face comes so near to the outline. */
-const HAIR = 0.012;
+export const HAIR = 0.012;
 /** What is left standing of a wall that is cut, in metres. */
 export const FOOT = 1;
 /** How far in from the face of an outer wall its glass is. */
