@@ -8,10 +8,10 @@ import type { Stack } from '../things/stack.ts';
  * in `src/content/weapons.ts`, from the luck that it is given, and with nothing of where anybody stands.
  */
 
-/** How practised somebody is, from 0 to 1, with each kind of weapon and at treating wounds. */
-export type Skill = (typeof SKILLS)[number] | 'treat';
+/** How practised somebody is, from 0 to 1, with each kind of weapon, at treating wounds and at picking locks. */
+export type Skill = (typeof SKILLS)[number] | 'treat' | 'pick';
 export type Skills = Readonly<Record<Skill, number>>;
-export const freshSkills = (): Skills => ({ hands: 0, blunt: 0, blade: 0, long: 0, treat: 0 });
+export const freshSkills = (): Skills => ({ hands: 0, blunt: 0, blade: 0, long: 0, gun: 0, treat: 0, pick: 0 });
 
 /** What a blow depends on of the one who strikes. */
 export interface Striker {

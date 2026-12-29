@@ -44,6 +44,8 @@ const MIGRATIONS: readonly Migration[] = [
   { from: 10, run: (old) => ({ ...old, version: 11, living: freshLiving() }) },
   // Nobody could be hurt or put down before there was fighting, and nobody had anything in their hand for it.
   { from: 11, run: (old) => ({ ...old, version: 12, ...('living' in old ? { living: withWounds(old.living) } : {}), ...('carry' in old && isObject(old.carry) ? { carry: { held: null, ...old.carry } } : {}), ...('outbreak' in old ? { outbreak: withDead(old.outbreak) } : {}) }) },
+  // No door had a lock before: buildings that somebody was in stay as they were found. Nobody had picked one or shot.
+  { from: 12, run: (old) => ({ ...old, version: 13, unlocked: visitedIn(old), ...('living' in old ? { living: withSkills(old.living) } : {}) }) },
 ];
 
 const seedOf = (old: object): number => ('seed' in old && typeof old.seed === 'number' ? old.seed : 0);
@@ -62,6 +64,9 @@ const withWounds = (living: unknown): unknown => {
   const ill = 'ill' in living.body ? living.body.ill : null;
   return { skills: freshSkills(), ...living, body: { wounds: [], pills: NO_PILLS, ...living.body, ill: Array.isArray(ill) ? ill : ill === null ? [] : [ill] } };
 };
+/** The buildings whose floors a save knows, by `floorName`. */
+const visitedIn = (old: object): string[] => ('floors' in old && isObject(old.floors) ? [...new Set(Object.keys(old.floors).map((name) => name.slice(0, name.lastIndexOf(':'))))] : []);
+const withSkills = (living: unknown): unknown => (isObject(living) && 'skills' in living && isObject(living.skills) ? { ...living, skills: { ...freshSkills(), ...living.skills } } : living);
 const withDead = (outbreak: unknown): unknown =>
   isObject(outbreak) && 'strays' in outbreak && Array.isArray(outbreak.strays) ? { dead: [], stains: [], slain: {}, ...outbreak, strays: outbreak.strays.map((s: unknown) => (Array.isArray(s) && s.length === STRAY_BEFORE ? [...s, 0] : s)) } : outbreak;
 /** So much was known of a stray before one could be struck. */

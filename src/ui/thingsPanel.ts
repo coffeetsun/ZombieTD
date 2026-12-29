@@ -38,6 +38,8 @@ export interface Knows {
   actions(s: Stack, ref: Ref, many: number): readonly Doing[];
   /** A few words on how it is: how fresh, how full. */
   state(s: Stack, ref: Ref | null): string;
+  /** What it is called where that says more than its kind: a key and what it opens. Null for its usual name. */
+  named?(s: Stack, ref: Ref | null): string | null;
   /** For what stands open and can be used as well, such as a basin with a cabinet. */
   use?: Doing | null;
 }
@@ -122,16 +124,17 @@ export function thingsPanel(moves: Moves, on: { close(): void; say(text: string)
 
   /** What each button stands for, for whoever taps it. */
   const refs = new WeakMap<Element, Chosen>();
+  const called = (s: Stack, ref: Chosen): string | null => on.knows?.named?.(s, ref.from === 'worn' || ref.from === 'bag' ? null : ref) ?? null;
   const tile = (s: Stack, ref: Chosen): HTMLButtonElement => {
     const dot = colourOf(s);
-    const el = h('button', 'thing', thingPicture(s.id, dot), h('span', 'name', nameOf(s)), s.n > 1 ? h('span', 'n', String(s.n)) : null, dot ? h('i', 'dot') : null, s.in?.length && ref.from !== 'bag' ? h('span', 'n', '…') : null);
+    const el = h('button', 'thing', thingPicture(s.id, dot), h('span', 'name', called(s, ref) ?? nameOf(s)), s.n > 1 ? h('span', 'n', String(s.n)) : null, dot ? h('i', 'dot') : null, s.in?.length && ref.from !== 'bag' ? h('span', 'n', '…') : null);
     el.type = 'button';
     const fresh = ref.from === 'worn' || ref.from === 'bag' ? null : moves.freshness(ref)?.is;
     if (fresh && fresh !== 'fresh') el.dataset.fresh = fresh;
     if (s.q !== undefined) el.append(h('i', 'left'));
     el.style.setProperty('--left', `${(s.q ?? 1000) / 10}%`);
     if (dot) el.style.setProperty('--colour', dot);
-    el.setAttribute('aria-label', inWords(s));
+    el.setAttribute('aria-label', called(s, ref) ?? inWords(s));
     el.setAttribute('aria-pressed', String(sameChoice(chosen, ref)));
     refs.set(el, ref);
     return el;
@@ -228,7 +231,7 @@ export function thingsPanel(moves: Moves, on: { close(): void; say(text: string)
     const amount = s.n > 1 && c.from !== 'worn' && c.from !== 'bag' ? h('div', 'amount', less, slider, more, count) : null;
     detail.replaceChildren(
       thingPicture(s.id, colourOf(s)),
-      h('div', 'words', h('h3', '', inWords(s)), h('p', '', lineOf(s)), h('p', 'state', on.knows?.state(s, c.from === 'worn' || c.from === 'bag' ? null : c) ?? ''), h('p', 'quiet', `${fill(S.each, { w: kilos(weightOf(one)), l: litres(bulkOf(one)) })}${bag ? ` · ${fill(S.holdsLitres, { l: bag.holds })}` : ''}`)),
+      h('div', 'words', h('h3', '', called(s, c) ?? inWords(s)), h('p', '', lineOf(s)), h('p', 'state', on.knows?.state(s, c.from === 'worn' || c.from === 'bag' ? null : c) ?? ''), h('p', 'quiet', `${fill(S.each, { w: kilos(weightOf(one)), l: litres(bulkOf(one)) })}${bag ? ` · ${fill(S.holdsLitres, { l: bag.holds })}` : ''}`)),
       h('div', 'does', amount, actions),
     );
   }

@@ -91,6 +91,8 @@ export interface ThingsDeps {
   walk: () => Walk;
   floorOf(s: Spot): number | null;
   start: { carry: Carry; look: Look; kept?: Kept | undefined };
+  /** Whether something that holds things is locked. */
+  isLocked?: (found: Found) => boolean;
   /** What a search takes longer by: the dark, tiredness, and wounds with step 4. */
   hindered?: () => number;
   /** What time it is, for what grows old. */
@@ -98,6 +100,8 @@ export interface ThingsDeps {
   on: {
     /** They stand before something that can be used. */
     used?(found: Found): void;
+    /** They stand before something that is locked. */
+    locked?(found: Found): void;
     /** The way there does not exist. */
     short(): void;
     /** So many of a pile were picked up, and so many stayed because there is no room for them. */
@@ -110,7 +114,7 @@ export interface ThingsDeps {
 }
 
 /** The person among things: finds what is meant, goes there, searches it, and says what then stands open. */
-export function createThings({ place, seed, outside, props, insides, walk, floorOf, start, hindered = () => 1, ages, on }: ThingsDeps): Things {
+export function createThings({ place, seed, outside, props, insides, walk, floorOf, start, isLocked = () => false, hindered = () => 1, ages, on }: ThingsDeps): Things {
   const stuff = createStuff(seed, start.kept);
   const cars = props.filter((p) => p.kind === 'car' || p.kind === 'taxi');
   let state: State | null = null;
@@ -189,6 +193,10 @@ export function createThings({ place, seed, outside, props, insides, walk, floor
     if (found.containers.length === 0) {
       state = null;
       return void on.used?.(found);
+    }
+    if (isLocked(found)) {
+      state = null;
+      return void on.locked?.(found);
     }
     // What was looked into once stands open at once.
     const seconds = found.containers.every((c) => stuff.isOpen(c)) ? 0 : hindered() * searchSeconds(found.containers.reduce((sum, c) => sum + c.litres, 0));

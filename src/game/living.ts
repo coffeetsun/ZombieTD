@@ -36,6 +36,7 @@ import { drawnFrom, POND, type Source, sourceOf } from '../sim/world/taps.ts';
 import { hasPower, isFailing, tapAt, utilitiesOf, type Utilities } from '../sim/world/utilities.ts';
 import type { Clock } from '../sim/world/clock.ts';
 import type { Insides, LiveFloor } from './insides.ts';
+import type { Tried } from './locksmith.ts';
 import { minutesOf } from './outbreak.ts';
 import type { Found, Things } from './things.ts';
 import type { Walk } from './walker.ts';
@@ -48,11 +49,15 @@ export interface Posture {
   /** How well one sleeps there, or null where nobody does. */
   soft: number | null;
 }
+/** What hands do at a lock and with a gun, one go at a time. */
+export type Work = 'unlock' | 'pick' | 'force' | 'cut' | 'load';
 /** Something that takes a little time: eating, cooking, filling a bottle, binding a wound. */
 interface Doing {
-  what: 'eat' | 'drink' | 'cook' | 'boil' | 'fill' | 'pill' | Treating;
+  what: 'eat' | 'drink' | 'cook' | 'boil' | 'fill' | 'pill' | Work | Treating;
   seconds: number;
   share: number;
+  /** How far all of it is, where this is only one go of many: from where it began to where this one brings it. */
+  shown?: readonly [from: number, to: number];
   done(): void;
 }
 /** What stands on the screen of a thing that is used. */
@@ -63,7 +68,8 @@ export type News =
   | { say: 'woke'; why: Woken | 'noise' | 'fell'; safe: boolean; /** It would have been kept, but they are close to death: the last good morning stays. */ weak: boolean; minutes: number }
   | { say: 'fell' | 'hunted' | 'moving' | 'power-warns' | 'power-off' | 'power-cut' | 'power-back' | 'water-brown' | 'water-off' | 'ill' | 'winded' | 'batteries' | 'torch-out' | 'not-tired' | 'kept' | 'bleeds' | 'fever' | 'fester' | 'sewn-badly' }
   /** What came of a fight: a wound, a thing that broke, how many hold them, and why they do not fight. */
-  | { say: 'hurt'; kind: GivenWound['kind']; place: GivenWound['place']; turned: boolean; /** What it came of, when it was not one of them. */ by?: Mishap | 'slip' | 'broke' }
+  | { say: 'hurt'; kind: GivenWound['kind']; place: GivenWound['place']; turned: boolean; /** What it came of, when it was not one of them. */ by?: Mishap | 'slip' | 'broke' | 'shoulder' | 'fist' }
+  | Tried
   | { say: 'broke' | 'dull'; id: ThingId }
   | { say: 'held' | 'freed' | 'behind-door' | 'no-way' | 'cannot-hold' }
   | { say: 'refused'; why: Refused | 'no-water' | 'no-pot' | 'no-power' | 'no-gas' | 'no-fire' | 'nothing-to-boil' | 'nothing-to-fill' | 'dry' | 'no-remedy' };
@@ -169,6 +175,10 @@ export interface Living {
   wound(given: GivenWound): void;
   /** Somebody has their hands on them: nobody goes on eating, sitting or sleeping. */
   startled(): void;
+  /** They do something with their hands for so many seconds, and then this. With `shown` it is one go of many, and the ring shows how far all of it is. */
+  work(what: Work, seconds: number, done: () => void, shown?: readonly [from: number, to: number]): void;
+  /** They are so good at it now. */
+  practises(skill: Skill, now: number): void;
   /** What would do a wound good, by its place in the body's list, and with what of the things at hand. */
   remedies(nth: number): { does: Treating; /** Null when there is nothing for it. */ with: ThingId | 'water' | null }[];
   treat(nth: number, does: Treating): void;
@@ -635,7 +645,12 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
     },
     posture: () => posture,
     sleeping: () => sleep,
-    doing: () => doing,
+    doing: () => doing && { what: doing.what, share: doing.shown ? doing.shown[0] + (doing.shown[1] - doing.shown[0]) * doing.share : doing.share },
+    work(what, seconds, act, shown) {
+      if (heldBy() > 0 || dead) return;
+      doing = { what, seconds, share: 0, done: act, ...(shown ? { shown } : {}) };
+    },
+    practises: (skill, now) => void (skills = { ...skills, [skill]: now }),
     using: () => using,
     use(found) {
       const use = found.use?.use;

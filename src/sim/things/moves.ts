@@ -6,6 +6,7 @@ import type { Look } from '../person/look.ts';
 import { type Ages, type Freshness, freshnessOf, hoursLeft, moved, NO_AGES } from './ageing.ts';
 import { canTake, type Carry, type Hold, listIn, lookWith, type Place, put, stow, strap, swap, takeOff, takeOut, unstrap, wear } from './carry.ts';
 import type { Container } from './contents.ts';
+import { isKey } from './keys.ts';
 import { added, bare, bulkOf, bulkOfAll, type Stack, swapped, without } from './stack.ts';
 import type { Pile, Stuff } from './stuff.ts';
 
@@ -48,6 +49,8 @@ export interface Moves {
   /** What is in a source. */
   inSource(source: number): readonly Stack[];
   stackAt(ref: Ref): Stack | undefined;
+  /** Which lock the key is for that is there, as it would say once it is taken. */
+  keyAt(ref: Ref): string | undefined;
   /** Takes so many into a hold, or wherever there is room. How many went. */
   take(source: number, at: number, n: number, to?: Hold): number;
   takeAll(source: number): number;
@@ -162,8 +165,10 @@ export function createMoves(stuff: Stuff, start: { carry: Carry; look: Look }, g
       return up && rainedOn(up, ages());
     }
     write(ref.source, without(listOf(ref.source), ref.at, n));
-    return moved({ ...s, n: Math.min(n, s.n) }, coldIn(ref.source), null, ages());
+    return moved(named({ ...s, n: Math.min(n, s.n) }, containers[ref.source]), coldIn(ref.source), null, ages());
   };
+  /** A key is known by where it lay, and says so from then on. */
+  const named = (s: Stack, c: Container | undefined): Stack => (c?.keys && s.k === undefined && isKey(s.id) ? { ...s, k: c.keys } : s);
   const stackAt = (ref: Ref): Stack | undefined => (ref.from === 'source' ? listOf(ref.source)[ref.at] : listIn(carry, ref.from)[ref.at]);
   /** How many of these somebody could carry, wherever they go. */
   const carried = (s: Stack): number => s.n - (stow(carry, look, bare(s)).left?.n ?? 0);
@@ -187,6 +192,10 @@ export function createMoves(stuff: Stuff, start: { carry: Carry; look: Look }, g
     },
     inSource: listOf,
     stackAt,
+    keyAt(ref) {
+      const s = stackAt(ref);
+      return s && named(s, ref.from === 'source' ? containers[ref.source] : undefined).k;
+    },
     take(source, at, n, to) {
       const s = listOf(source)[at];
       if (!s) return 0;

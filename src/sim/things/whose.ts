@@ -17,6 +17,8 @@ export interface Whose {
   /** What is sold or done there. */
   trade: Deals | null;
   firm: FirmType | null;
+  /** The front room of the shop or practice that it is of, which is its name on this floor. */
+  unit?: number;
   /** How many people live there, for things that show them. */
   heads: number;
   /** Square metres of the home, or of the room. */
@@ -33,7 +35,7 @@ export function whoseOn(plan: FloorPlan, frame: Frame, seed: number): ReadonlyMa
   if (had) return had;
   const out = new Map<number, Whose>();
   const areaOf = (id: number): number => (plan.rooms[id] as Room).area;
-  for (const shop of shopsOn(plan, frame, seed)) for (const [id, role] of shop.rooms) out.set(id, { role, home: null, people: shop.people, trade: shop.trade, firm: null, heads: 0, area: areaOf(id) });
+  for (const shop of shopsOn(plan, frame, seed)) for (const [id, role] of shop.rooms) out.set(id, { role, home: null, people: shop.people, trade: shop.trade, firm: null, unit: shop.front, heads: 0, area: areaOf(id) });
   const wing = wingOn(plan, frame, seed);
   if (wing) for (const [id, role] of wing.rooms) if (!out.has(id)) out.set(id, { role, home: null, people: peopleIn(wing, id), trade: wing.trade, firm: wing.firms.find((f) => f.rooms.has(id))?.type ?? null, heads: 0, area: areaOf(id) });
   if (hasHomes(plan, frame)) for (const living of livingOn(plan, frame, seed)) {

@@ -17,6 +17,7 @@ import { addContents, type Contents, noContents, sayContents } from './contents.
 import { addWalked, noFloors, sayWalked, storeFlaws, type Walked } from './floors.ts';
 import { addFurnished, type Furnishing, noFurniture, sayFurnished } from './furniture.ts';
 import type { Landmark } from './landmarks.ts';
+import { lockFlaws } from './locks.ts';
 import { placeOf } from './places.ts';
 import { shopsOf } from './shops.ts';
 
@@ -79,6 +80,8 @@ export interface Swept {
   /** Rooms of one kind that are too much alike, on one floor or on floors beside each other. */
   alike: string[];
   schools: string[];
+  /** What nobody gets to who has only their hands, where doors are locked. */
+  locks: string[];
   /** Shops of malls, those of them that no concourse goes past, and floors of malls with those whose concourses do not lead to every stair. */
   malls: { shops: number; away: string[]; floors: number; apart: string[] };
 }
@@ -125,7 +128,7 @@ export function sweep(name: Landmark, group: Group, part = 0, parts = 1): Swept 
   // All houses are in one group, and in its first part: what is asked of them is asked of all of them together.
   const isHouse = (i: number): boolean => buildings[i]?.kind === 'house';
   const groupOf = (i: number): Group => (furnish.has(i) || block.has(i) || (isHouse(i) && SAMPLES[name].homes) ? (isHome(buildings[i] as Building) ? 'homes' : 'others') : 'rest');
-  const out: Swept = { walked: noFloors(), furnished: noFurniture(), contents: noContents(), blocks: noBlocks(), houses: { count: 0, awkward: [] }, stores: [], open: { count: 0, shut: [], lived: [] }, halves: [], empty: [], decks: [], alike: [], schools: [], malls: { shops: 0, away: [], floors: 0, apart: [] } };
+  const out: Swept = { walked: noFloors(), furnished: noFurniture(), contents: noContents(), blocks: noBlocks(), houses: { count: 0, awkward: [] }, stores: [], open: { count: 0, shut: [], lived: [] }, halves: [], empty: [], decks: [], alike: [], schools: [], locks: [], malls: { shops: 0, away: [], floors: 0, apart: [] } };
   const { kinds } = SAMPLES[name];
   const own = buildings.flatMap((b, i) => (groupOf(i) === group && (!kinds || kinds.includes(b.kind)) ? [i] : []));
   const [houses, larger] = [true, false].map((is) => own.filter((i) => isHouse(i) === is)) as [number[], number[]];
@@ -161,6 +164,7 @@ export function sweep(name: Landmark, group: Group, part = 0, parts = 1): Swept 
       }
       if (plan.rule === 'mall' && s.area >= 150) addMall(out.malls, plan, `${i}/${s.floor}`);
       const at = `${i}/${s.floor}`;
+      out.locks.push(...lockFlaws(plan, frame).map((o) => `${at}: ${o}`));
       if (plan.rule === 'school' && s.floor > 0 && !oneWay(plan)) out.schools.push(at);
       if (OPENED.has(plan.rule)) out.halves.push(...halves.map((id) => `${at}: ${plan.rooms[id]?.use} ${id}`));
       if (s.floor === RAMP_FLOOR && plan.rooms.some((r) => r.use === 'deck') !== plan.rooms.some((r) => r.use === 'ramp')) out.decks.push(`${at}: a deck and no ramp, or a ramp and no deck`);

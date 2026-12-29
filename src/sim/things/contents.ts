@@ -14,6 +14,7 @@ import type { Frame } from '../building/frame.ts';
 import type { FloorPlan } from '../building/plan.ts';
 import { floorName } from '../building/stored.ts';
 import type { PlaceFile } from '../place/shape.ts';
+import { buildingKey, homeKey, unitKey } from './keys.ts';
 import { added, coloursOf, cut, type Stack, stylesOf } from './stack.ts';
 import { type Whose, whoseOn } from './whose.ts';
 
@@ -38,10 +39,15 @@ export interface Container {
   fill: Fill<PoolId | 'stock'> | null;
   whose: Whose | null;
   region: Region;
+  /** What the keys in it are for, as `keys.ts` writes it. Empty where nobody knows. */
+  keys?: string;
 }
 
 /** Where a thing stands, in centimetres. */
 export const spotOf = ({ x, z }: { x: number; z: number }): string => `${Math.round(x * 100)},${Math.round(z * 100)}`;
+
+/** What was found or taken from people, and post: whose keys those are nobody can say. */
+const FOUND: ReadonlySet<string> = new Set(['shelf-lost', 'shelf-evidence', 'letter-boxes', 'lockers-coin']);
 
 /** Whether somebody can search a piece. A bed holds nothing, for now. */
 export function searchable(piece: Placed['piece']): boolean {
@@ -53,7 +59,9 @@ export function containerOf(p: Placed, plan: FloorPlan, frame: Frame, seed: numb
   if (!searchable(p.piece)) return null;
   const piece = pieceOf(p.piece);
   const whose = whoseOn(plan, frame, seed).get(p.room) ?? null;
-  return { place: floorName(frame.id, plan.floor), key: `${p.piece}@${spotOf(p)}`, piece: p.piece, goods: piece.goods, litres: litresOf(p.piece, piece), fill: fillOf(p.piece, piece.goods, whose?.role ?? null, whose?.trade != null && TRADE_FACTS[whose.trade as Trade]?.does === 'sells'), whose, region: frame.region };
+  const [house, floor] = [frame.rule === 'house', plan.floor];
+  const keys = whose?.home != null ? homeKey(frame.id, house ? 0 : floor, house ? 0 : whose.home) : whose?.unit !== undefined ? unitKey(frame.id, floor, whose.unit) : FOUND.has(p.piece) ? '' : buildingKey(frame.id);
+  return { place: floorName(frame.id, plan.floor), key: `${p.piece}@${spotOf(p)}`, piece: p.piece, goods: piece.goods, litres: litresOf(p.piece, piece), fill: fillOf(p.piece, piece.goods, whose?.role ?? null, whose?.trade != null && TRADE_FACTS[whose.trade as Trade]?.does === 'sells'), whose, region: frame.region, keys };
 }
 
 export const containersIn = (plan: FloorPlan, frame: Frame, seed: number, placed: readonly Placed[]): Container[] => placed.flatMap((p) => containerOf(p, plan, frame, seed) ?? []);

@@ -240,6 +240,8 @@ export interface Ways {
   doorsNear(x: number, z: number, within: number): Door[];
   /** The block that stands open over a spot of the ground, or null. */
   under(x: number, z: number): number | null;
+  /** Doors to the street that somebody found locked, by the building's id and their place among its doors: a way goes by another where there is one. */
+  readonly tried?: ReadonlySet<string>;
   /** The stairs that lead up out of stations onto platforms, those within so many metres of a spot. None where nobody says. */
   wellsNear?(x: number, z: number, within: number): WellAt[];
   /** The platform out of doors that a spot of the upper level is on, or whose train it is in. Null for a bridge, and for stairs in the open. */

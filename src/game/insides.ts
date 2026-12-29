@@ -15,6 +15,7 @@ import { type Pools, poolsOf } from '../sim/building/pools.ts';
 import { type RoomMap, roomMapSteps } from '../sim/building/roomLight.ts';
 import { RAMP_FLOOR } from '../sim/building/ramp.ts';
 import { type Sunspots, sunspotSteps } from '../sim/building/sunspots.ts';
+import { lockUp } from '../sim/building/locks.ts';
 import { doorsOf, type HungDoor, QUIET, type Stories } from '../sim/building/shutting.ts';
 import { hungOn } from '../sim/building/trainDoors.ts';
 import { windowsOf } from '../sim/building/windows.ts';
@@ -75,6 +76,7 @@ export interface LiveFloor {
 export const floorsAround = (frame: Frame, floor: number): number[] => [floor, floor + 1, floor - 1].filter((f) => frame.storeys.some((s) => s.floor === f));
 
 export interface Insides extends Ways {
+  readonly tried: Set<string>;
   /** One frame: makes what is needed soon, a little at a time, and lets go of what is far. */
   update(at: Spot): void;
   /** Makes everything that is needed here at once: for stills, and when a save is opened. */
@@ -97,6 +99,8 @@ export interface Insides extends Ways {
 export interface Meanwhile {
   stories(plan: FloorPlan, frame: Frame): Stories;
   power(): boolean;
+  /** The minute of the first day by which its doors were locked or not. Null where none is: nothing happens there, or somebody was in it before there were locks. */
+  locks?(frame: Frame): number | null;
   /** What lies on a floor because of it. */
   left(plan: FloorPlan, frame: Frame, map: WalkMap, stories: Stories): readonly Placed[];
 }
@@ -199,6 +203,8 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     yield { done: 0, total: 1 };
     const stories = meanwhile.stories(plan, h.house.frame);
     const hung = [...doorsOf(plan, h.house.frame, seed, mesh.hung, stories, meanwhile.power()), ...h.house.trainsOn(floor).flatMap((t) => hungOn(t, stories.building))];
+    const locks = meanwhile.locks?.(h.house.frame) ?? null;
+    if (locks !== null) lockUp(hung, plan, h.house.frame, seed, stories, locks);
     const map = h.house.mapOf({ building, floor, stair: null });
     const left = map ? meanwhile.left(plan, h.house.frame, map, stories) : [];
     // While this waited somebody went away, and the plan was let go of. It begins again.
@@ -337,6 +343,7 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
   return {
     outside,
     doors,
+    tried: new Set<string>(),
     house: (building) => held.get(building)?.house,
     houseSteps,
     doorsNear: (x, z, within) => near(x, z, within).map((d) => d.door),

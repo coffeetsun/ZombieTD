@@ -40,9 +40,16 @@ export interface Debug {
   /** The building they are in, which floors of it are there, and its doors, lifts and rooms: null outside. */
   inside(): { building: number; floors: number[]; drawn: number } | null;
   /** The doors of the floor they are on that can be shut, and how each stands; outside, those of the ground floors that are there. */
-  doors(): { name: string; kind: string; x: number; z: number; open: boolean; broken: boolean }[];
+  doors(): { name: string; kind: string; x: number; z: number; open: boolean; broken: boolean; lock: string | null; locked: boolean }[];
   /** Shuts or opens the door they stand beside, as its button does. */
   turnDoor(): void;
+  /** What is locked before them, with what kind of lock, and what can be done about it; and doing it. */
+  lock(): { lock: string | null; offers: { how: string; with: string | null; seconds: number; chance?: number }[] };
+  atLock(how: string): void;
+  /** Locks the door beside them, by its bolt or its key. */
+  lockDoor(): void;
+  /** Unlocks every door that is there, or with a name only that one: for walking through a place. `locked` locks it instead. */
+  unlock(name?: string, locked?: boolean): void;
   /** Beats in the panes of glass among those doors that are so near, in metres. */
   breakPanes(within?: number): void;
   /** The outbreak: the minutes from the first midnight at which it begins and that it is now, how many have turned in the whole place, who of them is near by what they are about, and who is drawn. Null where there is none. */

@@ -18,7 +18,7 @@ export interface Living {
 const Practised = z.number().min(0).max(1);
 export const LivingSchema: z.ZodType<Living> = z.object({
   body: BodySchema,
-  skills: z.object({ hands: Practised, blunt: Practised, blade: Practised, long: Practised, treat: Practised }),
+  skills: z.object({ hands: Practised, blunt: Practised, blade: Practised, long: Practised, gun: Practised, treat: Practised, pick: Practised }),
   torch: z.boolean(),
   switched: z.record(z.string(), z.record(z.string(), z.union([z.literal(0), z.literal(1)]))),
   drawn: z.record(z.string(), z.record(z.string(), z.number().min(0))),

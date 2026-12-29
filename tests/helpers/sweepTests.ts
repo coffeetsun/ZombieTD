@@ -52,6 +52,10 @@ export function sweepTests(name: Landmark, group: 'homes' | 'others' | 'rest', p
       expect(new Set(apart.map((a) => a.split('/')[0])).size, apart.join()).toBeLessThanOrEqual(3);
     }, 240_000);
 
+    test('with every door locked that may be, the street, every stair and every home are still open to bare hands and time', () => {
+      expect(all().locks).toEqual([]);
+    }, 240_000);
+
     if (group !== 'rest' && SAMPLES[name][group]) test('its rooms are furnished, and one can walk in them', () => {
       const { wrong, lack, rooms, floors } = all().furnished;
       expect(floors).toBeGreaterThan(name === 'kansas-crossroads' || (group === 'homes' && FEW_HOMES.has(name)) ? 0 : 5);

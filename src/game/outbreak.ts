@@ -41,12 +41,16 @@ export function* outbreakSteps(place: PlaceFile, seed: number, clock: Clock, beg
 }
 
 /** What doors and rooms are told, before anybody is near them. */
-export const meanwhileOf = (spread: () => Spread | null, { homes, power = () => true }: { homes?: () => KnownHomes; power?: () => boolean } = {}): Meanwhile => ({
+export const meanwhileOf = (spread: () => Spread | null, { homes, power = () => true, minute, unlocked }: { homes?: () => KnownHomes; power?: () => boolean; /** The minute that it is, for what opens in the morning. Without it no door has a lock. */ minute?: () => number; /** Buildings that somebody was in before there were locks. */ unlocked?: () => ReadonlySet<string> } = {}): Meanwhile => ({
   stories(plan, frame) {
     const now = spread();
     return now ? storiesOf(now, plan, frame, homes?.()) : QUIET;
   },
   power,
+  locks(frame) {
+    const now = spread();
+    return !now || !minute || unlocked?.().has(frame.id) ? null : Math.min(minute(), now.began);
+  },
   left(plan, frame, map, stories) {
     const now = spread();
     return now ? leftOn(plan, frame, map, stories, now.seed) : [];
@@ -80,6 +84,8 @@ export interface Outbreak {
   noise(kind: NoiseKind, at: Spot): void;
   /** Whether somebody strikes the door of that name just now, which one sees it do. */
   struck(door: string): boolean;
+  /** The person strikes it, which shows as well. */
+  strikes(door: string): void;
   /** What happened in the last step. */
   happened(): readonly Happening[];
   /** How much of their speed the person keeps who goes that way through those who press around them. */
@@ -111,6 +117,9 @@ export interface OutbreakOf {
   trainDoors?(): readonly HungDoor[];
   /** Whether a spot on the upper level out of doors is in one of them. */
   inTrain?(at: { x: number; z: number }): boolean;
+  /** They tried a door that is locked, and one that they opened. */
+  locked?(door: HungDoor): void;
+  opened?(door: HungDoor): void;
   now?: () => number;
 }
 
@@ -132,7 +141,7 @@ const LOW = 3;
 /** A floor as the crowd knows it. */
 export const heldFloor = (f: LiveFloor): HeldFloor => ({ building: f.building, floor: f.floor, plan: f.mesh.plan, frame: f.frame, things: f.things, doors: f.doors, stories: f.stories });
 
-export function createOutbreak({ spread, homes, insides, outside, props, seed, kept, air, look, power, platform, trainDoors, inTrain, now = () => performance.now() }: OutbreakOf): Outbreak {
+export function createOutbreak({ spread, homes, insides, outside, props, seed, kept, air, look, power, platform, trainDoors, inTrain, locked, opened, now = () => performance.now() }: OutbreakOf): Outbreak {
   const doors = new DoorStates(kept?.doors);
   const floors = new WeakMap<LiveFloor, HeldFloor>();
   let [seen, held]: [readonly LiveFloor[] | null, HeldFloor[]] = [null, []];
@@ -156,7 +165,7 @@ export function createOutbreak({ spread, homes, insides, outside, props, seed, k
     loud = Math.max(loud, carries(kind, air(), at.inside != null));
     if (begun) crowd?.noise(kind, at, true);
   };
-  const doorways = createDoorways({ floors: insides.floors, states: doors, noise, others: () => (begun && crowd ? crowd.bodies : []), ...(power ? { power } : {}), ...(platform ? { platform } : {}) });
+  const doorways = createDoorways({ floors: insides.floors, states: doors, noise, others: () => (begun && crowd ? crowd.bodies : []), ...(power ? { power } : {}), ...(platform ? { platform } : {}), ...(locked ? { locked } : {}), ...(opened ? { opened } : {}) });
   /** What each of them is marked with, and since when. */
   const marks = new WeakMap<Body, { mark: Placed['mark']; since: number }>();
   const markOf = (b: Body, time: number): { mark: Placed['mark']; marked: number } => {
@@ -169,6 +178,8 @@ export function createOutbreak({ spread, homes, insides, outside, props, seed, k
   };
   /** When each door was struck last. */
   const blows = new Map<string, number>();
+  /** The same for what the person did, by the clock on the wall. */
+  const struckByHand = new Map<string, number>();
   const isBegun = (clock: Clock): boolean => spread !== null && minutesOf(clock) >= spread.began;
   const countOn = (clock: Clock): void => {
     if (!spread) return;
@@ -310,7 +321,8 @@ export function createOutbreak({ spread, homes, insides, outside, props, seed, k
       return out;
     },
     loud: () => loud,
-    struck: (door) => crowd !== null && crowd.time - (blows.get(door) ?? -Infinity) < GIVES,
+    struck: (door) => (crowd !== null && crowd.time - (blows.get(door) ?? -Infinity) < GIVES) || now() - (struckByHand.get(door) ?? -Infinity) < GIVES * 1000,
+    strikes: (door) => void struckByHand.set(door, now()),
     happened: () => (begun && crowd ? crowd.happened : []),
     slows: (dx, dz) => (begun && crowd ? crowd.slows(dx, dz) : 1),
     isHunted: () => begun && (crowd?.isHunted() ?? false),

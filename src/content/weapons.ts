@@ -12,7 +12,7 @@ import type { ThingId } from './things.ts';
 export const RANKS = ['hands', 'grabbed', 'proper'] as const;
 export type Rank = (typeof RANKS)[number];
 /** What is learned by doing it: each kind of weapon by itself. */
-export const SKILLS = ['hands', 'blunt', 'blade', 'long'] as const;
+export const SKILLS = ['hands', 'blunt', 'blade', 'long', 'gun'] as const;
 export type WeaponSkill = (typeof SKILLS)[number];
 /** How it is drawn in a hand. */
 export const SHAPES = ['none', 'stick', 'club', 'bar', 'knife', 'machete', 'hammer', 'axe', 'pan', 'bottle', 'pole', 'spear', 'fork', 'shovel', 'tool'] as const;

@@ -25,6 +25,7 @@ import { FEVER } from '../content/wounds.ts';
 import { feltFever } from '../sim/body/wounds.ts';
 import { heldSign, veil, woundSign } from '../ui/woundFigure.ts';
 import { searchRing } from '../ui/searchRing.ts';
+import type { Offer } from './locksmith.ts';
 import { putFoes, putInHand, showFight } from './fightStill.ts';
 import { inSay, knowsOf, menuOf, pillsFor, woundLines } from './sayings.ts';
 import type { Save } from '../sim/save/shape.ts';
@@ -186,7 +187,22 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
     doors() {
       const at = world?.walk.at().inside;
       const floors = world?.insides.floors().filter((f) => (at ? f.building === at.building && f.floor === at.floor : f.floor === 0)) ?? [];
-      return [...floors.flatMap((f) => f.doors), ...(world?.trains.near(world.walk.at()) ?? [])].map((d) => ({ name: d.name, kind: d.kind, x: d.x, z: d.z, open: world?.outbreak().doors.isOpen(d) ?? false, broken: world?.outbreak().doors.isBroken(d) ?? false }));
+      return [...floors.flatMap((f) => f.doors), ...(world?.trains.near(world.walk.at()) ?? [])].map((d) => ({ name: d.name, kind: d.kind, x: d.x, z: d.z, open: world?.outbreak().doors.isOpen(d) ?? false, broken: world?.outbreak().doors.isBroken(d) ?? false, lock: d.lock ?? null, locked: world?.outbreak().doors.isLocked(d) ?? false }));
+    },
+    lock() {
+      const own = world?.smith.before() ?? null;
+      return { lock: own && (world?.lockedBy(own) ?? null), offers: world?.smith.offers().map((o) => ({ ...o })) ?? [] };
+    },
+    atLock: (how) => world?.smith.does(how as Offer['how']),
+    lockDoor: () => world?.lockDoor(),
+    unlock(name, locked = false) {
+      const states = world?.outbreak().doors;
+      for (const d of world?.insides.floors().flatMap((f) => f.doors) ?? []) {
+        if (name !== undefined && d.name !== name) continue;
+        if (locked) (states?.set(d, false), states?.lock({ ...d, lock: d.lock ?? 'room' }));
+        else states?.unlock(d);
+      }
+      world?.insides.tried.clear();
     },
     turnDoor: () => world?.turnDoor(),
     breakPanes(within = 6) {

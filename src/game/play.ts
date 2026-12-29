@@ -25,7 +25,8 @@ import { type DoorsRule, outsideOf } from '../sim/building/doors.ts';
 import { type Core, isWell, serves } from '../sim/building/cores.ts';
 import { footOf, headOf, heightIn, liftOn, offOf, outOfLift } from '../sim/building/house.ts';
 import { freeIn } from '../sim/building/floorWalk.ts';
-import { toDoor, WITHIN } from '../sim/building/passing.ts';
+import { runsInto, toDoor, WITHIN } from '../sim/building/passing.ts';
+import type { HungDoor } from '../sim/building/shutting.ts';
 import { inLift, type Meant, pickAlong } from '../sim/building/pickInside.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import type { Body, Someone } from '../sim/zombie/crowd.ts';
@@ -85,7 +86,7 @@ import { useMenu } from '../ui/useMenu.ts';
 import { FEVER, type Place } from '../content/wounds.ts';
 import { feltFever } from '../sim/body/wounds.ts';
 import { heldSign, veil, woundSign } from '../ui/woundFigure.ts';
-import { inSay, knowsOf, menuOf, newsText, pillsFor, woundLines } from './sayings.ts';
+import { inSay, keyWords, knowsOf, lockMenu, menuOf, newsText, pillsFor, woundLines } from './sayings.ts';
 import { isFailing, tapAt } from '../sim/world/utilities.ts';
 import type { Beside } from './doorways.ts';
 import { createOutbreak, meanwhileOf, minutesOf, type Outbreak, outbreakSteps, wayTo } from './outbreak.ts';
@@ -95,6 +96,8 @@ import { createPlayClock } from './playClock.ts';
 import type { SaveStore } from './saves.ts';
 import { createSqueezer } from './squeeze.ts';
 import { createKeeper } from './keeper.ts';
+import { createLocksmith, type Locked, type Locksmith } from './locksmith.ts';
+import type { LockKind } from '../content/locks.ts';
 import { createLiving, type Living, type News, placeOn } from './living.ts';
 import { createMishaps, type Mishaps } from './mishaps.ts';
 import { createThings, DECK, type Things } from './things.ts';
@@ -155,6 +158,12 @@ export interface World {
   usable(): { does: 'sleep' | 'sit' | 'water' | 'cook' } | null;
   /** Uses it. */
   useIt(): void;
+  /** What is locked before them and what can be done about it, and locking the door beside them. */
+  smith: Locksmith;
+  /** With what kind of lock something is locked just now. */
+  lockedBy(l: Locked): LockKind | null;
+  canLock(): 'bolt' | 'key' | null;
+  lockDoor(): void;
   /** The door that they can shut or open from where they stand, and doing so. */
   door(): Beside | null;
   turnDoor(): void;
@@ -204,7 +213,7 @@ export interface World {
 export async function openWorld(
   stage: Stage,
   view: View,
-  { place, look, start, quality, seed, clock, visited, doorsRule, carry, kept, outbreak: own = {}, plain = false, living: days = freshLiving(), onNews = () => undefined, onSafe = () => undefined, onDied = () => undefined, onShort = () => undefined, onPicked = () => undefined, onOpened = () => undefined, onLooks = () => undefined }: { place: PlaceFile; carry?: Carry; kept?: Kept; doorsRule?: DoorsRule; outbreak?: { began?: number; kept?: Remembered } | null; look: Look; start: Spot; visited?: Visited; quality: Quality; seed: number; clock: Clock; /** A still that shows nothing which only somebody who plays needs. */ plain?: boolean; living?: KeptLiving; onNews?: (news: News) => void; onSafe?: () => void; onDied?: (of: Death) => void; onShort?: () => void; onPicked?: (pile: Pile, taken: number) => void; onOpened?: (found: ReturnType<Things['open']>) => void; onLooks?: (look: Look) => void },
+  { place, look, start, quality, seed, clock, visited, doorsRule, carry, kept, outbreak: own = {}, unlocked = [], plain = false, living: days = freshLiving(), onNews = () => undefined, onSafe = () => undefined, onDied = () => undefined, onShort = () => undefined, onPicked = () => undefined, onOpened = () => undefined, onLooks = () => undefined }: { place: PlaceFile; carry?: Carry; kept?: Kept; doorsRule?: DoorsRule; outbreak?: { began?: number; kept?: Remembered } | null; look: Look; start: Spot; visited?: Visited; quality: Quality; seed: number; clock: Clock; /** Buildings in which nothing is locked. */ unlocked?: readonly string[]; /** A still that shows nothing which only somebody who plays needs. */ plain?: boolean; living?: KeptLiving; onNews?: (news: News) => void; onSafe?: () => void; onDied?: (of: Death) => void; onShort?: () => void; onPicked?: (pile: Pile, taken: number) => void; onOpened?: (found: ReturnType<Things['open']>) => void; onLooks?: (look: Look) => void },
   onProgress: (share: number) => void,
 ): Promise<World> {
   const { props, map, doors, cars: bays } = await spread(propSteps(place, seed, doorsRule), (done, total) => onProgress((0.42 * done) / Math.max(1, total)));
@@ -213,7 +222,8 @@ export async function openWorld(
   const time = createWorldTime(clock, seed);
   /** Asked before anybody lives there: doors that slide are hung with the floors. */
   const powered = (): boolean => hasPower(utilitiesOf(seed), minutesOf(time.clock()));
-  const insides = createInsides(place, map, doors, seed, visited, undefined, meanwhileOf(() => counts, { homes: () => homes, power: powered }));
+  const noLocks: ReadonlySet<string> = new Set(unlocked);
+  const insides = createInsides(place, map, doors, seed, visited, undefined, meanwhileOf(() => counts, { homes: () => homes, power: powered, minute: () => minutesOf(time.clock()), unlocked: () => noLocks }));
   if (start.inside) insides.settle(start);
   let crouched = false;
   /** Where they want to go just now: whoever stands there holds them up. */
@@ -223,8 +233,20 @@ export async function openWorld(
     const [slows, carried, able] = [outbreak.slows(toward.x, toward.z), things.burden(), living.effect()];
     return { share: (mishaps.isDown() ? 0 : 1) * carried.share * slows * able.pace * outbreak.doorways.slows() * (crouched ? CROUCHES : 1), runs: carried.runs && able.runs && !crouched && slows > 0.5 };
     // Escalators run as long as there is power, and are stairs after that.
-  }, (at) => (at.inside?.stair && powered() ? (insides.house(at.inside.building)?.carries(at) ?? null) : null));
-  const startOutbreak = (kept?: Remembered): Outbreak => createOutbreak({ spread: counts, homes, insides, outside: map, props, seed, kept, air: () => ({ night: city.night(), rain: time.shown().sky.rain }), look: () => things.moves.look, power: powered, platform: (at) => trains.near(at), trainDoors: () => trains.all(), inTrain: (at) => trains.holds(at) });
+  }, (at) => (at.inside?.stair && powered() ? (insides.house(at.inside.building)?.carries(at) ?? null) : null), (from, to) => {
+    const door = outbreak.doorways.stops(from, to);
+    if (door) barred(door);
+    return door ? 'shut' : isUnhung(from, to) ? 'wait' : null;
+  });
+  /** They stand before a door that does not open. Another time they take another one, where there is one. */
+  const barred = (door: HungDoor): void => {
+    if (door.outer !== null) insides.tried.add(door.name);
+    smith.face({ door });
+  };
+  /** Whether a step goes in by a door whose leaf is not hung yet: the floor behind it is planned, and not made. */
+  const isUnhung = (from: Spot, to: Spot): boolean =>
+    !from.inside && counts !== null && insides.doorsNear(to.x, to.z, 1).some((d) => d.kind !== 'open' && d.kind !== 'ramp' && runsInto(d, from, to) && insides.house(d.building)?.known(0) !== undefined && !insides.floors().some((f) => f.building === d.building && f.floor === 0));
+  const startOutbreak = (kept?: Remembered): Outbreak => createOutbreak({ spread: counts, homes, insides, outside: map, props, seed, kept, air: () => ({ night: city.night(), rain: time.shown().sky.rain }), look: () => things.moves.look, power: powered, platform: (at) => trains.near(at), trainDoors: () => trains.all(), inTrain: (at) => trains.holds(at), locked: (d) => barred(d), opened: (d) => void insides.tried.delete(d.name) });
   const city = await buildCity(stage.scene, place, quality, (done, total) => onProgress(0.5 + (0.5 * done) / total), { seed, props, doors, cars: bays });
   /** What is drawn in their hand. */
   const inHand = (): WeaponShape | null => {
@@ -270,9 +292,11 @@ export async function openWorld(
     place, seed, outside: map, props, insides, walk: () => walk, floorOf,
     start: { carry: carry ?? startingCarry(look), look, kept },
     hindered: () => living.hindered(),
+    isLocked: (found) => smith.lockOn(found) !== null,
     ages: () => living.ages(),
     on: {
       used: (found) => living.use(found),
+      locked: (found) => smith.face({ box: found }),
       short: onShort,
       picked: onPicked,
       opened: onOpened,
@@ -324,6 +348,28 @@ export async function openWorld(
       died: onDied,
       // Panes that nobody touched stand shut from now on, also on the floors that are there already.
       power: (on) => outbreak.doors.slides(insides.floors().flatMap((f) => f.doors), on),
+    },
+  });
+  const smith: Locksmith = createLocksmith({
+    seed, doors: () => outbreak.doors, at: () => walk.at(), moves: () => things.moves, living: () => living,
+    hasLocks: (where) => counts !== null && !noLocks.has(where.slice(0, where.lastIndexOf(':'))),
+    isOpened: (found) => found.containers.every((c) => things.stuff.isOpen(c)),
+    noise: (kind, at) => outbreak.noise(kind, at),
+    shakes: (door) => outbreak.strikes(door.name),
+    guard: (where) => guards(where),
+    isFree: (door) => outbreak.doorways.isFree(door, walk.at()),
+    on: {
+      tell: (one) => onNews(one),
+      hurt(wound, by) {
+        living.wound(wound);
+        onNews({ say: 'hurt', kind: wound.kind, place: wound.place, turned: false, by });
+      },
+      opened(found) {
+        // It is known as open from now on, and they look into it.
+        for (const c of found.containers) things.stuff.open(c);
+        things.go(found, false);
+      },
+      through: (door) => void insides.tried.delete(door.name),
     },
   });
   /** Whether the next two steps of their way go through a door that is shut. */
@@ -547,6 +593,8 @@ export async function openWorld(
     fighting.step(Math.min(dt, LONGEST), steering);
     feelsGrip();
     living.pass(Math.min(dt, 0.5));
+    // What gave under others is a way in as well.
+    if (insides.tried.size > 0 && outbreak.happened().some((h) => h.what === 'gave')) insides.tried.clear();
   };
   const frame = (real: number, wanted: { dx: number; dz: number }, settle = false, sure = settle): void => {
     // Whoever fell down for want of sleep is steered by nobody.
@@ -592,6 +640,7 @@ export async function openWorld(
     mishaps.step(dt);
     // Before anything is used at the end of a way: whoever still walked in this frame has let go of what they were at.
     living.step(dt, steers);
+    smith.step();
     if (steers) toSwitch = false;
     if (toSwitch && !walk.busy()) {
       toSwitch = false;
@@ -728,6 +777,16 @@ export async function openWorld(
     turnDoor() {
       const beside = riding ? null : outbreak.doorways.beside(walk.at());
       if (beside) outbreak.doorways.toggle(beside.door, walk.at());
+    },
+    smith,
+    lockedBy: (l) => ('door' in l ? (outbreak.doors.isLocked(l.door) ? (l.door.lock ?? null) : null) : smith.lockOn(l.box)),
+    canLock() {
+      const own = riding ? null : outbreak.doorways.beside(walk.at());
+      return own && smith.locks(own.door);
+    },
+    lockDoor() {
+      const own = riding ? null : outbreak.doorways.beside(walk.at());
+      if (own) smith.lock(own.door);
     },
     things,
     trains,
@@ -974,7 +1033,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     stage.stop();
     ui.replaceChildren(h('div', 'building', line));
     try {
-      world = await openWorld(stage, view, { place, look, start: startOf(save, place), doorsRule: save.doorsRule, visited: { floors: save.floors, stairs: save.stairs }, quality: deps.quality, seed: save.seed, clock: save.clock, living: save.living, onNews: (news) => tellNews(news), onSafe: () => keepMorning(), onDied: (of) => void dies(of), carry: save.carry, kept: { opened: save.opened, lying: save.lying }, outbreak: { kept: unpackOutbreak(save.outbreak, save.doors) }, onShort: () => notify(S.cannotReach),
+      world = await openWorld(stage, view, { place, look, start: startOf(save, place), doorsRule: save.doorsRule, visited: { floors: save.floors, stairs: save.stairs }, quality: deps.quality, seed: save.seed, clock: save.clock, living: save.living, onNews: (news) => tellNews(news), onSafe: () => keepMorning(), onDied: (of) => void dies(of), carry: save.carry, kept: { opened: save.opened, lying: save.lying }, outbreak: { kept: unpackOutbreak(save.outbreak, save.doors) }, unlocked: save.unlocked, onShort: () => notify(S.cannotReach),
         onPicked: (pile, taken) => notify(taken === 0 ? S.noRoom : taken < pile.n ? fill(S.someLeft, { n: taken }) : fill(S.picked, { what: inWords({ ...pile, n: taken }) })),
         onOpened: (found) => (found ? showThings() : shutThings()),
         onLooks: (next) => void (look = next) }, tell);
@@ -1066,7 +1125,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     shutPanel();
     const { moves } = world.things;
     const found = world.things.open();
-    panel = thingsPanel(moves, { close: shutThings, say: notify, knows: knowsOf(world.living, moves, found, shutThings, () => panel?.refresh()) });
+    panel = thingsPanel(moves, { close: shutThings, say: notify, knows: knowsOf(world.living, moves, found, shutThings, () => panel?.refresh(), (k) => (place && world ? keyWords(k, place, world.walk.at()) : '')) });
     ui.append(panel.element);
   }
   function shutPanel(): void {
@@ -1178,7 +1237,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   };
   const openBag = world && button(S.bag, toggleBag);
   const crouch = (): void => world?.crouch(!world.crouched());
-  /** On a PC: E searches what is nearest, B or I opens the bag, Escape closes it; F shuts or opens the door beside them, C crouches and gets up again, Q goes at the nearest of the turned or lets go of it. */
+  /** On a PC: E searches what is nearest, B or I opens the bag, Escape closes it; F shuts or opens the door beside them, G locks it, C crouches and gets up again, Q goes at the nearest of the turned or lets go of it. */
   const onKey = (e: KeyboardEvent): void => {
     if (over || !world || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     const { living } = world;
@@ -1194,6 +1253,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     else if (e.code === 'KeyB' || e.code === 'KeyI') toggleBag();
     else if (e.code === 'KeyE') panel ? shutThings() : world.reach();
     else if (e.code === 'KeyF') world.turnDoor();
+    else if (e.code === 'KeyG') world.lockDoor();
     else if (e.code === 'KeyQ') world.fightNearest();
     else if (e.code === 'KeyC') crouch();
   };
@@ -1227,14 +1287,17 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   let lastSeen = save.playedSeconds;
   const lift = world && liftPanel((floor) => world?.ride(floor));
   if (lift) ui.append(lift.element);
-  const thumb = world && actions({ door: () => world?.turnDoor(), crouch, use: () => world?.useIt(), lamp: () => world?.living.turnLamp(), torch: () => world?.living.turnTorch() });
+  const thumb = world && actions({ door: () => world?.turnDoor(), lock: () => world?.lockDoor(), crouch, use: () => world?.useIt(), lamp: () => world?.living.turnLamp(), torch: () => world?.living.turnTorch() });
   if (thumb) ui.append(thumb.element);
   const days = world?.living ?? null;
   const hours = days && clockPanel({ pause: () => days.pause(!days.isPaused()), rate: (r) => days.hurry(r), body: toggleBody });
   const told_ = days && signs(toggleBody);
   const marks = days && woundSign(toggleBody);
   const grip = days && heldSign();
-  const menu = days && useMenu(() => days.stop());
+  const menu = days && useMenu(() => {
+    world?.smith.leave();
+    days.stop();
+  });
   const dark = days && night(() => days.stop());
   if (hours && told_ && marks && grip && menu && dark) {
     ui.prepend(edge.element);
@@ -1275,7 +1338,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
       const { dark: gloom } = days?.here() ?? { dark: 0 };
       const wall = days?.power() && !panel && !cabin ? days.lampSwitch() : null;
       const lamp = wall?.near ? wall : null;
-      thumb?.show({ door: door && { open: door.open, free: door.free }, crouched: world?.crouched() ?? false, loud: outbreak?.loud() ?? 0, use: usable ? S[`use_${usable.does}`] : null, lamp: lamp ? lamp.on : null, torch: torch && (torch.on || gloom > 0.3) ? torch.on : null, breath: days ? breathShown(days.body) : null });
+      thumb?.show({ door: door && { open: door.open, free: door.free, locked: door.locked }, lock: door !== null && !panel && !cabin && world?.canLock() != null, crouched: world?.crouched() ?? false, loud: outbreak?.loud() ?? 0, use: usable ? S[`use_${usable.does}`] : null, lamp: lamp ? lamp.on : null, torch: torch && (torch.on || gloom > 0.3) ? torch.on : null, breath: days ? breathShown(days.body) : null });
       const isStuck = world?.stuckLift() ?? false;
       if (isStuck && !stuck) notify(S.liftDead);
       stuck = isStuck;
@@ -1288,7 +1351,8 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
         grip?.show(ended ? null : world.held());
         edge.show(asleep || ended ? 0 : feltFever(days.body, days.minute()) * FEVER.dims);
         dark?.show(asleep ? now : null, !days.sleeping()?.fell);
-        menu?.show(asleep || panel ? null : menuOf(days));
+        const stands = world.walk.speed() < 0.05 && !world.walk.busy();
+        menu?.show(asleep || panel ? null : ((stands ? lockMenu(world.smith, days, (l) => world?.lockedBy(l) ?? null) : null) ?? menuOf(days)));
         const minute = days.minute();
         bodily?.show({ body: days.body, minute, effect: days.effect(), power: !days.power() ? 'off' : isFailing(days.utilities, minute) ? 'failing' : 'on', tap: tapAt(days.utilities, minute), kept: keptAt, wounds: bodily ? woundLines(days) : [], pills: bodily ? pillsFor(days, world.things.moves) : [] });
         const doing = days.doing() !== null;

@@ -17,7 +17,13 @@ import { weaponOf, isWeapon } from '../sim/fight/blow.ts';
 import { HOLDS, listIn } from '../sim/things/carry.ts';
 import { pillOf } from '../sim/things/treat.ts';
 import type { Menu } from '../ui/useMenu.ts';
+import { numberOf } from '../sim/building/home.ts';
+import type { Spot } from '../sim/city/levels.ts';
+import type { PlaceFile } from '../sim/place/shape.ts';
+import { isKey, readKey } from '../sim/things/keys.ts';
+import type { LockKind } from '../content/locks.ts';
 import type { Living, News } from './living.ts';
+import type { Locked, Locksmith, Offer } from './locksmith.ts';
 import type { Found } from './things.ts';
 
 /** What the days of the person say and offer, in words: here the rules meet the string table. */
@@ -25,7 +31,8 @@ import type { Found } from './things.ts';
 /** A line with a day and an hour in it. */
 export const inSay = (text: string, { day, minute }: Clock): string => fill(text, { day, hour: hourText(minute / 60) });
 
-const NEWS: Readonly<Record<Exclude<News, { why: unknown } | { say: 'hurt' | 'broke' | 'dull' }>['say'], string>> = {
+const NEWS: Readonly<Record<Exclude<News, { why: unknown } | { say: 'hurt' | 'broke' | 'dull' | 'pick-broke' | 'tool-broke' }>['say'], string>> = {
+  locked: S.say_locked, unlocked: S.say_unlocked, relocked: S.say_relocked, forced: S.say_forced, shattered: S.say_shattered, 'no-pick': S.sayNoPick, breathless: S.sayBreathless, 'no-key': S.sayNoKey,
   fell: S.fellAsleep, hunted: S.speedHunted, moving: S.speedMoving, 'power-warns': S.powerWarns, 'power-off': S.powerOff, 'power-cut': S.powerCut, 'power-back': S.powerBack, 'water-brown': S.waterBrown, 'water-off': S.waterOff,
   ill: S.youAreIll, winded: S.winded, batteries: S.newBatteries, 'torch-out': S.torchOut, 'not-tired': S.notTired, kept: S.dayKept, bleeds: S.bleeds, fever: S.haveFever, fester: S.haveFester, 'sewn-badly': S.sewnBadly,
   // The line in the middle of the screen says that they are held.
@@ -36,6 +43,7 @@ export function newsText(news: News): string {
   if (news.say === 'refused') return S[`no_${news.why}`];
   if (news.say === 'hurt') return `${news.by ? S[`by_${news.by}`] : ''}${fill(news.turned ? S.hurtTurned : S[`hurt_${news.kind}`], { place: S[`place_${news.place}`] })}`;
   if (news.say === 'broke' || news.say === 'dull') return fill(news.say === 'broke' ? S.weaponBroke : S.weaponDull, { name: nameOf({ id: news.id }) });
+  if (news.say === 'pick-broke' || news.say === 'tool-broke') return fill(news.say === 'pick-broke' ? S.pickBroke : S.toolBroke, { name: nameOf({ id: news.id }) });
   return NEWS[news.say];
 }
 
@@ -70,6 +78,51 @@ export function menuOf(living: Living): Menu | null {
     };
   }
   return null;
+}
+
+const chanceWord = (chance: number): string => (chance >= 0.6 ? S.chance_good : chance >= 0.3 ? S.chance_fair : chance >= 0.1 ? S.chance_hard : S.chance_none);
+/** What can be done about what is locked before them. Null when nothing is. */
+export function lockMenu(smith: Locksmith, living: Living, isLocked: (l: Locked) => LockKind | null): Menu | null {
+  const now = smith.before();
+  const lock = now && isLocked(now);
+  if (!now || !lock) return null;
+  const title = 'box' in now ? fill(S.lockedBox, { name: pieceName(now.box.piece) }) : lock === 'shutter' ? S.lockedShutter : S.lockedDoor;
+  const busy = living.doing();
+  if (busy) return { title, lines: [S.atWork], choices: [{ label: S.handsOff, primary: true, does: () => living.stop() }] };
+  const offers = smith.offers();
+  const label = ({ how, with: id, seconds, chance = 0, glass }: Offer): string => {
+    const [name, n] = [id ? nameOf({ id }) : '', Math.max(1, Math.round(seconds))];
+    if (how === 'key') return fill(S.byKey, { name });
+    if (how === 'pick') return id ? fill(S.byPick, { name, chance: chanceWord(chance) }) : S.byCoin;
+    if (how === 'cut') return fill(S.byCut, { name });
+    if (how === 'knock') return S.byKnock;
+    if (glass && how !== 'pry') return id ? fill(S.byGlass, { name }) : S.byFist;
+    return how === 'pry' ? fill(S.byPry, { name, n }) : how === 'blow' ? fill(S.byBlow, { name, n }) : fill(S.byBody, { n });
+  };
+  const ways = offers.filter((o) => o.how !== 'knock');
+  return {
+    title,
+    lines: [S[`lock_${lock}`], ways.length === 0 ? S.noWayIn : ways[0]?.how === 'key' ? '' : S.loudHint].filter((l) => l !== ''),
+    choices: offers.map((o, nth) => ({ key: o.how, label: label(o), primary: nth === 0 && o.how !== 'knock', does: () => smith.does(o.how) })),
+  };
+}
+
+/** Where the lock is that a key turns, in words: seen from where somebody stands. */
+export function keyWords(k: string | undefined, place: PlaceFile, at: Pick<Spot, 'x' | 'z' | 'inside'>): string {
+  const own = readKey(k);
+  const building = own ? place.buildings.findIndex((b) => b.id === own.building) : -1;
+  const b = place.buildings[building];
+  if (!own || !b) return S.keyNobody;
+  if (at.inside?.building === building) {
+    if (own.of === 'home') return b.kind === 'house' ? S.keyHere : fill(S.keyFlat, { n: numberOf(own.floor, own.nth) });
+    return own.of === 'unit' ? fill(S.keyUnit, { floor: own.floor + 1 }) : S.keyShared;
+  }
+  const ring = b.rings[0] ?? [];
+  let [x, z] = [0, 0];
+  for (let i = 0; i < ring.length; i += 2) [x, z] = [x + ((ring[i] as number) * 2) / ring.length, z + ((ring[i + 1] as number) * 2) / ring.length];
+  const way = (Math.round((Math.atan2(x - at.x, at.z - z) / Math.PI) * 4) + 8) % 8;
+  const there = fill(S.keyThere, { way: S.ways.split(' ')[way] as string, m: Math.max(5, Math.round(Math.hypot(x - at.x, z - at.z) / 5) * 5), kind: S[`kind_${b.kind}`] });
+  return own.of === 'home' && b.kind !== 'house' ? `${there} ${numberOf(own.floor, own.nth)}` : there;
 }
 
 /** What a wound does to them, in a few words. */
@@ -120,8 +173,9 @@ export function pillsFor(living: Living, moves: Moves): WoundLine['choices'] {
 const hours = (n: number): string => (n < 30 ? fill(S.keepsHours, { n: Math.max(1, Math.round(n)) }) : fill(S.keepsDays, { n: Math.round(n / 24) }));
 
 /** What the screen of things knows beside where things lie: what can be eaten and used, and how it is. */
-export function knowsOf(living: Living, moves: Moves, found: Found | null, close: () => void, refresh: () => void): Knows {
+export function knowsOf(living: Living, moves: Moves, found: Found | null, close: () => void, refresh: () => void, where: (k: string | undefined) => string = () => ''): Knows {
   return {
+    named: (s, ref) => (isKey(s.id) ? fill(S.keyOf, { key: nameOf(s), where: where(ref ? moves.keyAt(ref) : s.k) }) : null),
     use: found?.use && found.use.use.does === 'water' ? { label: S.use_water, does: () => (close(), living.use(found)) } : null,
     state(given, ref) {
       const out: string[] = [];

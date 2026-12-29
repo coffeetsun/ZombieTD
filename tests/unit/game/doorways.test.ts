@@ -23,7 +23,7 @@ test('a door that somebody walks through opens before them, is heard, and stays 
 test('one can be pushed shut and opened again from beside it, but not with somebody in it, and never once it is broken', () => {
   const door = hung(0, 0);
   const { states, heard, ways } = scene([floor([door])]);
-  expect(ways.beside(at(0, 1))).toEqual({ door, open: false, free: true });
+  expect(ways.beside(at(0, 1))).toEqual({ door, open: false, free: true, locked: false });
   expect(ways.beside(at(0, 3))).toBeNull();
   expect(ways.toggle(door, at(0, 1))).toBe(true);
   expect(ways.beside(at(0, 1))?.open).toBe(true);
@@ -66,6 +66,28 @@ test('whoever is told to see to a door does it when they stand beside it, and fo
   ways.step(at(0, 4), { x: 0, z: 1 }, 0, false);
   ways.step(at(0, 0.9), { x: 0, z: -1 }, 0, false);
   expect(states.isOpen(door)).toBe(false);
+});
+
+test('a locked door stops whoever comes from outside, and is told once they try it; from inside its bolt is turned by hand', () => {
+  const door = hung(0, 0, { lock: 'home', locked: true, inside: 1 });
+  const states = new DoorStates();
+  const tried: HungDoor[] = [];
+  const ways = createDoorways({ floors: () => [floor([door])], states, noise: () => undefined, others: () => [], locked: (d) => void tried.push(d) });
+  expect(ways.stops(at(0, -0.6), at(0, -0.2))).toBe(door);
+  // Not beside it, and not away from it.
+  expect(ways.stops(at(0.9, -0.6), at(0.9, -0.2))).toBeNull();
+  expect(ways.stops(at(0, -0.2), at(0, -0.6))).toBeNull();
+  // At a run a step goes right over its line.
+  expect(ways.stops(at(0, -0.5), at(0, 0.5))).toBe(door);
+  for (let n = 0; n < 30; n++) ways.step(at(0, -0.4), { x: 0, z: 1 }, 1.4);
+  expect(states.isOpen(door)).toBe(false);
+  expect(ways.beside(at(0, -0.8))).toMatchObject({ open: false, locked: true });
+  expect(ways.toggle(door, at(0, -0.8))).toBe(false);
+  expect(tried).toEqual([door]);
+  // From the other side.
+  expect(ways.stops(at(0, 0.6), at(0, 0.2))).toBeNull();
+  ways.step(at(0, 0.4), { x: 0, z: -1 }, 1.4);
+  expect(states.isOpen(door)).toBe(true);
 });
 
 test('panes that nothing moves any more are pushed apart by hand, which takes a while and holds nobody for good', () => {

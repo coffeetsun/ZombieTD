@@ -54,8 +54,9 @@ export const OutbreakSchema = z.object({
   stains: z.array(SpotSchema),
   slain: z.record(z.string(), z.array(int.min(0))),
 });
-/** By a door's name: 0 shut, 1 open, 2 broken for good, and how many blows it has taken. */
-export const DoorsSchema = z.record(z.string(), z.tuple([z.union([z.literal(0), z.literal(1), z.literal(2)]), int.min(0)]));
+const DoorState = z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]);
+/** By a door's name: 0 shut, 1 open, 2 broken for good, 3 locked, how many blows it has taken, and a 1 when its lock is ruined. */
+export const DoorsSchema: z.ZodType<KeptDoors> = z.record(z.string(), z.union([z.tuple([DoorState, int.min(0)]), z.tuple([DoorState, int.min(0), z.literal(1)])]));
 
 export type StoredOutbreak = z.infer<typeof OutbreakSchema>;
 

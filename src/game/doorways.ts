@@ -1,6 +1,7 @@
 import { PANES } from '../content/utilities.ts';
 import type { NoiseKind } from '../content/zombies.ts';
-import { besideDoor, inDoorway, isPushed } from '../sim/building/passing.ts';
+import { opensByHand } from '../sim/building/locks.ts';
+import { besideDoor, inDoorway, isPushed, runsInto } from '../sim/building/passing.ts';
 import type { DoorStates, HungDoor } from '../sim/building/shutting.ts';
 import type { Spot } from '../sim/city/levels.ts';
 
@@ -15,6 +16,8 @@ export interface Beside {
   open: boolean;
   /** Nobody stands in it. */
   free: boolean;
+  /** It is locked, and from here it takes a key or worse. */
+  locked: boolean;
 }
 
 /** The person at the doors: they push open what they walk through, and shut or open what they stand beside. */
@@ -27,6 +30,10 @@ export interface Doorways {
   beside(at: Spot): Beside | null;
   /** Shuts what is open and opens what is shut. False when somebody is in the way. */
   toggle(door: HungDoor, at: Spot): boolean;
+  /** The locked door that a step from here to there runs into. Null for none. */
+  stops(from: Spot, to: Spot): HungDoor | null;
+  /** Whether nobody stands in it. */
+  isFree(door: HungDoor, at: Spot): boolean;
   /** They were sent to a door: it is opened or shut once they are there. */
   want(door: HungDoor | null): void;
 }
@@ -41,9 +48,12 @@ export interface DoorwaysOf {
   platform?(at: Spot): readonly HungDoor[];
   /** Whether panes slide by themselves. */
   power?(): boolean;
+  /** They tried a door that is locked, and one that they opened. */
+  locked?(door: HungDoor): void;
+  opened?(door: HungDoor): void;
 }
 
-export function createDoorways({ floors, states, noise, others, platform, power = () => true }: DoorwaysOf): Doorways {
+export function createDoorways({ floors, states, noise, others, platform, power = () => true, locked = () => undefined, opened = () => undefined }: DoorwaysOf): Doorways {
   /** The panes that they are pushing apart, and for how many seconds. */
   let pushing: { name: string; seconds: number } | null = null;
   let wanted: { door: HungDoor; open: boolean } | null = null;
@@ -56,19 +66,29 @@ export function createDoorways({ floors, states, noise, others, platform, power 
   };
   const heard = (d: HungDoor, at: Spot): void => noise('door', { x: d.x, z: d.z, level: at.inside ? 0 : at.level, ...(at.inside ? { inside: at.inside } : {}) });
   const isFree = (d: HungDoor, at: Spot): boolean => !inDoorway(d, at.x, at.z) && !others().some((o) => inDoorway(d, o.at.x, o.at.z) && (o.at.inside?.floor ?? 0) === (at.inside?.floor ?? 0));
+  /** Whether it takes a key from there. A knob or a bolt on this side is turned by hand. */
+  const isBarred = (d: HungDoor, at: Spot): boolean => states.isLocked(d) && !opensByHand(d, at);
   const beside = (at: Spot): Beside | null => {
     const door = besideDoor(here(at).filter((d) => !states.isBroken(d)), at);
-    return door && { door, open: states.isOpen(door), free: !states.isOpen(door) || isFree(door, at) };
+    return door && { door, open: states.isOpen(door), free: isFree(door, at), locked: isBarred(door, at) };
   };
   const toggle = (d: HungDoor, at: Spot): boolean => {
     const open = states.isOpen(d);
+    if (isBarred(d, at)) {
+      locked(d);
+      return false;
+    }
+    if (!open) states.unlock(d);
     if ((open && !isFree(d, at)) || !states.set(d, !open)) return false;
     heard(d, at);
+    if (!open) opened(d);
     return true;
   };
   return {
     beside,
     toggle,
+    isFree,
+    stops: (from, to) => here(from).find((d) => isBarred(d, from) && runsInto(d, from, to)) ?? null,
     want: (door) => void (wanted = door && { door, open: !states.isOpen(door) }),
     slows: () => (pushing ? PANES.pace : 1),
     step(at, heading, speed, busy = false, dt = 0) {
@@ -81,14 +101,15 @@ export function createDoorways({ floors, states, noise, others, platform, power 
       const p = { x: at.x, z: at.z, hx: heading.x, hz: heading.z, speed };
       let stuck = false;
       for (const d of here(at)) {
-        if (!isPushed(d, p) || states.isOpen(d)) continue;
+        if (!isPushed(d, p) || states.isOpen(d) || isBarred(d, at)) continue;
         if (d.kind === 'carriage' || (d.kind === 'slide' && !power())) {
           // By hand it takes a while, and they stay where they are meanwhile.
           pushing = { name: d.name, seconds: (pushing?.name === d.name ? pushing.seconds : 0) + dt };
           stuck = pushing.seconds < PANES.seconds;
           if (stuck) continue;
         }
-        if (states.set(d, true)) heard(d, at);
+        states.unlock(d);
+        if (states.set(d, true)) (heard(d, at), opened(d));
       }
       if (!stuck) pushing = null;
     },

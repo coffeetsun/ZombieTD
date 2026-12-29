@@ -10,7 +10,7 @@ import { THINGS_RULE } from '../things/contents.ts';
 import { LyingSchema, OpenedSchema } from '../things/stuff.ts';
 
 /** Raise this with every change of shape, and add a migration in migrate.ts. */
-export const SAVE_VERSION = 12;
+export const SAVE_VERSION = 13;
 
 export const SaveSchema = z.object({
   version: z.literal(SAVE_VERSION),
@@ -51,8 +51,10 @@ export const SaveSchema = z.object({
   lying: LyingSchema,
   /** When the outbreak begins, and what of it does not follow from the seed. */
   outbreak: OutbreakSchema,
-  /** Doors that somebody opened, shut or broke. */
+  /** Doors that somebody opened, shut, locked, forced or broke. */
   doors: DoorsSchema,
+  /** The ids of buildings that somebody was in before there were locks: nothing in them is found locked. */
+  unlocked: z.array(z.string()),
   /** The person's body, their lamp, and what they did to lamps and cisterns. */
   living: LivingSchema,
   /** What the player changed in the world. Later parts. */
@@ -84,6 +86,7 @@ export function newSave(id: string, name: string, seed: number, person: Look = d
     lying: {},
     outbreak: freshOutbreak(seed),
     doors: {},
+    unlocked: [],
     living: freshLiving(),
     changes: {},
     playedSeconds: 0,

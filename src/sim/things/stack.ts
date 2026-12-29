@@ -18,6 +18,8 @@ export interface Stack {
   c?: 1 | undefined;
   /** The water in it is not safe. */
   w?: 1 | undefined;
+  /** Which lock a key is for, once somebody has taken it from where it was: see `keys.ts`. */
+  k?: string | undefined;
 }
 
 export const isBag = (id: ThingId): boolean => THINGS[id].bag !== undefined;
@@ -44,17 +46,17 @@ export const weightOfAll = (list: readonly Stack[]): number => list.reduce((s, o
 
 /** Things with the same key lie on one pile. A bag with something in it is like no other. */
 export const keyOf = ({ id, v }: Pick<Stack, 'id' | 'v'>): string => (v === undefined ? id : `${id}~${v}`);
-export const isPlain = (s: Stack): boolean => isEmpty(s) && s.b === undefined && s.q === undefined && !s.c && !s.w;
+export const isPlain = (s: Stack): boolean => isEmpty(s) && s.b === undefined && s.q === undefined && !s.c && !s.w && s.k === undefined;
 const isEmpty = (s: Stack): boolean => !s.in || s.in.length === 0;
 /** Minutes of age by which two may differ that lie on one pile: they are as old as they are together then. */
 const TOGETHER = 360;
 /** Whether two lie on one pile. */
 export const same = (a: Stack, b: Stack): boolean =>
-  a.id === b.id && a.v === b.v && a.q === b.q && a.c === b.c && a.w === b.w && isEmpty(a) && isEmpty(b) && (a.b === b.b || (a.b !== undefined && b.b !== undefined && Math.abs(a.b - b.b) <= TOGETHER));
+  a.id === b.id && a.v === b.v && a.q === b.q && a.c === b.c && a.w === b.w && a.k === b.k && isEmpty(a) && isEmpty(b) && (a.b === b.b || (a.b !== undefined && b.b !== undefined && Math.abs(a.b - b.b) <= TOGETHER));
 /** One pile of two that are the same. */
 export const joined = (a: Stack, b: Stack): Stack => ({ ...a, n: a.n + b.n, ...(a.b === undefined || b.b === undefined ? {} : { b: Math.round((a.b * a.n + b.b * b.n) / (a.n + b.n)) }) });
 /** Only what a thing is, without where it lies. */
-export const bare = ({ id, n, v, in: held, b, q, c, w }: Stack): Stack => ({ id, n, ...(v !== undefined ? { v } : {}), ...(held ? { in: held } : {}), ...(b !== undefined ? { b } : {}), ...(q !== undefined ? { q } : {}), ...(c ? { c } : {}), ...(w ? { w } : {}) });
+export const bare = ({ id, n, v, in: held, b, q, c, w, k }: Stack): Stack => ({ id, n, ...(v !== undefined ? { v } : {}), ...(held ? { in: held } : {}), ...(b !== undefined ? { b } : {}), ...(q !== undefined ? { q } : {}), ...(c ? { c } : {}), ...(w ? { w } : {}), ...(k !== undefined ? { k } : {}) });
 
 /** A list with some more in it, on the pile that is there or behind all others. */
 export function added(list: readonly Stack[], more: Stack): Stack[] {

@@ -52,3 +52,15 @@ export function besideDoor<D extends Opening>(doors: readonly D[], { x, z }: { x
   }
   return best?.d ?? null;
 }
+
+/** Metres from its line at which somebody stands before a door that does not open. */
+const STANDS = 0.34;
+/** Whether a step from here to there runs into a door that does not open: over its line, or nearer to it than one can stand. */
+export function runsInto(d: Opening, from: { x: number; z: number }, to: { x: number; z: number }): boolean {
+  const [was, is] = [across(d, from.x, from.z), across(d, to.x, to.z)];
+  if (was * is > 0 && (Math.abs(is) >= STANDS || Math.abs(is) >= Math.abs(was))) return false;
+  if (was === is) return false;
+  // Where it is when it comes that near, or here when it is that near already.
+  const t = was * is > 0 ? 1 : was / (was - is);
+  return Math.abs(aside(d, from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t)) < d.width / 2 + 0.15;
+}

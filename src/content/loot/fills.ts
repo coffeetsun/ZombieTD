@@ -340,10 +340,3 @@ export const CAR_FILLS = {
   glove: fill('glovebox 1-4', { empty: 0.08, rare: [['car-key', 0.02], ['cash-notes', 0.02], ['pistol', 0.002], ['lock-picks', 0.001]] }),
 } as const;
 export type CarPart = keyof typeof CAR_FILLS;
-
-/** What will be locked once there are locks (step 5): with a key or a card, or so that it takes tools and time. Until then everything opens. */
-export const LOCKS: readonly (readonly [RegExp, 'key' | 'strong'])[] = [
-  [/^(safe|safe-small|cash-machine|rack-guns|cupboard-rounds|vault)$/, 'strong'],
-  [/^(locker|lockers-coin|locker-school|letter-boxes|cage|filing-cabinet|cabinet-high|medicine-cupboard|fridge-medicine|cart-red|case-|counter-jewels|shelf-evidence|rack-shields|tool-chest|server-rack|desk-boss|pedestal|board-key|box-offerings|machine-|drinks-machine|snacks-machine|capsules|car-|lorry|bus|engine-|tank-fuel|.*till.*|checkout)/, 'key'],
-];
-export const lockOf = (piece: string): 'key' | 'strong' | null => LOCKS.find(([is]) => is.test(piece))?.[1] ?? null;

@@ -11,6 +11,7 @@ export const StackSchema: z.ZodType<Stack> = z.object({
   q: z.number().int().min(0).max(1000).optional(),
   c: z.literal(1).optional(),
   w: z.literal(1).optional(),
+  k: z.string().optional(),
   get in() {
     return z.array(StackSchema).optional();
   },

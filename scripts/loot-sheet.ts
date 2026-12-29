@@ -3,7 +3,7 @@ import { coldOf } from '../src/content/cold.ts';
 import { HARD, WETS } from '../src/content/keeping.ts';
 import { freshnessOf } from '../src/sim/things/ageing.ts';
 import { waterIn } from '../src/sim/things/meal.ts';
-import { lockOf } from '../src/content/loot/fills.ts';
+import { BOX_LOCKS } from '../src/content/locks.ts';
 import { THING_WORDS } from '../src/content/strings/things.ts';
 import { type ThingId, THINGS } from '../src/content/things.ts';
 import { KINDS } from '../src/content/kinds.ts';
@@ -62,7 +62,7 @@ for (const { what, containers } of units) {
   totals.push(total);
   if (how === 'brief') continue;
   console.log(`\n## ${what}: ${containers.length} containers, ${total.things} things, ${total.kilos.toFixed(0)} kg, ${bulkOfAll(list).toFixed(0)} l, food for ${total.days.toFixed(1)} days`);
-  for (const [c, s] of all.slice(0, 60)) console.log(`  ${c.piece} (${c.whose?.role}, ${c.litres} l${lockOf(c.piece) ? ', lockable' : ''}): ${say(s)}`);
+  for (const [c, s] of all.slice(0, 60)) console.log(`  ${c.piece} (${c.whose?.role}, ${c.litres} l${BOX_LOCKS.some(([is]) => is.test(c.piece)) ? ', lockable' : ''}): ${say(s)}`);
 }
 /** What of it is still good at noon of a day, when the power went in the middle of the sixth: days of food for one person that can be eaten as it is, those that want a pot, and days of drink at two litres. */
 const FAILS = 5.5 * 1440;

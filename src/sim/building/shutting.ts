@@ -1,4 +1,5 @@
 import { GLASS_FRONTS, type HoldKind, holdOf, LEAF_HOLDS, LEFT_OPEN } from '../../content/holds.ts';
+import { LOCKED_HOLDS, type LockKind } from '../../content/locks.ts';
 import type { Story } from '../../content/outbreak.ts';
 import { createRng } from '../../core/rng.ts';
 import type { WalkMap } from '../city/walk.ts';
@@ -28,6 +29,13 @@ export interface HungDoor {
   width: number;
   /** Whether it stood open before anybody of the game touched it. Panes that slid by themselves stand shut once the power is gone. */
   found: boolean;
+  /** What lock it has, when it has one, and whether it was found locked (`locks.ts`). */
+  lock?: LockKind | undefined;
+  locked?: boolean | undefined;
+  /** On which side of it is the inside, where a knob or a bolt opens it without a key: 1 is where its normal points to. */
+  inside?: 1 | -1 | undefined;
+  /** Whose it is, as a key says it (`src/sim/things/keys.ts`). */
+  owner?: string | undefined;
 }
 
 /** What happened to a building, and to one home of a floor. */
@@ -86,8 +94,8 @@ export function doorsOf(plan: FloorPlan, frame: Frame, seed: number, leaves: rea
   return out;
 }
 
-/** 0 is shut, 1 open and 2 broken for good; and how many blows it has taken. */
-export type KeptDoor = [state: 0 | 1 | 2, blows: number];
+/** 0 is shut, 1 open, 2 broken for good and 3 locked; how many blows it has taken; and a 1 behind them when its lock is ruined and never locks again. */
+export type KeptDoor = [state: 0 | 1 | 2 | 3, blows: number, ruined?: 1 | undefined];
 export type KeptDoors = Record<string, KeptDoor>;
 
 /** The name of a door to the street, by its place among those of its building. */
@@ -112,6 +120,10 @@ export function brokenOutside(place: PlaceFile, doors: readonly Door[], states: 
   return out;
 }
 
+type Named = Pick<HungDoor, 'name' | 'found' | 'locked'>;
+/** Blows that a door takes until it gives. A lock that holds it makes it stronger. */
+const takes = (door: Pick<HungDoor, 'kind'>, isLocked: boolean): number => holdOf(door.kind).blows * (isLocked ? LOCKED_HOLDS : 1);
+
 /** How all doors stand that anybody has touched. */
 export class DoorStates {
   /** Goes up with every change. */
@@ -119,16 +131,26 @@ export class DoorStates {
   private readonly states: Map<string, KeptDoor>;
 
   constructor(kept: KeptDoors = {}) {
-    this.states = new Map(Object.entries(kept).map(([name, [state, blows]]) => [name, [state, blows]]));
+    this.states = new Map(Object.entries(kept).map(([name, own]) => [name, [...own]]));
   }
 
   isOpen({ name, found }: Pick<HungDoor, 'name' | 'found'>): boolean {
     const own = this.states.get(name);
-    return own ? own[0] !== 0 : found;
+    return own ? own[0] === 1 || own[0] === 2 : found;
   }
 
   isBroken({ name }: Pick<HungDoor, 'name'>): boolean {
     return this.states.get(name)?.[0] === 2;
+  }
+
+  /** Shut, and more than that. */
+  isLocked({ name, found, locked = false }: Named): boolean {
+    const own = this.states.get(name);
+    return own ? own[0] === 3 : locked && !found;
+  }
+  /** Its lock was forced, and never locks again. */
+  isRuined({ name }: Pick<HungDoor, 'name'>): boolean {
+    return this.states.get(name)?.[2] === 1;
   }
 
   /** The names of all that are broken. */
@@ -136,38 +158,67 @@ export class DoorStates {
     return [...this.states].flatMap(([name, [state]]) => (state === 2 ? [name] : []));
   }
 
-  /** Panes that nobody touched stand open while they slide by themselves, and shut once nothing moves them. */
+  /** Panes that nobody touched stand open while they slide by themselves, and shut once nothing moves them. Those that were locked stay so. */
   slides(doors: readonly HungDoor[], power: boolean): void {
-    for (const d of doors) if (d.kind === 'slide') d.found = power;
+    for (const d of doors) if (d.kind === 'slide') d.found = power && !d.locked;
     this.version++;
   }
 
   /** From 0 to 1: how far it is from giving. */
-  wear({ name, kind }: Pick<HungDoor, 'name' | 'kind'>): number {
-    return Math.min(1, (this.states.get(name)?.[1] ?? 0) / holdOf(kind).blows);
+  wear(door: Pick<HungDoor, 'name' | 'kind' | 'found' | 'locked'>): number {
+    return Math.min(1, (this.states.get(door.name)?.[1] ?? 0) / takes(door, this.isLocked(door)));
   }
 
-  /** Opens it or pushes it shut. False when nothing changed: it was so already, or it is broken. */
-  set(door: Pick<HungDoor, 'name' | 'found'>, open: boolean): boolean {
-    if (this.isBroken(door) || this.isOpen(door) === open) return false;
-    this.states.set(door.name, [open ? 1 : 0, this.states.get(door.name)?.[1] ?? 0]);
+  /** Blows that it takes in all, as it is now. */
+  holds(door: Pick<HungDoor, 'name' | 'kind' | 'found' | 'locked'>): number {
+    return takes(door, this.isLocked(door));
+  }
+
+  private put(name: string, state: KeptDoor[0], blows = this.states.get(name)?.[1] ?? 0, ruined = this.states.get(name)?.[2] === 1): void {
+    this.states.set(name, ruined ? [state, blows, 1] : [state, blows]);
     this.version++;
+  }
+
+  /** Opens it or pushes it shut. False when nothing changed: it was so already, it is broken, or it is locked. */
+  set(door: Named, open: boolean): boolean {
+    if (this.isBroken(door) || this.isOpen(door) === open || this.isLocked(door)) return false;
+    this.put(door.name, open ? 1 : 0);
+    return true;
+  }
+
+  /** Locks what is shut. False when it stands open, is locked already, or has no lock that works. */
+  lock(door: Named & Pick<HungDoor, 'lock'>): boolean {
+    if (!door.lock || this.isOpen(door) || this.isLocked(door) || this.isRuined(door)) return false;
+    this.put(door.name, 3);
+    return true;
+  }
+  /** Unlocks it. It stays shut. */
+  unlock(door: Named): boolean {
+    if (!this.isLocked(door)) return false;
+    this.put(door.name, 0);
     return true;
   }
 
   /** Somebody beats on a door that is shut. True when that was the last it could take: it is broken then. */
-  hit(door: Pick<HungDoor, 'name' | 'kind' | 'found'>, blows = 1): boolean {
+  hit(door: Pick<HungDoor, 'name' | 'kind' | 'found' | 'locked'>, blows = 1): boolean {
     if (this.isOpen(door)) return false;
-    const taken = (this.states.get(door.name)?.[1] ?? 0) + blows;
-    const gives = taken >= holdOf(door.kind).blows;
-    this.states.set(door.name, [gives ? 2 : 0, gives ? holdOf(door.kind).blows : taken]);
-    if (gives) this.version++;
-    return gives;
+    const isLocked = this.isLocked(door);
+    const [taken, most] = [(this.states.get(door.name)?.[1] ?? 0) + blows, takes(door, isLocked)];
+    if (taken >= most) this.put(door.name, 2, holdOf(door.kind).blows);
+    // While it holds nothing changes for anybody.
+    else this.states.set(door.name, this.isRuined(door) ? [isLocked ? 3 : 0, taken, 1] : [isLocked ? 3 : 0, taken]);
+    return taken >= most;
+  }
+
+  /** It was forced from outside: broken for good, or open with its lock ruined. */
+  force(door: Named & Pick<HungDoor, 'kind'>, ruins: boolean): void {
+    if (ruins) this.put(door.name, 2, holdOf(door.kind).blows);
+    else this.put(door.name, 1, undefined, true);
   }
 
   /** Only what is not as it was found, for the save. Of the others it knows nothing. */
   kept(): KeptDoors {
-    return Object.fromEntries([...this.states].map(([name, [state, blows]]) => [name, [state, Math.round(blows)] satisfies KeptDoor]));
+    return Object.fromEntries([...this.states].map(([name, [state, blows, ruined]]) => [name, (ruined ? [state, Math.round(blows), 1] : [state, Math.round(blows)]) satisfies KeptDoor]));
   }
 }
 

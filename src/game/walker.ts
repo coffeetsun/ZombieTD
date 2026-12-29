@@ -99,9 +99,11 @@ export interface Burden {
   runs: boolean;
 }
 const FREE: Burden = { share: 1, runs: true };
+/** What a step runs into: a door that does not open, which ends their way, or something that is about to be there. */
+export type Stop = 'shut' | 'wait' | null;
 
 /** The person on their feet, with no screen. They start at the free ground nearest to `start`, or right there in a building. */
-export function createWalk(map: WalkMap, start: Spot, now: () => number = () => performance.now(), ways?: Ways, burden: () => Burden = () => FREE, carried: (at: Spot) => { dx: number; dz: number } | null = () => null): Walk {
+export function createWalk(map: WalkMap, start: Spot, now: () => number = () => performance.now(), ways?: Ways, burden: () => Burden = () => FREE, carried: (at: Spot) => { dx: number; dz: number } | null = () => null, stops: (from: Spot, to: Spot) => Stop = () => null): Walk {
   let at = start.inside ? start : nearestFree(map, start.x, start.z, PERSON, start.level);
   let heading: Way = { x: 0, z: 1 };
   let speed = 0;
@@ -171,6 +173,17 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
       const to = path.points[next] as Spot;
       const [dx, dz] = [to.x - at.x, to.z - at.z];
       const far = Math.hypot(dx, dz);
+      const met = stops(at, far > left ? { ...to, x: at.x + (dx / far) * left, z: at.z + (dz / far) * left } : to);
+      if (met !== null) {
+        // They stand before it and look at it.
+        speed = (fast * time - left) / time;
+        if (met === 'shut') {
+          const look = { x: dx / (far || 1), z: dz / (far || 1) };
+          drop();
+          face = far > 1e-6 ? look : null;
+        }
+        return;
+      }
       if (far > 1e-9) heading = turned(heading, { x: dx / far, z: dz / far }, (TURN * time * Math.min(left, far)) / (fast * time));
       if (far > left) {
         at = { x: at.x + (dx / far) * left, z: at.z + (dz / far) * left, level: to.level, ...(to.inside ? { inside: to.inside } : {}) };
@@ -199,7 +212,10 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
       speed = 0;
       if (wanted > 0) {
         drop();
-        const to = ways ? moveAbout(ways, at, dx, dz, PERSON) : move(map, at, dx, dz, PERSON);
+        const go = (x: number, z: number): Spot => (ways ? moveAbout(ways, at, x, z, PERSON) : move(map, at, x, z, PERSON));
+        let to = go(dx, dz);
+        // Along a door that does not open one still goes, to its left or right: whichever part of the step is free.
+        if (stops(at, to) !== null) to = [go(dx, 0), go(0, dz)].filter((s) => stops(at, s) === null).sort((a, b) => Math.hypot(b.x - at.x, b.z - at.z) - Math.hypot(a.x - at.x, a.z - at.z))[0] ?? at;
         speed = Math.hypot(to.x - at.x, to.z - at.z) / time;
         heading = { x: dx / wanted, z: dz / wanted };
         at = to;

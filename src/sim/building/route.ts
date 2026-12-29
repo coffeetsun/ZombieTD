@@ -211,7 +211,12 @@ export function* findRoute(ways: Ways, from: Spot, to: Spot): Steps<Path> {
     { sides: [end], core: null, floor: 0 },
   ];
   for (const house of houses) {
-    for (const d of house.frame.doors) {
+    const { tried } = ways;
+    const isTried = (nth: number): boolean => tried?.has(`${house.frame.id}:out:${nth}`) ?? false;
+    // From inside a lock is turned by hand. When all are locked one of them will have to do.
+    const some = tried && tried.size > 0 && from.inside?.building !== house.frame.building && !house.frame.doors.every((_, nth) => isTried(nth));
+    for (const [nth, d] of house.frame.doors.entries()) {
+      if (some && isTried(nth)) continue;
       const [x, z] = [d.x + d.nx * OUT, d.z + d.nz * OUT];
       gates.push({ sides: [{ house: null, floor: 0, x, z, level: 0 }, { house, floor: 0, x, z, level: 0 }], core: null, floor: 0 });
     }

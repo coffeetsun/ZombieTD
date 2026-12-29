@@ -46,7 +46,7 @@ if (what === 'blows') {
   const ids: (ThingId | null)[] = [null, ...(Object.keys(WEAPONS_BY_ID) as ThingId[])];
   for (const id of ids) {
     const all = Array.from({ length: 1000 }, (_, seed) => finish(id, seed, freshSkills()));
-    const skilled = Array.from({ length: 300 }, (_, seed) => finish(id, seed, { hands: 0.6, blunt: 0.6, blade: 0.6, long: 0.6, treat: 0 }));
+    const skilled = Array.from({ length: 300 }, (_, seed) => finish(id, seed, { hands: 0.6, blunt: 0.6, blade: 0.6, long: 0.6, gun: 0.6, treat: 0, pick: 0 }));
     const done = all.filter((o) => !o.broke);
     const of = (get: (o: (typeof all)[number]) => number, share = 0.5, digits = 0): string => (done.length === 0 ? '–' : middle(done.map(get), share).toFixed(digits));
     console.log(`| ${id ? `${id} ${THING_WORDS[id][0]}` : 'bare hands 空手'} | ${id ? WEAPONS_BY_ID[id]?.rank : 'hands'} | ${of((o) => o.blows)} (${of((o) => o.blows, 0.1)}, ${of((o) => o.blows, 0.9)}) | ${of((o) => o.seconds, 0.5, 1)} | ${of((o) => o.breath * 100)}% | ${Math.round((100 * (all.length - done.length)) / all.length)}% | ${middle(skilled.map((o) => o.seconds)).toFixed(1)} |`);

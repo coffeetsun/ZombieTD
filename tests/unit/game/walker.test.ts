@@ -135,3 +135,30 @@ test('whoever carries too much walks slower, and does not run however far it is'
   walk.step(DT, { dx: 0, dz: RUN });
   expect(walk.speed()).toBeCloseTo(WALK * 0.7, 5);
 });
+
+test('what does not open stops them before it, and ends their way; along it they still go', () => {
+  // A line across the way at x = -30 that nobody gets over.
+  const stops = (from: { x: number }, to: { x: number }): 'shut' | null => (to.x > -30.3 && to.x > from.x ? 'shut' : null);
+  const walk = createWalk(box, { x: -40, z: 0, level: 0 }, undefined, undefined, undefined, undefined, stops);
+  walk.send({ x: -16, z: 0, level: 0 });
+  arrive(walk);
+  expect(walk.at().x).toBeGreaterThan(-30.6);
+  expect(walk.at().x).toBeLessThanOrEqual(-30.3);
+  expect(walk.busy()).toBe(false);
+  const { z } = walk.at();
+  for (let n = 0; n < 60; n++) walk.step(DT, { dx: 1, dz: 1 });
+  expect(walk.at().x).toBeLessThanOrEqual(-30.3);
+  expect(walk.at().z).toBeGreaterThan(z + 0.5);
+});
+
+test('what is about to be there only makes them wait', () => {
+  let there = false;
+  const walk = createWalk(box, { x: -40, z: 0, level: 0 }, undefined, undefined, undefined, undefined, (_, to) => (!there && to.x > -30 ? 'wait' : null));
+  walk.send({ x: -16, z: 0, level: 0 });
+  for (let n = 0; n < 60 * 20; n++) walk.step(DT, still);
+  expect(walk.busy()).toBe(true);
+  expect(walk.at().x).toBeLessThanOrEqual(-30);
+  there = true;
+  arrive(walk);
+  expect(walk.at().x).toBeCloseTo(-16, 3);
+});
