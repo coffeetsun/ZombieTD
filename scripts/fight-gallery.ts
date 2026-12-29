@@ -42,8 +42,8 @@ interface Table { heading: string; text: string; rows: string[][] }
 const tables = (JSON.parse(readFileSync(new URL('./fight-numbers.json', import.meta.url), 'utf8')) as Table[]).map(({ heading, text, rows: [head = [], ...rows] }) =>
   `<h2>${heading}</h2><p>${text}</p><table><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>`);
 const figures = [
-  '<h2>What lies in the hand</h2><p>One thing of each of the fourteen shapes: as it lies in the bag, as somebody carries it about, and as it comes down. 44 things can be fought with.</p>',
-  await figure('fight-weapons', 'Golf club, bat, pipe; kitchen knife, machete, hammer; hatchet, pan, bottle; umbrella, spear, garden fork; shovel, wrench.', 1560),
+  '<h2>What lies in the hand</h2><p>One thing of each of the sixteen shapes: as it lies in the bag, as somebody carries it about, and as it comes down. 48 things can be fought with, four of them guns.</p>',
+  await figure('fight-weapons', 'Golf club, bat, pipe; kitchen knife, machete, hammer; hatchet, pan, bottle; umbrella, spear, garden fork; shovel, wrench, pistol; shotgun.', 1560),
   '<h2>Every drawing of a fight</h2><p>On guard, the arm back, the blow, and through; a shove, a kick, and being held, two each. From in front, from half way round, from the side, and from behind.</p>',
   await figure('fight-drawings', 'With a bat.', 1680),
   await figure('fight-hands', 'With bare hands.', 1680),

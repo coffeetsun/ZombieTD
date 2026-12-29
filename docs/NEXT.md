@@ -40,6 +40,8 @@
 
 - **Mending after step 4 and the stations, part B.** Branch `claude/mending-b`, by `docs/superpowers/plans/2026-12-27-mending-after-step4.md`. **Every save has:** the turned come up out of a station's hall to its platforms after somebody and go down again, and see and catch them up there; shut doors of trains in the open hold them, who beat on them and come in when they give; glass where a pane was beaten in or strewn cuts feet, its edges cut hands and arms, whoever runs up stairs with no breath, or has not slept for days, may fall and sprain something, and a fight that goes badly gives cuts and now and then a deep wound. **Only new games have:** people on the trains when it begins, some of whom turned there and stand in the cars; a second way onto two platforms; lifts from large halls to each platform and down to the trains below ground; a lift in three slim blocks, and a door for half of a mall. The save has the shape it had (12), but new ones say 2 for the rule of the outbreak and 5 for the doors, and their place the fifth way.
 
+- **Part 2, step 5: locks, clothes that protect, guns.** Branch `claude/part2-step5-locks`. Doors are locked by what happened behind them: whoever left for work locked up, whoever fled did not, whoever hides bolted theirs, and shops that had not opened yet stay shut. Whoever is sent in comes to the door, and a menu says what can be done with what they have: the right key, picks (or wire and tweezers, badly), bolt cutters, a crowbar, what is in their hand, a shoulder, and knocking to hear who is there. Cupboards, tills, glass cases, machines, gun racks and safes lock too. 锁门 locks a door behind oneself, and sleep behind a locked one is better. Those who were put down can be searched; some have the key of their home on them, and it says where that is. Gloves, helmets, knee pads, boots and a fireman's coat are worn from the bag, show on the person, turn teeth, and cost a little pace and breath. Four guns are aimed and shot by a tap, loaded round by round (装弹), and call everything within 250 m. `docs/look/locks.html` shows it. Saves are version 13. **Every save has all of it**, but buildings that an older save had visited stay unlocked there; nothing is for new games only.
+
 ## Next
 
 - **Until Tuesday 29 Dec 2026, 4:00 in Singapore, easy work goes to the owner's Antigravity** (the owner, 27 Dec 2026: usage here is low). Its prompts are in `docs/handoff/antigravity-prompts.md`; it works on branches `antigravity/…` and writes a report into `docs/handoff/`. The main session checks and merges.
@@ -52,7 +54,8 @@
 - **The owner plays part 1 as a whole on the iPad** (one list below, the most important first).
 - **The owner tries steps 1, 2 and 3 of part 2** (their lists are below, after that of the fight).
 - **Portrait parts.** The second batch and the redraws are cut and on `docs/look/portraits.html`. Nine of the eleven poor parts were drawn again by `docs/portraits/again2-brief.md` and are in (folders `f-again2`, `m-again2`). The image agent could not make two show at the size of a portrait and left them: the woman's mark 07 and mouth 23, both scars on the lip. They stay in use as weak parts.
-- **Part 2, step 5: locks, clothes that protect, guns** is being built on `claude/part2-step5-locks`: `docs/superpowers/plans/2026-12-29-part2-step5-locks-guards-guns.md`. What it finds ready is under "What step 5 finds".
+- **The owner tries locks, clothes and guns** (the first list below) and says what to turn: "The tables of locks and guns" names them.
+- **Sounds for locks and guns**: when step 6 (sound) was not in `main` yet, so none of these have one: a key that turns, a pick in a lock, a pick that breaks, a lever and a shoulder at a door, a door that gives, glass, knocking, a door that is locked behind oneself, a shot (pistol, shotgun, rifle), an empty gun, a round that is loaded. The hooks are `Tried` in `src/game/locksmith.ts`, `Told` (`fires`, `empty`) in `src/sim/fight/fight.ts`, and `noise(...)`.
 - **Asked by the owner on 27 Dec 2026, not planned yet:**
   - **The player chooses their exact drawn portrait** when portraits come into the game, part by part. That exact combination is then given to nobody else; each part alone still is.
   - **Bicycles, motorbikes and a train that are ridden** go into the step for cars (part 2 design, step 7); **ropes and ladders** are step 7b there; **powers that move a person** (high jumps, walls, flight, floating things) are written into the whole-game design for part 4.
@@ -218,14 +221,14 @@ Working out three days takes 0.8 s at Marina Bay and under 0.5 s elsewhere, in s
 - **Step 2 joined these**: hurried time and sleep ask `isHunted()` and `wakes()`, panes that slide ask for power, and a torch or a lit window tells `light(at)`.
 - **For step 5**: `noise('force', at)` for a door or a thing that is broken open. What lies about (`src/sim/outbreak/aftermath.ts`) is scenery in a list of its own beside a floor's things: bags and cases there could be searched once containers have a name for them. Furniture that is pushed before a door can add to what it holds (`HOLDS`, `DoorStates.hit`).
 
-## What step 5 finds
+## What step 5 left
 
-- **Clothes that protect are half there.** `src/content/guards.ts` says how often each garment, and what is worn over it, turns a bite or a scratch on each place, and `guardOf` (`src/sim/things/guard.ts`) puts together what somebody wears. A bite that is turned leaves a bruise. Boots, gloves and helmets of their own need places in `carry.worn`, which knows only the garments that are drawn.
-- **Guns** are another `rank` and `SHAPES` in `src/content/weapons.ts`, and another way of striking beside `blowOf`: `Fight` (`src/sim/fight/fight.ts`) begins a blow when its target is in reach, and everything after `lands` (what it does to one of them, falling, dying, the noise) asks only for harm and what it does. `noise('shot', at)` has its reach in `NOISES` and is used by nobody. A shot moves counts over 120 m (`shifts`): that was only tried over a few hours, so look at it over days. The drawings of a fight are in `src/art/person/fight.ts`: a gun needs two or three columns more.
-- **Forcing a door**: `noise('force', at)`, `DoorStates.hit` takes blows from whoever, and the weapon in the hand with its harm is `carry.held`. The ring over the head is any `Doing` in `living.ts`.
-- **A wound by accident** is one call: `Living.wound({ kind, place, deep, luck })`, and `Accidents` (`src/sim/body/accidents.ts`) already draws cuts by glass and falls. A window that is climbed asks `step` with `pane`.
-- **What is mended**: `q` of a weapon goes down with each blow that lands (`worn` in `src/sim/fight/blow.ts`), and nothing puts it up again.
-- **Those put down can be searched** once they have containers: `outbreak.crowd.dead.lying` has who each was, and where.
+- **For part 3 (barricades)**: `DoorStates` knows for each door whether it is locked, broken, or only its lock is ruined (`isRuined`); such a door still shuts and holds less. `LOCKED_HOLDS` is what a lock adds.
+- **For step 7 (cars)**: cars' doors and boots are not locked, and a car key opens nothing yet.
+- **Bows and crossbows** cannot be shot: one home in a thousand has one. They would be more rows in `GUNS` with a quiet noise, and arrows that can be picked up again.
+- **Nobody shoots from a window or through one**: whoever is indoors and one in the street stand on two maps, and `isAtHand` knows only one at a time. The same holds from a platform down to the street.
+- **How dark it is does not make a shot less sure**, and there is no light from the flash on the walls.
+- **Rounds are not taken out of a gun again.** Whoever finds two pistols shoots the one empty and then the other.
 
 ## Numbers from part 2, step 4
 
@@ -295,6 +298,158 @@ Of shops none in a thousand has a gun anywhere, 0.3% a bow or a crossbow, 10 to 
 The same homes asked as if they stood elsewhere, guns in a hundred of them: North America 17, Latin America 2.5, Europe, Oceania, Africa, the Middle East, South and South-East Asia 1.4, Malaysia 0.1, Singapore, Japan, Korea, China, Hong Kong and Taiwan none.
 
 **Decided from it: no second rule for things.** The first one goes from none to many as the design asks (a town of flats in Massachusetts 5 to 7%, a suburb 18%, a farm in Kansas 35%), and rounds are scarcer than guns. Europe has fewer than the real one, which is on the careful side. Picks are as good as only with the police, so what else opens a lock by hand is said by a table: wire, tweezers and needles do it badly. **Bows and crossbows are left out**: one home in five hundred has one, and no shop is likely to.
+
+**How long it takes to get in** (`node scripts/locks.ts ways`), for somebody rested and unhurt:
+
+|  | Lock picks, never done it | Lock picks, practised | A piece of wire | Crowbar | Bat | Bolt cutters | Shoulder |
+|---|---|---|---|---|---|---|---|
+| A bedroom or bathroom, bolted | 4 s | 3 s | 4 s | 2 s | 6 s | – | 8 s |
+| An office or a store | 11 s | 6 s | 23 s | 2 s | 6 s | – | 8 s |
+| A house | 33 s | 11 s | 59 s | 7 s | 15 s | – | 27 s |
+| A flat | 33 s | 11 s | 59 s | 9 s | 22 s | – | 42 s |
+| The door of a block | 29 s | 11 s | 54 s | 9 s | 19 s | – | 33 s |
+| A shop with a glass door | 23 s | 9 s | 44 s | 4 s | 3 s | – | 6 s |
+| A steel door | 34 s | 11 s | 61 s | 20 s | 55 s | – | – |
+| A rolled-down shutter | 22 s | 9 s | 42 s | 22 s | 62 s | 5 s | – |
+| A cell | 54 s | 15 s | 89 s | 31 s | – | – | – |
+| A locker, a till | 8 s | 4 s | 17 s | 2 s | 6 s | 5 s | 11 s |
+| A steel cabinet | 13 s | 6 s | 26 s | 4 s | 10 s | 5 s | 21 s |
+| A glass case | 12 s | 6 s | 25 s | 2 s | 1 s | 5 s | 5 s |
+| A vending machine | 35 s | 11 s | 62 s | 9 s | 11 s | 5 s | 24 s |
+| A gun rack | 52 s | 15 s | 87 s | 24 s | 47 s | – | – |
+| A safe | – | – | – | 1.6 min | – | – | – |
+
+**What is locked** (`node scripts/locks.ts doors`), one hour and 26 hours after it began:
+
+| Place | Hours | Houses, front door | Blocks of flats, street door | Flats, their own door | Shops | Offices and all else, street door | Rooms with a lock, inside those |
+|---|---|---|---|---|---|---|---|
+| levittown | 1 | 97% of 35 | – | – | 32% of 56 | 31% of 13 | 18% of 112 |
+| levittown | 26 | 91% of 35 | – | – | 27% of 56 | 54% of 13 | 16% of 112 |
+| harvard-yard | 1 | 100% of 4 | 31% of 55 | 95% of 204 | 34% of 88 | 26% of 143 | 21% of 421 |
+| harvard-yard | 26 | 100% of 4 | 13% of 55 | 81% of 204 | 35% of 88 | 22% of 143 | 14% of 421 |
+| digbeth | 1 | 100% of 3 | 33% of 3 | 100% of 12 | 28% of 39 | 31% of 166 | 24% of 287 |
+| digbeth | 26 | 100% of 3 | 67% of 3 | 100% of 12 | 41% of 39 | 32% of 166 | 17% of 287 |
+| shibuya-crossing | 1 | – | 32% of 41 | 95% of 57 | 27% of 148 | 30% of 196 | 26% of 301 |
+| shibuya-crossing | 26 | – | 10% of 41 | 84% of 57 | 30% of 148 | 25% of 196 | 15% of 301 |
+| toa-payoh | 1 | – | 0% of 3 | 95% of 196 | 35% of 84 | 21% of 109 | 24% of 316 |
+| toa-payoh | 26 | – | 0% of 3 | 78% of 196 | 15% of 84 | 18% of 109 | 14% of 316 |
+
+**Clothes** (`node scripts/fights.ts clothes 150`):
+
+| With | Against | Won | Got away | Died | Has a wound | Has a bite | Half took less than | Health left |
+|---|---|---|---|---|---|---|---|---|
+| 空手, a T-shirt, shorts and trainers | 1 | 36% | 64% | 0% | 37% | 21% | 42 s | 0.96 |
+| 空手, a T-shirt, shorts and trainers | 2 | 0% | 95% | 5% | 97% | 90% | 29 s | 0.71 |
+| 空手, a jacket, jeans and trainers | 1 | 36% | 64% | 0% | 35% | 19% | 41 s | 0.97 |
+| 空手, a jacket, jeans and trainers | 2 | 0% | 99% | 0% | 95% | 87% | 30 s | 0.74 |
+| 空手, the same with work gloves | 1 | 36% | 64% | 0% | 25% | 13% | 42 s | 0.98 |
+| 空手, the same with work gloves | 2 | 0% | 99% | 0% | 92% | 82% | 35 s | 0.78 |
+| 空手, a leather jacket, jeans, work boots, gloves, motorcycle helmet, knee pads | 1 | 18% | 82% | 0% | 17% | 9% | 40 s | 0.98 |
+| 空手, a leather jacket, jeans, work boots, gloves, motorcycle helmet, knee pads | 2 | 0% | 99% | 0% | 68% | 48% | 38 s | 0.88 |
+| 棒球棍, a T-shirt, shorts and trainers | 1 | 100% | 0% | 0% | 2% | 1% | 7 s | 1.00 |
+| 棒球棍, a T-shirt, shorts and trainers | 2 | 83% | 17% | 0% | 58% | 45% | 15 s | 0.94 |
+| 棒球棍, a jacket, jeans and trainers | 1 | 100% | 0% | 0% | 2% | 1% | 7 s | 1.00 |
+| 棒球棍, a jacket, jeans and trainers | 2 | 84% | 16% | 0% | 55% | 39% | 15 s | 0.94 |
+| 棒球棍, the same with work gloves | 1 | 100% | 0% | 0% | 1% | 0% | 7 s | 1.00 |
+| 棒球棍, the same with work gloves | 2 | 86% | 14% | 0% | 45% | 30% | 15 s | 0.95 |
+| 棒球棍, a leather jacket, jeans, work boots, gloves, motorcycle helmet, knee pads | 1 | 100% | 0% | 0% | 1% | 0% | 7 s | 1.00 |
+| 棒球棍, a leather jacket, jeans, work boots, gloves, motorcycle helmet, knee pads | 2 | 85% | 15% | 0% | 20% | 10% | 15 s | 0.98 |
+
+So with a bat against two, gloves take 39% with a bite down to 30%, and everything together to 10%; the heavy set wins as often as before. With bare hands it halves the bites and also the fights that are won, because it costs breath and bare hands live by breath.
+
+**Guns** (`node scripts/fights.ts guns 120`), full and with no time to load again:
+
+| With | Against | Won | Got away | Died | Has a wound | Has a bite | Half took less than | Health left | Shots |
+|---|---|---|---|---|---|---|---|---|---|
+| bare hands 空手 | 1 | 37% | 63% | 0% | 28% | 18% | 43 s | 0.97 | 0.0 |
+| bare hands 空手 | 2 | 0% | 100% | 0% | 93% | 84% | 29 s | 0.77 | 0.0 |
+| bare hands 空手 | 3 | 0% | 66% | 34% | 100% | 99% | 23 s | 0.46 | 0.0 |
+| 棒球棍 | 1 | 100% | 0% | 0% | 2% | 1% | 7 s | 1.00 | 0.0 |
+| 棒球棍 | 2 | 82% | 18% | 0% | 52% | 37% | 15 s | 0.94 | 0.0 |
+| 棒球棍 | 3 | 19% | 74% | 7% | 92% | 80% | 22 s | 0.75 | 0.0 |
+| 手枪, 4 m off | 1 | 100% | 0% | 0% | 0% | 0% | 4 s | 1.00 | 3.5 |
+| 手枪, 4 m off | 3 | 81% | 18% | 1% | 39% | 27% | 13 s | 0.93 | 7.7 |
+| 手枪, 4 m off | 5 | 18% | 70% | 12% | 93% | 87% | 20 s | 0.67 | 7.5 |
+| 手枪, 12 m off | 1 | 100% | 0% | 0% | 0% | 0% | 7 s | 1.00 | 5.6 |
+| 手枪, 12 m off | 3 | 79% | 20% | 1% | 31% | 24% | 24 s | 0.94 | 11.2 |
+| 手枪, 12 m off | 5 | 14% | 71% | 15% | 88% | 79% | 32 s | 0.66 | 12.0 |
+| 手枪, 20 m off | 1 | 98% | 3% | 0% | 8% | 6% | 15 s | 0.99 | 9.3 |
+| 手枪, 20 m off | 3 | 25% | 69% | 6% | 82% | 71% | 54 s | 0.78 | 12.0 |
+| 手枪, 20 m off | 5 | 0% | 68% | 33% | 98% | 95% | 54 s | 0.49 | 12.0 |
+| 手枪, 12 m off, practised | 1 | 100% | 0% | 0% | 0% | 0% | 3 s | 1.00 | 3.6 |
+| 手枪, 12 m off, practised | 3 | 97% | 3% | 1% | 8% | 7% | 11 s | 0.98 | 9.3 |
+| 手枪, 12 m off, practised | 5 | 49% | 44% | 7% | 63% | 54% | 30 s | 0.81 | 11.6 |
+| 左轮手枪, 4 m off | 1 | 100% | 0% | 0% | 1% | 0% | 4 s | 1.00 | 3.1 |
+| 左轮手枪, 4 m off | 3 | 57% | 43% | 1% | 57% | 48% | 20 s | 0.89 | 5.7 |
+| 左轮手枪, 4 m off | 5 | 2% | 86% | 13% | 100% | 98% | 21 s | 0.61 | 5.3 |
+| 左轮手枪, 12 m off | 1 | 100% | 0% | 0% | 2% | 1% | 8 s | 1.00 | 4.3 |
+| 左轮手枪, 12 m off | 3 | 28% | 68% | 5% | 85% | 74% | 32 s | 0.77 | 6.0 |
+| 左轮手枪, 12 m off | 5 | 0% | 63% | 38% | 100% | 98% | 31 s | 0.40 | 6.0 |
+| 左轮手枪, 20 m off | 1 | 92% | 8% | 0% | 17% | 13% | 23 s | 0.98 | 5.3 |
+| 左轮手枪, 20 m off | 3 | 12% | 83% | 6% | 93% | 82% | 48 s | 0.76 | 6.0 |
+| 左轮手枪, 20 m off | 5 | 0% | 61% | 39% | 99% | 98% | 47 s | 0.46 | 6.0 |
+| 左轮手枪, 12 m off, practised | 1 | 100% | 0% | 0% | 1% | 0% | 4 s | 1.00 | 3.1 |
+| 左轮手枪, 12 m off, practised | 3 | 61% | 36% | 3% | 54% | 47% | 27 s | 0.86 | 5.8 |
+| 左轮手枪, 12 m off, practised | 5 | 5% | 68% | 27% | 99% | 94% | 32 s | 0.53 | 6.0 |
+| 霰弹枪, 4 m off | 1 | 100% | 0% | 0% | 0% | 0% | 3 s | 1.00 | 1.6 |
+| 霰弹枪, 4 m off | 3 | 98% | 3% | 0% | 7% | 4% | 9 s | 0.99 | 4.4 |
+| 霰弹枪, 4 m off | 5 | 34% | 59% | 5% | 64% | 58% | 23 s | 0.81 | 5.0 |
+| 霰弹枪, 12 m off | 1 | 100% | 0% | 0% | 0% | 0% | 3 s | 1.00 | 2.3 |
+| 霰弹枪, 12 m off | 3 | 82% | 18% | 0% | 23% | 18% | 18 s | 0.97 | 4.9 |
+| 霰弹枪, 12 m off | 5 | 8% | 73% | 18% | 90% | 84% | 33 s | 0.62 | 5.0 |
+| 霰弹枪, 20 m off | 1 | 98% | 2% | 0% | 8% | 4% | 9 s | 0.99 | 4.1 |
+| 霰弹枪, 20 m off | 3 | 22% | 71% | 8% | 78% | 63% | 44 s | 0.80 | 5.0 |
+| 霰弹枪, 20 m off | 5 | 0% | 70% | 30% | 92% | 86% | 44 s | 0.54 | 5.0 |
+| 霰弹枪, 12 m off, practised | 1 | 100% | 0% | 0% | 0% | 0% | 2 s | 1.00 | 2.0 |
+| 霰弹枪, 12 m off, practised | 3 | 87% | 13% | 0% | 14% | 12% | 7 s | 0.97 | 4.7 |
+| 霰弹枪, 12 m off, practised | 5 | 15% | 73% | 12% | 78% | 69% | 32 s | 0.74 | 5.0 |
+| 猎枪, 4 m off | 1 | 100% | 0% | 0% | 1% | 1% | 5 s | 1.00 | 1.9 |
+| 猎枪, 4 m off | 3 | 41% | 57% | 2% | 75% | 55% | 22 s | 0.88 | 3.6 |
+| 猎枪, 4 m off | 5 | 1% | 83% | 17% | 99% | 94% | 21 s | 0.56 | 2.9 |
+| 猎枪, 12 m off | 1 | 100% | 0% | 0% | 0% | 0% | 5 s | 1.00 | 2.0 |
+| 猎枪, 12 m off | 3 | 72% | 28% | 0% | 39% | 27% | 25 s | 0.95 | 4.0 |
+| 猎枪, 12 m off | 5 | 0% | 76% | 24% | 100% | 94% | 34 s | 0.54 | 4.0 |
+| 猎枪, 20 m off | 1 | 100% | 0% | 0% | 0% | 0% | 5 s | 1.00 | 2.0 |
+| 猎枪, 20 m off | 3 | 73% | 28% | 0% | 40% | 27% | 36 s | 0.95 | 4.0 |
+| 猎枪, 20 m off | 5 | 3% | 83% | 13% | 87% | 74% | 49 s | 0.70 | 4.0 |
+| 猎枪, 12 m off, practised | 1 | 100% | 0% | 0% | 0% | 0% | 4 s | 1.00 | 1.7 |
+| 猎枪, 12 m off, practised | 3 | 79% | 21% | 0% | 27% | 20% | 21 s | 0.96 | 3.9 |
+| 猎枪, 12 m off, practised | 5 | 6% | 76% | 18% | 89% | 82% | 34 s | 0.63 | 4.0 |
+
+One is no danger to whoever has a gun, three are one with a pistol or a shotgun and not with a revolver, and five are too many for any. At 20 m most rounds are wasted: it pays to let them come. A rifle is for far off, and slow close by.
+
+**What a shot does to a street** (`node scripts/shots.ts`; 420 is as many bodies as there are at once):
+
+| Place | Shots | Within 15 m, before and after 1, 3, 10 min | Within 40 m | Within 120 m | After them | Within 120 m each morning for a week, a volley every noon | Without |
+|---|---|---|---|---|---|---|---|
+| levittown | 1 | 0, 0, 0, 0 | 0, 0, 0, 0 | 0, 0, 0, 0 | 0 hunt, 0 come | 1, 4, 11, 16, 22, 27, 32 | 1, 1, 7, 6, 8, 11, 9 |
+| levittown | 6 | 0, 0, 0, 0 | 0, 0, 0, 0 | 0, 0, 0, 0 | 0 hunt, 0 come | 1, 4, 11, 16, 22, 27, 33 | 1, 1, 7, 6, 8, 11, 9 |
+| harvard-yard | 1 | 0, 2, 6, 7 | 2, 4, 7, 7 | 7, 8, 8, 8 | 2 hunt, 5 come | 9, 18, 35, 40, 61, 72, 83 | 9, 11, 21, 19, 34, 34, 31 |
+| harvard-yard | 6 | 0, 2, 7, 8 | 2, 4, 8, 8 | 7, 8, 8, 8 | 2 hunt, 6 come | 9, 18, 35, 40, 61, 73, 87 | 9, 11, 21, 19, 34, 34, 31 |
+| digbeth | 1 | 0, 0, 10, 14 | 0, 5, 14, 14 | 14, 15, 15, 15 | 0 hunt, 14 come | 11, 17, 35, 49, 58, 64, 71 | 11, 14, 27, 32, 33, 35, 37 |
+| digbeth | 6 | 0, 1, 11, 15 | 0, 7, 15, 15 | 14, 15, 15, 15 | 0 hunt, 15 come | 11, 17, 36, 52, 61, 65, 74 | 11, 14, 27, 32, 33, 35, 37 |
+| bowdoin-square | 1 | 3, 7, 36, 59 | 7, 14, 53, 59 | 59, 71, 70, 70 | 7 hunt, 52 come | 46, 93, 219, 291, 352, 406, 420 | 46, 69, 191, 208, 225, 231, 236 |
+| bowdoin-square | 6 | 3, 7, 45, 71 | 7, 16, 64, 71 | 59, 71, 71, 71 | 7 hunt, 64 come | 46, 94, 219, 292, 351, 408, 420 | 46, 69, 191, 208, 225, 231, 236 |
+| shibuya-crossing | 1 | 0, 8, 35, 45 | 7, 21, 44, 45 | 45, 50, 50, 50 | 4 hunt, 41 come | 49, 76, 206, 280, 345, 411, 420 | 49, 56, 181, 223, 232, 242, 238 |
+| shibuya-crossing | 6 | 0, 10, 41, 50 | 7, 23, 49, 50 | 45, 50, 50, 50 | 8 hunt, 42 come | 49, 76, 204, 284, 346, 417, 420 | 49, 56, 181, 223, 232, 242, 238 |
+| marina-bay-sands | 1 | 1, 86, 294, 341 | 78, 171, 355, 383 | 420, 420, 420, 420 | 61 hunt, 359 come | 420, 420, 420, 420, 420, 420, 420 | 420, 414, 420, 420, 420, 420, 420 |
+| marina-bay-sands | 6 | 1, 96, 310, 341 | 78, 191, 363, 383 | 420, 420, 420, 420 | 75 hunt, 345 come | 420, 420, 420, 420, 420, 420, 420 | 420, 414, 420, 420, 420, 420, 420 |
+
+**What was decided from it:** the reach stays at 250 m, as the design has it. Within three minutes everybody who stood in the streets around is at the spot, and hardly any of them saw who shot, so a shot is paid for unless one leaves at once. Shooting in one place every day for a week leaves two to three times as many there as without. In the first try each shot of a volley called those further off one street nearer, and six shots a day filled Harvard Yard with 258 in place of 31: nobody walks a street in two seconds, so another shot within 40 s (`CALLED_AGAIN`) now calls nobody further off again. Those who heard a shot find the way there from 130 m; from 70 m, as for other noises, the outer half only looked about.
+
+### The tables of locks and guns
+
+| Table | What it turns |
+|---|---|
+| `LOCKED`, `BOLTED`, `LOCKED_ROOMS`, `OPENS_AT`, `BACK_LOCKED` in `src/content/locks.ts` | how often a door is locked, by what happened there, by the room behind it and by the hour |
+| `LOCKS`, `PICKS`, `PICKING` there | how long a try at each lock takes and how often it opens, what each thing is worth as a pick and how often it breaks, what practice gives |
+| `DOOR_BREAKS`, `BOX_BREAKS`, `SHOVES`, `HEAVES`, `PRIES`, `CUTS`, `RUINS` there | how many shoves, blows and heaves each door and cupboard takes, and whether the door is gone or only its lock |
+| `BOX_LOCKS` there | which cupboards, tills, cases and machines lock, and how often |
+| `LOCKED_HOLDS` there, `SLEEP.locked` in `src/content/body.ts` | what a lock adds against those who beat on it, and to sleep |
+| `POCKETS` in `src/content/loot/pockets.ts` | what those who were put down have on them |
+| `src/content/guards.ts`, `COSTS` in `src/content/gear.ts` | what each thing worn turns, and what it costs in pace, breath and nimble hands |
+| `GUNS`, `ROUNDS_IN`, `SHOTS`, `PRACTICE.shot` in `src/content/weapons.ts` | each gun: seconds, range, how sure, how often the head, harm, loading, how many it holds and has in it when found; what makes a shot less sure |
+| `NOISES.shot`, `COMES`, `CALLED_AGAIN` in `src/content/zombies.ts` | how far a shot is heard, and what share of those further off comes nearer |
 
 ## Part 2 step 4, before anything was changed
 
@@ -786,6 +941,19 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 
 ## For the owner to try on the iPad, the most important first
 
+### Locks, clothes and guns (part 2, step 5)
+
+Look at `docs/look/locks.html` first. All of it is in every game once the outbreak has begun; buildings that you had been in before stay unlocked.
+
+1. **Go into a house after it has begun.** Nearly every front door is locked. Is it clear from the menu what you can do, and does it take the right time? A shoulder needs about half a minute and all your breath, and everybody within 40 m hears it; a crowbar seven seconds.
+2. **Is too much locked, or too little?** Nearly every home, one shop in three, one office in three.
+3. **Search somebody you put down.** If they have a key, it says where the home is: go there and open it.
+4. **Lock yourself in and sleep** (锁门 beside 关门).
+5. **Wear gloves and a helmet from the bag.** Do they look right, also in a fight?
+6. **A gun.** Found in homes in North America and at police stations, hardly anywhere in Asia. Take it in hand, 装弹 at the lower right, tap one of them from ten metres. Then wait three minutes and see who comes. Is a shot worth it?
+7. **One tap shoots until it lies.** Would you rather have one tap for each shot?
+
+
 ### Stations, trains and escalators (side step)
 
 Start a **new game** at a place with a station, best your own. Look at `docs/look/stations.html` first.
@@ -940,7 +1108,6 @@ None of this can be tried in Safari from the cloud. **Start a new game for it** 
   - A door that nobody touched is found again as the story of the building says at that hour: one that was seen shut may stand open days later. Doors that were touched and homes that one was in stay.
   - After some weeks the turned have left most homes through doors that are shut (`RATES.flats` in `src/content/outbreak.ts`): in Toa Payoh one home in seven holds somebody on the third day, and about one in forty after two months.
   - A double tap on a leaf that one stands beside shuts it and opens it again. The leaf of a door to the street cannot be tapped shut, because a tap there leads out: 关门 does it.
-  - Counts that a noise of over 120 m moves (`shifts`) have been tried with no more than a few hours: step 4, whose guns make the first such noise, should look at them over days.
 - **From step 9.** If one drags the small map in the moment after 改到… (the better pin that a thin place offers) and before it has loaded, the pin may land beside where it should. 导入存档 reads the whole of a file before it looks at what it is, so a film of gigabytes picked by mistake may close the page (no save is lost). A door's width is any number now, so the compiler no longer catches a wrong one (`Door` in `doors.ts`).
 - A way across a block with cars under it goes by another gap where a car stands behind the nearest; it tries six pairs of gaps and then says that it cannot get there.
 
