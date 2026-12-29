@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { HOLDS } from '../../../src/content/holds.ts';
 import { createDoorways, type DoorFloor, isUnhung } from '../../../src/game/doorways.ts';
 import type { Door } from '../../../src/sim/building/doors.ts';
 import { DoorStates, type HungDoor } from '../../../src/sim/building/shutting.ts';
@@ -33,7 +34,7 @@ test('one can be pushed shut and opened again from beside it, but not with someb
   expect(ways.toggle(door, at(0, 0.1))).toBe(false);
   expect(ways.toggle(door, at(0, 1))).toBe(true);
   expect(heard).toEqual(['door', 'door']);
-  for (let n = 0; n < 50; n++) states.hit(door);
+  for (let n = 0; n < HOLDS.inner.blows; n++) states.hit(door);
   expect(ways.beside(at(0, 1))).toBeNull();
   expect(ways.toggle(door, at(0, 1))).toBe(false);
 });

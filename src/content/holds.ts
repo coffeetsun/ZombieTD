@@ -10,7 +10,7 @@ export interface Hold {
   glass?: true;
 }
 export const HOLDS = {
-  /** Between two rooms: gives after two minutes or so. */
+  /** Between two rooms: gives after three minutes or so. */
   inner: { blows: 80 },
   'inner-glass': { blows: 50, glass: true },
   steel: { blows: 620 },

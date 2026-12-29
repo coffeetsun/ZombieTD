@@ -5,6 +5,7 @@ import { runAll } from '../../src/core/steps.ts';
 import { contains } from '../../src/core/poly.ts';
 import { type Climber, createClimber } from '../../src/game/climber.ts';
 import { createFighting, type Fighting } from '../../src/game/fighting.ts';
+import { isUnhung } from '../../src/game/doorways.ts';
 import { createInsides, type Insides, type LiveFloor, type Made } from '../../src/game/insides.ts';
 import { createLiving, type Living, type News } from '../../src/game/living.ts';
 import { createLocksmith, type Locksmith } from '../../src/game/locksmith.ts';
@@ -16,7 +17,6 @@ import { createTrains } from '../../src/game/trains.ts';
 import { createWalk, LONGEST, type Walk } from '../../src/game/walker.ts';
 import { createWorldTime, type WorldTime } from '../../src/game/worldTime.ts';
 import { isInside } from '../../src/sim/building/locks.ts';
-import { runsInto } from '../../src/sim/building/passing.ts';
 import type { HungDoor } from '../../src/sim/building/shutting.ts';
 import { windowsOf } from '../../src/sim/building/windows.ts';
 import type { Death } from '../../src/sim/body/body.ts';
@@ -127,8 +127,6 @@ export function lifeIn({ place, seed, look = defaultLook(), start = { x: 0, z: 0
   };
   let crouched = false;
   let toward = { x: 0, z: 1 };
-  const isUnhung = (from: Spot, to: Spot): boolean =>
-    !from.inside && insides.doorsNear(to.x, to.z, 1).some((d) => d.kind !== 'open' && d.kind !== 'ramp' && runsInto(d, from, to) && insides.house(d.building)?.known(0) !== undefined && !insides.floors().some((f) => f.building === d.building && f.floor === 0));
   const barred = (door: HungDoor): void => {
     const at = walk.at();
     if (door.outer !== null) {
@@ -143,7 +141,7 @@ export function lifeIn({ place, seed, look = defaultLook(), start = { x: 0, z: 0
   }, (at) => (at.inside?.stair && powered() ? (insides.house(at.inside.building)?.carries(at) ?? null) : null), (from, to) => {
     const door = outbreak.doorways.stops(from, to);
     if (door) barred(door);
-    return door ? 'shut' : isUnhung(from, to) ? 'wait' : null;
+    return door ? 'shut' : isUnhung(insides, from, to) ? 'wait' : null;
   }, (climb, up) => climber.pace(climb, up));
   const trains = createTrains({ place, insides, spread: () => counts, isOpen: (d) => outbreak.doors.isOpen(d) });
   const floorOf = (s: Spot): number | null => {
