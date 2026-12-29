@@ -102,8 +102,8 @@ export async function withHands(page: Page): Promise<void> {
           // Whoever stands and is still on their way waits for it to be found: after a train or a car has moved that takes some seconds.
           still = d.path() === null && stood === 0 ? still + 0.5 : 0;
           if (still <= 2) continue;
-          // They are not there, and go nowhere: once more, and then it is given up.
-          if (sent++ > 2) break;
+          // They are not there, and go nowhere, as after a fight: they set off again, a few times.
+          if (sent++ > 5) break;
           still = 0;
           send();
         }

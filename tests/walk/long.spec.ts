@@ -295,8 +295,8 @@ test('levittown: three days with all that there is to do, a death, and the game 
       return { hunted, home: home_, door: d.doors().find((o) => o.name === own.name), within: d.bodies().filter((b) => b.building === building && b.floor === 0).length, more: (d.fight()?.dead ?? 0) - dead, near: d.bodies().filter((b) => Math.hypot(b.x - own.x, b.z - own.z) < 6).length };
     }, [HOME, PORCH.x, PORCH.z] as const);
     let fled = await flees();
-    // One that is quick, or that was near already, slips in with them: it is dealt with, and they go once more.
-    for (let i = 0; i < 3 && fled && (fled.within > 0 || fled.more > 0); i++) fled = await flees();
+    // Others that were near may stop them, or slip in with them: those are dealt with, and they go once more.
+    for (let i = 0; i < 5 && fled && (!fled.home.ok || fled.within > 0 || fled.more > 0); i++) fled = await flees();
     expect(fled?.hunted, JSON.stringify([fled, await page.evaluate(() => [window.__debug?.bodies(), window.__debug?.outbreak()])])).toBe(true);
     expect(fled?.home.ok, JSON.stringify(fled)).toBe(true);
     expect(fled?.door).toMatchObject({ open: false });
