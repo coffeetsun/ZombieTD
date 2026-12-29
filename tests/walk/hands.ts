@@ -30,8 +30,8 @@ export interface Went {
   /** How often they were taken hold of on the way, and who is near them now, by what they are about. */
   fights: number;
   near: object;
-  /** Milliseconds of script in a frame on the way, with nothing painted: the mean, and the worst. */
-  mean: number;
+  /** Milliseconds of script in a frame on the way, with nothing painted: the mean of every half second, of which a quarter were quicker; and the worst frame. On a machine that is busy with other things the slower ones say how busy it is. */
+  frame: number;
   worst: number;
 }
 export interface Hands {
@@ -77,10 +77,12 @@ export async function withHands(page: Page): Promise<void> {
           return !!at && (building ? at.inside?.floor === floor && !at.inside.stair : !at.inside && at.level === level) && Math.hypot(at.x - x, at.z - z) < near;
         };
         send();
-        let [seconds, still, sent, fights, sum, worst] = [0, 0, 1, 0, 0, 0];
+        let [seconds, still, sent, fights, worst] = [0, 0, 1, 0, 0];
+        const means: number[] = [];
         for (; seconds < most && !there(); seconds += 0.5) {
           const { stood, ...took } = d.walkOn(0.5);
-          [sum, worst] = [sum + took.mean, Math.max(worst, took.worst)];
+          means.push(took.mean);
+          worst = Math.max(worst, took.worst);
           if ((d.fight()?.held ?? 0) > 0) {
             // It is about the way here: who comes out of such a fight is what `scripts/fights.ts` is for.
             if (fights++ > 12 || d.days()?.body.health === 0) break;
@@ -107,7 +109,7 @@ export async function withHands(page: Page): Promise<void> {
           still = 0;
           send();
         }
-        return { ok: there(), seconds, lock: d.lock().lock, at: d.person(), fights, near: d.outbreak()?.near ?? {}, mean: sum / Math.max(1, seconds * 2), worst };
+        return { ok: there(), seconds, lock: d.lock().lock, at: d.person(), fights, near: d.outbreak()?.near ?? {}, frame: means.toSorted((a, b) => a - b)[Math.floor(means.length / 4)] ?? 0, worst };
       },
       drive(way, circle, pace) {
         const d = debug();

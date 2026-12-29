@@ -27,7 +27,7 @@ import { type Core, isWell, serves } from '../sim/building/cores.ts';
 import { footOf, headOf, heightIn, liftOn, offOf, outOfLift } from '../sim/building/house.ts';
 import { freeIn } from '../sim/building/floorWalk.ts';
 import { isInside } from '../sim/building/locks.ts';
-import { runsInto, toDoor, WITHIN } from '../sim/building/passing.ts';
+import { toDoor, WITHIN } from '../sim/building/passing.ts';
 import type { HungDoor } from '../sim/building/shutting.ts';
 import { inLift, type Meant, pickAlong } from '../sim/building/pickInside.ts';
 import type { Spot } from '../sim/city/levels.ts';
@@ -97,7 +97,7 @@ import { feltFever } from '../sim/body/wounds.ts';
 import { heldSign, veil, woundSign } from '../ui/woundFigure.ts';
 import { climbMenu, inSay, keyWords, knowsOf, lockMenu, menuOf, motorMenu, nearWord, newsText, pillsFor, woundLines } from './sayings.ts';
 import { isFailing, tapAt } from '../sim/world/utilities.ts';
-import type { Beside } from './doorways.ts';
+import { type Beside, isUnhung } from './doorways.ts';
 import { createOutbreak, meanwhileOf, minutesOf, type Outbreak, outbreakSteps, wayTo } from './outbreak.ts';
 import { createInsides, type Insides, type LiveFloor, type Visited } from './insides.ts';
 import { type Calls, createCars, createRide, type Ride } from './lift.ts';
@@ -289,7 +289,7 @@ export async function openWorld(
   }, (at) => (at.inside?.stair && powered() ? (insides.house(at.inside.building)?.carries(at) ?? null) : null), (from, to) => {
     const door = outbreak.doorways.stops(from, to);
     if (door) barred(door);
-    return door ? 'shut' : isUnhung(from, to) ? 'wait' : null;
+    return door ? 'shut' : counts !== null && isUnhung(insides, from, to) ? 'wait' : null;
   }, (climb, up) => climber.pace(climb, up));
   // Whoever was in a train that stands between two platforms is there still, though no way leads there.
   const aboard = start.inside || start.air || start.level !== 1 ? null : railway.within(start);
@@ -304,9 +304,6 @@ export async function openWorld(
     }
     smith.face({ door });
   };
-  /** Whether a step goes in by a door whose leaf is not hung yet: the floor behind it is planned, and not made. */
-  const isUnhung = (from: Spot, to: Spot): boolean =>
-    !from.inside && counts !== null && insides.doorsNear(to.x, to.z, 1).some((d) => d.kind !== 'open' && d.kind !== 'ramp' && runsInto(d, from, to) && insides.house(d.building)?.known(0) !== undefined && !insides.floors().some((f) => f.building === d.building && f.floor === 0));
   const startOutbreak = (kept?: Remembered): Outbreak => createOutbreak({ spread: counts, homes, insides, outside: map, props, seed, kept, air: () => ({ night: city.night(), rain: time.shown().sky.rain }), look: () => things.moves.look, power: powered, platform: (at) => trains.near(at), trainDoors: () => trains.all(), inTrain: (at) => trains.holds(at), trainNow: (id) => railway.train(id), sills: (building) => climber.sills(building), locked: (d) => barred(d), opened: (d) => void insides.tried.delete(d.name), onDoor: (door, open, at) => worldSound.onDoor(door, open, at) });
   const city = await buildCity(stage.scene, place, quality, (done, total) => onProgress(0.5 + (0.5 * done) / total), { seed, props, doors, cars: bays });
   /** What is drawn in their hand. */

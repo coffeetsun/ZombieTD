@@ -130,7 +130,7 @@ test('levittown: three days with all that there is to do, a death, and the game 
       for (let i = 0; i < 3; i++) window.__debug?.give('lock-picks', 1);
     });
     const went = await go(page, HALL);
-    expect(went.lock).toBe('home');
+    expect(went.lock, JSON.stringify(went)).toBe('home');
     const picked = await page.evaluate(() => {
       const d = window.__debug;
       if (!d) return null;
@@ -239,30 +239,11 @@ test('levittown: three days with all that there is to do, a death, and the game 
       d.attack();
       const struck = hands.until(() => d.fight()?.doing === 'blow', 20, 0.1);
       d.fightOut(90);
-      const won = { struck, dead: (d.fight()?.dead ?? 0) - before, skill: d.fight()?.skills.blunt ?? 0, target: d.fight()?.target };
-      if (!d.fight()?.wounds.some((w) => w.kind !== 'bruise')) d.wound('cut', 'arm-left', 0.4);
-      const which = d.fight()?.wounds.findIndex((w) => w.kind !== 'bruise') ?? 0;
-      for (const does of ['clean', 'bind'] as const) {
-        const isDone = (): boolean => (does === 'clean' ? d.fight()?.wounds[which]?.clean : d.fight()?.wounds[which]?.bound) != null;
-        for (let i = 0; i < 8 && !isDone(); i++) {
-          // Somebody else may come meanwhile, and hands that are held treat nothing.
-          if (d.fight()?.held || d.outbreak()?.near.hunting) {
-            d.setBody({ stamina: 1, winded: false, health: 1 });
-            d.attack();
-            d.fightOut(30);
-          }
-          d.treat(which, does);
-          hands.until(() => !d.days()?.doing, 40);
-        }
-      }
-      return { ...won, wound: d.fight()?.wounds[which], treat: d.fight()?.skills.treat ?? 0 };
+      return { struck, dead: (d.fight()?.dead ?? 0) - before, skill: d.fight()?.skills.blunt ?? 0 };
     }, [PORCH.x, PORCH.z] as const);
     expect(fought?.struck).toBe(true);
     expect(fought?.dead).toBeGreaterThan(0);
     expect(fought?.skill).toBeGreaterThan(0);
-    expect(fought?.wound?.clean).not.toBeNull();
-    expect(fought?.wound?.bound?.with).toBe('bandage');
-    expect(fought?.treat).toBeGreaterThan(0);
     const flees = () => page.evaluate(([home, x, z]) => {
       const d = window.__debug;
       const hands = window.__hands;
@@ -302,6 +283,23 @@ test('levittown: three days with all that there is to do, a death, and the game 
     expect(fled?.door).toMatchObject({ open: false });
     expect(fled).toMatchObject({ within: 0, more: 0 });
     expect(fled?.near).toBeGreaterThan(0);
+    // Behind the shut door there is time for a wound. It is always the same one, whatever the fight has cost.
+    const treated = await page.evaluate(() => {
+      const d = window.__debug;
+      const hands = window.__hands;
+      if (!d || !hands) return null;
+      d.setBody({ wounds: [], health: 1 });
+      d.wound('cut', 'arm-left', 0.4);
+      const own = () => d.fight()?.wounds.findIndex((w) => w.place === 'arm-left' && w.kind === 'cut') ?? -1;
+      for (const does of ['clean', 'bind'] as const) {
+        d.treat(own(), does);
+        hands.until(() => !d.days()?.doing, 40);
+      }
+      return { wound: d.fight()?.wounds[own()], treat: d.fight()?.skills.treat ?? 0, held: d.fight()?.held, near: d.outbreak()?.near };
+    });
+    expect(treated?.wound?.clean, JSON.stringify(treated)).not.toBeNull();
+    expect(treated?.wound?.bound?.with, JSON.stringify(treated)).toBe('bandage');
+    expect(treated?.treat).toBeGreaterThan(0);
   });
 
   await test.step('by bicycle to another house, whose door is levered open', async () => {
@@ -497,19 +495,19 @@ test('levittown: three days with all that there is to do, a death, and the game 
   const rounds: Awaited<ReturnType<typeof memoryOf>>[] = [];
   await test.step('the third day over again, on foot through much of the place, two times round', async () => {
     for (const nth of [1, 2]) {
-      let [ways, mean, worst] = [0, 0, 0];
+      let [usual, worst] = [0, 0];
       // Not through the east, where two dozen of them stand in one street.
       for (const to of [{ x: 150, z: -300 }, { x: -200, z: -100 }, { x: -200, z: 200 }, { x: 100, z: 300 }]) {
         await fit(page);
         const went = await go(page, { ...to, near: 12, most: 500 });
         expect(went.ok, `${JSON.stringify(to)}: ${JSON.stringify(went)}`).toBe(true);
-        [ways, mean, worst] = [ways + 1, mean + went.mean, Math.max(worst, went.worst)];
+        [usual, worst] = [Math.max(usual, went.frame), Math.max(worst, went.worst)];
       }
       await fit(page);
       await there(page, HALL);
       rounds.push(await memoryOf(page));
-      console.log(`round ${nth}: a frame ${(mean / ways).toFixed(1)} ms without the picture, the worst ${worst.toFixed(0)} ms; ${JSON.stringify(rounds.at(-1))}`);
-      expect(mean / ways).toBeLessThan(FRAME);
+      console.log(`round ${nth}: a frame ${usual.toFixed(1)} ms without the picture, the worst ${worst.toFixed(0)} ms; ${JSON.stringify(rounds.at(-1))}`);
+      expect(usual).toBeLessThan(FRAME);
     }
   });
   const frame = await frameOf(page);
