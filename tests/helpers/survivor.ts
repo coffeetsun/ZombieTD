@@ -833,10 +833,10 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
     const { food, water } = stock();
     const limit = WANTS[s.id];
     const many = (id: ThingId): number => [...allOf(things.moves.carry), ...stashed()].reduce((n, o) => n + (o.id === id ? o.n : 0), 0);
-    if (limit !== undefined) return Math.max(0, limit - many(s.id));
+    if (limit !== undefined) return Math.max(0, (hasBag() ? limit : Math.min(1, limit)) - many(s.id));
     // Something to bind wounds with and to clean them, be it a towel.
     const of = (table: Readonly<Partial<Record<ThingId, unknown>>>): number => [...allOf(things.moves.carry), ...stashed()].reduce((n, o) => n + (table[o.id] ? o.n : 0), 0);
-    if (BINDS[s.id] && who !== 'careless') return Math.max(0, 7 - of(BINDS));
+    if (BINDS[s.id] && who !== 'careless') return Math.max(0, (hasBag() ? 7 : 2) - of(BINDS));
     if (CLEANS[s.id] && who !== 'careless') return of(CLEANS) === 0 ? 1 : 0;
     if (LAMPS[s.id] && !has((id) => LAMPS[id] !== undefined)) return 1;
     if (PICKS[s.id] && who !== 'careless' && !has((id) => PICKS[id] !== undefined)) return 1;
@@ -877,8 +877,8 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
         }
         const bag = THINGS[s.id].bag;
         if (bag) {
-          const own = moves.carry.back ? (THINGS[moves.carry.back.id].bag?.holds ?? 0) : 0;
-          if (bag.on === 'back' && bag.holds > own + 4 && !moves.carry.back) {
+          // Any bag at all where they have none yet.
+          if (!moves.carry[bag.on] && (bag.on !== 'hand' || !hasBag())) {
             if (moves.putOn(ref)) {
               say(`wears ${s.id}`);
               if (moves.inSource(source).length < before) continue;
@@ -896,6 +896,7 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
       }
     }
   };
+  const hasBag = (): boolean => things.moves.carry.back !== null || things.moves.carry.shoulder !== null || things.moves.carry.hand !== null;
   const isFull = (): boolean => felt(things.moves.carry) > ways.load * 0.93;
   /** Looks into one piece. False when they did not get to it. */
   const search = (x: number, z: number): boolean => {
@@ -1060,6 +1061,15 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
   const taps = (): void => {
     if (!base || !walk.at().inside) return;
     // Out of a cistern only when there is nothing else, and boiled where there is a stove.
+    if (who !== 'careless' && isHome()) {
+      const { moves } = things;
+      moves.face([]);
+      const ground = moves.sources.length - 1;
+      for (let i = moves.inSource(ground).length - 1; i >= 0; i--) {
+        const s = moves.inSource(ground)[i] as Stack;
+        if (VESSELS[s.id] && mlOf(s) < 1) moves.take(ground, i, s.n);
+      }
+    }
     if (!uses('water', true) && !(living.body.water < 0 && uses('water'))) return void (living.body.water < 1200 && tapAt(living.utilities, life.minute()) === 'clean' && say(`has no tap here: ${things.nearestUse(14, 'water', true)?.piece ?? 'none near'}`));
     const u = living.using();
     if (u?.kind !== 'water' || u.source.ml <= 0) return living.stop();
@@ -1087,20 +1097,24 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
   const tanks = (): void => {
     const here = walk.at().inside;
     const house = here && insides.house(here.building);
-    const map = here && house?.mapOf(here);
-    if (!base || !isHome() || !house || !map || !here) return;
-    const { rooms, floor } = base;
-    const all = house.things(floor).flatMap((p) => {
+    if (!base || !isHome() || !house || !here) return;
+    // A house has more of it up the stairs and in the cellar.
+    const floors = house.frame.rule === 'house' ? house.frame.storeys.map((s) => s.floor).sort((a, b) => Math.abs(a) - Math.abs(b)) : [base.floor];
+    const { rooms, floor: own } = base;
+    const all = floors.flatMap((floor) => (planOf(house, floor) ? house.things(floor) : []).flatMap((p) => {
       const use = useOf(p.piece);
-      return use?.does === 'water' && rooms.includes(p.room) && !emptiedTanks.has(`${here.building} ${p.x} ${p.z}`) ? [{ p, use }] : [];
-    }).sort((a, b) => Number(a.use.dirty) - Number(b.use.dirty));
-    for (const { p } of all) {
+      return use?.does === 'water' && (floor !== own || rooms.includes(p.room)) && !emptiedTanks.has(`${here.building} ${floor} ${p.x} ${p.z}`) ? [{ p, use, floor }] : [];
+    })).sort((a, b) => Number(a.use.dirty) - Number(b.use.dirty));
+    for (const { p, floor } of all) {
       if (stock().water > ways.stock.water || (living.body.water > 1700 && refs().every((o) => mlOf(o.stack) >= 1 || !VESSELS[o.stack.id]))) return;
+      if (!toFloor(floor)) continue;
+      const map = house.mapOf({ building: here.building, floor, stair: null });
+      if (!map) continue;
       const beside = Array.from({ length: 24 }, (_, i) => ({ x: p.x + Math.cos((i * Math.PI) / 6) * (i < 12 ? 0.7 : 1), z: p.z + Math.sin((i * Math.PI) / 6) * (i < 12 ? 0.7 : 1) })).find((o) => isFree(map, o.x, o.z, 0.25));
       if (!beside || !through({ ...beside, level: 0, inside: { building: here.building, floor, stair: null } }) || !uses('water', false, 1.3)) continue;
       const u = living.using();
       if (u?.kind !== 'water' || u.source.ml <= 0) {
-        emptiedTanks.add(`${here.building} ${p.x} ${p.z}`);
+        emptiedTanks.add(`${here.building} ${floor} ${p.x} ${p.z}`);
         living.stop();
         continue;
       }
@@ -1367,9 +1381,13 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
     const { moves } = things;
     moves.face([]);
     const ground = moves.sources.length - 1;
+    let kept = 0;
     for (const hold of HOLDS) for (let i = listIn(moves.carry, hold).length - 1; i >= 0; i--) {
       const s = listIn(moves.carry, hold)[i] as Stack;
-      if (hold === 'held' || (!isGoodFood(s) && mlOf(s) < 100) || BINDS[s.id]) continue;
+      // Something to bind with goes along, and a few tools; the rest of the chemist's stays at home.
+      const heals = BINDS[s.id] !== undefined || CLEANS[s.id] !== undefined || PILLS[s.id] !== undefined;
+      if (heals && kept++ < 3) continue;
+      if (hold === 'held' || (!heals && !isGoodFood(s) && mlOf(s) < 100 && !VESSELS[s.id])) continue;
       moves.give(hold, i, s.n, ground);
     }
   };
@@ -1707,6 +1725,7 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
         eats();
         taps();
         if (tapAt(living.utilities, life.minute()) !== 'clean' && who !== 'careless' && (living.body.water < 1200 || stock().water < 1)) tanks();
+        things.moves.face([]);
         if (ways.treats !== 'hardly') treat();
         if (ways.shuts) stash();
         else goHome();
