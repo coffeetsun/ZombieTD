@@ -43,7 +43,7 @@
 ## Next
 
 - **Until Tuesday 29 Dec 2026, 4:00 in Singapore, easy work goes to the owner's Antigravity** (the owner, 27 Dec 2026: usage here is low). Its prompts are in `docs/handoff/antigravity-prompts.md`; it works on branches `antigravity/…` and writes a report into `docs/handoff/`. The main session checks and merges.
-- **Part 2, step 6: sound** is with Antigravity: `docs/superpowers/plans/2026-12-27-part2-step6-sound.md`.
+- **Part 2, step 6: sound** was built by Antigravity (`antigravity/part2-step6-sound`) with part A of the mending (`antigravity/mending-a`, five of six tasks); a session is checking both and bringing them in on `claude/bring-in-sound-mending-a`. Its plan: `docs/superpowers/plans/2026-12-27-part2-step6-sound.md`.
 - **Mending after step 4 and the stations**: `docs/superpowers/plans/2026-12-27-mending-after-step4.md`. Part A (easy) is with Antigravity; part B is done and waits to be merged (above).
 - **The owner tries the stations** (the list "Stations, trains and escalators" below), in a new game: older ones have none of it but the escalators.
 
@@ -52,7 +52,7 @@
 - **The owner plays part 1 as a whole on the iPad** (one list below, the most important first).
 - **The owner tries steps 1, 2 and 3 of part 2** (their lists are below, after that of the fight).
 - **Portrait parts.** The second batch and the redraws are cut and on `docs/look/portraits.html`. Nine of the eleven poor parts were drawn again by `docs/portraits/again2-brief.md` and are in (folders `f-again2`, `m-again2`). The image agent could not make two show at the size of a portrait and left them: the woman's mark 07 and mouth 23, both scars on the lip. They stay in use as weak parts.
-- **Part 2, step 5: locks, clothes that protect, guns.** It has no plan yet. What it finds ready is under "What step 5 finds".
+- **Part 2, step 5: locks, clothes that protect, guns** is being built on `claude/part2-step5-locks`: `docs/superpowers/plans/2026-12-29-part2-step5-locks-guards-guns.md`. What it finds ready is under "What step 5 finds".
 - **Asked by the owner on 27 Dec 2026, not planned yet:**
   - **The player chooses their exact drawn portrait** when portraits come into the game, part by part. That exact combination is then given to nobody else; each part alone still is.
   - **Bicycles, motorbikes and a train that are ridden** go into the step for cars (part 2 design, step 7); **ropes and ladders** are step 7b there; **powers that move a person** (high jumps, walls, flight, floating things) are written into the whole-game design for part 4.
