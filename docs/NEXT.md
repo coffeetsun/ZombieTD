@@ -625,7 +625,7 @@ An hour of the game is a hundred seconds of play, so a tank lasts for so many mi
 
 - **A frame** (`node scripts/budget.ts shibuya-crossing,marina-bay-sands,levittown high http://localhost:4173 driving`): a car at up to 70 km/h through the street where the turned stand closest, four hours in, at High: at most 185,411 triangles and 99 calls, 57 MB of textures. Script on the machine here: 1.0 to 5.1 ms on average from the start of the drive, while the floors behind the doors along the way are made; one frame in a hundred takes 12 to 13 ms and the worst 17. Once those are there it is 1.1 to 1.3 ms.
 - A train that goes puts its floor on the walk map anew in every frame: 1.8 ms for eight cars.
-- After a car was put down somewhere, what hangs together on foot is worked out again in slices of 1.5 ms, about 100 ms in all; until then ways are looked for on what was known.
+- After a car was put down somewhere, what hangs together on foot is worked out again in slices of 1.5 ms, about 100 ms in all in a recorded landmark and 520 ms, over some four seconds, in a place of 6,000 buildings; whoever is sent somewhere meanwhile sets out once it is done. The first car that is moved costs one frame there 23 ms, because the map is copied.
 
 ### The tables of driving
 
