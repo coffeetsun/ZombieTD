@@ -67,12 +67,15 @@ export function containerOf(p: Placed, plan: FloorPlan, frame: Frame, seed: numb
 export const containersIn = (plan: FloorPlan, frame: Frame, seed: number, placed: readonly Placed[]): Container[] => placed.flatMap((p) => containerOf(p, plan, frame, seed) ?? []);
 
 /** The boot and the glovebox of a parked car. */
-export function carContainers(car: { x: number; z: number; variant?: number }, { centre }: Pick<PlaceFile, 'centre'>): Container[] {
+export function carContainers(car: { x: number; z: number; variant?: number; /** What it is called among the vehicles: a key in its glovebox is for itself. */ id?: string }, { centre }: Pick<PlaceFile, 'centre'>): Container[] {
   const body = CAR_BODIES[(car.variant ?? 0) % CAR_BODIES.length] ?? CAR_BODIES[0];
   const region = regionOf(centre);
-  const part = (name: CarPart, litres: number): Container => ({ place: STREET, key: `${name}@${spotOf(car)}`, piece: name, goods: 'tools', litres, fill: CAR_FILLS[name], whose: null, region });
+  const part = (name: CarPart, litres: number): Container => ({ place: STREET, key: `${name}@${spotOf(car)}`, piece: name, goods: 'tools', litres, fill: CAR_FILLS[name], whose: null, region, ...(car.id && name === 'glove' ? { keys: `c/${car.id}` } : {}) });
   return [part('boot', BOOTS[body.name] ?? 300), part('glove', GLOVEBOX)];
 }
+
+/** The seats of a car and the room before them, for what somebody loads. Nothing is there before that, and no rule says so: this came with driving. */
+export const seatsOf = (car: { x: number; z: number }, litres: number, { centre }: Pick<PlaceFile, 'centre'>): Container => ({ place: STREET, key: `seats@${spotOf(car)}`, piece: 'seats', goods: 'tools', litres, fill: null, whose: null, region: regionOf(centre) });
 
 /** More people have more in their fridge. */
 const HEADS = [1, 0.75, 1, 1.25, 1.5, 1.7] as const;

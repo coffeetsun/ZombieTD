@@ -67,5 +67,5 @@ export function dented(facts: VehicleFacts, was: Condition, speed: number, luck:
 /** Whether whoever rides two wheels goes down when they hit one. */
 export const topples = (facts: Pick<VehicleFacts, 'is'>, speed: number): boolean => facts.is !== 'car' && Math.abs(speed) > RUNS_DOWN.topples;
 
-/** The share of a window that each blow on it takes. */
+/** The share of a pane that each blow on it takes. */
 export const WINDOW_GIVES = 1 / WINDOWS.blows;

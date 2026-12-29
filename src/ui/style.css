@@ -587,6 +587,95 @@ progress::-webkit-progress-value {
   border-color: #e2a04e;
   color: #f4cb7f;
 }
+/* What whoever drives holds and sees: two pedals under the right thumb, and the board over them. */
+.driving {
+  position: absolute;
+  right: max(24px, env(safe-area-inset-right));
+  bottom: max(24px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 14px;
+  pointer-events: none;
+}
+.driving[hidden],
+.driving [hidden] {
+  display: none;
+}
+.driving button {
+  min-width: 84px;
+  min-height: 56px;
+  background: var(--night);
+  pointer-events: auto;
+}
+.driving button:disabled {
+  opacity: 0.45;
+}
+.driving button[aria-pressed='true'] {
+  border-color: #e2a04e;
+  color: #f4cb7f;
+}
+.driving .more {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 10px;
+}
+.driving .pedals {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+}
+.driving .pedal {
+  min-width: 92px;
+  min-height: 112px;
+  font-size: 19px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.driving .pedal.gas {
+  min-height: 148px;
+}
+.driving .pedal.down {
+  border-color: #e2a04e;
+  background: #3a3226;
+}
+.dash {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px;
+  border-radius: 6px;
+  background: rgb(20 22 26 / 72%);
+  font-variant-numeric: tabular-nums;
+}
+.dash b {
+  min-width: 96px;
+  font-size: 19px;
+  text-align: right;
+}
+.dash em {
+  color: #e9907c;
+  font-style: normal;
+}
+.dash .meter {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+.dash .meter i {
+  width: 72px;
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(to right, #9fb58a var(--left, 100%), rgb(255 255 255 / 16%) var(--left, 100%));
+}
+.dash .meter.low i {
+  background: linear-gradient(to right, #d8705c var(--left, 100%), rgb(255 255 255 / 16%) var(--left, 100%));
+}
+
 /* How loud they are: five bars, each higher than the last. */
 .loud {
   display: flex;

@@ -50,6 +50,8 @@ export interface Walk {
   at(): Spot;
   /** Puts them somewhere at once. */
   put(spot: Spot): void;
+  /** They are taken along by what they ride: there, looking that way, with their own feet still. */
+  ride(spot: Spot, heading: Way): void;
   /** The way they face, one metre long. */
   heading(): Way;
   /** Turns to look that way while they stand. */
@@ -234,6 +236,10 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
     put(spot) {
       drop();
       at = spot;
+    },
+    ride(spot, way) {
+      drop();
+      [at, heading, speed] = [spot, way, 0];
     },
     find: () => look(Infinity),
     at: () => at,

@@ -81,6 +81,8 @@ export interface PersonView {
   dispose(): void;
 }
 
+/** Metres toward the camera at which somebody is drawn who rides. */
+const BEFORE = 0.42;
 /** A hair in from the edges of a drawing, in pixels: or what is next to it on the sheet would show at its edge. */
 const IN = 0.02;
 /** Where one drawing is on the sheet, as shares of it. The sheet's first row of pixels is at the bottom of the texture's space. */
@@ -228,7 +230,7 @@ export function createPerson(scene: THREE.Scene, look: Look, held: Pick<Weapon, 
       [quad.visible, striking.visible, shadow.visible, down.visible] = [!fight, fight !== null, true, false];
       group.position.set(x, y, z);
       // On a ramp the shade would sink into it.
-      shadow.position.y = y > 0.02 ? 0.08 : 0.03;
+      shadow.position.set(0, y > 0.02 ? 0.08 : 0.03, 0);
       quad.rotation.set(-camera.pitch, camera.yaw, 0);
       const { row, flip } = rowFor(heading, camera.yaw);
       if (fight) {
@@ -270,8 +272,10 @@ export function createPerson(scene: THREE.Scene, look: Look, held: Pick<Weapon, 
     },
     ride({ x, z, y }, heading, { up, round, gone, moves }, camera) {
       [quad.visible, striking.visible, shadow.visible, down.visible] = [true, false, true, false];
-      group.position.set(x, y + up, z);
-      shadow.position.y = 0.03 - up;
+      // A little toward the camera, along the line of sight: their legs are on both sides of what they ride, and not in it.
+      const flat = Math.cos(camera.pitch) * BEFORE;
+      group.position.set(x + Math.sin(camera.yaw) * flat, y + up + Math.sin(camera.pitch) * BEFORE, z + Math.cos(camera.yaw) * flat);
+      shadow.position.set(-Math.sin(camera.yaw) * flat, 0.03 - up - Math.sin(camera.pitch) * BEFORE, -Math.cos(camera.yaw) * flat);
       quad.rotation.set(-camera.pitch, camera.yaw, 0);
       if (!rides) {
         const drawn = drawRidingSlots(look);

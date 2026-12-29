@@ -11,6 +11,8 @@ export interface Mishaps {
   step(dt: number): void;
   /** They got free of those who held them. */
   freed(): void;
+  /** Something else threw them down for so many seconds. */
+  thrown(seconds: number): void;
   /** Whether they lie on a stair just now, and go nowhere. */
   isDown(): boolean;
 }
@@ -50,6 +52,7 @@ export function createMishaps({ seed, ways, walk, body, crouched, carried, outbr
   };
   return {
     isDown: () => down > 0,
+    thrown: (seconds) => void (down = Math.max(down, seconds)),
     freed() {
       if (walk().at().inside?.stair) comes(luck.shaken());
     },

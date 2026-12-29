@@ -73,7 +73,30 @@ export interface Someone {
   /** The way they look, one metre long. Left out by whoever does not care: then nothing comes from behind. */
   hx?: number;
   hz?: number;
+  /** The car that they sit in. Nobody walks through it, and as long as it is shut nobody lays hands on them. */
+  cabin?: Cabin | undefined;
 }
+
+/** A car with somebody in it, as those see it who want them. */
+export interface Cabin {
+  x: number;
+  z: number;
+  turn: number;
+  halfLong: number;
+  halfWide: number;
+  /** None of its windows is broken. */
+  shut: boolean;
+  /** One of them beats on it. */
+  struck?(): void;
+}
+/** Metres from the side of a box to a spot, 0 within it. */
+export function offBox({ x, z, turn, halfLong, halfWide }: Pick<Cabin, 'x' | 'z' | 'turn' | 'halfLong' | 'halfWide'>, at: { x: number; z: number }): number {
+  const [c, s] = [Math.cos(turn), Math.sin(turn)];
+  const [dx, dz] = [at.x - x, at.z - z];
+  return Math.hypot(Math.max(0, Math.abs(dx * c + dz * s) - halfLong), Math.max(0, Math.abs(dz * c - dx * s) - halfWide));
+}
+/** Metres from the side of a car within which hands reach whoever sits in it, and somebody beats on it. */
+const [THROUGH_WINDOW, AT_CAR] = [0.45, 0.62];
 
 /** What happened, for whoever shows it or, later, lets it be heard. */
 export const HAPPENINGS = ['noticed', 'lost', 'woken', 'groan', 'step', 'beat', 'gave', 'reach', 'lurch', 'grabbed', 'struck', 'fell', 'died'] as const;
@@ -1080,7 +1103,12 @@ export class Crowd {
         if (far < BODY.apart && far < Math.hypot(o.at.x - b.at.x, o.at.z - b.at.z)) return 'body';
       }
     }
-    if (whereOf(this.person.at) === where && !this.person.at.inside?.stair) {
+    const { cabin } = this.person;
+    if (cabin && whereOf(this.person.at) === where && this.person.at.level === level) {
+      // Out of it, but not into it: it may have come to stand over one.
+      const off = offBox(cabin, { x, z });
+      if (off < BODY.round && off <= offBox(cabin, b.at)) return 'body';
+    } else if (whereOf(this.person.at) === where && !this.person.at.inside?.stair) {
       const far = Math.hypot(this.person.at.x - x, this.person.at.z - z);
       if (far < BODY.apart + 0.1 && far < Math.hypot(this.person.at.x - b.at.x, this.person.at.z - b.at.z)) return 'body';
     }
@@ -1158,7 +1186,15 @@ export class Crowd {
     const cover = same ? this.coverOf(where) : null;
     const reached = b.reaches;
     b.reaches = false;
-    if (hunts && same && far <= LURCH.from && cover && isSeen(cover, b.at, goal.spot, false) && !this.isShutBetween(where, b.at, goal.spot)) {
+    const { cabin } = this.person;
+    if (hunts && same && cabin && goal.id === this.personGoal.id && offBox(cabin, b.at) < AT_CAR) {
+      this.turn(b, dx, dz, 1);
+      if (cabin.shut) return this.beatsCar(b, cabin);
+      if (this.isAtHand(b, LURCH.catches)) {
+        this.atArm(b, reached);
+        return;
+      }
+    } else if (hunts && same && !cabin && far <= LURCH.from && cover && isSeen(cover, b.at, goal.spot, false) && !this.isShutBetween(where, b.at, goal.spot)) {
       // At arm's length: they reach, and then they lurch.
       if (this.luck.next() < 0.08) this.tell('reach', b);
       this.turn(b, dx, dz, 1);
@@ -1196,6 +1232,17 @@ export class Crowd {
     const met = this.stepTo(b, where, map, vx, vz, pace * dt, to.level);
     if (met === 'door' || (met === 'wall' && where === OUT && this.isBesideTrain(b, goal.spot))) return this.atDoor(b, where);
     this.changesMap(b, where, goal);
+  }
+
+  /** At a car with somebody in it: they beat on its windows until one gives. */
+  private beatsCar(b: Body, cabin: Cabin): void {
+    const { time } = this;
+    [b.sure, b.gained, b.left] = [time, time, Infinity];
+    if (time < b.strikes) return;
+    b.strikes = time + this.between(BEATS.every);
+    this.happened.push({ what: 'beat', at: b.at, body: b, holds: 'slide' });
+    this.noise('beat', { ...b.at }, false);
+    cabin.struck?.();
   }
 
   /** Before a door that is shut: whoever knows that somebody is behind it beats on it, the others stand about. */
@@ -1402,7 +1449,8 @@ export class Crowd {
 
   /** Whether the person is so near to one of them, with nothing between. */
   isAtHand(b: Body, within: number): boolean {
-    const { at } = this.person;
+    const { at, cabin } = this.person;
+    if (cabin) return !cabin.shut && !b.climb && whereOf(at) === whereOf(b.at) && at.level === b.at.level && offBox(cabin, b.at) < THROUGH_WINDOW + Math.max(0, within - LURCH.catches);
     if (Math.hypot(at.x - b.at.x, at.z - b.at.z) > within) return false;
     if (b.climb) return this.isBesideOnStair(b);
     if (whereOf(at) !== whereOf(b.at) || at.level !== b.at.level) return false;
@@ -1467,7 +1515,7 @@ export class Crowd {
     // Close, with both hands on them.
     const [dx, dz] = [b.at.x - at.x, b.at.z - at.z];
     const far = Math.hypot(dx, dz) || 1;
-    if (!b.climb && far > HOLD.near) this.shove(b, -dx / far, -dz / far, far - HOLD.near, 0.12);
+    if (!b.climb && far > HOLD.near && !this.person.cabin) this.shove(b, -dx / far, -dz / far, far - HOLD.near, 0.12);
     this.does(b, 'holds', Infinity);
     this.holding.push(b);
     this.tell('grabbed', b);

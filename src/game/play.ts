@@ -93,7 +93,7 @@ import { useMenu } from '../ui/useMenu.ts';
 import { FEVER, type Place } from '../content/wounds.ts';
 import { feltFever } from '../sim/body/wounds.ts';
 import { heldSign, veil, woundSign } from '../ui/woundFigure.ts';
-import { inSay, keyWords, knowsOf, lockMenu, menuOf, newsText, pillsFor, woundLines } from './sayings.ts';
+import { inSay, keyWords, knowsOf, lockMenu, menuOf, motorMenu, newsText, pillsFor, woundLines } from './sayings.ts';
 import { isFailing, tapAt } from '../sim/world/utilities.ts';
 import type { Beside } from './doorways.ts';
 import { createOutbreak, meanwhileOf, minutesOf, type Outbreak, outbreakSteps, wayTo } from './outbreak.ts';
@@ -107,8 +107,18 @@ import { createLocksmith, type Locked, type Locksmith } from './locksmith.ts';
 import type { LockKind } from '../content/locks.ts';
 import { createLiving, type Living, type News, placeOn } from './living.ts';
 import { createMishaps, type Mishaps } from './mishaps.ts';
-import { createThings, DECK, type Things } from './things.ts';
+import { createThings, DECK, type Parked, type Things } from './things.ts';
+import type { Placed as Lies } from '../sim/building/furnish.ts';
 import { createTrains, type Pointed, type Trains } from './trains.ts';
+import { createMotoring, type Motoring } from './motoring.ts';
+import { Fleet, type KeptVehicles } from '../sim/vehicle/fleet.ts';
+import { wheelSteps } from '../sim/vehicle/wheels.ts';
+import { type Hands, NO_HANDS } from '../sim/vehicle/drive.ts';
+import { storyOf } from '../sim/outbreak/story.ts';
+import { shardsAt } from '../sim/outbreak/aftermath.ts';
+import { VehiclesView } from '../render/vehicles.ts';
+import { createChase } from '../render/chase.ts';
+import { driving, handsOf } from '../ui/driving.ts';
 import { createWalk, LONGEST, PERSON, type Walk } from './walker.ts';
 import { createWorldSound, type WorldSoundState } from './sound.ts';
 import { createWorldTime, type WorldTime } from './worldTime.ts';
@@ -131,6 +141,10 @@ const SHUT_AHEAD = 1.9;
 const NEAREST = 12;
 /** Metres within which they stand on their guard before the one that they fight. */
 const GUARDS = 4;
+/** The lamps of what is driven: metres that they reach, how bright they are, and that they shine ahead. */
+const HEADLAMPS = { reach: 34, bright: 1.25, ahead: true } as const;
+/** Metres that the camera looks ahead for each metre a second. */
+const AHEAD = 0.32;
 /** Somebody this near to a door goes in when its building is tapped. */
 const AT_DOOR = 2.5;
 
@@ -178,6 +192,8 @@ export interface World {
   door(): Beside | null;
   turnDoor(): void;
   things: Things;
+  /** What they ride and drive. */
+  motoring: Motoring;
   /** The trains that stand at platforms. */
   trains: Trains;
   /** What lies around where somebody points: from -1 to 1 across the screen, and from the bottom up. */
@@ -216,19 +232,28 @@ export interface World {
   setLook(look: Look): void;
   /** One frame: the clock goes on, the person walks, the camera follows, the city keeps up. */
   /** With `sure` all insides that are needed are made at once, for pictures that must not depend on the machine. */
-  frame(dt: number, way: { dx: number; dz: number }, sure?: boolean): void;
+  /** Whoever rides or drives has `hands` at the wheel, and does not walk. */
+  frame(dt: number, way: { dx: number; dz: number }, sure?: boolean, hands?: Hands): void;
   dispose(): void;
 }
 
 export async function openWorld(
   stage: Stage,
   view: View,
-  { place, look, start, quality, seed, clock, visited, doorsRule, carry, kept, outbreak: own = {}, unlocked = [], plain = false, living: days = freshLiving(), audio, onNews = () => undefined, onSafe = () => undefined, onDied = () => undefined, onShort = () => undefined, onPicked = () => undefined, onOpened = () => undefined, onLooks = () => undefined }: { place: PlaceFile; carry?: Carry; kept?: Kept; doorsRule?: DoorsRule; outbreak?: { began?: number; kept?: Remembered } | null; look: Look; start: Spot; visited?: Visited; quality: Quality; seed: number; clock: Clock; /** Buildings in which nothing is locked. */ unlocked?: readonly string[]; /** A still that shows nothing which only somebody who plays needs. */ plain?: boolean; living?: KeptLiving; audio?: SoundEngine; onNews?: (news: News) => void; onSafe?: () => void; onDied?: (of: Death) => void; onShort?: () => void; onPicked?: (pile: Pile, taken: number) => void; onOpened?: (found: ReturnType<Things['open']>) => void; onLooks?: (look: Look) => void },
+  { place, look, start, quality, seed, clock, visited, doorsRule, carry, kept, outbreak: own = {}, unlocked = [], vehicles, plain = false, living: days = freshLiving(), audio, onNews = () => undefined, onSafe = () => undefined, onDied = () => undefined, onShort = () => undefined, onPicked = () => undefined, onOpened = () => undefined, onLooks = () => undefined }: { place: PlaceFile; carry?: Carry; kept?: Kept; doorsRule?: DoorsRule; outbreak?: { began?: number; kept?: Remembered } | null; look: Look; start: Spot; visited?: Visited; quality: Quality; seed: number; clock: Clock; /** Buildings in which nothing is locked. */ unlocked?: readonly string[]; /** What the save has of what is ridden and driven. */ vehicles?: KeptVehicles; /** A still that shows nothing which only somebody who plays needs. */ plain?: boolean; living?: KeptLiving; audio?: SoundEngine; onNews?: (news: News) => void; onSafe?: () => void; onDied?: (of: Death) => void; onShort?: () => void; onPicked?: (pile: Pile, taken: number) => void; onOpened?: (found: ReturnType<Things['open']>) => void; onLooks?: (look: Look) => void },
   onProgress: (share: number) => void,
 ): Promise<World> {
-  const { props, map, doors, cars: bays } = await spread(propSteps(place, seed, doorsRule), (done, total) => onProgress((0.42 * done) / Math.max(1, total)));
+  const { props, map: ground, doors, cars: bays, under } = await spread(propSteps(place, seed, doorsRule), (done, total) => onProgress((0.42 * done) / Math.max(1, total)));
   let counts = own && (await spread(outbreakSteps(place, seed, clock, own.kept?.began ?? own.began, own.kept?.rule), (done, total) => onProgress(0.42 + (0.08 * done) / Math.max(1, total))));
   let homes = new KnownHomes(own?.kept?.homes);
+  const wheels = await spread(wheelSteps(place, seed, ground, doors), () => undefined);
+  const fleet = new Fleet({
+    place, seed, map: ground, props, under, wheels, kept: vehicles,
+    story: (building) => (counts && building !== null ? storyOf(counts, building) : 'none'),
+    days: () => (counts ? Math.max(0, minutesOf(time.clock()) - counts.began) / 1440 : 0),
+  });
+  /** The walk map of this game: that of the place, with every car where it stands now. */
+  const { map } = fleet.ground;
   const time = createWorldTime(clock, seed);
   /** Asked before anybody lives there: doors that slide are hung with the floors. */
   const powered = (): boolean => hasPower(utilitiesOf(seed), minutesOf(time.clock()));
@@ -275,6 +300,7 @@ export async function openWorld(
   const trains: Trains = createTrains({ place, insides, spread: () => counts, isOpen: (d) => outbreak.doors.isOpen(d) });
   const carriages = new TrainsView(stage.scene, place.radius, city.light, city.without, regionOf(place.centre), quality);
   let turned = new TurnedView(stage.scene, level, seed);
+  const vehiclesView = new VehiclesView(stage.scene, place.radius, city.light, quality);
   /** How bright they were drawn last: whoever is drawn anew is not bright for one frame in the dark. */
   let lit: Parameters<PersonView['setLight']> | null = null;
   const redraw = (next: Look): void => {
@@ -306,8 +332,11 @@ export async function openWorld(
     const house = s.inside && insides.house(s.inside.building);
     return !s.inside || house?.leadsOut(s) ? null : (house?.looksAt(s) ?? s.inside.floor);
   };
+  /** The cars out of doors, for whoever looks for something to search. */
+  let cars_: readonly Parked[] = [];
   const things: Things = createThings({
     place, seed, outside: map, props, insides, walk: () => walk, floorOf,
+    parked: () => cars_,
     start: { carry: carry ?? startingCarry(look), look, kept },
     hindered: () => living.hindered(),
     dead: () => outbreak.crowd?.dead.lying ?? [],
@@ -351,7 +380,7 @@ export async function openWorld(
   };
   view.setOrbit({ ...view.orbit(), target: standing() });
   let outbreak = startOutbreak(own?.kept);
-  const someone = (): Someone => ({ at: walk.at(), speed: walk.speed(), crouched, hx: walk.heading().x, hz: walk.heading().z });
+  const someone = (): Someone => ({ at: walk.at(), speed: walk.speed(), crouched: crouched || (motoring.aboard() !== null && living.sleeping() !== null), hx: walk.heading().x, hz: walk.heading().z, cabin: motoring.cabin() });
   const living: Living = createLiving({
     seed, start: days, clock: time.clock, walk: () => walk, things: () => things, insides, floorOf,
     night: () => city.night(),
@@ -361,6 +390,7 @@ export async function openWorld(
     isOpen: (d) => outbreak.doors.isOpen(d),
     isLocked: (d) => outbreak.doors.isLocked(d),
     wears: () => wears(),
+    rides: () => motoring?.rides() ?? null,
     fights: () => fighting.isBusy(),
     heldBy: () => outbreak.crowd?.holding.length ?? 0,
     on: {
@@ -495,7 +525,7 @@ export async function openWorld(
   const mishaps: Mishaps = createMishaps({
     seed: createRng(seed).fork('mishaps', Math.round(minutesOf(clock))).int(0, 0xffffffff),
     ways: insides, walk: () => walk, body: () => living.body, crouched: () => crouched,
-    carried: () => riding !== null || living.sleeping() !== null || (outbreak.crowd?.holding.length ?? 0) > 0,
+    carried: () => riding !== null || motoring.aboard() !== null || living.sleeping() !== null || (outbreak.crowd?.holding.length ?? 0) > 0,
     outbreak: { isOnGlass: (at) => outbreak.isOnGlass(at), paneAt: (at) => outbreak.paneAt(at) },
     guard: (place_) => guards(place_),
     on: {
@@ -529,11 +559,53 @@ export async function openWorld(
       return { held: gripped(), blows: living.effect().blows, stamina: living.body.stamina, winded: living.body.winded, skills: living.skills, handFull: has.hand !== null };
     },
     guard: guards,
-    free: () => !riding && !living.sleeping() && !mishaps.isDown(),
+    // Whoever is held through a broken window struggles where they sit.
+    free: () => !riding && !living.sleeping() && !mishaps.isDown() && (motoring.aboard() === null || (outbreak.crowd?.holding.length ?? 0) > 0),
     isShutAhead,
     on: { told: suffers, stopped: (why) => onNews({ say: why === 'door' ? 'behind-door' : 'no-way' }) },
   });
   type Drawn = { body: Body; fallen?: Fallen | undefined; x: number; y: number; z: number; lies: { hx: number; hz: number } | null };
+  /** Glass of windows that broke, for as long as this game is open. */
+  const shards: Lies[] = [];
+  let strewn: { of: readonly Lies[]; n: number; list: readonly Lies[] } = { of: [], n: 0, list: [] };
+  /** What lies in the street, with that glass: the same list for as long as it is the same. */
+  const withShards = (of: readonly Lies[]): readonly Lies[] => {
+    if (shards.length === 0) return of;
+    if (strewn.of !== of || strewn.n !== shards.length) strewn = { of, n: shards.length, list: [...of, ...shards] };
+    return strewn.list;
+  };
+  const motoring: Motoring = createMotoring({
+    seed, place, fleet, insides, walk: () => walk, things: () => things, living: () => living,
+    crowd: () => (outbreak.begun() ? outbreak.crowd : null),
+    guard: (place_) => guards(place_),
+    aboard: vehicles?.aboard ?? null,
+    noise: (kind, at) => outbreak.noise(kind, at),
+    on: {
+      tell: (text) => onNews({ say: 'words', text }),
+      hurt(wounds, health) {
+        if (health > 0) living.hurts(health);
+        for (const one of wounds) {
+          living.wound(one);
+          onNews({ say: 'hurt', kind: one.kind, place: one.place, turned: false });
+        }
+        if (wounds.length > 0) worldSound.onHand('wound-hit');
+      },
+      thrown(seconds) {
+        mishaps.thrown(seconds);
+        living.startled();
+        worldSound.onHand('body-fall');
+      },
+      sounds: (id, pitch, gain) => worldSound.onHand(id, pitch, gain),
+      shards: ({ x, z, turn }) => void shards.push(...shardsAt({ x, z, nx: -Math.sin(turn), nz: Math.cos(turn), width: 1.1, name: `car ${x} ${z}` } as HungDoor, 1)),
+      mounts() {
+        fighting.send(null);
+        outbreak.doorways.want(null);
+        crouched = false;
+        if (!motoring.aboard()) view.setOrbit(chase.over(view.orbit()));
+      },
+    },
+  });
+  const chase = createChase();
   /** Which of the turned a finger points at, or with `dead` which of those who were put down. */
   const drawnAt = (line: { from: { x: number; y: number; z: number }; to: Vector3 }, dead: boolean): Drawn | null => {
     const { crowd } = outbreak;
@@ -658,7 +730,10 @@ export async function openWorld(
   };
   /** What is told to whoever makes the sounds: one thing for all frames, so that none is made in each. */
   const heard: WorldSoundState = { spot: walk.at(), speed: 0, crouched: false, yaw: 0, still: false, seated: false, riding: false };
-  const frame = (real: number, wanted: { dx: number; dz: number }, settle = false, sure = settle): void => {
+  const frame = (real: number, asked: { dx: number; dz: number }, settle = false, sure = settle, hands = NO_HANDS): void => {
+    const rides = motoring.aboard();
+    // Whoever sits in something steers that.
+    const wanted = rides ? { dx: 0, dz: 0 } : asked;
     // Whoever fell down for want of sleep is steered by nobody.
     const way = living.sleeping()?.fell ? { dx: 0, dz: 0 } : wanted;
     const steers = way.dx !== 0 || way.dz !== 0;
@@ -691,7 +766,9 @@ export async function openWorld(
     person.setLight(...lit);
     const hand = standing();
     const lamp = torch && LAMPS[torch.id];
-    const beam = isLit && lamp && gloom > 0.05 ? { x: hand.x, y: hand.y + 1.15, z: hand.z, wx: walk.heading().x, wz: walk.heading().z, reach: lamp.reach, bright: lamp.bright * Math.min(0.85, gloom), ahead: lamp.ahead } : null;
+    const own = rides ? motoring.motion() : null;
+    // The lamps of what they drive shine further than any that is carried.
+    const beam = own && rides && motoring.runs() && gloom > 0.05 && rides.facts.is !== 'bicycle' ? { x: own.at.x + Math.cos(own.at.turn) * (rides.facts.long / 2), y: own.high + 0.7, z: own.at.z + Math.sin(own.at.turn) * (rides.facts.long / 2), wx: Math.cos(own.at.turn), wz: Math.sin(own.at.turn), reach: HEADLAMPS.reach, bright: HEADLAMPS.bright * Math.min(0.85, gloom), ahead: HEADLAMPS.ahead } : isLit && lamp && gloom > 0.05 ? { x: hand.x, y: hand.y + 1.15, z: hand.z, wx: walk.heading().x, wz: walk.heading().z, reach: lamp.reach, bright: lamp.bright * Math.min(0.85, gloom), ahead: lamp.ahead } : null;
     city.setTorch(beam);
     turned.setLight(outside, within, night, beam);
     litter.setLight(outside, city.night());
@@ -701,7 +778,10 @@ export async function openWorld(
     trainLitter.setLight(dimmed(room, unlit, false), unlit);
     toward = way.dx !== 0 || way.dz !== 0 ? { x: way.dx, z: way.dz } : walk.heading();
     if (riding) go(riding, dt);
-    else walk.step(dt, way);
+    else if (!rides) walk.step(dt, way);
+    motoring.step(speed > 1 ? 0 : dt, hands);
+    fleet.ground.settles(1.5, () => performance.now());
+    cars_ = parkedNow();
     mishaps.step(dt);
     // Before anything is used at the end of a way: whoever still walked in this frame has let go of what they were at.
     living.step(dt, steers);
@@ -730,14 +810,27 @@ export async function openWorld(
       worldSound.onHappened(outbreak.happened(), walk.at());
     }
     shine(dt);
-    zoom(Math.min(dt, LONGEST));
+    if (!rides) zoom(Math.min(dt, LONGEST));
     const [spot, at, floor] = [walk.at(), standing(), floorOf(walk.at())];
-    view.setOrbit(followStep(view.orbit(), at, Math.min(dt, LONGEST)));
+    const goes = motoring.motion();
+    if (goes && motoring.aboard()) {
+      // What goes fast is looked at further ahead, and from further back.
+      const pace = Math.min(1, Math.abs(goes.speed) / 20);
+      const [hx, hz] = [Math.cos(goes.at.turn), Math.sin(goes.at.turn)];
+      const ahead = goes.speed * AHEAD;
+      const cam = followStep(view.orbit(), { x: at.x + hx * ahead, z: at.z + hz * ahead, y: at.y }, Math.min(dt, LONGEST));
+      view.setOrbit(settle ? cam : chase.step(cam, { x: hx * (goes.speed < -0.5 ? -1 : 1), z: hz * (goes.speed < -0.5 ? -1 : 1) }, goes.speed < -0.5 ? 0 : pace, Math.min(dt, LONGEST)));
+    } else view.setOrbit(followStep(view.orbit(), at, Math.min(dt, LONGEST)));
     const posture = living.posture();
     const on = posture && placeOn(posture, at, walk.heading());
     person.setWorn(living.effect().pace < WORN);
     person.setWounds(living.body.wounds);
-    if (posture?.how === 'lie' && on) person.lay(on);
+    // Nobody sees who sits in a car.
+    const sits = motoring.onWheels();
+    person.setVisible(!motoring.aboard() || sits !== null);
+    if (motoring.aboard() && !sits) void 0;
+    else if (sits) person.ride(sits.at, sits.heading, sits, view.orbit());
+    else if (posture?.how === 'lie' && on) person.lay(on);
     else if (on) person.place(on, { x: on.wx, z: on.wz }, 0, dt, view.orbit(), true);
     else {
       if (inHand() !== holds) redraw(things.moves.look);
@@ -753,9 +846,12 @@ export async function openWorld(
     mark.update(dt, view.orbit().distance);
     rooms.update(insides.seenFrom(spot), stage.camera.position, { ...at, inside: spot.inside && floor !== null ? { building: spot.inside.building, floor } : null }, settle ? Infinity : dt, { car: living.power() ? carAt : () => ({ at: walk.at().inside?.floor ?? 0, way: 0 }), riding: riding?.core.id ?? null }, standOf, (f) => ({ power: living.power(), lit: sky.windowsLit, night, switched: living.switchedOn(f) }));
     city.setOnPlatform(!spot.inside && spot.level === 1 && isOnPlatform(place, spot.x, spot.z));
+    city.setAway(fleet.away, fleet.away.size);
     city.update(stage.camera, at, settle ? Infinity : dt);
+    vehiclesView.setNight(night);
+    vehiclesView.update(motoring.seen(spot, floor), at);
     carriages.update(trains.seen(spot, floor), at, stage.camera, trains.isOpen, settle ? Infinity : dt);
-    litter.update((floor ?? 0) < 0 ? null : outbreak.lying(at, litter.within), at);
+    litter.update((floor ?? 0) < 0 ? null : withShards(outbreak.lying(at, litter.within)), at);
     trainLitter.update(outbreak.begun() ? trains.left(spot, floor, seed) : null, at);
     const looked = floor === null || !spot.inside ? null : insides.floors().find((f) => f.building === spot.inside?.building && f.floor === floor);
     pools.update(looked ? outbreak.pools(looked.building, looked.floor, looked.base + FLOOR) : null, at);
@@ -769,7 +865,8 @@ export async function openWorld(
       heard.yaw = view.orbit().yaw;
       heard.still = speed === 0;
       heard.seated = posture !== null;
-      heard.riding = riding !== null;
+      heard.riding = riding !== null || motoring.aboard() !== null;
+      [heard.motor, heard.wheels] = motorNow(speed);
       heard.bodies = speed === 1 && outbreak.begun() ? outbreak.crowd?.bodies : undefined;
       heard.doing = doing?.what ?? null;
       heard.stamina = living.body.stamina;
@@ -785,6 +882,20 @@ export async function openWorld(
       worldSound.step(dt, heard);
     }
   };
+  /** What an engine and wheels sound like just now. */
+  const motorNow = (rate: number): [WorldSoundState['motor'], WorldSoundState['wheels']] => {
+    const [v, m] = [motoring.aboard(), motoring.motion()];
+    if (!v || !m || rate !== 1) return [null, null];
+    const pace = Math.min(1, Math.abs(m.speed) / v.facts.top);
+    const deep = v.facts.is === 'car' ? (v.facts.weighs > 1600 ? 44 : 52) : v.kind === 'scooter' ? 92 : 66;
+    return [motoring.runs() ? { pace, hz: deep, gain: 0.12 + pace * 0.16 } : null, Math.abs(m.speed) > 0.3 ? { gain: v.facts.is === 'bicycle' ? 0.05 + pace * 0.06 : pace * 0.2, hz: v.facts.is === 'bicycle' ? 2300 : 340 + pace * 700 } : null];
+  };
+  const parkedNow = (): readonly Parked[] => {
+    if (parkedAt === fleet.version) return cars_;
+    parkedAt = fleet.version;
+    return fleet.all.filter((v) => v.facts.is === 'car' && !v.at.inside && v.at.level === 0 && v !== motoring.aboard()).map((v) => ({ id: v.id, x: v.at.x, z: v.at.z, turn: v.at.turn, variant: v.variant, home: v.home, seats: v.facts.seats }));
+  };
+  let parkedAt = -1;
   /** What they are at in a fight, as it is drawn: on their guard while the one that they fight is near. */
   const fightPose = (): FightPose | null => {
     const doing = fighting.doing();
@@ -863,6 +974,7 @@ export async function openWorld(
       if (next === level) return;
       level = next;
       carriages.setQuality(level);
+      vehiclesView.setQuality(level);
       turned.dispose();
       turned = new TurnedView(stage.scene, level, seed);
       litter.dispose();
@@ -872,15 +984,15 @@ export async function openWorld(
       trainLitter.dispose();
       trainLitter = new Litter(stage.scene, city, level);
     },
-    door: () => (riding ? null : outbreak.doorways.beside(walk.at())),
+    door: () => (riding || motoring.aboard() ? null : outbreak.doorways.beside(walk.at())),
     turnDoor() {
-      const beside = riding ? null : outbreak.doorways.beside(walk.at());
+      const beside = riding || motoring.aboard() ? null : outbreak.doorways.beside(walk.at());
       if (beside) outbreak.doorways.toggle(beside.door, walk.at());
     },
     smith,
     lockedBy: (l) => ('door' in l ? (outbreak.doors.isLocked(l.door) ? (l.door.lock ?? null) : null) : smith.lockOn(l.box)),
     canLock() {
-      const own = riding ? null : outbreak.doorways.beside(walk.at());
+      const own = riding || motoring.aboard() ? null : outbreak.doorways.beside(walk.at());
       return own && smith.locks(own.door);
     },
     lockDoor() {
@@ -888,18 +1000,19 @@ export async function openWorld(
       if (own) smith.lock(own.door);
     },
     things,
+    motoring,
     trains,
     living,
     fighting,
     fight(target, run = false) {
-      if (riding) return;
+      if (riding || motoring.aboard()) return;
       things.stop();
       outbreak.doorways.want(null);
       if (walk.busy()) walk.put(walk.at());
       goFor(target, run);
     },
     fightNearest() {
-      if (riding || !outbreak.crowd || !outbreak.begun()) return;
+      if (riding || motoring.aboard() || !outbreak.crowd || !outbreak.begun()) return;
       if (fighting.target()) return fighting.send(null);
       const { crowd } = outbreak;
       const near = crowd.bodies.filter((b) => crowd.isAtHand(b, isLoaded(gripped()) ? Math.max(NEAREST, Fight.reachOf(gripped())) : NEAREST)).sort((a, b) => Math.hypot(a.at.x - walk.at().x, a.at.z - walk.at().z) - Math.hypot(b.at.x - walk.at().x, b.at.z - walk.at().z))[0];
@@ -911,7 +1024,7 @@ export async function openWorld(
       return doing?.is === 'held' ? { by: outbreak.crowd?.holding.length ?? 0, share: doing.share } : null;
     },
     usable() {
-      if (riding || walk.busy() || living.posture() || living.using() || fighting.isBusy()) return null;
+      if (riding || motoring.aboard() || walk.busy() || living.posture() || living.using() || fighting.isBusy()) return null;
       // Asked in every frame, and worked out again only after a step.
       const here = walk.at();
       const { x, z, level: onLevel, inside } = here;
@@ -923,7 +1036,7 @@ export async function openWorld(
       return beside.does ? { does: beside.does } : null;
     },
     useIt() {
-      if (riding || walk.busy()) return;
+      if (riding || motoring.aboard() || walk.busy()) return;
       smith.leave();
       if (waterHere()) return living.usePond();
       const found = things.nearestUse(1.7);
@@ -947,9 +1060,12 @@ export async function openWorld(
       return { x, y: y + 2, z };
     },
     reach() {
-      if (riding) return;
+      if (riding || motoring.aboard()) return;
       smith.leave();
       fighting.send(null);
+      // At arm's length what is ridden or driven comes before what lies further off.
+      const machine = motoring.nearest(0.9);
+      if (machine) return motoring.go(machine, false);
       const next = things.nearest();
       if (next) things.go(next, false);
     },
@@ -991,12 +1107,14 @@ export async function openWorld(
       worldSound.onLift('start', at);
     },
     sendInto(building, floor, x, z) {
+      if (motoring.aboard()) return;
       fighting.send(null);
       things.stop();
       outbreak.doorways.want(null);
       walk.send({ x, z, level: 0, inside: { building, floor, stair: null } }, { found });
     },
     sendTo(x, z, level = 0, run = false) {
+      if (motoring.aboard()) return;
       fighting.send(null);
       things.stop();
       outbreak.doorways.want(null);
@@ -1004,7 +1122,8 @@ export async function openWorld(
     },
     isFoeAt: (right, up) => foeAt(lineAt(right, up)) !== null,
     sendToSeen(right, up, run) {
-      if (riding) return;
+      if (riding || motoring.aboard()) return;
+      motoring.leave();
       things.stop();
       outbreak.doorways.want(null);
       // They let go of the lock that they stood before.
@@ -1039,9 +1158,9 @@ export async function openWorld(
       if (carriage) return throughCarriage(carriage, here, run);
       const thing = things.pointed(line, shown, floor, along);
       if (thing) return things.go(thing, run);
+      const machine = motoring.pointed(line, Math.min(along?.t ?? Infinity, here.inside && !isIndoors(here) ? Infinity : Math.hypot(hit.x - line.from.x, hit.z - line.from.z) / far), floor);
+      if (machine) return motoring.go(machine, run);
       if (house && floor !== null && along) return goTo(along.meant, house.frame.building, floor, run);
-      const car = things.carAt(line, Math.hypot(hit.x - line.from.x, hit.z - line.from.z) / far);
-      if (car) return things.go(car, run);
       const pile = here.inside || hit.building !== null ? null : things.pileOutside(hit);
       if (pile) return things.go(pile, run);
       const door = hit.building === null ? null : doorFor(doors, hit.building, hit, here);
@@ -1063,12 +1182,13 @@ export async function openWorld(
       redraw(things.moves.look);
       frame(0, { dx: 0, dz: 0 });
     },
-    frame: (dt, way, sure) => frame(dt, way, false, sure),
+    frame: (dt, way, sure, hands) => frame(dt, way, false, sure, hands),
     dispose() {
       mark.dispose();
       plate.dispose();
       turned.dispose();
       carriages.dispose();
+      vehiclesView.dispose();
       litter.dispose();
       pools.dispose();
       trainLitter.dispose();
@@ -1163,7 +1283,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     stage.stop();
     ui.replaceChildren(h('div', 'building', line));
     try {
-      world = await openWorld(stage, view, { place, look, start: startOf(save, place), doorsRule: save.doorsRule, visited: { floors: save.floors, stairs: save.stairs }, quality: deps.quality, seed: save.seed, clock: save.clock, living: save.living, ...(deps.sound ? { audio: deps.sound } : {}), onNews: (news) => tellNews(news), onSafe: () => keepMorning(), onDied: (of) => void dies(of), carry: save.carry, kept: { opened: save.opened, lying: save.lying }, outbreak: { kept: unpackOutbreak(save.outbreak, save.doors) }, unlocked: save.unlocked, onShort: () => notify(S.cannotReach),
+      world = await openWorld(stage, view, { place, look, start: startOf(save, place), doorsRule: save.doorsRule, visited: { floors: save.floors, stairs: save.stairs }, quality: deps.quality, seed: save.seed, clock: save.clock, living: save.living, ...(deps.sound ? { audio: deps.sound } : {}), onNews: (news) => tellNews(news), onSafe: () => keepMorning(), onDied: (of) => void dies(of), carry: save.carry, kept: { opened: save.opened, lying: save.lying }, outbreak: { kept: unpackOutbreak(save.outbreak, save.doors) }, unlocked: save.unlocked, vehicles: save.vehicles, onShort: () => notify(S.cannotReach),
         onPicked: (pile, taken) => notify(taken === 0 ? S.noRoom : taken < pile.n ? fill(S.someLeft, { n: taken }) : fill(S.picked, { what: inWords({ ...pile, n: taken }) })),
         onOpened: (found) => (found ? showThings() : shutThings()),
         onLooks: (next) => void (look = next) }, tell);
@@ -1183,7 +1303,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     const at = world?.walk.at();
     const player = at && place ? playerAt(at, place) : save.player;
     const outbreak = world?.outbreak().kept();
-    return { ...save, ...world?.insides.visited(), ...(world ? withoutGone(world) : {}), ...(outbreak ? { outbreak: packOutbreak(outbreak), doors: outbreak.doors } : {}), ...(world ? { living: world.living.kept() } : {}), person: look, backup, player, clock: world ? { ...world.time.clock() } : save.clock, playedSeconds: clock.seconds(performance.now()) };
+    return { ...save, ...world?.insides.visited(), ...(world ? withoutGone(world) : {}), ...(outbreak ? { outbreak: packOutbreak(outbreak), doors: outbreak.doors } : {}), ...(world ? { living: world.living.kept(), vehicles: world.motoring.kept() } : {}), person: look, backup, player, clock: world ? { ...world.time.clock() } : save.clock, playedSeconds: clock.seconds(performance.now()) };
   };
   /** The next write is also the morning that the game goes back to. */
   let morningDue = false;
@@ -1262,7 +1382,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     shutPanel();
     const { moves } = world.things;
     const found = world.things.open();
-    panel = thingsPanel(moves, { close: shutThings, say: notify, knows: knowsOf(world.living, moves, found, shutThings, () => panel?.refresh(), (k) => (place && world ? keyWords(k, place, world.walk.at()) : ''), () => world?.loadGun()) });
+    panel = thingsPanel(moves, { close: shutThings, say: notify, knows: knowsOf(world.living, moves, found, shutThings, () => panel?.refresh(), (k) => (place && world ? keyWords(k, place, world.walk.at()) : ''), () => world?.loadGun(), world.motoring) });
     ui.append(panel.element);
   }
   function shutPanel(): void {
@@ -1300,6 +1420,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     stage.onFrame(null);
     stick?.remove();
     noTaps?.();
+    wheel?.stop();
     deps.setStick(null);
   };
   const leave = (note?: string): void => {
@@ -1387,6 +1508,9 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     else if (e.code === 'Escape' && (living.using() || living.posture() || bodily)) (living.stop(), shutBody());
     else if (e.code === 'Space') (e.preventDefault(), living.pause(!living.isPaused()));
     else if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3' || e.code === 'Digit4') living.hurry(RATES[Number(e.code.slice(5)) - 1] as number);
+    else if (world.motoring.aboard() && e.code === 'KeyE') world.motoring.getOut();
+    else if (world.motoring.aboard() && e.code === 'KeyX') world.motoring.engine();
+    else if (world.motoring.aboard() && e.code === 'KeyH') world.motoring.horn();
     else if (e.code === 'KeyR') world.useIt();
     else if (e.code === 'KeyL') living.lampSwitch()?.near && living.turnLamp();
     else if (e.code === 'KeyT') living.torch() && living.turnTorch();
@@ -1451,6 +1575,10 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   if (lift) ui.append(lift.element);
   const thumb = world && actions({ door: () => world?.turnDoor(), lock: () => world?.lockDoor(), load: () => world?.loadGun(), crouch, use: () => world?.useIt(), lamp: () => world?.living.turnLamp(), torch: () => world?.living.turnTorch() });
   if (thumb) ui.append(thumb.element);
+  /** What can be done in a car, while its engine is on: asked for by its button. */
+  let more = false;
+  const wheel = world && driving({ engine: () => world?.motoring.engine(), out: () => world?.motoring.getOut(), horn: () => world?.motoring.horn(), more: () => void (more = !more) });
+  if (wheel) ui.append(wheel.element);
   const days = world?.living ?? null;
   const hours = days && clockPanel({ pause: () => days.pause(!days.isPaused()), rate: (r) => days.hurry(r), body: toggleBody });
   const told_ = days && signs(toggleBody);
@@ -1458,6 +1586,8 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   const grip = days && heldSign();
   const menu = days && useMenu(() => {
     world?.smith.leave();
+    more = false;
+    if (!world?.motoring.aboard()) world?.motoring.leave();
     days.stop();
   });
   const dark = days && night(() => days.stop());
@@ -1489,7 +1619,12 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   if (world && stick) {
     const { frame } = world;
     stage.onFrame((dt) => {
-      frame(dt, steer(stick.read(), view.orbit().yaw));
+      const aboard = world?.motoring.aboard() ?? null;
+      frame(dt, steer(stick.read(), view.orbit().yaw), undefined, aboard ? handsOf(stick.read(), wheel?.pedal() ?? 0) : undefined);
+      const board = ended || days?.sleeping() ? null : (world?.motoring.dash() ?? null);
+      if (!board) more = false;
+      wheel?.show(board && { ...board, more });
+      if (thumb) thumb.element.hidden = board !== null;
       const cabin = world?.lift() ?? null;
       lift?.show(cabin, world?.rides() ?? null);
       const door = world?.door() ?? null;
@@ -1514,7 +1649,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
         edge.show(asleep || ended ? 0 : feltFever(days.body, days.minute()) * FEVER.dims);
         dark?.show(asleep ? now : null, !days.sleeping()?.fell);
         const stands = world.walk.speed() < 0.05 && !world.walk.busy();
-        menu?.show(asleep || panel ? null : ((stands ? lockMenu(world.smith, days, (l) => world?.lockedBy(l) ?? null) : null) ?? menuOf(days)));
+        menu?.show(asleep || panel ? null : ((stands ? lockMenu(world.smith, days, (l) => world?.lockedBy(l) ?? null) : null) ?? menuOf(days) ?? (stands ? motorMenu(world.motoring, days, more) : null)));
         const minute = days.minute();
         bodily?.show({ body: days.body, minute, effect: days.effect(), power: !days.power() ? 'off' : isFailing(days.utilities, minute) ? 'failing' : 'on', tap: tapAt(days.utilities, minute), kept: keptAt, wounds: bodily ? woundLines(days) : [], pills: bodily ? pillsFor(days, world.things.moves) : [] });
         const doing = days.doing() !== null;
@@ -1529,7 +1664,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
         if (way !== null) notify(fill(S.itBegins, { way: S.ways.split(' ')[way] as string }));
       }
       // Whoever walks on has closed their bag.
-      if (panel && (world?.walk.speed() ?? 0) > 0.1) shutThings();
+      if (panel && Math.max(world?.walk.speed() ?? 0, Math.abs(world?.motoring.motion()?.speed ?? 0)) > 0.1) shutThings();
       const searched = world?.things.search() ?? null;
       const doing = days?.doing() ?? null;
       const own = doing && world ? world.over() : null;

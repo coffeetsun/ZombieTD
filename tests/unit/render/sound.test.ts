@@ -49,7 +49,7 @@ describe('attenuation and separation', () => {
 });
 
 describe('chooseVoices', () => {
-  test('caps output at MAX_VOICES (24) and keeps nearest and loudest first', () => {
+  test('caps output at MAX_VOICES (26) and keeps nearest and loudest first', () => {
     const requests: SoundRequest[] = [];
     for (let i = 0; i < 40; i++) {
       requests.push({ id: 'door-beat', x: i + 1, z: 0 });
@@ -65,7 +65,7 @@ describe('chooseVoices', () => {
 
   test('respects activeCount so total voices never exceed limit', () => {
     const requests: SoundRequest[] = Array.from({ length: 10 }, (_, i) => ({ id: 'door-beat', x: i + 1, z: 0 }));
-    const picked = chooseVoices(requests, origin, 20, MAX_VOICES);
+    const picked = chooseVoices(requests, origin, MAX_VOICES - 4, MAX_VOICES);
     expect(picked).toHaveLength(4);
   });
 
@@ -195,7 +195,7 @@ describe('createSoundEngine', () => {
     expect(engine.sounds().filter((s) => s.kind === 'voice')).toEqual([]);
   });
 
-  test('holds to 24 with every bed on, whichever comes first', () => {
+  test('holds to 26 with every bed on, whichever comes first', () => {
     for (const bedsFirst of [true, false]) {
       const { engine, target, stop } = start();
       target.dispatchEvent(new Event('touchend'));

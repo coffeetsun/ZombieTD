@@ -3,6 +3,7 @@ const NAMES: readonly (readonly [RegExp, string])[] = [
   [/^car$/, '汽车'],
   [/^boot$/, '后备箱'],
   [/^glove$/, '手套箱'],
+  [/^seats$/, '车座'],
   [/^fridge-medicine/, '药品冰箱'],
   [/^(fridge|minibar)/, '冰箱'],
   [/^(freezer)/, '冰柜'],

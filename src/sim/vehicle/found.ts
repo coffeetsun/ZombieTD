@@ -4,7 +4,7 @@ import { createRng } from '../../core/rng.ts';
 
 /** How a vehicle is, beside where it stands. */
 export interface Condition {
-  /** Its doors, or the bars of two wheels. A window that is broken locks nothing. */
+  /** Its doors, or the bars of two wheels. One whose glass is gone locks nothing. */
   locked: boolean;
   /** Its key: in it, on the ground beside its door, or somewhere else. */
   key: 'in' | 'by' | 'away';
@@ -18,7 +18,7 @@ export interface Condition {
   flat: number;
   /** What is left of its engine and of its body, from 1 to 0. Without either it never goes again. */
   engine: number;
-  /** Which of its panes are broken: 1 for the windscreen, 2 for a window at its side. */
+  /** Which of its panes are broken: 1 for the windscreen, 2 for one at its side. */
   glass: number;
 }
 

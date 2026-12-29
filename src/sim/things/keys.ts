@@ -29,7 +29,8 @@ export function lockOfKey(id: ThingId, { place, keys }: { place: string; keys?: 
   return keys;
 }
 
-const KEYS: Readonly<Partial<Record<ThingId, 'key' | 'card' | 'small'>>> = { 'house-key': 'key', 'key-ring': 'key', 'key-card': 'card', 'padlock-key': 'small' };
+/** A car key turns no lock of a house: which car it is for is worked out from whose it was (`Fleet.ofKey`). */
+const KEYS: Readonly<Partial<Record<ThingId, 'key' | 'card' | 'small' | 'car'>>> = { 'car-key': 'car', 'house-key': 'key', 'key-ring': 'key', 'key-card': 'card', 'padlock-key': 'small' };
 export const isKey = (id: ThingId): boolean => KEYS[id] !== undefined;
 
 /**

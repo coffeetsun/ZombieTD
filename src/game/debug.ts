@@ -1,3 +1,4 @@
+import type { Condition } from '../sim/vehicle/found.ts';
 import type { NoiseKind } from '../content/zombies.ts';
 import type { Orbit } from '../render/orbit.ts';
 import type { State } from '../sim/zombie/body.ts';
@@ -94,6 +95,17 @@ export interface Debug {
   fight(): { target: { far: number; left: number; act: string | null } | null; doing: string | null; held: number; dead: number; hand: string | null; q: number | null; /** Of the gun in their hand. */ rounds: { in: number; holds: number; more: number } | null; skills: Skills; wounds: readonly Wound[] } | null;
   /** Puts so many of the turned before the person, so many metres off, who have seen them. */
   foes(count: number, far?: number): void;
+  /** What they ride, stand before or push, how it is, what can be done, and what stands near. */
+  vehicles(): { aboard: string | null; before: string | null; pushes: string | null; runs: boolean; speed: number; high: number; state: Condition | null; offers: string[]; near: { id: string; kind: string; x: number; z: number; turn: number }[]; all: number } | null;
+  /** Goes to the nearest vehicle of a kind, or to that of a name. */
+  goTo(kind: string): string | null;
+  /** Does one of `offers`. */
+  atVehicle(key: string): void;
+  setVehicle(id: string, change: Partial<Condition>): void;
+  /** Puts one where they stand, looking so many radians round, with them in it. */
+  boardHere(kind: string, turn?: number, runs?: boolean): string | null;
+  /** So many seconds of driving at once: the wheel from -1 to 1, and the pedals. */
+  drive(wheel: number, pedal: number, seconds: number): void;
   /** Goes at the nearest of them, or with `false` lets go of it. */
   attack(on?: boolean): void;
   /** Takes something in their hand to fight with, out of nowhere; without a name puts it away. */

@@ -5,7 +5,7 @@ import type { InsideFloor } from './surfaces.ts';
  * its priority when capping at 24 voices, and its approximate duration in seconds.
  */
 
-export const MAX_VOICES = 24;
+export const MAX_VOICES = 26;
 /** Sounds of a lower priority than `CLOSE` (steps and groans of a crowd) leave so many voices free for what happens to the person. */
 export const [CLOSE, KEPT_FREE] = [5, 6];
 /** Metres at which distant world sounds fade away in the open. */
@@ -90,6 +90,18 @@ export const SOUNDS = {
   'gun-empty': { gain: 0.36, far: 0, priority: 9, duration: 0.07 },
   'gun-load': { gain: 0.34, far: 0, priority: 7, duration: 0.14 },
 
+  // What is ridden and driven. How an engine, wheels, a chain and a train go on is in two beds.
+  'car-door': { gain: 0.44, far: 0, priority: 7, duration: 0.22 },
+  'car-chirp': { gain: 0.4, far: 0, priority: 8, duration: 0.3 },
+  'engine-crank': { gain: 0.5, far: 0, priority: 8, duration: 0.75 },
+  'engine-off': { gain: 0.42, far: 0, priority: 8, duration: 0.5 },
+  horn: { gain: 0.72, far: 0, priority: 10, duration: 0.7 },
+  crash: { gain: 0.95, far: 0, priority: 10, duration: 0.8 },
+  bump: { gain: 0.46, far: 0, priority: 8, duration: 0.2 },
+  'tyre-burst': { gain: 0.7, far: 0, priority: 9, duration: 0.5 },
+  'tyre-skid': { gain: 0.42, far: 0, priority: 7, duration: 0.5 },
+  'train-bell': { gain: 0.6, far: 0, priority: 9, duration: 1 },
+
   // Hands, switches, body and power transitions.
   'hand-rummage': { gain: 0.40, far: 0, priority: 5, duration: 0.32 },
   'hand-eat': { gain: 0.36, far: 0, priority: 5, duration: 0.24 },
@@ -136,7 +148,7 @@ export const UNDERFOOT: Readonly<Record<InsideFloor, SoundId>> = {
   'floor-hex': 'step-tile',
 };
 
-export const BEDS = ['rain', 'wind', 'hum', 'escalator', 'tap', 'breath', 'heartbeat'] as const;
+export const BEDS = ['rain', 'wind', 'hum', 'escalator', 'tap', 'breath', 'heartbeat', /** An engine, by how fast it turns; and wheels on a road, a chain, or a train on its rails. */ 'motor', 'wheels'] as const;
 export type BedId = (typeof BEDS)[number];
 
 export const SOUND_DEFAULTS = { muted: false, volume: 0.8 } as const;

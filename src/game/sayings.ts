@@ -1,6 +1,7 @@
 import { LAMPS, VESSELS } from '../content/keeping.ts';
 import { pieceName } from '../content/strings/pieces.ts';
 import { S } from '../content/strings/zh.ts';
+import { V } from '../content/strings/vehicles.ts';
 import { type ThingId, THINGS } from '../content/things.ts';
 import { fill } from '../core/fill.ts';
 import { lightIn, mealOf, waterIn } from '../sim/things/meal.ts';
@@ -29,13 +30,14 @@ import type { LockKind } from '../content/locks.ts';
 import type { Living, News } from './living.ts';
 import type { Locked, Locksmith, Offer } from './locksmith.ts';
 import type { Found } from './things.ts';
+import type { Motoring } from './motoring.ts';
 
 /** What the days of the person say and offer, in words: here the rules meet the string table. */
 
 /** A line with a day and an hour in it. */
 export const inSay = (text: string, { day, minute }: Clock): string => fill(text, { day, hour: hourText(minute / 60) });
 
-const NEWS: Readonly<Record<Exclude<News, { why: unknown } | { say: 'hurt' | 'broke' | 'dull' | 'pick-broke' | 'tool-broke' }>['say'], string>> = {
+const NEWS: Readonly<Record<Exclude<News, { why: unknown } | { say: 'hurt' | 'words' | 'broke' | 'dull' | 'pick-broke' | 'tool-broke' }>['say'], string>> = {
   locked: S.say_locked, unlocked: S.say_unlocked, relocked: S.say_relocked, forced: S.say_forced, shattered: S.say_shattered, 'no-pick': S.sayNoPick, breathless: S.sayBreathless, 'no-key': S.sayNoKey,
   fell: S.fellAsleep, hunted: S.speedHunted, moving: S.speedMoving, 'power-warns': S.powerWarns, 'power-off': S.powerOff, 'power-cut': S.powerCut, 'power-back': S.powerBack, 'water-brown': S.waterBrown, 'water-off': S.waterOff,
   ill: S.youAreIll, winded: S.winded, batteries: S.newBatteries, 'torch-out': S.torchOut, 'not-tired': S.notTired, kept: S.dayKept, bleeds: S.bleeds, fever: S.haveFever, fester: S.haveFester, 'sewn-badly': S.sewnBadly,
@@ -44,6 +46,7 @@ const NEWS: Readonly<Record<Exclude<News, { why: unknown } | { say: 'hurt' | 'br
 };
 export function newsText(news: News): string {
   if (news.say === 'woke') return `${S[`woke_${news.why}`]}${news.safe ? S.dayKept : news.weak ? S.dayNotKept : ''}`;
+  if (news.say === 'words') return news.text;
   if (news.say === 'refused') return S[`no_${news.why}`];
   if (news.say === 'hurt') return `${news.by ? S[`by_${news.by}`] : ''}${fill(news.turned ? S.hurtTurned : S[`hurt_${news.kind}`], { place: S[`place_${news.place}`] })}`;
   if (news.say === 'broke' || news.say === 'dull') return fill(news.say === 'broke' ? S.weaponBroke : S.weaponDull, { name: nameOf({ id: news.id }) });
@@ -109,6 +112,15 @@ export function lockMenu(smith: Locksmith, living: Living, isLocked: (l: Locked)
     lines: [S[`lock_${lock}`], ways.length === 0 ? S.noWayIn : ways[0]?.how === 'key' ? '' : S.loudHint].filter((l) => l !== ''),
     choices: offers.map((o, nth) => ({ key: o.how, label: label(o), primary: nth === 0 && (o.how === 'key' || o.how === 'cut' || (o.how === 'pick' && (o.chance ?? 0) >= 0.1)), does: () => smith.does(o.how) })),
   };
+}
+
+/** What can be done at a vehicle or in it. With `all` also while its engine is on. */
+export function motorMenu(motoring: Motoring, living: Living, all: boolean): Menu | null {
+  const now = motoring.menu(all);
+  if (!now) return null;
+  const doing = living.doing();
+  if (doing && !motoring.pushes()) return { title: now.title, lines: [S.atWork], choices: [{ label: S.handsOff, primary: true, does: () => living.stop() }] };
+  return { title: now.title, lines: now.lines.length > 0 ? [now.lines.join('')] : [], choices: now.ways };
 }
 
 /** Where the lock is that a key turns, in words: seen from where somebody stands. */
@@ -177,9 +189,13 @@ export function pillsFor(living: Living, moves: Moves): WoundLine['choices'] {
 const hours = (n: number): string => (n < 30 ? fill(S.keepsHours, { n: Math.max(1, Math.round(n)) }) : fill(S.keepsDays, { n: Math.round(n / 24) }));
 
 /** What the screen of things knows beside where things lie: what can be eaten and used, and how it is. */
-export function knowsOf(living: Living, moves: Moves, found: Found | null, close: () => void, refresh: () => void, where: (k: string | undefined) => string = () => '', loads?: () => void): Knows {
+export function knowsOf(living: Living, moves: Moves, found: Found | null, close: () => void, refresh: () => void, where: (k: string | undefined) => string = () => '', loads?: () => void, cars?: Pick<Motoring, 'keyWords' | 'press'>): Knows {
+  const carOf = (k: string | undefined, key: string): string => {
+    const [there, name] = (cars?.keyWords(k) ?? '').split('|');
+    return name ? fill(V.keyOfCar, { key, there: there as string, name }) : fill(V.keyNoCar, { key });
+  };
   return {
-    named: (s, ref) => (isKey(s.id) ? fill(S.keyOf, { key: nameOf(s), where: where(ref ? moves.keyAt(ref) : s.k) }) : null),
+    named: (s, ref) => (s.id === 'car-key' ? carOf(ref ? moves.keyAt(ref) : s.k, nameOf(s)) : isKey(s.id) ? fill(S.keyOf, { key: nameOf(s), where: where(ref ? moves.keyAt(ref) : s.k) }) : null),
     use: found?.use && found.use.use.does === 'water' ? { label: S.use_water, does: () => (close(), living.use(found)) } : null,
     state(given, ref) {
       const out: string[] = [];
@@ -234,6 +250,7 @@ export function knowsOf(living: Living, moves: Moves, found: Found | null, close
       }
       if (s.w && living.canPurify()) out.push({ label: S.purify, does: () => living.purify(ref) });
       if (ref.from === 'source') return out;
+      if (s.id === 'car-key' && cars) out.push({ label: V.pressKey, primary: true, does: () => cars.press(s.k) });
       if (LAMPS[s.id]) out.push({ label: living.torch()?.on ? S.turnOff : S.turnOn, does: () => (living.turnTorch(), refresh()) });
       const gets: Partial<Record<ThingId, [string, () => void]>> = { 'camping-stove': [S.camp, () => living.camp()], 'sleeping-bag': [S.layOut, () => living.lieDown()] };
       const get = gets[s.id];

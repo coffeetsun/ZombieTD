@@ -28,6 +28,7 @@ import { searchRing } from '../ui/searchRing.ts';
 import type { Offer } from './locksmith.ts';
 import { putFoes, putInHand, putRounds, showFight } from './fightStill.ts';
 import { putOnAll, showLocks } from './lockStill.ts';
+import { boardHere, drives, driveScreen, nearestOf, showVehicles } from './driveStill.ts';
 import { actions } from '../ui/actions.ts';
 import { inSay, knowsOf, lockMenu, menuOf, pillsFor, woundLines } from './sayings.ts';
 import type { Save } from '../sim/save/shape.ts';
@@ -95,9 +96,11 @@ function showThings(world: World, shot: Shot, ui: HTMLElement): void {
     living.use(found);
   }
   world.frame(0, { dx: 0, dz: 0 }, true);
+  showVehicles(world, shot);
   showLocks(world, shot);
   showFight(world, shot);
-  if (shot.hud) showDays(world, shot.hud, ui);
+  if (shot.hud === 'drive' || shot.hud === 'drive-more') ui.append(...driveScreen(world, shot.hud === 'drive-more'));
+  else if (shot.hud) showDays(world, shot.hud, ui);
   if (!shot.open) return;
   if (shot.open === 'dead') {
     // The nearest of those who were put down, gone to and searched as in play.
@@ -113,7 +116,7 @@ function showThings(world: World, shot: Shot, ui: HTMLElement): void {
 }
 
 /** The screen of the days in a still, as it stands there in play. */
-function showDays(world: World, hud: NonNullable<Shot['hud']>, ui: HTMLElement): void {
+function showDays(world: World, hud: Exclude<Shot['hud'], null | 'drive' | 'drive-more'>, ui: HTMLElement): void {
   const { living, time } = world;
   const nothing = (): void => undefined;
   const now = time.clock();
@@ -214,6 +217,36 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
     },
     atLock: (how) => world?.smith.does(how as Offer['how']),
     lockDoor: () => world?.lockDoor(),
+    vehicles() {
+      if (!world) return null;
+      const { motoring } = world;
+      const { fleet } = motoring;
+      const { x, z } = world.walk.at();
+      const own = motoring.aboard();
+      return {
+        aboard: own?.id ?? null, before: motoring.before()?.id ?? null, pushes: motoring.pushes()?.id ?? null, runs: motoring.runs(), speed: motoring.motion()?.speed ?? 0, high: motoring.motion()?.high ?? 0, state: own ? fleet.stateOf(own) : motoring.before() ? fleet.stateOf(motoring.before() as never) : null,
+        offers: motoring.menu(true)?.ways.map((w) => w.key) ?? [], near: fleet.around(x, z, 60).slice(0, 12).map((v) => ({ id: v.id, kind: v.kind, x: v.at.x, z: v.at.z, turn: v.at.turn })), all: fleet.all.length,
+      };
+    },
+    goTo(kind) {
+      const v = world && (world.motoring.fleet.get(kind) ?? nearestOf(world, kind));
+      if (v) world?.motoring.go(v, true);
+      return v?.id ?? null;
+    },
+    atVehicle: (key) => world?.motoring.menu(true)?.ways.find((w) => w.key === key)?.does(),
+    setVehicle(id, change) {
+      const v = world?.motoring.fleet.get(id);
+      if (v) world?.motoring.fleet.change(v, change);
+    },
+    boardHere(kind, turn = 0, runs = true) {
+      const v = world && (world.motoring.fleet.get(kind) ?? nearestOf(world, kind));
+      if (world && v) boardHere(world, v, turn, runs);
+      return v?.id ?? null;
+    },
+    drive(wheel, pedal, seconds) {
+      if (world) drives(world, { wheel, pedal }, seconds);
+      stage.frame(0);
+    },
     unlock(name, locked = false) {
       const states = world?.outbreak().doors;
       for (const d of world?.insides.floors().flatMap((f) => f.doors) ?? []) {

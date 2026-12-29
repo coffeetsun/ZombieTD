@@ -24,7 +24,16 @@ export const NOISES = {
   search: 5,
   force: 40,
   glass: 60,
+  /** What is ridden and driven: with its engine on and standing, going, and going fast; whatever runs into something; its horn; and a train. */
+  bicycle: 4,
+  idles: 32,
+  scooter: 70,
+  motorbike: 110,
   car: 100,
+  fast: 140,
+  wreck: 120,
+  horn: 150,
+  train: 170,
   shot: 250,
 } as const;
 export type NoiseKind = keyof typeof NOISES;

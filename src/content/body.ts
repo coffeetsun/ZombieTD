@@ -5,7 +5,7 @@
  */
 
 /** What somebody does just now, as the body counts it. */
-export type Doing = 'stand' | 'walk' | 'run' | 'sit' | 'lie' | 'sleep' | 'fight';
+export type Doing = 'stand' | 'walk' | 'run' | 'ride' | 'sit' | 'lie' | 'sleep' | 'fight';
 
 /** Stages of a need, from well to bad. */
 export const STAGES = ['fine', 'low', 'bad', 'worst', 'dying'] as const;
@@ -39,9 +39,9 @@ export const HEALTH = { starving: 0.0058, parching: 0.03, /** What comes back in
 
 /** Breath, from 0 to 1, by the hour of the game: a run from full lasts some hundred seconds of play, and it is back within a minute. */
 export const STAMINA = {
-  takes: { run: 1, walk: 0 },
+  takes: { run: 1, walk: 0, /** On a bicycle that goes faster than anybody runs. */ ride: 0.4 },
   /** In a fight nobody gets any back: each blow says itself what it costs. */
-  gives: { stand: 2, walk: 1.2, sit: 3.2, lie: 3.6, sleep: 4, fight: 0 },
+  gives: { stand: 2, walk: 1.2, ride: 0, sit: 3.2, lie: 3.6, sleep: 4, fight: 0 },
   /** Out of breath they only walk, until it is back so far. */
   again: 0.35,
   /** Running with a weight that slows them takes so much more at the most that lets them run. */

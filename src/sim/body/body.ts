@@ -108,13 +108,13 @@ function stepped(body: Body, hours: number, { doing, load = 0, soft = 1, stifles
   const rest = within(body.rest + (sleeps ? (REST.sleep * soft) / (1 + (FEVER.rest - 1) * fever) : doing === 'sit' || doing === 'lie' ? -REST.awake * REST.sitting : -REST.awake) * (sleeps ? 1 : 1 + (FEVER.rest - 1) * fever) * hours, REST.least, REST.most);
 
   const heavy = load >= STAMINA.heavy;
-  const gives = doing === 'run' ? -STAMINA.takes.run * breath * (1 + STAMINA.loaded * Math.min(1, load / STAMINA.heavy)) : doing === 'walk' && heavy ? -STAMINA.heavyWalk * breath : STAMINA.gives[doing] / Math.sqrt(breath);
+  const gives = doing === 'run' ? -STAMINA.takes.run * breath * (1 + STAMINA.loaded * Math.min(1, load / STAMINA.heavy)) : doing === 'ride' ? -STAMINA.takes.ride * breath : doing === 'walk' && heavy ? -STAMINA.heavyWalk * breath : STAMINA.gives[doing] / Math.sqrt(breath);
   const stamina = within(body.stamina + gives * hours, 0, 1);
   const winded = stamina <= 0 || (body.winded && stamina < STAMINA.again);
 
   const starves = (hungry === 'dying' ? HEALTH.starving : 0) + (thirsty === 'dying' ? HEALTH.parching : 0);
   const isFed = !isWorse(hungry, 'low') && !isWorse(thirsty, 'low');
-  const hurts = woundsPassed(body, { hours, minute, asleep: sleeps, exerts: doing === 'walk' || doing === 'run' || doing === 'fight', needy: !isFed || isWorse(stagesOf(body).rest, 'bad') });
+  const hurts = woundsPassed(body, { hours, minute, asleep: sleeps, exerts: doing === 'walk' || doing === 'run' || doing === 'ride' || doing === 'fight', needy: !isFed || isWorse(stagesOf(body).rest, 'bad') });
   const mends = starves === 0 && isFed ? HEALTH.heals * (sleeps ? HEALTH.asleep : 1) * hurts.mends : 0;
   const health = within(body.health + (mends - starves) * hours - hurts.lost, 0, 1);
   return { food, water, rest, stamina, health, winded, ill: hurts.ill, wounds: hurts.wounds, pills: hurts.pills };

@@ -51,7 +51,7 @@ export interface Posture {
   soft: number | null;
 }
 /** What hands do at a lock and with a gun, one go at a time. */
-export type Work = 'unlock' | 'pick' | 'force' | 'cut' | 'load';
+export type Work = 'unlock' | 'pick' | 'force' | 'cut' | 'load' | 'start' | 'wire' | 'pour' | 'siphon' | 'pump' | 'battery';
 /** Something that takes a little time: eating, cooking, filling a bottle, binding a wound. */
 interface Doing {
   what: 'eat' | 'drink' | 'cook' | 'boil' | 'fill' | 'pill' | Work | Treating;
@@ -71,6 +71,8 @@ export type News =
   /** What came of a fight: a wound, a thing that broke, how many hold them, and why they do not fight. */
   | { say: 'hurt'; kind: GivenWound['kind']; place: GivenWound['place']; turned: boolean; /** What it came of, when it was not one of them. */ by?: Mishap | 'slip' | 'broke' | 'shoulder' | 'fist' }
   | Tried
+  /** Said by whoever knows the words: of what is ridden and driven. */
+  | { say: 'words'; text: string }
   | { say: 'broke' | 'dull'; id: ThingId }
   | { say: 'held' | 'freed' | 'behind-door' | 'no-way' | 'cannot-hold' | 'empty' | 'no-rounds' }
   | { say: 'refused'; why: Refused | 'no-water' | 'no-pot' | 'no-power' | 'no-gas' | 'no-fire' | 'nothing-to-boil' | 'nothing-to-fill' | 'dry' | 'no-remedy' };
@@ -97,6 +99,8 @@ export interface LivingOf {
   isLocked?(door: HungDoor): boolean;
   /** What the clothes that they wear cost them. */
   wears?(): Cost;
+  /** What somebody does who is in a vehicle or on one, or null for whoever is on their feet; whether it moves; and how well it is shut. */
+  rides?(): { doing: 'ride' | 'sit' | 'stand' | 'walk'; moves: boolean; cabin: 'open' | 'closed' | 'locked' | null } | null;
   on: {
     news(news: News): void;
     /** Behind a closed door for an hour or more: from here on the game can go back to this moment. */
@@ -152,6 +156,8 @@ export interface Living {
   stop(): void;
   /** Lies down where they stand, on a sleeping bag that they carry or on the bare floor. */
   lieDown(): void;
+  /** Leans back where they sit: on the seats of a car. */
+  leanBack(soft: number): void;
   /** Whether what they are in is shut off, for whoever wants to sleep. Null outside. */
   closed(): boolean | null;
   /** The same, and whether every door of it is locked. */
@@ -210,7 +216,7 @@ const BREATHLESS = 12 * 60;
 /** From so dark on somebody needs a lamp. */
 export const DARK = 0.5;
 
-export function createLiving({ seed, start, clock, walk, things, insides, floorOf, night, lit, isHunted, wakes, isOpen, isLocked = () => false, wears = () => ({ pace: 1, breath: 1, hands: 1 }), fights = () => false, heldBy = () => 0, on }: LivingOf): Living {
+export function createLiving({ seed, start, clock, walk, things, insides, floorOf, night, lit, isHunted, wakes, isOpen, isLocked = () => false, wears = () => ({ pace: 1, breath: 1, hands: 1 }), rides = () => null, fights = () => false, heldBy = () => 0, on }: LivingOf): Living {
   const utilities = utilitiesOf(seed);
   let { body, skills } = start;
   let torchOn = start.torch;
@@ -328,6 +334,8 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
     if (fights()) return { doing: 'fight', load, stifles };
     if (sleep) return { doing: 'sleep', soft: sleep.soft };
     if (posture) return { doing: posture.how };
+    const own = rides();
+    if (own) return { doing: own.doing, load, stifles };
     const speed = walk().speed();
     return { doing: speed < 0.1 ? 'stand' : speed > 2.2 ? 'run' : 'walk', load, stifles };
   };
@@ -349,9 +357,15 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
       return d !== undefined && is(d);
     }, (r) => plan.rooms[r]?.use === 'corridor' || stairs.has(r) || (homes !== null && homes[r] === -1)).closed;
   };
-  const closed = (): boolean | null => shutBy((d) => !isOpen(d));
+  const closed = (): boolean | null => {
+    // A car is shut like a room, but for its glass.
+    const cabin = rides()?.cabin;
+    return cabin ? cabin !== 'open' : shutBy((d) => !isOpen(d));
+  };
   /** Shut off by doors that are locked, whatever stands open or ajar between those. */
   const shutIn = (): 'open' | 'closed' | 'locked' | null => {
+    const cabin = rides()?.cabin;
+    if (cabin) return cabin;
     const now = closed();
     return now === null ? null : !now ? 'open' : shutBy(isLocked) ? 'locked' : 'closed';
   };
@@ -570,7 +584,7 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
       paused = false;
       const wanted = RATES.find((r) => r === next) ?? 1;
       if (wanted > 1 && isHunted()) return on.news({ say: 'hunted' });
-      if (wanted > 1 && !posture && (walk().busy() || walk().speed() > 0.05)) return on.news({ say: 'moving' });
+      if (wanted > 1 && !posture && (walk().busy() || walk().speed() > 0.05 || rides()?.moves)) return on.news({ say: 'moving' });
       rate = wanted;
     },
     pass(seconds) {
@@ -697,6 +711,11 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
       if (heldBy() > 0) return;
       stop();
       posture = { how: 'lie', found: null, soft: within((id) => id === 'sleeping-bag') ? SLEEP.bag : SLEEP.floor };
+    },
+    leanBack(soft) {
+      if (heldBy() > 0) return;
+      stop();
+      posture = { how: 'sit', found: null, soft };
     },
     closed,
     shutIn,

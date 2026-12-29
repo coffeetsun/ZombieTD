@@ -383,6 +383,53 @@ export function playVoice(
       break;
 
     // Guns: a crack, the push of it, and what comes back from the houses.
+    case 'car-door':
+      tone(ctx, out, 'sine', now, 0.12, g * 0.9, 150 * p, 62 * p, 0.002);
+      noiseBurst(ctx, out, noise.pink, now, 0.16, g * 0.7, 'bandpass', 620 * p, 1.2, 0.002, 240 * p);
+      noiseBurst(ctx, out, noise.white, now + 0.02, 0.05, g * 0.3, 'highpass', 2400 * p, 0.8, 0.002);
+      break;
+    case 'car-chirp':
+      for (const at of [0, 0.14]) tone(ctx, out, 'square', now + at, 0.07, g * 0.3, 2100 * p, 2300 * p, 0.003);
+      break;
+    case 'engine-crank':
+      for (let i = 0; i < 5; i++) {
+        tone(ctx, out, 'sawtooth', now + i * 0.11, 0.09, g * 0.34, (120 + i * 8) * p, 84 * p, 0.006);
+        noiseBurst(ctx, out, noise.pink, now + i * 0.11, 0.08, g * 0.3, 'bandpass', 900 * p, 1.4, 0.004);
+      }
+      tone(ctx, out, 'sawtooth', now + 0.55, 0.2, g * 0.42, 70 * p, 130 * p, 0.02);
+      break;
+    case 'engine-off':
+      tone(ctx, out, 'sawtooth', now, 0.42, g * 0.36, 96 * p, 34 * p, 0.01);
+      noiseBurst(ctx, out, noise.pink, now + 0.05, 0.4, g * 0.3, 'lowpass', 700 * p, 0.8, 0.02, 160 * p);
+      break;
+    case 'horn':
+      for (const hz of [392, 494]) tone(ctx, out, 'square', now, 0.6, g * 0.2, hz * p, hz * p, 0.012);
+      tone(ctx, out, 'sawtooth', now, 0.6, g * 0.2, 196 * p, 196 * p, 0.012);
+      break;
+    case 'crash':
+      tone(ctx, out, 'sine', now, 0.26, g, 96 * p, 30 * p, 0.001);
+      noiseBurst(ctx, out, noise.white, now, 0.4, g * 0.9, 'bandpass', 900 * p, 0.8, 0.002, 260 * p);
+      noiseBurst(ctx, out, noise.white, now + 0.04, 0.6, g * 0.45, 'bandpass', 3100 * p, 2.4, 0.004, 1500 * p);
+      for (const [at, hz] of [[0.1, 1240], [0.21, 880], [0.33, 1510]] as const) tone(ctx, out, 'triangle', now + at, 0.2, g * 0.14, hz * p, hz * 0.94 * p, 0.002);
+      break;
+    case 'bump':
+      tone(ctx, out, 'sine', now, 0.14, g * 0.9, 130 * p, 54 * p, 0.002);
+      noiseBurst(ctx, out, noise.pink, now, 0.16, g * 0.6, 'bandpass', 1100 * p, 1, 0.003, 500 * p);
+      break;
+    case 'tyre-burst':
+      noiseBurst(ctx, out, noise.white, now, 0.08, g, 'highpass', 700 * p, 0.7, 0.001);
+      noiseBurst(ctx, out, noise.pink, now + 0.05, 0.45, g * 0.5, 'highpass', 2600 * p, 0.8, 0.01);
+      break;
+    case 'tyre-skid':
+      noiseBurst(ctx, out, noise.white, now, 0.45, g * 0.5, 'bandpass', 1500 * p, 9, 0.03, 1180 * p);
+      tone(ctx, out, 'sawtooth', now, 0.42, g * 0.1, 940 * p, 760 * p, 0.03);
+      break;
+    case 'train-bell':
+      for (const at of [0, 0.3, 0.6]) {
+        tone(ctx, out, 'triangle', now + at, 0.4, g * 0.5, 1180 * p, 1170 * p, 0.002);
+        tone(ctx, out, 'sine', now + at, 0.3, g * 0.3, 2790 * p, 2780 * p, 0.002);
+      }
+      break;
     case 'shot-pistol':
       noiseBurst(ctx, out, noise.white, now, 0.09, g, 'highpass', 900 * p, 0.7, 0.001);
       tone(ctx, out, 'sine', now, 0.14, g * 0.9, 190 * p, 48 * p, 0.001);
@@ -599,6 +646,41 @@ export function createBed(ctx: AudioContext, dest: AudioNode, noise: NoiseBuffer
     stops.push(() => src.stop());
   }
 
+  /** Oscillators that go up and down with an engine, each at so many times its tone. */
+  const turning: { osc: OscillatorNode; times: number }[] = [];
+  if (id === 'motor') {
+    // The low tone is felt in the hands of whoever has good speakers; what a tablet gives is what lies above it.
+    filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 700;
+    filter.Q.value = 0.9;
+    for (const [type, times, loud] of [['sawtooth', 1, 0.5], ['square', 2, 0.22], ['sawtooth', 4.02, 0.12]] as const) {
+      const osc = ctx.createOscillator();
+      osc.type = type;
+      osc.frequency.value = 60 * times;
+      const own = ctx.createGain();
+      own.gain.value = loud;
+      osc.connect(own);
+      own.connect(filter);
+      osc.start();
+      turning.push({ osc, times });
+      stops.push(() => osc.stop());
+    }
+    filter.connect(out);
+  } else if (id === 'wheels') {
+    const src = ctx.createBufferSource();
+    src.buffer = noise.pink;
+    src.loop = true;
+    filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 500;
+    filter.Q.value = 0.7;
+    src.connect(filter);
+    filter.connect(out);
+    src.start();
+    stops.push(() => src.stop());
+  }
+
   let currentGain = 0;
   return {
     id,
@@ -609,7 +691,10 @@ export function createBed(ctx: AudioContext, dest: AudioNode, noise: NoiseBuffer
       currentGain = Math.max(0, Math.min(1, gain));
       const now = ctx.currentTime;
       out.gain.setTargetAtTime(Math.max(0.0001, currentGain), now, 0.16);
-      if (filter && filterHz !== undefined) {
+      if (turning.length > 0 && filterHz !== undefined) {
+        for (const { osc, times } of turning) osc.frequency.setTargetAtTime(filterHz * times, now, 0.09);
+        filter?.frequency.setTargetAtTime(420 + filterHz * 7, now, 0.12);
+      } else if (filter && filterHz !== undefined) {
         filter.frequency.setTargetAtTime(Math.max(60, filterHz), now, 0.16);
       }
     },

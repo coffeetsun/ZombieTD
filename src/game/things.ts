@@ -13,7 +13,7 @@ import { isFree, type WalkMap } from '../sim/city/walk.ts';
 import type { Look } from '../sim/person/look.ts';
 import type { PlaceFile } from '../sim/place/shape.ts';
 import { type Carry, felt, paceOf } from '../sim/things/carry.ts';
-import { carContainers, type Container, containerOf, searchable, spotOf, STREET } from '../sim/things/contents.ts';
+import { carContainers, type Container, containerOf, searchable, seatsOf, spotOf, STREET } from '../sim/things/contents.ts';
 import { createMoves, type Ground, IN_REACH, type Moves, type Weather } from '../sim/things/moves.ts';
 import { boxOfCar, intoBox, type Line, pileAt, pointedAt, type Shown } from '../sim/things/point.ts';
 import { BODY, standAt } from '../sim/things/reach.ts';
@@ -41,6 +41,19 @@ export interface Found {
   top: { x: number; y: number; z: number };
 }
 
+/** A car as it stands somewhere, with where it stood on the first morning: what is in it is known by that. */
+export interface Parked {
+  id?: string;
+  x: number;
+  z: number;
+  turn: number;
+  variant: number;
+  home: { x: number; z: number };
+  /** Litres on its seats and before them. */
+  seats?: number;
+}
+export type CarPart = 'boot' | 'cabin';
+
 /** Metres: so near to where one stands for it a search begins, and so far one may go from it before it is over. */
 const [THERE, AWAY] = [0.6, 0.5];
 /** As far as an arm goes in any case, when the way there ends sooner. */
@@ -59,6 +72,8 @@ export interface Things {
   pointed(line: Line, shown: Shown | null, floor: number | null, meant: { meant: Meant; t: number } | null): Found | Pile | null;
   /** The parked car that a line meets before it has gone so far. */
   carAt(line: Line, before: number): Found | null;
+  /** Looks into a part of a car from where they are: from the seats, or beside it. */
+  lookInto(car: Parked, part: CarPart): void;
   /** One of those who were put down, as something to go to. */
   onDead(fallen: Fallen): Found | null;
   /** What lies about at a spot of the ground outside. */
@@ -95,6 +110,8 @@ export interface ThingsDeps {
   seed: number;
   outside: WalkMap;
   props: readonly Prop[];
+  /** The cars out of doors where they stand now. Without it those of the street, where they were parked. */
+  parked?: () => readonly Parked[];
   insides: Insides;
   walk: () => Walk;
   floorOf(s: Spot): number | null;
@@ -124,9 +141,10 @@ export interface ThingsDeps {
 }
 
 /** The person among things: finds what is meant, goes there, searches it, and says what then stands open. */
-export function createThings({ place, seed, outside, props, insides, walk, floorOf, start, dead = () => [], isLocked = () => false, hindered = () => 1, ages, on }: ThingsDeps): Things {
+export function createThings({ place, seed, outside, props, parked, insides, walk, floorOf, start, dead = () => [], isLocked = () => false, hindered = () => 1, ages, on }: ThingsDeps): Things {
   const stuff = createStuff(seed, start.kept);
-  const cars = props.filter((p) => p.kind === 'car' || p.kind === 'taxi');
+  const street: readonly Parked[] = parked ? [] : props.filter((p) => p.kind === 'car' || p.kind === 'taxi').map((p) => ({ ...p, home: p }));
+  const cars = (): readonly Parked[] => parked?.() ?? street;
   let state: State | null = null;
 
   const mapHere = (s: Spot): WalkMap | null => (s.inside ? (insides.house(s.inside.building)?.mapOf(s.inside) ?? null) : outside);
@@ -181,7 +199,8 @@ export function createThings({ place, seed, outside, props, insides, walk, floor
       top: { x: p.x, y: storey.base + FLOOR + Math.min(2.1, p.y + pieceOf(p.piece).size[2]), z: p.z },
     };
   };
-  const carFound = (car: Prop, near: { x: number; z: number }): Found | null => {
+  const partsOf = (car: Parked): Container[] => [...carContainers({ x: car.home.x, z: car.home.z, variant: car.variant, ...(car.id ? { id: car.id } : {}) }, place), ...(car.seats ? [seatsOf(car.home, car.seats, place)] : [])];
+  const carFound = (car: Parked, near: { x: number; z: number }): Found | null => {
     const b = boxOfCar(car);
     const [c, s] = [Math.cos(b.turn), Math.sin(b.turn)];
     let [best, least]: [{ x: number; z: number } | null, number] = [null, Infinity];
@@ -193,7 +212,7 @@ export function createThings({ place, seed, outside, props, insides, walk, floor
     }
     if (!best) return null;
     const off = Math.hypot(b.x - best.x, b.z - best.z) || 1;
-    return { piece: 'car', containers: carContainers(car, place), use: null, stand: { ...best, level: 0 }, face: { x: (b.x - best.x) / off, z: (b.z - best.z) / off }, top: { x: b.x, y: b.top, z: b.z } };
+    return { piece: 'car', containers: partsOf(car), use: null, stand: { ...best, level: 0 }, face: { x: (b.x - best.x) / off, z: (b.z - best.z) / off }, top: { x: b.x, y: b.top, z: b.z } };
   };
   const region = regionOf(place.centre);
   const deadFound = (f: Fallen): Found => {
@@ -270,12 +289,19 @@ export function createThings({ place, seed, outside, props, insides, walk, floor
       return along?.meant.kind === 'floor' ? pileAt(lyingAt(floorName(house.frame.id, floor)), along.meant) : null;
     },
     carAt(line, before) {
-      let [best, least]: [Prop | null, number] = [null, before + 1e-6];
-      for (const car of cars) {
+      let [best, least]: [Parked | null, number] = [null, before + 1e-6];
+      for (const car of cars()) {
         const t = intoBox(line, boxOfCar(car));
         if (t !== null && t < least) [best, least] = [car, t];
       }
       return best && carFound(best, walk().at());
+    },
+    lookInto(car, part) {
+      shut();
+      const at = walk().at();
+      const b = boxOfCar(car);
+      const containers = partsOf(car).filter((c) => (c.piece === 'boot') === (part === 'boot'));
+      begin({ piece: part === 'boot' ? 'boot' : 'seats', containers, use: null, stand: at, face: walk().heading(), top: { x: b.x, y: b.top, z: b.z } });
     },
     onDead: deadFound,
     pileOutside: (spot) => pileAt(lyingAt(spot.level === 1 ? DECK : STREET), spot, 0.45),
@@ -314,7 +340,7 @@ export function createThings({ place, seed, outside, props, insides, walk, floor
           const found = pieceFound(p, at.inside.building, floor);
           if (found) [best, least] = [found, worth];
         }
-      } else if (!at.inside && at.level === 0) for (const car of cars) {
+      } else if (!at.inside && at.level === 0) for (const car of cars()) {
         const far = Math.hypot(car.x - at.x, car.z - at.z) - 1.6;
         const found = far < least ? carFound(car, at) : null;
         if (found) [best, least] = [found, far];
@@ -353,7 +379,7 @@ export function createThings({ place, seed, outside, props, insides, walk, floor
       const floor = floorOf(at);
       const by = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z);
       const pieces = at.inside && floor !== null ? (insides.house(at.inside.building)?.things(floor) ?? []).filter((p) => p.piece === piece).sort(by) : [];
-      const [car] = piece === 'car' ? [...cars].sort(by) : [];
+      const [car] = piece === 'car' ? [...cars()].sort(by) : [];
       const found = car ? carFound(car, at) : at.inside && floor !== null && pieces[0] ? pieceFound(pieces[0], at.inside.building, floor) : null;
       if (!found) return null;
       walk().put(found.stand);

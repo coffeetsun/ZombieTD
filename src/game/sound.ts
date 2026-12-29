@@ -64,7 +64,10 @@ export const shotSound = (id: ThingId): SoundId => (id === 'shotgun' ? 'shot-sho
 export function doingSound(what: string): SoundId | null {
   if (what === 'eat' || what === 'pill') return 'hand-eat';
   if (what === 'drink') return 'hand-drink';
-  if (what === 'fill') return 'hand-pour';
+  if (what === 'fill' || what === 'pour' || what === 'siphon') return 'hand-pour';
+  if (what === 'wire') return 'switch-click';
+  if (what === 'pump') return 'hand-stove';
+  if (what === 'battery') return 'hand-rummage';
   if (what === 'cook' || what === 'boil') return 'hand-stove';
   if (what === 'clean' || what === 'bind' || what === 'sew' || what === 'splint') return 'hand-bandage';
   if (what === 'pick') return 'lock-pick';
@@ -92,6 +95,9 @@ export interface WorldSoundState {
   power?: boolean | undefined;
   glow?: number | undefined;
   tapRunning?: boolean | undefined;
+  /** The engine of what they ride, from 0 for one that stands still with it on to 1 at full pace, and how deep it sounds; and its wheels. Left out while nothing goes. */
+  motor?: { pace: number; hz: number; gain: number } | null | undefined;
+  wheels?: { gain: number; hz: number } | null | undefined;
 }
 
 export interface WorldSound {
@@ -106,7 +112,7 @@ export interface WorldSound {
   /** Called with each `Fight` `Told` event. */
   onFight(one: Told, weaponSkill: WeaponSkill, weaponLoud: NoiseKind): void;
   /** Something of their own, close by: rummaging, a switch, a fall. */
-  onHand(id: SoundId, pitch?: number): void;
+  onHand(id: SoundId, pitch?: number, gain?: number): void;
 }
 
 /** Of one of the turned: when they are heard next, and their voice. */
@@ -235,7 +241,7 @@ export function createWorldSound({ audio, ...ground }: WorldSoundOf): WorldSound
   };
 
   return {
-    step(dt, { spot, speed, crouched, yaw, still, seated, riding, bodies, doing = null, stamina = 1, winded = false, health = 1, held = false, asleep = false, rain = 0, indoors = false, power = true, glow = 1, tapRunning = false }) {
+    step(dt, { spot, speed, crouched, yaw, still, seated, riding, bodies, doing = null, stamina = 1, winded = false, health = 1, held = false, asleep = false, rain = 0, indoors = false, power = true, glow = 1, motor = null, wheels = null, tapRunning = false }) {
       if (!audio) return;
       listener.x = spot.x;
       listener.z = spot.z;
@@ -290,6 +296,8 @@ export function createWorldSound({ audio, ...ground }: WorldSoundOf): WorldSound
       audio.setBed('escalator', escGain);
 
       audio.setBed('tap', tapRunning ? 0.16 : 0);
+      audio.setBed('motor', motor?.gain ?? 0, motor ? motor.hz * (1 + motor.pace * 1.9) : undefined);
+      audio.setBed('wheels', wheels?.gain ?? 0, wheels?.hz);
 
       if (dt > 0 && speed >= 0.05 && !seated && !riding) {
         walked = lastCell < 0 ? 0 : walked + dt;
@@ -365,8 +373,8 @@ export function createWorldSound({ audio, ...ground }: WorldSoundOf): WorldSound
         audio.queue({ id: one.wound.kind === 'bite' ? 'wound-bite' : 'wound-hit' });
       }
     },
-    onHand(id, pitch = 1) {
-      audio?.queue({ id, pitch });
+    onHand(id, pitch = 1, gain = 1) {
+      audio?.queue({ id, pitch, gain });
     },
   };
 }
