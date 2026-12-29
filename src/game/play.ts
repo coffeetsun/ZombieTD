@@ -992,7 +992,7 @@ export async function openWorld(
     city.hold(wall ?? null, spot.air?.roof ? Infinity : at.y - 0.1);
     city.update(stage.camera, at, settle ? Infinity : dt);
     vehiclesView.setLight(night, within);
-    vehiclesView.update(motoring.seen(spot, floor), at);
+    vehiclesView.update(motoring.seen(spot, floor), at, stage.camera);
     carriages.update(trains.seen(spot, floor), at, stage.camera, trains.isOpen, settle ? Infinity : dt, chair);
     litter.update((floor ?? 0) < 0 ? null : withShards(outbreak.lying(at, litter.within)), at);
     trainLitter.update(outbreak.begun() ? trains.left(spot, floor, seed) : null, at);

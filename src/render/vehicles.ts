@@ -72,6 +72,8 @@ export class VehiclesView {
   private readonly nobody = this.seat.card.value;
   private readonly pools: THREE.InstancedMesh;
   private quality: Quality;
+  private readonly frustum = new THREE.Frustum();
+  private readonly ball = new THREE.Sphere();
   private night = 0;
   private readonly below = { value: new THREE.Color(1, 1, 1) };
 
@@ -133,11 +135,21 @@ export class VehiclesView {
     return { drawn };
   }
 
+  /** Whether one that stands in the street is out of sight, with its shadow. Each model that is drawn at all is a call. */
+  private isHidden({ v, at, high }: DrawnVehicle): boolean {
+    if (v.at !== v.home || v.facts.is !== 'car') return false;
+    this.ball.center.set(at.x, high + 0.8, at.z);
+    this.ball.radius = this.quality === 'high' ? 14 : 3;
+    return !this.frustum.intersectsSphere(this.ball);
+  }
+
   /** Draws the nearest of those that are given. `list` is sorted by nobody. */
-  update(list: readonly DrawnVehicle[], person: { x: number; z: number }): void {
+  update(list: readonly DrawnVehicle[], person: { x: number; z: number }, camera: THREE.Camera): void {
+    camera.updateMatrixWorld();
+    this.frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const { mesh } of this.models.values()) mesh.count = 0;
     const share = SHARE[this.quality];
-    const near = list.map((d) => ({ d, far: Math.hypot(d.at.x - person.x, d.at.z - person.z) })).filter(({ d, far }) => far < (d.v.facts.is === 'car' ? FAR : SMALL) * share).sort((a, b) => a.far - b.far);
+    const near = list.map((d) => ({ d, far: Math.hypot(d.at.x - person.x, d.at.z - person.z) })).filter(({ d, far }) => far < (d.v.facts.is === 'car' ? FAR : SMALL) * share && !this.isHidden(d)).sort((a, b) => a.far - b.far);
     const m = new THREE.Matrix4();
     let lamps = 0;
     for (const { d } of near) {
