@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { parseShot } from '../../../src/game/shotMode.ts';
 import { rad } from '../../../src/render/orbit.ts';
 
-const DEFAULTS = { yaw: 0.6, pitch: rad(50), distance: 14.5, quality: 'high', ui: true, place: null, x: 0, z: 0, deck: false, at: false, building: null, floor: 0, doors: 5, hour: 12, weather: 'clear', after: null, open: null, carry: [], lay: [], choose: null, torch: false, lamp: null, pose: null, hud: null, needs: null, uses: null, hold: null, wounds: [], treated: false, fever: 0, foes: 0, dead: 0, fight: null, treats: null, rounds: null, worn: [], lock: null, does: null, far: null };
+const DEFAULTS = { yaw: 0.6, pitch: rad(50), distance: 14.5, quality: 'high', ui: true, place: null, x: 0, z: 0, deck: false, at: false, building: null, floor: 0, doors: 5, hour: 12, weather: 'clear', after: null, open: null, carry: [], lay: [], choose: null, torch: false, lamp: null, pose: null, hud: null, needs: null, uses: null, hold: null, wounds: [], treated: false, fever: 0, foes: 0, dead: 0, fight: null, treats: null, rounds: null, worn: [], lock: null, does: null, far: null, vehicle: null };
 
 test('the city of an older save', () => {
   expect(parseShot('?shot=1&doors=2')?.doors).toBe(2);
@@ -72,4 +72,10 @@ test('a gun, clothes and locks', () => {
   expect(parseShot('?shot=1&hold=pistol&rounds=3&fight=aims&far=14&worn=work-gloves,hard-hat')).toMatchObject({ hold: 'pistol', rounds: 3, fight: 'aims', far: 14, worn: ['work-gloves', 'hard-hat'] });
   expect(parseShot('?shot=1&lock=home&pick=1')).toMatchObject({ lock: 'home', does: 'pick' });
   expect(parseShot('?shot=1&lock=../x&rounds=-4&far=9000')).toMatchObject({ lock: null, rounds: 0, far: 80 });
+});
+
+test('what a still shows of driving: which vehicle, whether they are in it, and how long it goes', () => {
+  expect(parseShot('?shot=1&vehicle=van&ride=1&turn=90&engine=1&go=3&wheel=-4&hud=drive-more')).toMatchObject({ vehicle: { kind: 'van', ride: true, turn: rad(90), runs: true, go: 3, wheel: -1 }, hud: 'drive-more' });
+  expect(parseShot('?shot=1&vehicle=train&go=900')).toMatchObject({ vehicle: { kind: 'train', ride: false, turn: null, runs: false, go: 30 } });
+  expect(parseShot('?shot=1&vehicle=../x')).toMatchObject({ vehicle: null });
 });

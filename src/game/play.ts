@@ -533,7 +533,7 @@ export async function openWorld(
   const mishaps: Mishaps = createMishaps({
     seed: createRng(seed).fork('mishaps', Math.round(minutesOf(clock))).int(0, 0xffffffff),
     ways: insides, walk: () => walk, body: () => living.body, crouched: () => crouched,
-    carried: () => riding !== null || motoring.aboard() !== null || living.sleeping() !== null || (outbreak.crowd?.holding.length ?? 0) > 0,
+    carried: () => riding !== null || motoring.aboard() !== null || rails.pace() !== null || living.sleeping() !== null || (outbreak.crowd?.holding.length ?? 0) > 0,
     outbreak: { isOnGlass: (at) => outbreak.isOnGlass(at), paneAt: (at) => outbreak.paneAt(at) },
     guard: (place_) => guards(place_),
     on: {

@@ -44,9 +44,11 @@
 
 - **Part 2, step 6: sound, and part A of the mending.** Branch `claude/bring-in-sound-mending-a`, built by the owner's Antigravity, brought in and reviewed here. **The game is heard**, all of it made by code: steps by the floor that is drawn, doors by what they are, the turned to the left and right and through walls, beating, blows, hands, breath and heart, rain, wind, and the hum of power that one day stops. 声音 has a switch and a volume, kept on the device. **Part A:** one of the turned that is struck reels for a moment and is marked at once; blood and bandages show on the person, on the arm or leg where they are; what takes both hands is held in both; trains have benches to sit on and, where people ran, their bags. No rule, no table that saves depend on and no shape of the save has changed. What the review found and put right is in `docs/handoff/review-sound-mending-a.md`.
 
+- **Part 2, step 7: things ridden and driven.** Branch `claude/part2-step7-driven`. Every car in the street can be got into: open by what happened there, or with its key, a pick, or an elbow through the window, which is loud and may cut. It starts with its key or by its wires, which is learned by doing. The left thumb steers, the right one has the pedals, and the camera comes round behind. A tank is finite; cans fill it, a hose draws from others, a battery and a tyre can be changed or pumped. Whoever drives into something loses engine, glass and tyres, and is hurt by how hard it was. The turned hear an engine for a hundred metres and come, are run down, and beat on a car with somebody in it until its window gives. Cars go down the ramps into car parks. Bicycles, scooters and motorbikes stand beside doors: a bicycle is hardly heard and goes by breath. Boot, glove box and seats hold things and go along. One can sleep on the seats, with everybody around looking in. In the cab of a train that stands in the open one lever starts it: it goes along its track to the next platform, or to the end of it, with everybody aboard. **All of it is in every game**, older ones too; trains only where a place has them (those made since stations can be boarded). Saves are version 14. `docs/look/driving.html` shows it.
+
 ## Next
 
-- **Part 2, step 7: things ridden and driven** is being built on `claude/part2-step7-driven`: `docs/superpowers/plans/2026-12-29-part2-step7-ridden-driven.md`. The train is kept simple (the owner, 29 Dec 2026): it runs along its track to the next station or the edge and stops.
+- **The owner tries driving** (the first list below) and says what to turn: "The tables of driving" names them.
 - **Part 2, step 7b: ropes, ladders and windows** is being built on `claude/part2-step7b-ropes`: `docs/superpowers/plans/2026-12-29-part2-step7b-ropes.md`.
 - **Step 5 is on `main` and was not deployed on 29 Dec 2026** (the day's Vercel limit was spent by another project): deploy once with what is finished next.
 - **Until Tuesday 29 Dec 2026, 4:00 in Singapore, easy work goes to the owner's Antigravity** (the owner, 27 Dec 2026: usage here is low). Its prompts are in `docs/handoff/antigravity-prompts.md`; it works on branches `antigravity/…` and writes a report into `docs/handoff/`. The main session checks and merges.
@@ -62,7 +64,7 @@
 - **The owner tries locks, clothes and guns** (the first list below) and says what to turn: "The tables of locks and guns" names them.
 - **Asked by the owner on 27 Dec 2026, not planned yet:**
   - **The player chooses their exact drawn portrait** when portraits come into the game, part by part. That exact combination is then given to nobody else; each part alone still is.
-  - **Bicycles, motorbikes and a train that are ridden** go into the step for cars (part 2 design, step 7); **ropes and ladders** are step 7b there; **powers that move a person** (high jumps, walls, flight, floating things) are written into the whole-game design for part 4.
+  - Bicycles, motorbikes and a train that are ridden are built (step 7); **ropes and ladders** are step 7b there; **powers that move a person** (high jumps, walls, flight, floating things) are written into the whole-game design for part 4.
 - **Portraits.** All raw pictures are on the branch `portraits/full` (386 by the owner's image agent). The tool in `scripts/portraits/` cuts, stacks and repaints them, living and dead; `docs/look/portraits.html` is for the owner to judge. Nothing of it is in the game yet.
 - **Part 2, survival.** The owner answered the questions (`docs/superpowers/specs/2026-12-26-part2-questions.md`); the design is `docs/superpowers/specs/2026-12-26-part2-survival-design.md` and is approved (26 Dec 2026). Its section 15 is the order of steps; each needs a plan.
 
@@ -103,6 +105,10 @@ Audit of every event emitted today across `Crowd.happened` (`src/sim/zombie/crow
 | `Living` `clicked` | `turnLamp`, `turnTorch` | `switch-click` | Crisp plastic click |
 | `Things` / `play.ts` | Searching (`RUMMAGES`), opening/closing bag (`toggleBag`) | `hand-rummage`, `bag-zip` | Soft rummaging rustle; short zipper sweep |
 | `Body` state | Low stamina after running; held or badly hurt (`health < 0.45`) | `bed-breath`, `bed-heartbeat` | Low rhythmic breath / heartbeat bed |
+| `Motoring` | An engine that is on, by pace; wheels on a road, a chain | `motor`, `wheels` (beds) | A low growl that rises; a hiss of tyres, or the tick of a bicycle |
+| `Motoring` | Doors, a key pressed, starting, stopping, the horn | `car-door`, `car-chirp`, `engine-crank`, `engine-off`, `horn` | A thud, two pips, a starter that turns, an engine that dies away, two tones |
+| `Motoring` | A crash, a bump, a kerb that is too much, brakes | `crash`, `bump`, `tyre-burst`, `tyre-skid`, `glass-break` | Crumpling metal and glass by how hard it was |
+| `Rails` | A train starts, goes, stops | `train-bell`; `motor` and `wheels` (beds) | A chime; a hum and rolling that rise with its pace |
 | World state | Rain strength, wind, indoor power hum & fridges, powered escalators, running tap | `bed-rain`, `bed-wind`, `bed-hum`, `bed-escalator`, `bed-tap` | Smoothly fading looping beds |
 | UI (`ui/`) | Button press | `ui-tick` | Soft short tick on button click |
 
@@ -268,7 +274,6 @@ Working out three days takes 0.8 s at Marina Bay and under 0.5 s elsewhere, in s
 ## What step 5 left
 
 - **For part 3 (barricades)**: `DoorStates` knows for each door whether it is locked, broken, or only its lock is ruined (`isRuined`); such a door still shuts and holds less. `LOCKED_HOLDS` is what a lock adds.
-- **For step 7 (cars)**: cars' doors and boots are not locked, and a car key opens nothing yet.
 - **Bows and crossbows** cannot be shot: one home in a thousand has one. They would be more rows in `GUNS` with a quiet noise, and arrows that can be picked up again.
 - **Nobody shoots from a window or through one**: whoever is indoors and one in the street stand on two maps, and `isAtHand` knows only one at a time. The same holds from a platform down to the street.
 - **How dark it is does not make a shot less sure**, and there is no light from the flash on the walls.
@@ -496,6 +501,143 @@ One is no danger to whoever has a gun, three are one with a pistol or a shotgun 
 | `src/content/guards.ts`, `COSTS` in `src/content/gear.ts` | what each thing worn turns, and what it costs in pace, breath and nimble hands |
 | `GUNS`, `ROUNDS_IN`, `SHOTS`, `PRACTICE.shot` in `src/content/weapons.ts` | each gun: seconds, range, how sure, how often the head, harm, loading, how many it holds and has in it when found; what makes a shot less sure |
 | `NOISES.shot`, `COMES`, `CALLED_AGAIN` in `src/content/zombies.ts` | how far a shot is heard, and what share of those further off comes nearer |
+
+## Numbers from part 2, step 7
+
+All from `node scripts/drives.ts [table|crash|found|street]` (a minute) and `node scripts/railways.ts`, with the rules of the game and no screen.
+
+|  | Top km/h | s to 10 m/s | m to stop from its top | turning circle m | Tank l | km on a full tank at 30 km/h | minutes of play on it | puts all of them down from km/h |
+|---|---|---|---|---|---|---|---|---|
+| bicycle | 24 | 4.7 (to 5.9) | 5 | 3.0 | 0 | - | - | 106 |
+| scooter | 47 | 4.5 | 16 | 3.8 | 6 | 8 | 16 | 106 |
+| motorbike | 79 | 2.4 | 38 | 5.2 | 14 | 11 | 23 | 106 |
+| saloon | 76 | 3.5 | 32 | 10.2 | 48 | 22 | 44 | 33 |
+| hatchback | 72 | 3.6 | 29 | 9.4 | 40 | 20 | 41 | 40 |
+| boxy | 61 | 4.5 | 21 | 8.6 | 30 | 17 | 34 | 49 |
+| tall | 72 | 3.9 | 29 | 10.6 | 58 | 23 | 45 | 32 |
+| van | 61 | 5.3 | 21 | 11.4 | 60 | 23 | 45 | 32 |
+| estate | 76 | 3.6 | 32 | 10.4 | 50 | 23 | 46 | 32 |
+
+An hour of the game is a hundred seconds of play, so a tank lasts for so many minutes of real driving, and 800 m from the pin to the edge of a place are two minutes at 24 km/h.
+
+**Into a wall**, 2,000 of each:
+
+|  | km/h | Engine left | Wrecked | Windscreen gone | A tyre flat | Not hurt | Health lost | Deep wound or bone | Dead at once |
+|---|---|---|---|---|---|---|---|---|---|
+| saloon | 15 | 100% | 0% | 1% | 0% | 100% | 0% | 0% | 0% |
+| saloon | 25 | 89% | 0% | 22% | 6% | 72% | 1% | 0% | 0% |
+| saloon | 35 | 71% | 0% | 41% | 12% | 0% | 6% | 0% | 0% |
+| saloon | 50 | 34% | 0% | 70% | 20% | 0% | 20% | 17% | 0% |
+| saloon | 65 | 0% | 100% | 98% | 29% | 0% | 43% | 81% | 0% |
+| van | 15 | 100% | 0% | 1% | 0% | 100% | 0% | 0% | 0% |
+| van | 25 | 89% | 0% | 22% | 6% | 72% | 1% | 0% | 0% |
+| van | 35 | 71% | 0% | 40% | 11% | 0% | 6% | 0% | 0% |
+| van | 50 | 34% | 0% | 68% | 19% | 0% | 20% | 17% | 0% |
+| motorbike | 15 | 95% | 0% | - | 3% | 0% | 3% | 0% | 0% |
+| motorbike | 25 | 80% | 0% | - | 9% | 0% | 11% | 0% | 0% |
+| motorbike | 35 | 59% | 0% | - | 15% | 0% | 21% | 0% | 0% |
+| motorbike | 50 | 18% | 0% | - | 22% | 0% | 38% | 77% | 0% |
+| motorbike | 65 | 0% | 100% | - | 31% | 0% | 82% | 100% | 0% |
+| bicycle | 15 | 100% | 0% | - | 6% | 0% | 3% | 0% | 0% |
+| bicycle | 22 | 100% | 0% | - | 10% | 0% | 9% | 0% | 0% |
+
+**Into one of the turned:**
+
+|  | km/h | Harm (they take 78 to 128) | It | Pace kept | Engine lost each |
+|---|---|---|---|---|---|
+| saloon | 8 | 0 | staggers | 93% | 0% |
+| saloon | 15 | 47 | falls | 93% | 1% |
+| saloon | 30 | 114 | falls | 93% | 1% |
+| saloon | 50 | 202 | falls | 93% | 2% |
+| van | 8 | 0 | staggers | 93% | 0% |
+| van | 15 | 50 | falls | 93% | 1% |
+| van | 30 | 121 | falls | 93% | 1% |
+| van | 50 | 214 | falls | 93% | 2% |
+| motorbike | 8 | 0 | staggers | 57% | 0% |
+| motorbike | 15 | 13 | falls | 57% | 1% |
+| motorbike | 30 | 32 | falls | 57% | 1% |
+| motorbike | 50 | 58 | falls | 57% | 2% |
+| scooter | 8 | 0 | staggers | 54% | 0% |
+| scooter | 15 | 13 | falls | 54% | 1% |
+| scooter | 30 | 32 | falls | 54% | 1% |
+| bicycle | 8 | 0 | staggers | 51% | 0% |
+| bicycle | 15 | 13 | falls | 51% | 1% |
+
+**How cars are found**, by what happened at the building they belong to:
+
+| What happened there | Open | Key in it | Key beside it | Litres in the tank | As good as dry | Flat battery, day 1 | day 14 | A flat tyre |
+|---|---|---|---|---|---|---|---|---|
+| none | 3.1% | 0.9% | 0.0% | 16.4 | 8.5% | 6.4% | 22.8% | 4.3% |
+| early | 4.8% | 1.3% | 0.9% | 16.4 | 8.5% | 6.4% | 22.8% | 4.3% |
+| shut | 3.1% | 0.9% | 0.0% | 16.4 | 8.5% | 6.4% | 22.8% | 4.3% |
+| hurry | 50.4% | 25.8% | 6.1% | 16.4 | 8.5% | 6.4% | 22.8% | 4.3% |
+| turned | 22.5% | 10.0% | 7.6% | 16.4 | 8.5% | 6.4% | 22.8% | 4.3% |
+| died | 34.3% | 18.0% | 8.9% | 16.4 | 8.5% | 6.4% | 22.8% | 4.3% |
+
+**What stands in each landmark:**
+
+|  | bicycle | scooter | motorbike | saloon | hatchback | boxy | tall | van | estate | all |
+|---|---|---|---|---|---|---|---|---|---|---|
+| marina-bay-sands | 46 | 7 | 20 | 26 | 23 | 19 | 18 | 26 | 26 | 211 |
+| shibuya-crossing | 62 | 13 | 6 | 2 | 5 | 5 | 2 | 0 | 1 | 96 |
+| sapporo-station | 62 | 13 | 6 | 9 | 11 | 4 | 9 | 7 | 5 | 126 |
+| levittown | 14 | 2 | 3 | 109 | 104 | 95 | 112 | 96 | 107 | 642 |
+| bowdoin-square | 17 | 2 | 3 | 19 | 29 | 31 | 31 | 30 | 36 | 198 |
+| harvard-yard | 14 | 2 | 3 | 17 | 13 | 18 | 14 | 17 | 13 | 111 |
+| digbeth | 28 | 8 | 6 | 47 | 59 | 61 | 40 | 55 | 47 | 351 |
+| lalibela | 14 | 4 | 20 | 2 | 3 | 5 | 0 | 2 | 2 | 52 |
+| kansas-crossroads | 6 | 2 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 10 |
+| toa-payoh | 13 | 2 | 6 | 17 | 19 | 13 | 22 | 22 | 12 | 126 |
+| jurong-east | 38 | 6 | 17 | 5 | 3 | 4 | 2 | 4 | 2 | 81 |
+
+**What the noise does**, 24 seconds along one road with two of the turned in every stretch of street:
+
+|  |  | Near | Come or hunt at the most | Run down | Engine left |
+|---|---|---|---|---|---|
+| levittown | on foot | 86 | 1 | 0 | - |
+| levittown | bicycle | 93 | 9 | 0 | 100% |
+| levittown | scooter | 93 | 52 | 0 | 100% |
+| levittown | saloon | 92 | 75 | 1 | 99% |
+| digbeth | on foot | 63 | 1 | 0 | - |
+| digbeth | bicycle | 63 | 7 | 0 | thrown off |
+| digbeth | scooter | 62 | 29 | 0 | thrown off |
+| digbeth | saloon | 66 | 43 | 2 | 98% |
+| shibuya-crossing | on foot | 74 | 1 | 0 | - |
+| shibuya-crossing | bicycle | 87 | 8 | 0 | thrown off |
+| shibuya-crossing | scooter | 88 | 28 | 0 | thrown off |
+| shibuya-crossing | saloon | 86 | 24 | 1 | 99% |
+
+**Trains.** Each that stands in the open can go some way, but only two of 17 have another platform before them on the same rails; the others go to the edge of the place, to buffers, or to where their rails join others, because no junction is chosen.
+
+|  | Trains in the open | Can go some way | To another platform | Metres, on average and at the most | What stops them, one way or the other |
+|---|---|---|---|---|---|
+| marina-bay-sands | 0 | 0 | 0 | - | no rails |
+| shibuya-crossing | 3 | 3 | 1 | 212, 418 | 3 edge, 2 buffers, 1 platform |
+| sapporo-station | 7 | 7 | 1 | 207, 264 | 5 edge, 7 joins, 1 platform |
+| levittown | 0 | 0 | 0 | - | no rails |
+| bowdoin-square | 0 | 0 | 0 | - | no rails |
+| harvard-yard | 0 | 0 | 0 | - | no rails |
+| digbeth | 4 | 4 | 0 | 187, 487 | 1 joins, 6 edge, 1 buffers |
+| lalibela | 0 | 0 | 0 | - | no rails |
+| kansas-crossroads | 0 | 0 | 0 | - | no rails |
+| toa-payoh | 0 | 0 | 0 | - | no rails |
+| jurong-east | 3 | 3 | 0 | 458, 678 | 5 edge, 1 joins |
+
+- **A frame** (`node scripts/budget.ts shibuya-crossing,marina-bay-sands,levittown high http://localhost:4173 driving`): a car at up to 70 km/h through the street where the turned stand closest, four hours in, at High: at most 185,411 triangles and 99 calls, 57 MB of textures. Script on the machine here: 1.0 to 5.1 ms on average from the start of the drive, while the floors behind the doors along the way are made; one frame in a hundred takes 12 to 13 ms and the worst 17. Once those are there it is 1.1 to 1.3 ms.
+- A train that goes puts its floor on the walk map anew in every frame: 1.8 ms for eight cars.
+- After a car was put down somewhere, what hangs together on foot is worked out again in slices of 1.5 ms, about 100 ms in all; until then ways are looked for on what was known.
+
+### The tables of driving
+
+| Table | What it turns |
+|---|---|
+| `VEHICLES` in `src/content/vehicles.ts` | each kind: size, weight, how fast, how it gains, brakes and turns, tank, litres a kilometre and standing |
+| `FOUND`, `LEFT_BY`, `twoWheels`, `TWO_WHEELS` there | how vehicles are found, and where bicycles, scooters and motorbikes stand and how many. Saves have seen these: other values mean a second `VEHICLES_RULE` for new games |
+| `GETTING_IN`, `WIRES`, `CANS`, `CHAIN_CUTS` there | how long and how sure each way in is, wiring, filling, pumping |
+| `CRASH`, `THROWN` there | what a crash does to the machine, and to whoever is in it or on it |
+| `RUNS_DOWN`, `WINDOWS` there | what happens to one that is run into, and how many blows a window takes |
+| `CHASE`, `HEADLAMPS`, `TRAIN`, `CAR_SEATS` there | the camera, the lamps, trains, and sleep on the seats |
+| `NOISES` in `src/content/zombies.ts` (`bicycle` 4 m, `idles` 32, `scooter` 70, `motorbike` 110, `car` 100, `fast` 140, `wreck` 120, `horn` 150, `train` 170) | how far each is heard |
 
 ## Part 2 step 7, before anything was changed
 
@@ -1009,6 +1151,21 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 
 ## For the owner to try on the iPad, the most important first
 
+### Driving (part 2, step 7)
+
+Look at `docs/look/driving.html` first. All of it is in the game you have.
+
+1. **Drive a car.** Tap one: you walk up to it and a menu opens. Most are locked; where people ran, one in two is open and one in four has its key in it. The left thumb steers wherever you put it down (left and right only), 油门 and 刹车 are under the right one, and 刹车 goes backwards once it stands. Does it turn too fast, too slow? Is the camera behind it right?
+2. **Start one without its key** (接线打火). It takes many tries the first time. Too many?
+3. **Drive into something at speed**, and into one of the turned.
+4. **Drive through a full street, stop, and look who comes.** Then stay in the car. Then try to get out.
+5. **A bicycle.** Is it worth it against a car?
+6. **Fuel:** a can and a hose fill one car from another. A full tank is 44 minutes of play.
+7. **Down a ramp** into a car park, and out again backwards or turned round.
+8. **At night:** the lamps, and who sees them.
+9. **A train**, where there is one: through a door, to the cab at either end, and 推上操纵杆. Best at Shibuya or a station of yours with two platforms on one track.
+10. **Listen:** engine, tyres, crash, horn, train. All made by code and heard by nobody yet.
+
 ### Locks, clothes and guns (part 2, step 5)
 
 Look at `docs/look/locks.html` first. All of it is in every game once the outbreak has begun; in buildings that you had been in before nothing is locked until you lock it.
@@ -1133,6 +1290,11 @@ None of this can be tried in Safari from the cloud. **Start a new game for it** 
 
 ## To know
 
+- **What looks weakest in part 2, step 7, in order.** Nothing in the street gives way: a lamp post, a bin and a parked car stop a car like a wall, and nothing is knocked over or pushed. A crashed car looks whole; only the board over the pedals and the menu say how it is. Doors of cars do not open when one gets in, and nobody is seen in the seat. Those who ride have one posture. A train makes no choice at a junction, so most of them end at the edge of the place or where their rails join others, and those below ground cannot be driven at all. A tap while a train goes only leads in a straight line. Its doors do not open by themselves when it arrives.
+- Cars that stand in a car park below ground from the start are furniture and cannot be driven; one that was driven down there can. Whoever walks there goes through that one, and does not go around it.
+- Only petrol: the can for diesel fills nothing. No home is sure to have the key of the car before it; a key that is found fits one car, and says which.
+- Glass from a car's window lies in the street for as long as the game is open, and is gone after loading.
+- A train between two platforms cannot be left. It can always be driven on or back: without power its battery takes it to a platform.
 - **What looks weakest in what was mended (part B), in order.** One platform in Shibuya still has one way only, whose single gap to the street is the planks at its low end, and one there is left out: it lies in a yard between raised tracks, and only a footbridge would lead to it, which the walk map could hold and nobody has drawn. (The other one that was counted as left out, in Sapporo, is the end of its longest platform beyond 230 m.) The lift on a platform is a frame of steel with no doors that move, and one gets no picture of the ride. Three slim blocks of seven to twelve floors have no lift because they are 3.4 m wide with their walls and a stair fills them, and one of 10 m² is a shaft. A fall is a crouch for a second and a half, with no drawing of its own. Glass does not crunch: whoever walks on it is not heard more. Windows cannot be climbed yet, so only a doorway whose pane broke has edges that cut; the same table (`GLASS.pane`) is for windows when step 5 lets them be climbed. Nothing breaks a bone. The turned do not use lifts and are not cut by glass. The hall under a platform is there for as long as somebody is on it, with the stairs nearest to them; it is drawn only within 12 m of its stairs (`seenFrom` in `insides.ts`), which keeps platforms inside the budget: at most 233,274 triangles and 127 calls at High, 132,804 and 70 at Medium, in Jurong East, Sapporo and Shibuya; one on a platform who is after somebody down in the street comes only through a hall that is there, and otherwise by an open stair or a slope, or gives up. One that sees somebody across the tracks, where the way around is over a hundred metres, stands and looks at them. One that came down from a train on a viaduct and stands right under it when the person goes far away is in the train again when they come back.
 - **What looks weakest in the side step of stations, in order.** Nothing can be searched in a train; its benches are sat on by the button near them, not by a tap. In hotels and office towers the escalators stand behind plain walls in place of in the open lobby. From the platform an escalator's head looks like a stair's. Trains wear flat colours, so two of a line look alike.
 - **Platforms end where a bridge or a road crosses them**, because the walk map knows one deck over a spot. Some are shorter than in life.
@@ -1185,7 +1347,7 @@ None of this can be tried in Safari from the cloud. **Start a new game for it** 
 
 - **From sound and part A of the mending.** A doorway that stands open between two rooms counts as a wall for sound. While time is hurried nothing of the turned is heard. On a bed no wound is drawn. A wound on the further arm does not show from the side.
 
-- **From part 2, step 2.** The torch is drawn without shadows. Lamps of cars that were left on go out with the power of the town. A pile of food takes the mean age of what is put on it when the two are within six hours. A morning on which somebody is close to death of thirst or hunger is not kept, and the last good one stays: they are told so. While somebody sleeps or hurries, play that lasts longer than a slow device can work out in 9 ms a frame only goes by more slowly. A floor of a house further up than the first cannot see whether the door to the street is shut, and counts its stair as open. On a machine that is busy for more than four seconds the first write of a new game can be told as failed (进度没有保存成功); the next one keeps it.
+- **From part 2, step 2.** The torch is drawn without shadows. Lamps of parked cars that were left on go out with the power of the town. A pile of food takes the mean age of what is put on it when the two are within six hours. A morning on which somebody is close to death of thirst or hunger is not kept, and the last good one stays: they are told so. While somebody sleeps or hurries, play that lasts longer than a slow device can work out in 9 ms a frame only goes by more slowly. A floor of a house further up than the first cannot see whether the door to the street is shut, and counts its stair as open. On a machine that is busy for more than four seconds the first write of a new game can be told as failed (进度没有保存成功); the next one keeps it.
 - **From part 2, step 3.** Past 320 remembered ones the oldest are back where they came from. Three pictures of things have had the same name twice since part 1 (`switches`, `rungs`, `bread-top`): the later one is drawn for both; a test holds that there are no more. A crowd drawn to a noise far off sets out up to 0.6 s late, while its way is worked out; while somebody runs from others at the same time their way comes first, and two in five of the crowd wait longer. Doors to the street of a building nobody is near are beaten and do not give.
   - Those who chase stop once one is two floors away, because only the floor one is on and those beside it are there.
   - A door that moves in the very largest malls (30,000 m²) costs one frame some 20 ms more, because its whole floor is looked at again (`shutOn`, `cover.ts`).
