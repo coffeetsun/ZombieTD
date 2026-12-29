@@ -80,6 +80,8 @@ export interface MotoringOf {
   living(): Living;
   crowd(): Crowd | null;
   guard(place: Place): number;
+  /** Where ladders and ropes that somebody set stand in the open. */
+  feet?(): readonly { x: number; z: number }[];
   /** The one that the save says they are in. */
   aboard?: string | null;
   /** How loud it is where, for whoever hears it. */
@@ -168,7 +170,7 @@ type Seat = {
   scrapes: number;
 };
 
-export function createMotoring({ seed, place, fleet, insides, walk, things, living, crowd, guard, aboard = null, noise, on }: MotoringOf): Motoring {
+export function createMotoring({ seed, place, fleet, insides, walk, things, living, crowd, guard, feet = () => [], aboard = null, noise, on }: MotoringOf): Motoring {
   let seat: Seat | null = null;
   let beside: Vehicle | null = null;
   let toward: { v: Vehicle; stand: { x: number; z: number } } | null = null;
@@ -625,6 +627,8 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
   const step = (dt: number, given: Hands): void => {
     real += dt;
     const at = walk().at();
+    // Nobody takes a bicycle along up a ladder.
+    if (pushing && at.air) letGo();
     if (pushing) {
       drags();
       if (crowd()?.holding.length) letGo();
@@ -638,6 +642,7 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
         if (v.facts.is === 'bicycle' && !fleet.stateOf(v).locked && fleet.stateOf(v).flat === 0) ridesOff(v);
       }
     }
+    if (beside && at.air) beside = null;
     if (beside && !seat) {
       const box = { ...beside.at, halfLong: beside.facts.long / 2, halfWide: beside.facts.wide / 2 };
       if (offBox(box, at) > AWAY || (beside.at.inside?.building ?? null) !== (at.inside?.building ?? null)) beside = null;
@@ -666,7 +671,7 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
     const can = able(facts, state, s.engine);
     if (tired) can.top = Math.min(can.top, SPENT);
     if (facts.is === 'bicycle') can.top *= Math.min(1, living().effect().pace * 1.05);
-    const ways: Ways = vehicleWays(insides, s.now.at);
+    const ways: Ways = vehicleWays(insides, s.now.at, feet());
     s.rest += dt;
     let metres = 0;
     const before = s.now;
@@ -761,14 +766,16 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
       return best;
     },
     nearest(within_) {
-      const { x, z, inside, level } = walk().at();
+      const { x, z, inside, level, air } = walk().at();
+      if (air) return null;
       return fleet.around(x, z, within_ + 2.4).find((v) => v !== seat?.v && v.at.level === level && (v.at.inside?.building ?? null) === (inside?.building ?? null) && offBox({ ...v.at, halfLong: v.facts.long / 2, halfWide: v.facts.wide / 2 }, { x, z }) < within_) ?? null;
     },
     standFor: (v, near) => standBy(v, near),
     go(v, run) {
-      if (seat) return;
-      if (pushing) letGo();
       const at = walk().at();
+      // Not from a ladder, a rope or a roof.
+      if (seat || at.air) return;
+      if (pushing) letGo();
       const stand = standBy(v, at);
       if (!stand) return say(S.cannotReach);
       const [dx, dz] = [v.at.x - stand.x, v.at.z - stand.z];

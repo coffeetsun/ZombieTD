@@ -167,6 +167,12 @@ export class Cutaway {
     this.texture.needsUpdate = true;
   }
 
+  /** Somebody climbs up a wall of this building, or stands on its roof: it is cut no lower than to their feet, and for a roof not at all. */
+  hold(building: number | null, to = 0): void {
+    this.held = building === null ? null : { building, to };
+  }
+  private held: { building: number; to: number } | null = null;
+
   private entered: number | null = null;
 
   get cut(): number {
@@ -177,13 +183,16 @@ export class Cutaway {
     const near = this.grid.within(boxAround(camera, person)).map((n) => this.ranges[n] as BuildingRange);
     const wanted = new Set(toCut(near, camera, person, (building, from, to) => hitsSolid(this.solids[building] ?? [], from, to)));
     if (this.entered !== null) wanted.delete(this.entered);
+    if (this.held && this.held.to === Infinity) wanted.delete(this.held.building);
     for (const building of wanted) if (!this.going.has(building)) this.going.set(building, 0);
     const step = dt / EASE;
     for (const [building, was] of this.going) {
       const now = wanted.has(building) ? Math.min(1, was + step) : Math.max(0, was - step);
-      if (now === was && now === 1) continue;
       const top = this.tops.get(building) ?? 0;
-      this.levels[building] = now === 0 ? WHOLE : Math.min(top, FOOT) + Math.max(0, top - FOOT) * (1 - now);
+      const foot = this.held?.building === building ? Math.max(FOOT, Math.min(top, this.held.to)) : FOOT;
+      const level = now === 0 ? WHOLE : Math.min(top, foot) + Math.max(0, top - foot) * (1 - now);
+      if (now === was && now === 1 && Math.abs((this.levels[building] as number) - level) < 0.01) continue;
+      this.levels[building] = level;
       if (now === 0) this.going.delete(building);
       else this.going.set(building, now);
       this.texture.needsUpdate = true;

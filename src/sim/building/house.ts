@@ -10,6 +10,7 @@ import type { Frame } from './frame.ts';
 import { type Filling, fillingOf, type Placed } from './furnish.ts';
 import { isLarge } from './halls.ts';
 import { stampTrain, type Train, trainsBelow } from '../city/trains.ts';
+import { airHeight, type Climb, type Roof } from '../climb/climb.ts';
 import type { FloorPlan, InnerDoor } from './plan.ts';
 import { alongRamp, RAMP, RAMP_FLOOR, riseAt } from './ramp.ts';
 import { planSteps } from './rules/index.ts';
@@ -228,6 +229,13 @@ export class House {
   }
 }
 
+/** A climb that a way may lead over, and which way along it. */
+export interface OpenClimb {
+  climb: Climb;
+  up: boolean;
+  down: boolean;
+}
+
 /** What the person may walk on: the outside, and the houses that are known just now. */
 export interface Ways {
   readonly outside: WalkMap;
@@ -244,6 +252,12 @@ export interface Ways {
   readonly tried?: ReadonlySet<string>;
   /** The stairs that lead up out of stations onto platforms, those within so many metres of a spot. None where nobody says. */
   wellsNear?(x: number, z: number, within: number): WellAt[];
+  /** The climbs that may be part of a way: what is open, set and hangs, and would hurt nobody. Asked for the houses that a way is about; without them only those from the ground onto roofs. */
+  climbs?(houses: readonly House[]): readonly OpenClimb[];
+  /** Climbs over what stands low in a street between two spots. */
+  low?(from: { x: number; z: number }, to: { x: number; z: number }): readonly Climb[];
+  /** Where one can walk on a roof. */
+  roof?(roof: Roof): WalkMap | null;
   /** The platform out of doors that a spot of the upper level is on, or whose train it is in. Null for a bridge, and for stairs in the open. */
   platformAt?(x: number, z: number): number | null;
 }
@@ -308,7 +322,7 @@ function headsAt(ways: Ways, x: number, z: number): Spot[] {
 
 /** Metres over the ground of any spot. */
 export function heightIn(ways: Ways, s: Spot): number {
-  return s.inside ? (ways.house(s.inside.building)?.height(s) ?? 0) : heightAt(ways.outside, s);
+  return s.air ? (airHeight(s) as number) : s.inside ? (ways.house(s.inside.building)?.height(s) ?? 0) : heightAt(ways.outside, s);
 }
 
 const STRIDE = 0.1;
@@ -317,6 +331,8 @@ const AT_DOOR = STOOP + 0.9;
 
 /** The spots right here on every map that this one belongs to. */
 function twins(ways: Ways, s: Spot): Spot[] {
+  // Nobody steps off a roof, or off a wall.
+  if (s.air) return [];
   if (!s.inside && s.level === 1) return headsAt(ways, s.x, s.z);
   if (!s.inside) {
     return ways.doorsNear(s.x, s.z, AT_DOOR).flatMap((d): Spot[] => {
@@ -337,7 +353,7 @@ function twins(ways: Ways, s: Spot): Spot[] {
   return out;
 }
 
-const mapAt = (ways: Ways, s: Spot): WalkMap | null => (s.inside ? (ways.house(s.inside.building)?.mapOf(s.inside) ?? null) : ways.outside);
+const mapAt = (ways: Ways, s: Spot): WalkMap | null => (s.air ? (s.air.roof ? (ways.roof?.(s.air.roof) ?? null) : null) : s.inside ? (ways.house(s.inside.building)?.mapOf(s.inside) ?? null) : ways.outside);
 
 /** As `move`, and through doors, up stairs and down them. */
 export function moveAbout(ways: Ways, from: Spot, dx: number, dz: number, radius: number): Spot {
@@ -350,8 +366,8 @@ export function moveAbout(ways: Ways, from: Spot, dx: number, dz: number, radius
       if (!map || (s !== here && !isFree(map, s.x, s.z, radius, s.level))) return null;
       const moved = move(map, s, sx, sz, radius);
       // The ground goes on under a block that stands open, but whoever is there is in it, where its columns and tables are.
-      if (!s.inside && s.level === 0 && ways.under(moved.x, moved.z) !== null && ways.under(s.x, s.z) === null) return null;
-      return { to: { ...moved, ...(s.inside ? { inside: s.inside } : {}) }, gone: (moved.x - s.x) * sx + (moved.z - s.z) * sz };
+      if (!s.inside && !s.air && s.level === 0 && ways.under(moved.x, moved.z) !== null && ways.under(s.x, s.z) === null) return null;
+      return { to: { ...moved, ...(s.inside ? { inside: s.inside } : {}), ...(s.air ? { air: s.air } : {}) }, gone: (moved.x - s.x) * sx + (moved.z - s.z) * sz };
     };
     let best = go(here);
     const enough = (sx * sx + sz * sz) * 0.98;

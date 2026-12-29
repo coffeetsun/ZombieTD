@@ -83,6 +83,17 @@ export const SOUNDS = {
   'lock-pry': { gain: 0.46, far: 0, priority: 7, duration: 0.42 },
   'lock-knock': { gain: 0.42, far: 0, priority: 7, duration: 0.42 },
 
+  // Climbing.
+  'climb-ladder': { gain: 0.30, far: 0, priority: 6, duration: 0.16 },
+  'climb-rope': { gain: 0.24, far: 0, priority: 6, duration: 0.26 },
+  'climb-sill': { gain: 0.26, far: 0, priority: 6, duration: 0.18 },
+  'climb-land': { gain: 0.32, far: 0, priority: 6, duration: 0.16 },
+  'ladder-set': { gain: 0.40, far: 0, priority: 7, duration: 0.42 },
+  'ladder-fall': { gain: 0.62, far: 0, priority: 8, duration: 0.80 },
+  'rope-tie': { gain: 0.30, far: 0, priority: 6, duration: 0.40 },
+  'pane-open': { gain: 0.32, far: 0, priority: 6, duration: 0.34 },
+  'pane-shut': { gain: 0.36, far: 0, priority: 6, duration: 0.24 },
+
   // Guns. Nothing else is as loud.
   'shot-pistol': { gain: 0.95, far: 0, priority: 10, duration: 0.55 },
   'shot-shotgun': { gain: 1.00, far: 0, priority: 10, duration: 0.80 },

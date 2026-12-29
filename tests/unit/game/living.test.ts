@@ -77,6 +77,20 @@ function rig(kind: 'sleep' | 'sit' | 'water' | 'cook', { day = 1, minute = 480, 
 const has = (r: Rig, id: string): Stack | undefined => allOf(r.moves.carry).find((s) => s.id === id);
 
 describe('a night in a bed', () => {
+  test('a pane that stands open on the ground floor of the house leaves it open, and one upstairs does not', () => {
+    const r = rig('sleep');
+    r.living.use(r.found);
+    const panes = (floor: number) => insides.floors().find((f) => f.building === HOUSE && f.floor === floor)?.panes.filter((p) => p.opens && !p.barred) ?? [];
+    expect(r.living.closed()).toBe(true);
+    for (const [floor, closed] of [[1, true], [0, false]] as const) {
+      const [pane] = panes(floor);
+      if (!pane) throw new Error(`no pane on ${floor}`);
+      r.states.unlock(pane);
+      r.states.set(pane, true);
+      expect(r.living.closed()).toBe(closed);
+    }
+  });
+
   test('behind shut doors they sleep until morning, the day is kept, and nothing is lost', () => {
     const r = rig('sleep', { minute: 22 * 60, start: { body: { ...freshLiving().body, rest: 1 } } });
     r.living.use(r.found);

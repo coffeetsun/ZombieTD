@@ -7,6 +7,7 @@ import type { Placed } from '../sim/building/fit.ts';
 import type { Meant } from '../sim/building/pickInside.ts';
 import { floorName } from '../sim/building/stored.ts';
 import { FLOOR } from '../sim/city/mesh.ts';
+import type { Roof } from '../sim/climb/climb.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import type { Prop } from '../sim/city/props.ts';
 import { isFree, type WalkMap } from '../sim/city/walk.ts';
@@ -27,6 +28,8 @@ import type { Walk } from './walker.ts';
 
 /** What lies on the deck of a bridge is kept apart from what lies under it. */
 export const DECK = 'deck';
+/** The name of a roof, for what lies on it. */
+export const roofName = ({ building, solid }: Pick<Roof, 'building' | 'solid'>, place: PlaceFile): string => `${place.buildings[building]?.id}:roof${solid}`;
 
 /** Something to look into or to use, where one stands for it, and the middle of its top. */
 export interface Found {
@@ -147,7 +150,7 @@ export function createThings({ place, seed, outside, props, parked, insides, wal
   const cars = (): readonly Parked[] => parked?.() ?? street;
   let state: State | null = null;
 
-  const mapHere = (s: Spot): WalkMap | null => (s.inside ? (insides.house(s.inside.building)?.mapOf(s.inside) ?? null) : outside);
+  const mapHere = (s: Spot): WalkMap | null => (s.air ? (s.air.roof ? (insides.roof?.(s.air.roof) ?? null) : null) : s.inside ? (insides.house(s.inside.building)?.mapOf(s.inside) ?? null) : outside);
   const ground = (): Ground => {
     const at = walk().at();
     const house = at.inside && insides.house(at.inside.building);
@@ -168,6 +171,7 @@ export function createThings({ place, seed, outside, props, parked, insides, wal
       for (let i = 1; i <= steps; i++) if (!isFree(map, x + ((px - x) * i) / steps, z + ((pz - z) * i) / steps, 0.04, level)) return false;
       return true;
     };
+    if (at.air?.roof) return { place: roofName(at.air.roof, place), x, z, free, open: true };
     return { place: house && floor !== null ? floorName(house.frame.id, floor) : level === 1 ? DECK : STREET, x, z, free, open: !house };
   };
 
@@ -340,7 +344,7 @@ export function createThings({ place, seed, outside, props, parked, insides, wal
           const found = pieceFound(p, at.inside.building, floor);
           if (found) [best, least] = [found, worth];
         }
-      } else if (!at.inside && at.level === 0) for (const car of cars()) {
+      } else if (!at.inside && at.level === 0 && !at.air) for (const car of cars()) {
         const far = Math.hypot(car.x - at.x, car.z - at.z) - 1.6;
         const found = far < least ? carFound(car, at) : null;
         if (found) [best, least] = [found, far];

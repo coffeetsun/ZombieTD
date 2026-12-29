@@ -63,6 +63,8 @@ export function createDoorways({ floors, states, noise, others, platform, power 
   /** The doors that somebody there may come to. */
   const here = (at: Spot): readonly HungDoor[] => {
     const { inside, level } = at;
+    // Nobody opens a door from a wall.
+    if (at.air) return NONE;
     if (inside) return inside.stair ? NONE : (floors().find((f) => f.building === inside.building && f.floor === inside.floor)?.doors ?? NONE);
     return level === 1 ? (platform?.(at) ?? NONE) : floors().flatMap((f) => (f.floor === 0 ? f.doors.filter((d) => d.outer !== null) : []));
   };

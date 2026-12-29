@@ -290,3 +290,34 @@ describe('car parks below ground', () => {
     });
   }
 });
+
+describe('beside what was built to climb by', () => {
+  test('a ladder that stands in a road stops a car, and one further along the kerb does not', () => {
+    const run = (off: number): number => {
+      const d = driveIn('levittown', { x: 0, z: 0 });
+      const r = roadIn(d);
+      const [c, s] = [Math.cos(r.turn), Math.sin(r.turn)];
+      d.feet.push({ x: r.x + c * 9 - s * off, z: r.z + s * 9 + c * off });
+      d.sit('saloon', r);
+      d.play(4, { wheel: 0, pedal: 0.5 });
+      const at = d.motoring.motion()?.at ?? r;
+      return Math.hypot(at.x - r.x, at.z - r.z);
+    };
+    expect(run(0)).toBeLessThan(8);
+    expect(run(3)).toBeGreaterThan(9);
+  });
+
+  test('nobody gets into a car from a roof or a ladder', () => {
+    const d = driveIn('levittown', { x: 0, z: 0 });
+    const v = parked(d);
+    at(d, v);
+    expect(d.motoring.before()).toBe(v);
+    const here = d.walk.at();
+    d.walk.put({ ...here, air: { roof: { building: 0, solid: 0, y: 3 } } });
+    d.motoring.step(1 / 30, { wheel: 0, pedal: 0 });
+    expect(d.motoring.before()).toBeNull();
+    expect(d.motoring.nearest(5)).toBeNull();
+    d.motoring.go(v, false);
+    expect(d.motoring.before() ?? d.motoring.aboard()).toBeNull();
+  });
+});

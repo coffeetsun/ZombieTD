@@ -2,7 +2,7 @@ import type { WeaponShape } from '../../content/weapons.ts';
 import type { Look } from '../../sim/person/look.ts';
 import { fromCorner, fromFront, fromSide } from './body.ts';
 import { Pixels } from './pixels.ts';
-import { H, type Joints, NOSE, paletteOf, type Person, personOf, type Pose, type Rgb, W } from './slots.ts';
+import { H, type Joints, NOSE, paletteOf, type Person, personOf, type Pose, type Rgb, type Strikes, W } from './slots.ts';
 
 /** Every drawing of one person: a row for each way they face, first standing, then walking, then running. */
 export interface Sheet {
@@ -80,6 +80,23 @@ function ridingCell(person: Person, row: number, col: number, joints?: Joints): 
 }
 /** Every drawing of one person on two wheels, in palette slots. Nothing is in their hands but the bars. */
 export const drawRidingSlots = (look: Look): SlotSheet => laySlots(look, RIDING.still + RIDING.round + 1, ridingCell);
+/** The columns of somebody on a ladder or a rope: one hand over the other, and one foot. */
+export const CLIMBS = 2;
+/** One drawing of somebody who climbs. The arm that reaches up is on the side of the leg that hangs down. */
+function climbingCell(person: Person, row: number, col: number, joints?: Joints): Uint8Array {
+  const cell = new Pixels(W, H);
+  const [high, low] = [[2.55, 2.95], [1.75, 2.75]] as const;
+  const strikes: Strikes = col === 0 ? { right: high, left: low } : { right: low, left: high };
+  const pose: Pose = { stride: col === 0 ? Math.PI / 2 : (Math.PI * 3) / 2, moving: true, running: row < 2, bob: 3, breath: 0, strikes, ...(joints ? { joints } : {}) };
+  const one: Person = { ...person, weapon: null };
+  if (row === 2) fromSide(cell, one, pose);
+  else if (row > 2) fromCorner(cell, one, pose, row === 4);
+  else fromFront(cell, one, pose, row === 1);
+  cell.outline(NOSE);
+  return cell.slots;
+}
+/** Every drawing of one person who climbs, in palette slots. */
+export const drawClimbingSlots = (look: Look): SlotSheet => laySlots(look, CLIMBS, climbingCell);
 
 /** Every drawing of one person who crouches, in palette slots (1 byte per pixel). */
 export function drawCrouchedSlots(look: Look, weapon: WeaponShape | null = null): SlotSheet {
@@ -175,9 +192,10 @@ function lay(look: Look, cols: number, draw: (person: Person, row: number, col: 
 }
 
 /** Where the parts of their body are in one drawing of the sheet, or of the one for somebody who crouches. */
-export function jointsOf(look: Look, row: number, col: number, how: 'stands' | 'worn' | 'crouches' | 'rides'): Joints {
+export function jointsOf(look: Look, row: number, col: number, how: 'stands' | 'worn' | 'crouches' | 'rides' | 'climbs'): Joints {
   const joints: Joints = {};
-  if (how === 'crouches') crouchedCell(personOf(look), row, col, joints);
+  if (how === 'climbs') climbingCell(personOf(look), row, col, joints);
+  else if (how === 'crouches') crouchedCell(personOf(look), row, col, joints);
   else if (how === 'rides') ridingCell(personOf(look), row, col, joints);
   else cellOf(personOf(look), row, col, how === 'worn', joints);
   return joints;

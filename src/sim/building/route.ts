@@ -1,4 +1,6 @@
 import type { Steps } from '../../core/steps.ts';
+import { AROUND, DETOUR } from '../../content/climbing.ts';
+import { airHeight, alongClimb, type Climb, longOf as climbLong, onRoof, type Roof, secondsOn } from '../climb/climb.ts';
 import type { Spot } from '../city/levels.ts';
 import { findPath, type Path } from '../city/path.ts';
 import { chartOf } from '../city/chart.ts';
@@ -26,6 +28,10 @@ interface Gate {
   floor: number;
   /** Of a stair that goes straight on which end: 0 its foot, 1 its head. The head of one out of a station is on the platform. */
   end?: 0 | 1;
+  /** For one end of a climb. */
+  climb?: Climb;
+  /** Whether one may go to its other end from this one. */
+  goes?: boolean;
 }
 interface Side {
   house: House | null;
@@ -33,7 +39,13 @@ interface Side {
   x: number;
   z: number;
   level: 0 | 1;
+  roof?: Roof;
 }
+/** The place that a spot is on, for one that may be on a roof. */
+const roofOn = (s: Spot): { roof?: Roof } => (s.air?.roof ? { roof: s.air.roof } : {});
+const isSameRoof = (a: Side, b: Side): boolean => a.roof?.building === b.roof?.building && a.roof?.solid === b.roof?.solid;
+/** Metres of walking that a climb counts for. */
+const costOf = (c: Climb, up: boolean, share = 1): number => secondsOn(c, up) * 1.4 * share + DETOUR[c.kind][up ? 0 : 1];
 
 const regionAt = (map: WalkMap, x: number, z: number, level: 0 | 1): number => {
   const chart = chartOf(map);
@@ -179,7 +191,7 @@ export function* underBlocks(ways: Ways, path: Path, last = false): Steps<Path> 
   return changed ? { ...path, points: points.length > 1 ? points : path.points, length: lengthOf(points) } : path;
 }
 
-const lengthOf = (points: readonly Spot[]): number => points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - (points[i] as Spot).x, p.z - (points[i] as Spot).z), 0);
+const lengthOf = (points: readonly Spot[]): number => points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - (points[i] as Spot).x, p.z - (points[i] as Spot).z, (airHeight(p) ?? 0) - (airHeight(points[i] as Spot) ?? 0)), 0);
 
 /**
  * The way from anywhere to anywhere: through doors, over floors, up stairs and down them. First which doors and stairs,
@@ -193,13 +205,15 @@ export function* findRoute(ways: Ways, from: Spot, to: Spot): Steps<Path> {
 
 function* routeBy(ways: Ways, from: Spot, to: Spot, tried: ReadonlySet<string> | undefined): Steps<Path> {
   const stations = yield* stationsAt(ways, from.level === 1 || to.level === 1 ? [from, to] : []);
-  if (!from.inside && !to.inside) {
+  if (!from.inside && !to.inside && !from.air && !to.air) {
     const direct = yield* underBlocks(ways, yield* findPath(ways.outside, from, to));
     // To a platform it may go through the hall below it.
     if (direct.reached || stations.length === 0) return direct;
   }
   const houses: House[] = [...stations];
-  for (const s of [from, to]) {
+  // Whoever is on a wall belongs to the house that it leads into.
+  const ends = from.air?.climb ? from.air.climb.ends.flatMap((e) => (e?.inside ? [e] : [])) : [];
+  for (const s of [from, to, ...ends]) {
     if (!s.inside) continue;
     const house = yield* ways.houseSteps(s.inside.building);
     if (!house) return NOWHERE(from);
@@ -210,8 +224,8 @@ function* routeBy(ways: Ways, from: Spot, to: Spot, tried: ReadonlySet<string> |
   }
   const houseOf = (s: Spot): House | null => (s.inside ? (houses.find((h) => h.frame.building === s.inside?.building) ?? null) : null);
   // Somebody on a stair first goes to one end of it.
-  const begin = leave(from, houseOf(from));
-  const end: Side = { house: houseOf(to), floor: to.inside?.floor ?? 0, x: to.x, z: to.z, level: to.level };
+  const begin = leave(from, houseOf(ends[0] ?? from));
+  const end: Side = { house: houseOf(to), floor: to.inside?.floor ?? 0, x: to.x, z: to.z, level: to.level, ...roofOn(to) };
   const gates: Gate[] = [
     { sides: begin.map((b) => b.side), core: null, floor: 0 },
     { sides: [end], core: null, floor: 0 },
@@ -243,11 +257,17 @@ function* routeBy(ways: Ways, from: Spot, to: Spot, tried: ReadonlySet<string> |
       }
     }
   }
+  for (const { climb, up, down } of ways.climbs?.(houses) ?? []) {
+    const sides = climb.ends.map((e): Side | null => (e && (!e.inside || houseOf(e)) ? { house: houseOf(e), floor: e.inside?.floor ?? 0, x: e.x, z: e.z, level: e.level, ...roofOn(e) } : null));
+    if (sides.includes(null)) continue;
+    for (const nth of [0, 1] as const) gates.push({ sides: [sides[nth] as Side], core: null, floor: 0, climb, goes: nth === 0 ? up : down, end: nth });
+  }
   const regions = new Map<Side, number>();
+  const mapOf = (s: Side): WalkMap | null => (s.roof ? (ways.roof?.(s.roof) ?? null) : s.house ? s.house.mapOf({ building: s.house.frame.building, floor: s.floor, stair: null }) : ways.outside);
   const region = (s: Side): number => {
     const known = regions.get(s);
     if (known !== undefined) return known;
-    const map = s.house ? s.house.mapOf({ building: s.house.frame.building, floor: s.floor, stair: null }) : ways.outside;
+    const map = mapOf(s);
     // A floor nobody has planned yet hangs together as far as one can know.
     const found = map ? regionAt(map, s.x, s.z, s.level) : -2;
     regions.set(s, found);
@@ -256,6 +276,7 @@ function* routeBy(ways: Ways, from: Spot, to: Spot, tried: ReadonlySet<string> |
   /** What a way out of doors between two gates turned out to be, in metres, where it is much longer than the straight line. */
   const learned = new Map<Gate, Map<Gate, number>>();
   const link = (a: Gate, b: Gate): { cost: number; a: Side | null; b: Side | null } | null => {
+    if (a.climb && a.climb === b.climb) return !a.goes ? null : { cost: costOf(a.climb, b.end === 1), a: null, b: null };
     if (a.core && a.core === b.core && a.end !== undefined) {
       const [low, high] = a.floor < b.floor ? [a, b] : [b, a];
       if (high.floor - low.floor === 1 && low.end === 0 && high.end === 1) return { cost: CLIMB, a: null, b: null };
@@ -263,7 +284,7 @@ function* routeBy(ways: Ways, from: Spot, to: Spot, tried: ReadonlySet<string> |
     let best: { cost: number; a: Side; b: Side } | null = null;
     for (const p of a.sides) {
       for (const q of b.sides) {
-        if (p.house !== q.house || (p.house && p.floor !== q.floor)) continue;
+        if (p.house !== q.house || (p.house && p.floor !== q.floor) || !isSameRoof(p, q)) continue;
         if (b !== gates[1] && region(p) !== region(q)) continue;
         const cost = (p.house ? Math.hypot(p.x - q.x, p.z - q.z) * WINDING : (learned.get(a)?.get(b) ?? Math.hypot(p.x - q.x, p.z - q.z))) + (a === gates[0] ? (begin.find((o) => o.side === p)?.cost ?? 0) : 0);
         // The end may be a spot that nobody can stand on: from another region it is only come near to.
@@ -313,12 +334,14 @@ function* routeBy(ways: Ways, from: Spot, to: Spot, tried: ReadonlySet<string> |
       const way = link(a, b);
       if (!way) return { path: NOWHERE(from), asThought: true };
       if (!way.a || !way.b) {
-        push(climb((a.sides[0]?.house ?? b.sides[0]?.house) as House, a.core as Core, a.floor, b.floor));
+        if (a.climb) push(alongClimb(a.climb, b.end === 1));
+        else push(climb((a.sides[0]?.house ?? b.sides[0]?.house) as House, a.core as Core, a.floor, b.floor));
         continue;
       }
       if (k === 1) push(begin.find((o) => o.side === way.a)?.points ?? [from]);
       // On a stair's landing one walks to whichever lane goes on, and comes from the one that was climbed.
       const spotOf = (g: Gate, s: Side, next: Gate | undefined, arriving: boolean): Spot => {
+        if (s.roof) return onRoof(s.roof, s.x, s.z);
         const inside = s.house ? { building: s.house.frame.building, floor: s.floor, stair: null } : null;
         const core = g.core;
         if (!core || !next?.core || next.core !== core) return { x: s.x, z: s.z, level: s.level, ...(inside ? { inside } : {}) };
@@ -333,12 +356,13 @@ function* routeBy(ways: Ways, from: Spot, to: Spot, tried: ReadonlySet<string> |
       const p = k === 1 ? { x: way.a.x, z: way.a.z, level: way.a.level, ...(way.a.house ? { inside: { building: way.a.house.frame.building, floor: way.a.floor, stair: null } } : {}) } : spotOf(a, way.a, gates[order[k - 2] as number], false);
       const q = spotOf(b, way.b, order[k + 1] === undefined ? undefined : gates[order[k + 1] as number], true);
       if (way.a.house) yield* way.a.house.floorSteps(way.a.floor, p);
-      const map = way.a.house ? way.a.house.mapOf({ building: way.a.house.frame.building, floor: way.a.floor, stair: null }) : ways.outside;
+      const map = mapOf(way.a);
+      const { roof } = way.a;
       if (!map) return { path: NOWHERE(from), asThought: true };
       const found = yield* findPath(map, { x: p.x, z: p.z, level: p.level }, { x: q.x, z: q.z, level: q.level });
-      const stretch = way.a.house ? found : yield* underBlocks(ways, found);
-      push(stretch.points.map((s): Spot => (way.a?.house ? { x: s.x, z: s.z, level: 0, inside: { building: way.a.house.frame.building, floor: way.a.floor, stair: null } } : s)));
-      if (!way.a.house && !learned.get(a)?.has(b) && stretch.reached && stretch.length > Math.hypot(p.x - q.x, p.z - q.z) * FAR_AROUND + NEAR_ENOUGH) {
+      const stretch = way.a.house || roof ? found : yield* underBlocks(ways, found);
+      push(stretch.points.map((s): Spot => (roof ? onRoof(roof, s.x, s.z) : way.a?.house ? { x: s.x, z: s.z, level: 0, inside: { building: way.a.house.frame.building, floor: way.a.floor, stair: null } } : s)));
+      if (!way.a.house && !roof && !learned.get(a)?.has(b) && stretch.reached && stretch.length > Math.hypot(p.x - q.x, p.z - q.z) * FAR_AROUND + NEAR_ENOUGH) {
         learned.set(a, (learned.get(a) ?? new Map<Gate, number>()).set(b, stretch.length));
         asThought = false;
       }
@@ -361,12 +385,47 @@ function* routeBy(ways: Ways, from: Spot, to: Spot, tried: ReadonlySet<string> |
   return best?.path ?? NOWHERE(from);
 }
 
+/**
+ * The same way over the ground, but over what stands low on the straight line where the way around it is much longer:
+ * a railing, a hedge, a garden wall.
+ */
+export function* overLow(ways: Ways, from: Spot, to: Spot, path: Path): Steps<Path> {
+  if (!ways.low || from.level !== 0 || to.level !== 0 || from.inside || to.inside || from.air || to.air) return path;
+  const straight = Math.hypot(to.x - from.x, to.z - from.z);
+  if (straight < 1 || (path.reached && path.length < straight * AROUND + DETOUR.over[0])) return path;
+  let best = path;
+  for (const climb of ways.low(from, to).slice(0, LOW_TRIED)) {
+    const [a, b] = climb.ends;
+    if (!a || !b) continue;
+    const before = yield* findPath(ways.outside, from, a);
+    if (!before.reached || (best.reached && before.length >= best.length)) continue;
+    const after = yield* findPath(ways.outside, b, to);
+    const length = before.length + after.length + costOf(climb, true);
+    if (!after.reached || (best.reached && length >= best.length)) continue;
+    best = { points: [...before.points, ...alongClimb(climb, true), ...after.points.slice(1)], reached: true, length, door: null };
+  }
+  return best;
+}
+/** How many of what stands on the straight line are tried. */
+const LOW_TRIED = 3;
+
 const STOP = { done: 0, total: 1 };
 const NOWHERE = (from: Spot): Path => ({ points: [from, from], reached: false, length: 0, door: null });
-const sameInside = (a: Spot, b: Spot): boolean => (a.inside?.floor === b.inside?.floor && a.inside?.building === b.inside?.building && a.inside?.stair?.turn === b.inside?.stair?.turn && a.inside?.stair?.landing === b.inside?.stair?.landing && (a.inside?.stair === null) === (b.inside?.stair === null));
+const sameAir = (a: Spot, b: Spot): boolean => (a.air ?? null) === null ? (b.air ?? null) === null : a.air?.roof ? b.air?.roof?.building === a.air.roof.building && b.air.roof.solid === a.air.roof.solid : a.air?.climb?.name === b.air?.climb?.name && a.air?.gone === (b.air?.climb ? b.air.gone : undefined);
+const sameInside = (a: Spot, b: Spot): boolean => sameAir(a, b) && (a.inside?.floor === b.inside?.floor && a.inside?.building === b.inside?.building && a.inside?.stair?.turn === b.inside?.stair?.turn && a.inside?.stair?.landing === b.inside?.stair?.landing && (a.inside?.stair === null) === (b.inside?.stair === null));
 
 /** Where a way may begin: here, or for somebody on a stair at both of its ends. */
 function leave(from: Spot, house: House | null): { side: Side; points: Spot[]; cost: number }[] {
+  if (from.air?.roof) return [{ side: { house: null, floor: 0, x: from.x, z: from.z, level: 0, roof: from.air.roof }, points: [from], cost: 0 }];
+  if (from.air?.climb) {
+    // Up or down, whichever end is the better one to go on from.
+    const { climb, gone } = from.air;
+    const long = climbLong(climb) || 1;
+    return ([1, 0] as const).flatMap((nth) => {
+      const e = climb.ends[nth];
+      return !e || (e.inside && house?.frame.building !== e.inside.building) ? [] : [{ side: { house: e.inside ? house : null, floor: e.inside?.floor ?? 0, x: e.x, z: e.z, level: e.level, ...roofOn(e) }, points: [from, ...alongClimb(climb, nth === 1, gone).slice(1)], cost: costOf(climb, nth === 1, nth === 1 ? 1 - gone / long : gone / long) }];
+    });
+  }
   if (!from.inside || !from.inside.stair || !house) return [{ side: { house, floor: from.inside?.floor ?? 0, x: from.x, z: from.z, level: from.level }, points: [from], cost: 0 }];
   const { floor, building, stair } = from.inside;
   const core = house.frame.cores[stair.core] as Core;

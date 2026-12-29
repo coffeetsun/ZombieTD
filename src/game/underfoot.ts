@@ -55,6 +55,7 @@ export function createUnderfoot({ place, map, insides, seed, glass, inTrain }: U
   return (at) => {
     const { x, z, inside } = at;
     if (glass?.(at)) return 'step-glass';
+    if (at.air) return 'step-pavement';
     if (inside) {
       const frame = insides.house(inside.building)?.frame;
       if (inside.stair) {

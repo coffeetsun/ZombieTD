@@ -13,6 +13,8 @@ export interface Mishaps {
   freed(): void;
   /** Something else threw them down for so many seconds. */
   thrown(seconds: number): void;
+  /** They came down from higher up, and lie there for a moment. */
+  lies(): void;
   /** Whether they lie on a stair just now, and go nowhere. */
   isDown(): boolean;
 }
@@ -53,6 +55,7 @@ export function createMishaps({ seed, ways, walk, body, crouched, carried, outbr
   return {
     isDown: () => down > 0,
     thrown: (seconds) => void (down = Math.max(down, seconds)),
+    lies: () => void (down = FALLS_ON_STAIRS.lies * 1.4),
     freed() {
       if (walk().at().inside?.stair) comes(luck.shaken());
     },
@@ -61,6 +64,8 @@ export function createMishaps({ seed, ways, walk, body, crouched, carried, outbr
       const [at, was] = [walk().at(), last];
       const metres = Math.hypot(at.x - was.x, at.z - was.z);
       last = at;
+      // On a wall there is no stair and no glass.
+      if (at.air || was.air) return void (high = heightIn(ways, at));
       if (metres < 1e-6) return;
       const y = heightIn(ways, at);
       const rises = y - high;

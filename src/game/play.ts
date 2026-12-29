@@ -18,6 +18,7 @@ import { TurnedView } from '../render/turned.ts';
 import { TrainsView } from '../render/trains.ts';
 import { Litter } from '../render/litter.ts';
 import { regionOf } from '../content/regions.ts';
+import { ClimbingView, type PaneShown } from '../render/climbing.ts';
 import { LampSwitch, SWITCH_HIGH } from '../render/lampSwitch.ts';
 import { createPathMark } from '../render/pathMark.ts';
 import { Lying, type LyingOn } from '../render/lying.ts';
@@ -42,6 +43,7 @@ import { costOf, guardOf } from '../sim/things/guard.ts';
 import { createFighting, type Fighting } from './fighting.ts';
 import { doorFinder, type Path } from '../sim/city/path.ts';
 import { doorFor, pick } from '../sim/city/pick.ts';
+import { nearestFree } from '../sim/city/walk.ts';
 import { propSteps } from '../sim/city/props.ts';
 import { isOnPlatform } from '../sim/city/boarding.ts';
 import type { Fallen } from '../sim/outbreak/dead.ts';
@@ -57,7 +59,7 @@ import { freshLiving, type Living as KeptLiving } from '../sim/save/living.ts';
 import { waterBeside } from '../sim/world/ponds.ts';
 import { floorName } from '../sim/building/stored.ts';
 import { FLOOR } from '../sim/city/mesh.ts';
-import { type Carry, startingCarry } from '../sim/things/carry.ts';
+import { allOf, type Carry, startingCarry } from '../sim/things/carry.ts';
 import { STREET } from '../sim/things/contents.ts';
 import { ON_THE_DEAD } from '../sim/things/pockets.ts';
 import { intoBox, throughWall } from '../sim/things/point.ts';
@@ -93,7 +95,7 @@ import { useMenu } from '../ui/useMenu.ts';
 import { FEVER, type Place } from '../content/wounds.ts';
 import { feltFever } from '../sim/body/wounds.ts';
 import { heldSign, veil, woundSign } from '../ui/woundFigure.ts';
-import { inSay, keyWords, knowsOf, lockMenu, menuOf, motorMenu, newsText, pillsFor, woundLines } from './sayings.ts';
+import { climbMenu, inSay, keyWords, knowsOf, lockMenu, menuOf, motorMenu, nearWord, newsText, pillsFor, woundLines } from './sayings.ts';
 import { isFailing, tapAt } from '../sim/world/utilities.ts';
 import type { Beside } from './doorways.ts';
 import { createOutbreak, meanwhileOf, minutesOf, type Outbreak, outbreakSteps, wayTo } from './outbreak.ts';
@@ -103,11 +105,16 @@ import { createPlayClock } from './playClock.ts';
 import type { SaveStore } from './saves.ts';
 import { createSqueezer } from './squeeze.ts';
 import { createKeeper } from './keeper.ts';
+import { type Climber, createClimber } from './climber.ts';
+import { onClimb, onRoof } from '../sim/climb/climb.ts';
+import { isOnRoof } from '../sim/climb/roofs.ts';
+import { noRigs, type Rigs } from '../sim/climb/rigs.ts';
+import { felt } from '../sim/things/carry.ts';
 import { createLocksmith, type Locked, type Locksmith } from './locksmith.ts';
 import type { LockKind } from '../content/locks.ts';
 import { createLiving, type Living, type News, placeOn } from './living.ts';
 import { createMishaps, type Mishaps } from './mishaps.ts';
-import { createThings, DECK, type Parked, type Things } from './things.ts';
+import { createThings, DECK, type Parked, roofName, type Things } from './things.ts';
 import type { Placed as Lies } from '../sim/building/furnish.ts';
 import { createTrains, type Pointed, type Trains } from './trains.ts';
 import { HEADLAMPS } from '../content/vehicles.ts';
@@ -145,8 +152,12 @@ const SHUT_AHEAD = 1.9;
 const NEAREST = 12;
 /** Metres within which they stand on their guard before the one that they fight. */
 const GUARDS = 4;
+/** Metres over the ground at which the end of a rope hangs that no car goes under. */
+const LOW_FOOT = 1.8;
 /** Metres that the camera looks ahead for each metre a second. */
 const AHEAD = 0.32;
+/** Metres to a wall that somebody with a ladder means by a tap on it. */
+const LADDER_AWAY = 40;
 /** Somebody this near to a door goes in when its building is tapped. */
 const AT_DOOR = 2.5;
 
@@ -184,6 +195,8 @@ export interface World {
   usable(): { does: 'sleep' | 'sit' | 'water' | 'cook' } | null;
   /** Uses it. */
   useIt(): void;
+  /** What can be climbed around them, and what is set for it. */
+  climber: Climber;
   /** What is locked before them and what can be done about it, and locking the door beside them. */
   smith: Locksmith;
   /** With what kind of lock something is locked just now. */
@@ -244,7 +257,7 @@ export interface World {
 export async function openWorld(
   stage: Stage,
   view: View,
-  { place, look, start, quality, seed, clock, visited, doorsRule, carry, kept, outbreak: own = {}, unlocked = [], vehicles, plain = false, living: days = freshLiving(), audio, onNews = () => undefined, onSafe = () => undefined, onDied = () => undefined, onShort = () => undefined, onPicked = () => undefined, onOpened = () => undefined, onLooks = () => undefined }: { place: PlaceFile; carry?: Carry; kept?: Kept; doorsRule?: DoorsRule; outbreak?: { began?: number; kept?: Remembered } | null; look: Look; start: Spot; visited?: Visited; quality: Quality; seed: number; clock: Clock; /** Buildings in which nothing is locked. */ unlocked?: readonly string[]; /** What the save has of what is ridden and driven. */ vehicles?: KeptVehicles; /** A still that shows nothing which only somebody who plays needs. */ plain?: boolean; living?: KeptLiving; audio?: SoundEngine; onNews?: (news: News) => void; onSafe?: () => void; onDied?: (of: Death) => void; onShort?: () => void; onPicked?: (pile: Pile, taken: number) => void; onOpened?: (found: ReturnType<Things['open']>) => void; onLooks?: (look: Look) => void },
+  { place, look, start, quality, seed, clock, visited, doorsRule, carry, kept, outbreak: own = {}, unlocked = [], vehicles, plain = false, living: days = freshLiving(), climbing: rigged = noRigs(), audio, onNews = () => undefined, onSafe = () => undefined, onDied = () => undefined, onShort = () => undefined, onPicked = () => undefined, onOpened = () => undefined, onLooks = () => undefined }: { place: PlaceFile; carry?: Carry; kept?: Kept; doorsRule?: DoorsRule; outbreak?: { began?: number; kept?: Remembered } | null; look: Look; start: Spot; visited?: Visited; quality: Quality; seed: number; clock: Clock; /** Buildings in which nothing is locked. */ unlocked?: readonly string[]; /** What the save has of what is ridden and driven. */ vehicles?: KeptVehicles; /** A still that shows nothing which only somebody who plays needs. */ plain?: boolean; living?: KeptLiving; climbing?: Rigs; audio?: SoundEngine; onNews?: (news: News) => void; onSafe?: () => void; onDied?: (of: Death) => void; onShort?: () => void; onPicked?: (pile: Pile, taken: number) => void; onOpened?: (found: ReturnType<Things['open']>) => void; onLooks?: (look: Look) => void },
   onProgress: (share: number) => void,
 ): Promise<World> {
   const { props, map: ground, doors, cars: bays, under } = await spread(propSteps(place, seed, doorsRule), (done, total) => onProgress((0.42 * done) / Math.max(1, total)));
@@ -278,7 +291,7 @@ export async function openWorld(
     const door = outbreak.doorways.stops(from, to);
     if (door) barred(door);
     return door ? 'shut' : isUnhung(from, to) ? 'wait' : null;
-  });
+  }, (climb, up) => climber.pace(climb, up));
   // Whoever was in a train that stands between two platforms is there still, though no way leads there.
   if (!start.inside && start.level === 1 && railway.at(start) && isFree(map, start.x, start.z, 0.1, 1)) walk.put(start);
   /** They stand before a door that does not open. Another time they take another one, where there is one. */
@@ -294,7 +307,7 @@ export async function openWorld(
   /** Whether a step goes in by a door whose leaf is not hung yet: the floor behind it is planned, and not made. */
   const isUnhung = (from: Spot, to: Spot): boolean =>
     !from.inside && counts !== null && insides.doorsNear(to.x, to.z, 1).some((d) => d.kind !== 'open' && d.kind !== 'ramp' && runsInto(d, from, to) && insides.house(d.building)?.known(0) !== undefined && !insides.floors().some((f) => f.building === d.building && f.floor === 0));
-  const startOutbreak = (kept?: Remembered): Outbreak => createOutbreak({ spread: counts, homes, insides, outside: map, props, seed, kept, air: () => ({ night: city.night(), rain: time.shown().sky.rain }), look: () => things.moves.look, power: powered, platform: (at) => trains.near(at), trainDoors: () => trains.all(), inTrain: (at) => trains.holds(at), trainNow: (id) => railway.train(id), locked: (d) => barred(d), opened: (d) => void insides.tried.delete(d.name), onDoor: (door, open, at) => worldSound.onDoor(door, open, at) });
+  const startOutbreak = (kept?: Remembered): Outbreak => createOutbreak({ spread: counts, homes, insides, outside: map, props, seed, kept, air: () => ({ night: city.night(), rain: time.shown().sky.rain }), look: () => things.moves.look, power: powered, platform: (at) => trains.near(at), trainDoors: () => trains.all(), inTrain: (at) => trains.holds(at), trainNow: (id) => railway.train(id), sills: (building) => climber.sills(building), locked: (d) => barred(d), opened: (d) => void insides.tried.delete(d.name), onDoor: (door, open, at) => worldSound.onDoor(door, open, at) });
   const city = await buildCity(stage.scene, place, quality, (done, total) => onProgress(0.5 + (0.5 * done) / total), { seed, props, doors, cars: bays });
   /** What is drawn in their hand. */
   const inHand = (): Weapon | null => {
@@ -318,6 +331,7 @@ export async function openWorld(
   };
   const lying = new Lying(stage.scene);
   const mark = createPathMark(stage.scene);
+  const climbView = new ClimbingView(stage.scene);
   const rooms = new InsideView(stage.scene, city);
   let litter = new Litter(stage.scene, city, level);
   /** What is under the dead on the floor that is looked at. */
@@ -334,7 +348,7 @@ export async function openWorld(
   const height = (s: Spot): number => heightIn(insides, s);
   const standing = (): { x: number; z: number; y: number } => ({ x: walk.at().x, z: walk.at().z, y: height(walk.at()) });
   /** Under a block that stands open somebody is still outdoors, as far as the camera goes. */
-  const isIndoors = ({ x, z, inside }: Spot): boolean => inside != null && !(inside.floor === 0 && !inside.stair && insides.under(x, z) === inside.building);
+  const isIndoors = ({ x, z, inside, air }: Spot): boolean => !air && inside != null && !(inside.floor === 0 && !inside.stair && insides.under(x, z) === inside.building);
   /** The floor that is looked at from a spot, or null outside, and high up on a stair that leads out onto a platform. */
   const floorOf = (s: Spot): number | null => {
     const house = s.inside && insides.house(s.inside.building);
@@ -382,9 +396,55 @@ export async function openWorld(
     if (floor === null || floor === 0) {
       add(STREET, (p) => heightIn(insides, { x: p.x, z: p.z, level: 0 }));
       add(DECK, (p) => heightIn(insides, { x: p.x, z: p.z, level: 1 }));
+      const roof = at.air?.roof ?? at.air?.climb?.ends[1]?.air?.roof;
+      if (roof) add(roofName(roof, place), () => roof.y + FLOOR);
     }
     lying.setLight(light);
     lying.update(on, name, at);
+  };
+  /** The number of the wall that an opening is in, on a floor that is there. */
+  const wallNumbers = new WeakMap<LiveFloor, Map<string, number>>();
+  const wallOf = (live: LiveFloor, o: { x: number; z: number }): number => {
+    const own = wallNumbers.get(live) ?? new Map<string, number>();
+    wallNumbers.set(live, own);
+    const name = `${o.x} ${o.z}`;
+    let nth = own.get(name);
+    if (nth === undefined) {
+      nth = live.mesh.walls.findIndex((w) => {
+        const long = Math.hypot(w.bx - w.ax, w.bz - w.az) || 1;
+        const [ux, uz] = [(w.bx - w.ax) / long, (w.bz - w.az) / long];
+        const along = (o.x - w.ax) * ux + (o.z - w.az) * uz;
+        return Math.min(...w.rooms) < 0 && along > -0.1 && along < long + 0.1 && Math.abs((o.x - w.ax) * uz - (o.z - w.az) * ux) < 0.15;
+      });
+      own.set(name, nth);
+    }
+    return nth;
+  };
+  /** Panes that somebody opened or broke, also when their floor is not there any more. */
+  const touched = new Map<string, LiveFloor['panes'][number]>();
+  const panesShown = (floor: number | null): PaneShown[] => {
+    const own = walk.at().inside?.building;
+    const out: PaneShown[] = [];
+    for (const live of insides.floors()) {
+      const isHere = live.building === own && live.floor === floor;
+      const shown = isHere ? rooms.shownOn(live.building, live.floor) : null;
+      for (const pane of live.panes) {
+        const isOpen = outbreak.doors.isOpen(pane);
+        if (isOpen) touched.set(pane.name, pane);
+        else touched.delete(pane.name);
+        if (!isOpen && !pane.barred) continue;
+        const is = !isOpen ? 'barred' : outbreak.doors.isBroken(pane) ? 'broken' : 'open';
+        if (isHere) {
+          // What is cut down for the camera is cut with its panes.
+          if ((shown?.wall(wallOf(live, pane)) ?? Infinity) > pane.sill + 0.4) out.push({ pane, is, padded: climber.isPadded(pane.name), within: true });
+        } else if (is === 'barred' && live.floor === 0 && city.topOf(live.building) > pane.head) out.push({ pane, is, padded: false, within: false });
+      }
+    }
+    for (const pane of touched.values()) {
+      if (pane.building === own && floor !== null && pane.floor >= floor) continue;
+      if (city.topOf(pane.building) > pane.head) out.push({ pane, is: outbreak.doors.isBroken(pane) ? 'broken' : 'open', padded: climber.isPadded(pane.name), within: false });
+    }
+    return out;
   };
   view.setOrbit({ ...view.orbit(), target: standing() });
   let outbreak = startOutbreak(own?.kept);
@@ -434,6 +494,41 @@ export async function openWorld(
         insides.tried.delete(door.name);
         if (!outbreak.doors.isBroken(door) && outbreak.doors.isOpen(door)) worldSound.onDoor(door, true, walk.at());
       },
+    },
+  });
+  const climber: Climber = createClimber({
+    place, seed, insides, outside: map, props, start: rigged,
+    doors: () => outbreak.doors, walk: () => walk, moves: () => things.moves, body: () => living.body,
+    load: () => felt(things.moves.carry),
+    breath: () => living.effect().breath,
+    minute: () => living.minute(),
+    stuck: () => riding !== null || motoring.aboard() !== null || living.sleeping() !== null || mishaps.isDown() || (outbreak.crowd?.holding.length ?? 0) > 0,
+    guard: (where) => guards(where),
+    begins() {
+      fighting.send(null);
+      things.stop();
+    },
+    work: (what, seconds, done) => living.work(what, seconds * living.hindered(), done),
+    noise: (kind, at) => outbreak.noise(kind, at),
+    lays: (at) => things.stuff.lay(STREET, at, { id: 'ladder', n: 1 }),
+    locked: (pane) => smith.face({ door: pane }),
+    on: {
+      tell: (one) => onNews(one),
+      spends: (by) => living.spends(by),
+      hurt(wound, by) {
+        living.wound(wound);
+        worldSound.onHand('wound-hit');
+        onNews({ say: 'hurt', kind: wound.kind, place: wound.place, turned: false, by });
+      },
+      fell(takes) {
+        things.stop();
+        living.startled();
+        living.hurts(takes);
+        living.spends(0.15);
+        mishaps.lies();
+        worldSound.onHand('body-fall');
+      },
+      sounds: (id, pitch) => worldSound.onHand(id, pitch),
     },
   });
   /** Whether the next two steps of their way go through a door that is shut. */
@@ -568,7 +663,7 @@ export async function openWorld(
     },
     guard: guards,
     // Whoever is held through a broken window struggles where they sit.
-    free: () => !riding && !living.sleeping() && !mishaps.isDown() && (motoring.aboard() === null || (outbreak.crowd?.holding.length ?? 0) > 0),
+    free: () => !riding && !walk.at().air?.climb && !living.sleeping() && !mishaps.isDown() && (motoring.aboard() === null || (outbreak.crowd?.holding.length ?? 0) > 0),
     isShutAhead,
     on: { told: suffers, stopped: (why) => onNews({ say: why === 'door' ? 'behind-door' : 'no-way' }) },
   });
@@ -586,6 +681,7 @@ export async function openWorld(
     seed, place, fleet, insides, walk: () => walk, things: () => things, living: () => living,
     crowd: () => (outbreak.begun() ? outbreak.crowd : null),
     guard: (place_) => guards(place_),
+    feet: () => climber.rigs().flatMap(({ foot: [x, y, z] }) => (y < LOW_FOOT ? [{ x, z }] : [])),
     aboard: vehicles?.aboard ?? null,
     noise: (kind, at) => outbreak.noise(kind, at),
     on: {
@@ -650,7 +746,7 @@ export async function openWorld(
   let [wet, looked]: [ReturnType<typeof waterBeside>, { x: number; z: number }] = [null, { x: Infinity, z: Infinity }];
   const waterHere = (): ReturnType<typeof waterBeside> => {
     const { x, z, inside, level: on } = walk.at();
-    if (inside || on !== 0) return null;
+    if (inside || on !== 0 || walk.at().air) return null;
     if (Math.hypot(x - looked.x, z - looked.z) > 0.25) [wet, looked] = [waterBeside(place, props, x, z), { x, z }];
     return wet;
   };
@@ -788,6 +884,7 @@ export async function openWorld(
     const beam = own && rides && motoring.runs() && gloom > 0.05 && rides.facts.is !== 'bicycle' ? { x: own.at.x + Math.cos(own.at.turn) * (rides.facts.long / 2), y: own.high + 0.7, z: own.at.z + Math.sin(own.at.turn) * (rides.facts.long / 2), wx: Math.cos(own.at.turn), wz: Math.sin(own.at.turn), reach: HEADLAMPS.reach, bright: HEADLAMPS.bright * Math.min(0.85, gloom), ahead: HEADLAMPS.ahead } : isLit && lamp && gloom > 0.05 ? { x: hand.x, y: hand.y + 1.15, z: hand.z, wx: walk.heading().x, wz: walk.heading().z, reach: lamp.reach, bright: lamp.bright * Math.min(0.85, gloom), ahead: lamp.ahead } : null;
     city.setTorch(beam);
     turned.setLight(outside, within, night, beam);
+    climbView.setLight(outside, within);
     litter.setLight(outside, city.night());
     pools.setLight(within, dark);
     // The lamps of trains shine as long as there is power.
@@ -797,6 +894,9 @@ export async function openWorld(
     toward = way.dx !== 0 || way.dz !== 0 ? { x: way.dx, z: way.dz } : walk.heading();
     if (riding) go(riding, dt);
     else if (!rides) walk.step(dt, way);
+    // Whoever falls asleep up there loses their hold.
+    if (living.sleeping() && walk.at().air?.climb) climber.falls();
+    climber.step(dt);
     motoring.step(speed > 1 ? 0 : dt, hands);
     const taken = rails.step(speed > 1 ? 0 : Math.min(dt, LONGEST));
     if (taken) {
@@ -858,10 +958,13 @@ export async function openWorld(
     else if (on) person.place(on, { x: on.wx, z: on.wz }, 0, dt, view.orbit(), true);
     else {
       if (inHand() !== holds) redraw(things.moves.look);
-      person.place(at, walk.heading(), walk.speed(), dt, view.orbit(), crouched || mishaps.isDown(), fightPose());
+      const { climb, gone = 0 } = spot.air?.climb ? spot.air : {};
+      // On a sill and over a fence they are low; on a ladder and a rope one hand goes over the other.
+      const isUp = climb !== undefined && (climb.kind === 'ladder' || climb.kind === 'rope') && !spot.inside;
+      person.place(at, walk.heading(), walk.speed(), dt, view.orbit(), crouched || mishaps.isDown() || (climb !== undefined && !isUp), fightPose(), isUp ? gone : null);
     }
-    const wall = plain ? null : living.lampSwitch();
-    plate.update(wall, hand.y, dimmed(room, dark, isLit), living.power());
+    const plateAt = plain ? null : living.lampSwitch();
+    plate.update(plateAt, hand.y, dimmed(room, dark, isLit), living.power());
     const path = walk.path();
     // Only as far as it can be seen: the rest is on other floors.
     const atStreet = (p: Spot, on: number | null): boolean => !p.inside || (on === 0 && !isIndoors(p));
@@ -869,8 +972,11 @@ export async function openWorld(
     mark.show(path ? (hidden < 0 ? path.points : path.points.slice(0, hidden)) : null, path?.reached ?? true, height);
     mark.update(dt, view.orbit().distance);
     rooms.update(insides.seenFrom(spot), stage.camera.position, { ...at, inside: spot.inside && floor !== null ? { building: spot.inside.building, floor } : null }, settle ? Infinity : dt, { car: living.power() ? carAt : () => ({ at: walk.at().inside?.floor ?? 0, way: 0 }), riding: riding?.core.id ?? null }, standOf, (f) => ({ power: living.power(), lit: sky.windowsLit, night, switched: living.switchedOn(f) }));
+    climbView.update((floor ?? 0) < 0 ? [] : climber.rigs(), panesShown(floor));
     city.setOnPlatform(!spot.inside && spot.level === 1 && isOnPlatform(place, spot.x, spot.z));
     city.setAway(fleet.away, fleet.away.size);
+    const wall = spot.inside ? undefined : (spot.air?.roof?.building ?? spot.air?.climb?.ends.flatMap((e) => e?.inside?.building ?? e?.air?.roof?.building ?? [])[0]);
+    city.hold(wall ?? null, spot.air?.roof ? Infinity : at.y - 0.1);
     city.update(stage.camera, at, settle ? Infinity : dt);
     vehiclesView.setLight(night, within);
     vehiclesView.update(motoring.seen(spot, floor), at);
@@ -885,7 +991,8 @@ export async function openWorld(
     if (audio && !settle) {
       const [using, doing] = [living.using(), speed === 1 ? living.doing() : null];
       heard.spot = spot;
-      heard.speed = walk.speed();
+      // Hands and feet on rungs are heard by themselves.
+      heard.speed = spot.air?.climb ? 0 : walk.speed();
       heard.crouched = crouched;
       heard.yaw = view.orbit().yaw;
       heard.still = speed === 0;
@@ -969,6 +1076,15 @@ export async function openWorld(
     const target = meant.kind === 'floor' ? on(floor, [meant.x, meant.z]) : meant.kind === 'lift' ? on(floor, inLift(meant.core)) : meant.up ? on(floor + 1, headOf(meant.core)) : on(floor - 1, footOf(meant.core));
     walk.send(target, { run, found });
   };
+  /** Whoever carries a ladder and points at a wall over the ground floor goes there with it. */
+  const goesToWall = (line: ReturnType<typeof lineAt>, hit: ReturnType<typeof pick>, run: boolean): boolean => {
+    if (!allOf(things.moves.carry).some((s) => s.id === 'ladder')) return false;
+    const y = line.from.y + ((line.to.y - line.from.y) * Math.hypot(hit.x - line.from.x, hit.z - line.from.z)) / (Math.hypot(line.to.x - line.from.x, line.to.z - line.from.z) || 1e-9);
+    if (y < 2.4 || Math.hypot(hit.x - walk.at().x, hit.z - walk.at().z) > LADDER_AWAY) return false;
+    const spot = nearestFree(map, hit.x - (hit.x - line.from.x) * 0.02, hit.z - (hit.z - line.from.z) * 0.02, PERSON);
+    walk.send(spot, { run, found });
+    return true;
+  };
   frame(0, { dx: 0, dz: 0 }, true);
   return {
     city,
@@ -1019,6 +1135,7 @@ export async function openWorld(
       if (beside) outbreak.doorways.toggle(beside.door, walk.at());
     },
     smith,
+    climber,
     lockedBy: (l) => ('door' in l ? (outbreak.doors.isLocked(l.door) ? (l.door.lock ?? null) : null) : smith.lockOn(l.box)),
     canLock() {
       const own = riding || motoring.aboard() ? null : outbreak.doorways.beside(walk.at());
@@ -1054,7 +1171,7 @@ export async function openWorld(
       return doing?.is === 'held' ? { by: outbreak.crowd?.holding.length ?? 0, share: doing.share } : null;
     },
     usable() {
-      if (riding || motoring.aboard() || walk.busy() || living.posture() || living.using() || fighting.isBusy()) return null;
+      if (riding || motoring.aboard() || walk.busy() || living.posture() || living.using() || fighting.isBusy() || walk.at().air?.climb) return null;
       // Asked in every frame, and worked out again only after a step.
       const here = walk.at();
       const { x, z, level: onLevel, inside } = here;
@@ -1158,6 +1275,7 @@ export async function openWorld(
       outbreak.doorways.want(null);
       // They let go of the lock that they stood before.
       smith.leave();
+      climber.face(null);
       const line = lineAt(right, up);
       const here = walk.at();
       toSwitch = false;
@@ -1187,10 +1305,27 @@ export async function openWorld(
       const carriage = trains.pointed(line, here, floor, hit.building === null ? Infinity : Math.hypot(hit.x - line.from.x, hit.z - line.from.z) / far);
       if (carriage) return throughCarriage(carriage, here, run);
       const thing = things.pointed(line, shown, floor, along);
+      const opening = climber.pointed(line, floor, (o) => {
+        const nth = live ? wallOf(live, o) : -1;
+        return nth >= 0 && shown ? shown.wall(nth) : Infinity;
+      });
+      // What is nearer to the eye than the wall comes first, and a house before a ladder hides it.
+      const behind = opening && !here.inside && hit.building !== null && Math.hypot(hit.x - line.from.x, hit.z - line.from.z) / far < opening.t - 0.9 / far;
+      if (opening && !behind && !(thing && 'containers' in thing) && (!along || along.meant.kind === 'floor' || opening.t < along.t)) return climber.go(opening.what, run);
       if (thing) return things.go(thing, run);
       const machine = motoring.pointed(line, Math.min(along?.t ?? Infinity, here.inside && !isIndoors(here) ? Infinity : Math.hypot(hit.x - line.from.x, hit.z - line.from.z) / far), floor);
-      if (machine) return motoring.go(machine, run);
+      if (machine && !here.air) return motoring.go(machine, run);
       if (house && floor !== null && along) return goTo(along.meant, house.frame.building, floor, run);
+      // Up on a roof a tap on it is a spot of it.
+      const top = here.air?.roof;
+      if (top && (hit.building === null || hit.building === top.building)) {
+        const t = (top.y - line.from.y) / (line.to.y - line.from.y);
+        const [x, z] = [line.from.x + (line.to.x - line.from.x) * t, line.from.z + (line.to.z - line.from.z) * t];
+        const on = insides.roof?.(top);
+        if (t > 0 && on && isOnRoof(on, x, z)) return walk.send(onRoof(top, x, z), { run, found });
+      }
+      // With a ladder a tap on the upper half of a house means its wall.
+      if (!here.inside && !here.air && hit.building !== null && goesToWall(line, hit, run)) return;
       const pile = here.inside || hit.building !== null ? null : things.pileOutside(hit);
       if (pile) return things.go(pile, run);
       const door = hit.building === null ? null : doorFor(doors, hit.building, hit, here);
@@ -1216,6 +1351,7 @@ export async function openWorld(
     dispose() {
       mark.dispose();
       plate.dispose();
+      climbView.dispose();
       turned.dispose();
       carriages.dispose();
       vehiclesView.dispose();
@@ -1258,8 +1394,9 @@ export interface PlayDeps {
 
 /** The same spot, or right outside when there is no such floor or stair in that building. */
 function sound(start: Spot, insides: Insides): Spot {
-  const { x, z, inside } = start;
-  if (!inside) return start;
+  const { x, z, inside, air } = start;
+  // On a wall they are where the save says, whatever is there.
+  if (air || !inside) return start;
   const house = insides.house(inside.building);
   const there = house?.storey(inside.floor) && (!inside.stair || house.frame.cores[inside.stair.core]);
   if (!there) return { x, z, level: 0 };
@@ -1269,8 +1406,9 @@ function sound(start: Spot, insides: Insides): Spot {
 }
 
 /** Where the save says that the person is. One in a building that is not there any more is right outside. */
-export function startOf({ player }: Pick<Save, 'player'>, place: PlaceFile): Spot {
+export function startOf({ player, climbing }: Pick<Save, 'player' | 'climbing'>, place: PlaceFile): Spot {
   const { x, z, floor, stair } = player;
+  if (climbing.air) return climbing.air.climb ? onClimb(climbing.air.climb, climbing.air.gone) : onRoof(climbing.air.roof, x, z);
   // Outside, floor 1 is the deck of a bridge.
   if (player.building === null) return { x, z, level: floor === 1 ? 1 : 0 };
   const building = place.buildings.findIndex((b) => b.id === player.building);
@@ -1314,7 +1452,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     stage.stop();
     ui.replaceChildren(h('div', 'building', line));
     try {
-      world = await openWorld(stage, view, { place, look, start: startOf(save, place), doorsRule: save.doorsRule, visited: { floors: save.floors, stairs: save.stairs }, quality: deps.quality, seed: save.seed, clock: save.clock, living: save.living, ...(deps.sound ? { audio: deps.sound } : {}), onNews: (news) => tellNews(news), onSafe: () => keepMorning(), onDied: (of) => void dies(of), carry: save.carry, kept: { opened: save.opened, lying: save.lying }, outbreak: { kept: unpackOutbreak(save.outbreak, save.doors) }, unlocked: save.unlocked, vehicles: save.vehicles, onShort: () => notify(S.cannotReach),
+      world = await openWorld(stage, view, { place, look, start: startOf(save, place), doorsRule: save.doorsRule, visited: { floors: save.floors, stairs: save.stairs }, quality: deps.quality, seed: save.seed, clock: save.clock, living: save.living, climbing: save.climbing, ...(deps.sound ? { audio: deps.sound } : {}), onNews: (news) => tellNews(news), onSafe: () => keepMorning(), onDied: (of) => void dies(of), carry: save.carry, kept: { opened: save.opened, lying: save.lying }, outbreak: { kept: unpackOutbreak(save.outbreak, save.doors) }, unlocked: save.unlocked, vehicles: save.vehicles, onShort: () => notify(S.cannotReach),
         onPicked: (pile, taken) => notify(taken === 0 ? S.noRoom : taken < pile.n ? fill(S.someLeft, { n: taken }) : fill(S.picked, { what: inWords({ ...pile, n: taken }) })),
         onOpened: (found) => (found ? showThings() : shutThings()),
         onLooks: (next) => void (look = next) }, tell);
@@ -1334,7 +1472,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     const at = world?.walk.at();
     const player = at && place ? playerAt(at, place) : save.player;
     const outbreak = world?.outbreak().kept();
-    return { ...save, ...world?.insides.visited(), ...(world ? withoutGone(world) : {}), ...(outbreak ? { outbreak: packOutbreak(outbreak), doors: outbreak.doors } : {}), ...(world ? { living: world.living.kept(), vehicles: world.motoring.kept(world.rails.railway.kept()) } : {}), person: look, backup, player, clock: world ? { ...world.time.clock() } : save.clock, playedSeconds: clock.seconds(performance.now()) };
+    return { ...save, ...world?.insides.visited(), ...(world ? withoutGone(world) : {}), ...(outbreak ? { outbreak: packOutbreak(outbreak), doors: outbreak.doors } : {}), ...(world ? { living: world.living.kept(), climbing: world.climber.kept(at?.air), vehicles: world.motoring.kept(world.rails.railway.kept()) } : {}), person: look, backup, player, clock: world ? { ...world.time.clock() } : save.clock, playedSeconds: clock.seconds(performance.now()) };
   };
   /** The next write is also the morning that the game goes back to. */
   let morningDue = false;
@@ -1520,6 +1658,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     });
   /** Closes what is open, or shows what they carry. */
   const toggleBag = (): void => {
+    if (world?.walk.at().air?.climb) return notify(S.holdsOn);
     const was = panel !== null;
     deps.sound?.playNow('bag-zip', 1, was ? 0.92 : 1.06);
     shutThings();
@@ -1529,8 +1668,13 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     showThings();
   };
   const openBag = world && button(S.bag, toggleBag);
+  const useClimb = (): void => {
+    if (!world || world.motoring.aboard()) return;
+    shutThings();
+    world.climber.before() ? world.climber.face(null) : world.climber.use();
+  };
   const crouch = (): void => world?.crouch(!world.crouched());
-  /** On a PC: E searches what is nearest, B or I opens the bag, Escape closes it; F shuts or opens the door beside them, G locks it, X loads the gun in their hand, C crouches and gets up again, Q goes at the nearest of the turned or lets go of it. */
+  /** On a PC: E searches what is nearest, B or I opens the bag, Escape closes it; F shuts or opens the door beside them, G locks it, V climbs what is near or says what can be done about it, X loads the gun in their hand, C crouches and gets up again, Q goes at the nearest of the turned or lets go of it. */
   const onKey = (e: KeyboardEvent): void => {
     if (over || !world || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     const { living } = world;
@@ -1550,6 +1694,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     else if (e.code === 'KeyE') panel ? shutThings() : world.reach();
     else if (e.code === 'KeyF') world.turnDoor();
     else if (e.code === 'KeyG') world.lockDoor();
+    else if (e.code === 'KeyV') useClimb();
     else if (e.code === 'KeyX') world.loadGun();
     else if (e.code === 'KeyQ') world.fightNearest();
     else if (e.code === 'KeyC') crouch();
@@ -1604,7 +1749,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   let lastSeen = save.playedSeconds;
   const lift = world && liftPanel((floor) => world?.ride(floor));
   if (lift) ui.append(lift.element);
-  const thumb = world && actions({ door: () => world?.turnDoor(), lock: () => world?.lockDoor(), load: () => world?.loadGun(), crouch, use: () => world?.useIt(), lamp: () => world?.living.turnLamp(), torch: () => world?.living.turnTorch() });
+  const thumb = world && actions({ door: () => world?.turnDoor(), lock: () => world?.lockDoor(), load: () => world?.loadGun(), climb: useClimb, crouch, use: () => world?.useIt(), lamp: () => world?.living.turnLamp(), torch: () => world?.living.turnTorch() });
   if (thumb) ui.append(thumb.element);
   /** What can be done in a car, while its engine is on: asked for by its button. */
   let more = false;
@@ -1619,6 +1764,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     world?.smith.leave();
     more = false;
     if (!world?.motoring.aboard()) world?.motoring.leave();
+    world?.climber.face(null);
     days.stop();
   });
   const dark = days && night(() => days.stop());
@@ -1666,7 +1812,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
       const { dark: gloom } = days?.here() ?? { dark: 0 };
       const wall = days?.power() && !panel && !cabin ? days.lampSwitch() : null;
       const lamp = wall?.near ? wall : null;
-      thumb?.show({ door: door && { open: door.open, free: door.free, locked: door.locked }, lock: door !== null && !panel && !cabin && world?.canLock() != null, gun: panel || cabin ? null : (world?.things.moves.rounds() ?? null), crouched: world?.crouched() ?? false, loud: outbreak?.loud() ?? 0, use: usable ? S[`use_${usable.does}`] : null, lamp: lamp ? lamp.on : null, torch: torch && (torch.on || gloom > 0.3) ? torch.on : null, breath: days ? breathShown(days.body) : null });
+      thumb?.show({ door: door && { open: door.open, free: door.free, locked: door.locked }, lock: door !== null && !panel && !cabin && world?.canLock() != null, gun: panel || cabin ? null : (world?.things.moves.rounds() ?? null), crouched: world?.crouched() ?? false, loud: outbreak?.loud() ?? 0, use: usable ? S[`use_${usable.does}`] : null, climb: panel || cabin || !world || aboard || world.climber.before() || days?.posture() || days?.sleeping() ? null : nearWord(world.climber.near()), lamp: lamp ? lamp.on : null, torch: torch && (torch.on || gloom > 0.3) ? torch.on : null, breath: days ? breathShown(days.body) : null });
       const isStuck = world?.stuckLift() ?? false;
       if (isStuck && !stuck) notify(S.liftDead);
       stuck = isStuck;
@@ -1680,7 +1826,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
         edge.show(asleep || ended ? 0 : feltFever(days.body, days.minute()) * FEVER.dims);
         dark?.show(asleep ? now : null, !days.sleeping()?.fell);
         const stands = world.walk.speed() < 0.05 && !world.walk.busy();
-        menu?.show(asleep || panel ? null : ((stands ? lockMenu(world.smith, days, (l) => world?.lockedBy(l) ?? null) : null) ?? menuOf(days) ?? (stands ? motorMenu(world.motoring, world.rails, days, more) : null)));
+        menu?.show(asleep || panel ? null : ((stands ? lockMenu(world.smith, days, (l) => world?.lockedBy(l) ?? null) : null) ?? (stands ? climbMenu(world.climber, days, world.outbreak().doors, world.walk.at().air != null) : null) ?? menuOf(days) ?? (stands ? motorMenu(world.motoring, world.rails, days, more) : null)));
         const minute = days.minute();
         bodily?.show({ body: days.body, minute, effect: days.effect(), power: !days.power() ? 'off' : isFailing(days.utilities, minute) ? 'failing' : 'on', tap: tapAt(days.utilities, minute), kept: keptAt, wounds: bodily ? woundLines(days) : [], pills: bodily ? pillsFor(days, world.things.moves) : [] });
         const doing = days.doing() !== null;

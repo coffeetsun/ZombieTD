@@ -382,6 +382,46 @@ export function playVoice(
       }
       break;
 
+    // Climbing: hands and feet on rungs, on a rope and on a sill, and what is set up for it.
+    case 'climb-ladder':
+      tone(ctx, out, 'triangle', now, 0.12, g * 0.5, 620 * p, 480 * p, 0.002);
+      tone(ctx, out, 'sine', now, 0.08, g * 0.4, 210 * p, 160 * p, 0.002);
+      noiseBurst(ctx, out, noise.white, now, 0.05, g * 0.5, 'bandpass', 2100 * p, 2.2, 0.001);
+      break;
+    case 'climb-rope':
+      noiseBurst(ctx, out, noise.pink, now, 0.24, g * 0.9, 'bandpass', 900 * p, 1.6, 0.05, 1500 * p);
+      noiseBurst(ctx, out, noise.pink, now + 0.05, 0.12, g * 0.5, 'lowpass', 380 * p, 0.8, 0.02);
+      break;
+    case 'climb-sill':
+      noiseBurst(ctx, out, noise.pink, now, 0.10, g * 1.0, 'lowpass', 460 * p, 0.8, 0.003);
+      noiseBurst(ctx, out, noise.pink, now + 0.04, 0.12, g * 0.5, 'bandpass', 1300 * p, 1.2, 0.03);
+      break;
+    case 'climb-land':
+      noiseBurst(ctx, out, noise.pink, now, 0.14, g * 1.1, 'lowpass', 320 * p, 0.8, 0.002);
+      tone(ctx, out, 'sine', now, 0.1, g * 0.5, 130 * p, 70 * p, 0.002);
+      break;
+    case 'ladder-set':
+      for (const [at, f] of [[0, 540], [0.16, 610], [0.27, 420]] as const) {
+        tone(ctx, out, 'triangle', now + at, 0.14, g * 0.45, f * p, f * 0.8 * p, 0.002);
+        noiseBurst(ctx, out, noise.white, now + at, 0.05, g * 0.5, 'bandpass', 2300 * p, 2, 0.001);
+      }
+      break;
+    case 'ladder-fall':
+      for (const [at, f, how] of [[0, 380, 1], [0.13, 520, 0.8], [0.26, 450, 0.6], [0.42, 600, 0.4], [0.55, 560, 0.25]] as const) {
+        tone(ctx, out, 'triangle', now + at, 0.2, g * 0.5 * how, f * p, f * 0.75 * p, 0.002);
+        noiseBurst(ctx, out, noise.white, now + at, 0.08, g * 0.8 * how, 'bandpass', 1800 * p, 1.4, 0.001);
+      }
+      break;
+    case 'rope-tie':
+      for (const at of [0, 0.18]) noiseBurst(ctx, out, noise.pink, now + at, 0.18, g * 0.8, 'bandpass', 1100 * p, 1.8, 0.04, 700 * p);
+      break;
+    case 'pane-open':
+    case 'pane-shut':
+      noiseBurst(ctx, out, noise.pink, now, id === 'pane-open' ? 0.28 : 0.14, g * 0.6, 'bandpass', (id === 'pane-open' ? 700 : 1100) * p, 2.4, 0.04, 1000 * p);
+      noiseBurst(ctx, out, noise.pink, now + (id === 'pane-open' ? 0.02 : 0.12), 0.08, g * 0.9, 'lowpass', 520 * p, 0.8, 0.002);
+      tone(ctx, out, 'triangle', now + (id === 'pane-open' ? 0.02 : 0.12), 0.05, g * 0.35, 760 * p, 520 * p, 0.001);
+      break;
+
     // Guns: a crack, the push of it, and what comes back from the houses.
     case 'car-door':
       tone(ctx, out, 'sine', now, 0.12, g * 0.9, 150 * p, 62 * p, 0.002);

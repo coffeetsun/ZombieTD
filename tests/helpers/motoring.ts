@@ -35,6 +35,8 @@ export interface Drive {
   health: number;
   thrown: number;
   clock: Clock;
+  /** Ladders and ropes that stand in the open. */
+  feet: { x: number; z: number }[];
   /** So many seconds, in frames of a thirtieth. */
   play(seconds: number, hands?: Hands | (() => Hands), each?: () => void): void;
   /** Puts one of a kind there, whole, open and with its key in it, with them in it. */
@@ -53,7 +55,7 @@ export function driveIn(name: Landmark, at: { x: number; z: number }, { kept, st
   const { insides, crowd } = scene;
   const walk = createWalk(fleet.ground.map, { ...at, level: 0 }, undefined, insides);
   const look = defaultLook();
-  const out = { told: [] as string[], noises: [] as NoiseKind[], wounds: [] as GivenWound[], health: 0, thrown: 0 };
+  const out = { told: [] as string[], noises: [] as NoiseKind[], wounds: [] as GivenWound[], health: 0, thrown: 0, feet: [] as { x: number; z: number }[] };
   const things = createThings({
     place, seed: 1, outside: fleet.ground.map, props: city.props, parked: () => fleet.all.filter((v) => v.facts.is === 'car' && v !== motoring.aboard()).map((v) => ({ id: v.id, ...v.at, variant: v.variant, home: v.home, seats: v.facts.seats })),
     insides, walk: () => walk, floorOf: (s) => s.inside?.floor ?? null, start: { carry: startingCarry(look), look }, on: { short: () => undefined, picked: () => undefined, opened: () => undefined, looks: () => undefined },
@@ -64,7 +66,7 @@ export function driveIn(name: Landmark, at: { x: number; z: number }, { kept, st
     on: { news: (n: News) => void (n.say === 'woke' && out.told.push(`woke ${n.why} ${n.safe}`)), safe: () => undefined, died: () => out.told.push('died') },
   });
   const motoring: Motoring = createMotoring({
-    seed: 1, place, fleet, insides, walk: () => walk, things: () => things, living: () => living, crowd: () => crowd, guard: () => 0, aboard: vehicles?.aboard ?? null,
+    seed: 1, place, fleet, insides, walk: () => walk, things: () => things, living: () => living, crowd: () => crowd, guard: () => 0, feet: () => out.feet, aboard: vehicles?.aboard ?? null,
     noise(kind, spot) {
       out.noises.push(kind);
       crowd.noise(kind, spot, true);

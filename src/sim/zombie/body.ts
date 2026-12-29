@@ -1,5 +1,6 @@
 import type { Part } from '../../content/people.ts';
 import type { Wardrobe } from '../../content/wear.ts';
+import type { Climb } from '../climb/climb.ts';
 import type { Core } from '../building/cores.ts';
 import type { Spot } from '../city/levels.ts';
 import type { Seen } from '../person/crowd.ts';
@@ -81,8 +82,8 @@ export interface Body {
   act: Act | null;
   /** They do not lurch before this. */
   again: number;
-  /** On a stair: the way along it, how far they are and how long it is. */
-  climb: { core: Core; way: readonly Spot[]; gone: number; long: number; to: number } | null;
+  /** On a stair: the way along it, how far they are and how long it is. Through a pane that is open or broken there is no stair but `sill`. */
+  climb: { core: Core | null; sill?: { climb: Climb; up: boolean }; way: readonly Spot[]; gone: number; long: number; to: number } | null;
 }
 
 /** Where a body is drawn at a time. */
