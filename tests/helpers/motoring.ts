@@ -98,6 +98,7 @@ export function driveIn(name: Landmark, at: { x: number; z: number }, { kept, st
       out.noises.push(kind);
       crowd.noise(kind, spot, true);
     },
+    wheels: motoring,
     on: { tell: (text) => void out.told.push(text), sounds: () => undefined },
   });
   const drive: Drive = Object.assign(out, {

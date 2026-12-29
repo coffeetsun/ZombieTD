@@ -660,13 +660,13 @@ export class Crowd {
   }
 
   /** A train goes: whoever is in it goes along, on their feet or not. `by` says where a spot of it is now, and how far that turned. */
-  carry(train: Train, by: (at: { x: number; z: number }) => { x: number; z: number; turn: number } | null): void {
-    const over = <T extends Spot>(at: T): T => {
-      const to = at.inside || at.level !== 1 ? null : by(at);
+  carry(train: Train, by: (at: { x: number; z: number }, name?: string) => { x: number; z: number; turn: number } | null): void {
+    const over = <T extends Spot>(at: T, name?: string): T => {
+      const to = at.inside || at.level !== 1 ? null : by(at, name);
       return to ? { ...at, x: to.x, z: to.z } : at;
     };
     for (const b of this.bodies) {
-      const to = b.climb || b.at.inside || b.at.level !== 1 ? null : by(b.at);
+      const to = b.climb || b.at.inside || b.at.level !== 1 ? null : by(b.at, `${b.origin.from}/${b.origin.nth}`);
       if (!to) continue;
       const was = by(b.was) ?? { x: b.was.x + to.x - b.at.x, z: b.was.z + to.z - b.at.z };
       [b.at, b.was] = [{ ...b.at, x: to.x, z: to.z }, { x: was.x, z: was.z }];
@@ -674,7 +674,7 @@ export class Crowd {
       [b.hx, b.hz] = [b.hx * c - b.hz * s, b.hx * s + b.hz * c];
     }
     this.strays = this.strays.map((s) => {
-      const at = over(s.at);
+      const at = over(s.at, `${s.origin.from}/${s.origin.nth}`);
       return at === s.at ? s : { ...s, at };
     });
     for (const g of this.goals.values()) if (g.id !== 0) g.spot = over(g.spot);

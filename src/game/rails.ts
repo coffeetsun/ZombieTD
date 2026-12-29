@@ -7,7 +7,7 @@ import type { HungDoor } from '../sim/building/shutting.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import { carAt, inCar, ofCar, type Train } from '../sim/city/trains.ts';
 import { heightIn } from '../sim/building/house.ts';
-import { carriedBy, type Comes, type Railway } from '../sim/vehicle/railway.ts';
+import { type Comes, goesAlong, type GoesAlong, type Railway } from '../sim/vehicle/railway.ts';
 import type { Crowd } from '../sim/zombie/crowd.ts';
 import type { Insides } from './insides.ts';
 import type { Living } from './living.ts';
@@ -35,7 +35,7 @@ const DOORWAY = 0.5;
 /** Metres before its nose in which it runs into whoever stands on the rails. */
 const NOSE = 0.6;
 
-export function createRails({ railway, trains, insides, walk, crowd, things, living, floorOf, doors, noise, on }: {
+export function createRails({ railway, trains, insides, walk, crowd, things, living, floorOf, doors, noise, wheels, on }: {
   railway: Railway;
   trains: Trains;
   insides: Insides;
@@ -47,6 +47,8 @@ export function createRails({ railway, trains, insides, walk, crowd, things, liv
   /** Shuts one, or leaves it as it is when it is broken. */
   doors: { shut(door: HungDoor): void };
   noise(kind: NoiseKind, at: Spot): void;
+  /** What is ridden and stands in it goes along as well. */
+  wheels?: { carry(by: GoesAlong): void };
   on: { tell(text: string): void; sounds(id: SoundId, pitch?: number, gain?: number): void };
 }): Rails {
   /** The train that somebody is in, and in which of its cabs, by the way that one looks out of it. */
@@ -64,6 +66,8 @@ export function createRails({ railway, trains, insides, walk, crowd, things, liv
   };
   let heard = 0;
   let dead = false;
+  /** What it went over and under on this journey. */
+  let past = new Set<string>();
   const goes = (): boolean => {
     const m = railway.moving();
     return m !== null && inside()?.train.id === m.id;
@@ -77,7 +81,7 @@ export function createRails({ railway, trains, insides, walk, crowd, things, liv
     const before = trains.doorsOf(own.train.id);
     if (!railway.start(own.train.id, own.cab, crawls)) return false;
     for (const d of before) doors.shut(d);
-    [heard, dead] = [0, crawls];
+    [heard, dead, past] = [0, crawls, new Set()];
     on.sounds('train-bell');
     on.tell(V.sayTrainGoes);
     return true;
@@ -134,10 +138,11 @@ export function createRails({ railway, trains, insides, walk, crowd, things, liv
       const high = heightIn(insides, at);
       const went = railway.step(dt);
       if (!went) return null;
-      const by = (p: { x: number; z: number }) => carriedBy(went.was, went.now, p);
+      const by = goesAlong(went.was, went.now, past);
       walk().carry(by, went.ends === null);
       crowd()?.carry(went.now, by);
-      things().stuff.carry(DECK, by);
+      things().stuff.carry(DECK, (p) => by(p, `pile ${p.x},${p.z}`));
+      wheels?.carry(by);
       runsDown(went.now, m.way);
       heard -= dt;
       if (heard <= 0) {

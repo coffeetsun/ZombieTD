@@ -714,6 +714,7 @@ export async function openWorld(
     crowd: () => (outbreak.begun() ? outbreak.crowd : null),
     doors: { shut: (d) => void outbreak.doors.set(d, false) },
     noise: (kind, at) => outbreak.noise(kind, at),
+    wheels: motoring,
     on: { tell: (text) => onNews({ say: 'words', text }), sounds: (id, pitch, gain) => worldSound.onHand(id, pitch, gain) },
   });
   const chase = createChase();

@@ -193,6 +193,19 @@ export class Railway {
   }
 }
 
+/** Where something of a name is after a step of a train, or null when it does not go along. */
+export type GoesAlong = (at: { x: number; z: number }, name?: string) => { x: number; z: number; turn: number } | null;
+/**
+ * What goes along with a train on one journey: all that was in it. What it only goes over or under, on a bridge across its
+ * rails, is on the upper level too and at the same spot of the map. That was not in it before it came there, and is known by its name in `past`.
+ */
+export const goesAlong = (was: Train, now: Train, past: Set<string>): GoesAlong => (at, name) => {
+  const to = carriedBy(was, now, at);
+  if (name === undefined) return to;
+  if (!to && carriedBy(now, now, at)) past.add(name);
+  return past.has(name) ? null : to;
+};
+
 /** Where something that was in a train is once the train has moved: in the same car, on the same spot of it. Null for what was not in it. */
 export function carriedBy(was: Train, now: Train, at: { x: number; z: number }): { x: number; z: number; turn: number } | null {
   for (const [n, c] of was.cars.entries()) {

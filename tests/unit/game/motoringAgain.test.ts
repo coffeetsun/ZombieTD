@@ -4,9 +4,12 @@ import { freeIn } from '../../../src/sim/building/floorWalk.ts';
 import { behindDoor, heightIn } from '../../../src/sim/building/house.ts';
 import { isFree } from '../../../src/sim/city/walk.ts';
 import { CAR } from '../../../src/content/trains.ts';
-import { inCar, type Train } from '../../../src/sim/city/trains.ts';
+import { heightAt } from '../../../src/sim/city/levels.ts';
+import { carAt, inCar, type Train } from '../../../src/sim/city/trains.ts';
 import type { Vehicle } from '../../../src/sim/vehicle/fleet.ts';
 import { cityOf } from '../../helpers/city.ts';
+import { Ground } from '../../../src/sim/vehicle/ground.ts';
+import { Railway } from '../../../src/sim/vehicle/railway.ts';
 import { offBox } from '../../../src/sim/zombie/crowd.ts';
 import { strayAt } from '../../helpers/crowd.ts';
 import { type Drive, driveIn } from '../../helpers/motoring.ts';
@@ -162,4 +165,74 @@ test('after a frame that took two seconds a car goes on from where it is, and do
     // A frame of a sixtieth: two steps at the very most.
     expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeLessThan((pace + 0.5) / 30);
   }
+});
+
+describe('a train that goes', () => {
+  test('a bicycle that was pushed into it goes along, and is in it still when the game is opened again', () => {
+    const d = driveIn('shibuya-crossing', { x: 0, z: 0 });
+    const t = inCab(d, 1);
+    const v = bicycleOf(d);
+    const nth = t.cars.length - 1;
+    const [x, z] = inCar(t.cars[nth] as Train['cars'][number], 0, 0);
+    d.fleet.put(v, { x, z, turn: 0, level: 1 });
+    starts(d);
+    d.play(10);
+    const now = d.rails.railway.train(t.id) as Train;
+    expect(now.from - t.from).toBeGreaterThan(15);
+    expect(carAt(now, v.at.x, v.at.z)).toBe(nth);
+    const kept = JSON.parse(JSON.stringify(d.motoring.kept(d.rails.railway.kept())));
+    const again = driveIn('shibuya-crossing', { x: 0, z: 0 }, {}, kept);
+    const same = again.fleet.get(v.id) as Vehicle;
+    expect(carAt(again.rails.railway.train(t.id) as Train, same.at.x, same.at.z)).toBe(nth);
+  });
+
+  test('whoever sits on a bicycle in its cab goes along on it', () => {
+    const d = driveIn('shibuya-crossing', { x: 0, z: 0 });
+    const t = inCab(d, 1);
+    const v = bicycleOf(d);
+    d.fleet.put(v, { ...d.walk.at(), turn: Math.atan2(t.cars[0]?.dz ?? 0, t.cars[0]?.dx ?? 1), level: 1 });
+    d.motoring.board(v);
+    starts(d);
+    d.play(10);
+    const now = d.rails.railway.train(t.id) as Train;
+    expect(now.from - t.from).toBeGreaterThan(15);
+    expect(carAt(now, d.walk.at().x, d.walk.at().z)).toBe(t.cars.length - 1);
+    expect(carAt(now, v.at.x, v.at.z)).toBe(t.cars.length - 1);
+  });
+
+  test('those on a bridge that it goes under stay there, and so does what lies on it', () => {
+    const d = driveIn('shibuya-crossing', { x: 0, z: 0 });
+    const { map } = d.fleet.ground;
+    const t = inCab(d, 1, (o) => o.id === '10:1:103:156');
+    // Where its way leads under a deck that is some metres over it: found by a train of the same place that goes there first.
+    const scout = new Railway(d.place, new Ground(map, new Map()));
+    scout.start(t.id, 1);
+    let bridge: { x: number; z: number; level: 1 } | null = null;
+    for (let i = 0; i < 400 && !bridge && scout.moving(); i++) {
+      scout.step(0.1);
+      const front = (scout.train(t.id) as Train).cars.at(-1) as Train['cars'][number];
+      const [x, z] = inCar(front, CAR.long / 2 - 1, 0);
+      if (isFree(map, x, z, 0.5, 1) && heightAt(map, { x, z, level: 1 }) > front.y + 2 && Math.hypot(x - d.walk.at().x, z - d.walk.at().z) > 12) bridge = { x, z, level: 1 };
+    }
+    if (!bridge) throw new Error('no bridge over the rails');
+    const { x, z } = bridge;
+    d.scene.crowd.bring([strayAt(0, bridge)]);
+    d.things.stuff.lay('deck', bridge, { id: 'tin-beans', n: 1 });
+    const v = bicycleOf(d);
+    d.fleet.put(v, { ...bridge, turn: 0 });
+    const [body] = d.scene.crowd.bodies;
+    starts(d);
+    let over = false;
+    for (let i = 0; i < 300 && (i < 30 || d.rails.railway.moving()); i++) {
+      d.play(0.2);
+      const now = d.rails.railway.train(t.id) as Train;
+      over ||= carAt(now, x, z) !== null;
+      if (over && carAt(now, x, z) === null) break;
+    }
+    expect(over).toBe(true);
+    const off = (p: { x: number; z: number }): number => Math.hypot(p.x - x, p.z - z);
+    expect(off(v.at)).toBeLessThan(0.1);
+    expect(off(d.things.stuff.lying('deck')[0] as { x: number; z: number })).toBeLessThan(0.5);
+    expect(body && off(body.at)).toBeLessThan(6);
+  });
 });

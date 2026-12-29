@@ -27,6 +27,7 @@ import { vehicleWays } from '../sim/vehicle/about.ts';
 import { battered, burstsAt, dented, runsInto, thrown, topples, WINDOW_GIVES } from '../sim/vehicle/crash.ts';
 import { able, drive, type Hands, isFast, type Motion, NO_HANDS, standingAt, STEP, type Ways } from '../sim/vehicle/drive.ts';
 import { type Fleet, keyOfVehicle, type KeptVehicles, type Pose, type Vehicle } from '../sim/vehicle/fleet.ts';
+import type { GoesAlong } from '../sim/vehicle/railway.ts';
 import type { Condition } from '../sim/vehicle/found.ts';
 import { isDown } from '../sim/zombie/body.ts';
 import { type Body, type Cabin, type Crowd, offBox } from '../sim/zombie/crowd.ts';
@@ -119,6 +120,8 @@ export interface Motoring {
   /** Goes up to one, and stands before it. */
   go(v: Vehicle, run: boolean): void;
   leave(): void;
+  /** What they are in goes, and all that stands there: for a train. */
+  carry(by: GoesAlong): void;
   /** One frame, in place of walking for whoever is aboard. */
   step(dt: number, hands: Hands): void;
   /** What can be done just now, and what one sees. Null when they are at none. */
@@ -816,6 +819,15 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
       [toward, beside] = [{ v, stand }, null];
       if (Math.hypot(at.x - stand.x, at.z - stand.z) < 0.15) return walk().put(at);
       walk().send(onFeet({ ...spotOf(v.at), ...stand, inside: v.at.inside ?? null }), { run, face: { x: dx / far, z: dz / far }, found: ({ reached }) => void (!reached && on.tell(S.cannotReach)) });
+    },
+    carry(by) {
+      fleet.carry(by);
+      if (!seat || seat.v.at.level !== 1 || seat.v.at.inside) return;
+      const along = (m: Motion): Motion => {
+        const to = by(m.at);
+        return to ? { ...m, at: { ...m.at, x: to.x, z: to.z, turn: m.at.turn + to.turn } } : m;
+      };
+      [seat.now, seat.was] = [along(seat.now), along(seat.was)];
     },
     leave: () => void ([beside, toward] = [null, null]),
     step,
