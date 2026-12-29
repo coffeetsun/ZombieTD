@@ -248,6 +248,7 @@ export const S = {
   lock_shop: '玻璃门，锁在脚边。',
   lock_shutter: '拉到底了，脚边挂着锁。',
   // Climbing.
+  holdsOn: '两只手都抓着，腾不开。',
   near_pane: '窗户',
   near_balcony: '栏杆边',
   near_wall: '架梯子',

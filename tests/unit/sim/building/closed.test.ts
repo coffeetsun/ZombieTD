@@ -15,3 +15,9 @@ test('a room is closed behind its own door, a home behind its front doors, and a
   expect(closedAround(plan, 0, () => false, shared)).toEqual({ closed: false, open: [1, 3] });
   expect(closedAround(plan, 2, () => true, shared).closed).toBe(false);
 });
+
+test('a pane that somebody could come in by leaves it open, wherever among those rooms it is', () => {
+  const shut = (d: number): boolean => d === 1 || d === 3;
+  expect(closedAround(plan, 0, shut, shared, (r) => r === 1).closed).toBe(false);
+  expect(closedAround(plan, 0, (d) => d === 0, shared, (r) => r === 1).closed).toBe(true);
+});

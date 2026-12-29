@@ -113,7 +113,7 @@ import { createLocksmith, type Locked, type Locksmith } from './locksmith.ts';
 import type { LockKind } from '../content/locks.ts';
 import { createLiving, type Living, type News, placeOn } from './living.ts';
 import { createMishaps, type Mishaps } from './mishaps.ts';
-import { createThings, DECK, type Things } from './things.ts';
+import { createThings, DECK, roofName, type Things } from './things.ts';
 import { createTrains, type Pointed, type Trains } from './trains.ts';
 import { createWalk, LONGEST, PERSON, type Walk } from './walker.ts';
 import { createWorldSound, type WorldSoundState } from './sound.ts';
@@ -356,6 +356,8 @@ export async function openWorld(
     if (floor === null || floor === 0) {
       add(STREET, (p) => heightIn(insides, { x: p.x, z: p.z, level: 0 }));
       add(DECK, (p) => heightIn(insides, { x: p.x, z: p.z, level: 1 }));
+      const roof = at.air?.roof ?? at.air?.climb?.ends[1]?.air?.roof;
+      if (roof) add(roofName(roof, place), () => roof.y + FLOOR);
     }
     lying.setLight(light);
     lying.update(on, name, at);
@@ -836,8 +838,8 @@ export async function openWorld(
       const isUp = climb !== undefined && (climb.kind === 'ladder' || climb.kind === 'rope') && !spot.inside;
       person.place(at, walk.heading(), walk.speed(), dt, view.orbit(), crouched || mishaps.isDown() || (climb !== undefined && !isUp), fightPose(), isUp ? gone : null);
     }
-    const wall = plain ? null : living.lampSwitch();
-    plate.update(wall, hand.y, dimmed(room, dark, isLit), living.power());
+    const plateAt = plain ? null : living.lampSwitch();
+    plate.update(plateAt, hand.y, dimmed(room, dark, isLit), living.power());
     const path = walk.path();
     // Only as far as it can be seen: the rest is on other floors.
     const atStreet = (p: Spot, on: number | null): boolean => !p.inside || (on === 0 && !isIndoors(p));
@@ -847,6 +849,8 @@ export async function openWorld(
     rooms.update(insides.seenFrom(spot), stage.camera.position, { ...at, inside: spot.inside && floor !== null ? { building: spot.inside.building, floor } : null }, settle ? Infinity : dt, { car: living.power() ? carAt : () => ({ at: walk.at().inside?.floor ?? 0, way: 0 }), riding: riding?.core.id ?? null }, standOf, (f) => ({ power: living.power(), lit: sky.windowsLit, night, switched: living.switchedOn(f) }));
     climbView.update((floor ?? 0) < 0 ? [] : climber.rigs(), panesShown(floor));
     city.setOnPlatform(!spot.inside && spot.level === 1 && isOnPlatform(place, spot.x, spot.z));
+    const wall = spot.inside ? undefined : (spot.air?.roof?.building ?? spot.air?.climb?.ends.flatMap((e) => e?.inside?.building ?? e?.air?.roof?.building ?? [])[0]);
+    city.hold(wall ?? null, spot.air?.roof ? Infinity : at.y - 0.1);
     city.update(stage.camera, at, settle ? Infinity : dt);
     carriages.update(trains.seen(spot, floor), at, stage.camera, trains.isOpen, settle ? Infinity : dt);
     litter.update((floor ?? 0) < 0 ? null : outbreak.lying(at, litter.within), at);
@@ -1486,6 +1490,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     });
   /** Closes what is open, or shows what they carry. */
   const toggleBag = (): void => {
+    if (world?.walk.at().air?.climb) return notify(S.holdsOn);
     const was = panel !== null;
     deps.sound?.playNow('bag-zip', 1, was ? 0.92 : 1.06);
     shutThings();

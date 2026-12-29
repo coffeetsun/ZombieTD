@@ -48,6 +48,8 @@ export interface City {
   readonly radius: number;
   /** How high a building is drawn now, in metres: more than any when it is whole. */
   topOf(building: number): number;
+  /** Somebody climbs on this building at such a height, or with `Infinity` stands on its roof: it is not cut lower. */
+  hold(building: number | null, to?: number): void;
   dispose(): void;
   /** The buildings of one chunk. */
   ranges(chunk: number): readonly BuildingRange[];
@@ -450,6 +452,7 @@ class BuiltCity implements City {
     this.sun.position.set(sx, 0, sz).addScaledVector(this.toSun, 1000);
   }
 
+  readonly hold = (building: number | null, to?: number): void => this.cutaway.hold(building, to);
   readonly topOf = (building: number): number => this.cutaway.levelOf(building);
 
   ranges(chunk: number): readonly BuildingRange[] {

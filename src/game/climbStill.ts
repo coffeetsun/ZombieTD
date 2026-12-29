@@ -97,6 +97,14 @@ export function showClimb(world: World, shot: Shot): void {
     return void (shot.share > 0 && onRig(world, rig, shot.share));
   }
   for (let n = 0; n < 3; n++) world.things.moves.receive(someOf('rope', 1));
+  const here = climber.near();
+  if (here?.is === 'balcony') {
+    climber.face(here);
+    if (shot.share < 0) return;
+    climbDoes(world, 'rope');
+    const [rig] = climber.rigs();
+    return void (rig && shot.share > 0 && onRig(world, rig, shot.share));
+  }
   for (const pane of panesNear(world)) {
     if (!pane.opens || pane.barred) continue;
     setPane(world, pane, 'open');

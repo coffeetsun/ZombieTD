@@ -400,6 +400,8 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     visited: () => visited,
     steppedOn: () => steppedOn,
     seenFrom(at) {
+      // From the street, and from a wall, nothing is seen of the floors over the first.
+      if (!at.inside && at.level === 0) return at.air ? all().filter((f) => f.floor <= 0) : all();
       if (at.inside || at.level !== 1) return all();
       const near = headsNear(at.x, at.z, GROUND + 3);
       return all().filter((f) => !f.cores.some(isWell) || near.some((h) => h.building === f.building && h.floor === f.floor));
