@@ -1,6 +1,7 @@
 import { BOTTOMS, BUILDS, type BuildShape, CARRIED, CLOTH_COLOURS, EYE_COLOURS, FACE_SHAPES, HAIR_COLOURS, HAIRS, type HairShape, MARKS, SHOES, SKINS, TOPS } from '../../content/looks.ts';
 import type { GearLook } from '../../content/gear.ts';
 import type { WeaponShape } from '../../content/weapons.ts';
+import type { Place } from '../../content/wounds.ts';
 import type { Look } from '../../sim/person/look.ts';
 import type { Ramp } from './pixels.ts';
 
@@ -62,8 +63,13 @@ export function paletteOf(look: Look): Rgb[] {
   return [[0, 0, 0], [23, 16, 22], ...materials.flatMap(ramp), [30, 22, 30], ...['#76513a', cap, gear.has('gasMask') ? '#4c5157' : '#cdd6da'].flatMap(ramp), rgb('#a8443c'), rgb('#f0c45a'), rgb('#9fc0cf'), mixed(ramp(skin)[1] as Rgb, rgb(skin), 0.25), mixed(rgb(chosen(EYE_COLOURS, look.eyeColour)), [255, 255, 255], 0.12), mixed(ramp(skin)[0] as Rgb, rgb('#b0483e'), 0.45), ...ramp('#3d4a68'), ...ramp('#7d878c'), ...ramp(gear.has('woolGloves') ? '#48618a' : '#c98a34')];
 }
 
+/** For each part of the body its spot in the picture, in pixels. What cannot be seen from there has none. */
+export type Joints = Partial<Record<Place, [x: number, y: number]>>;
+
 /** One moment of standing or walking. */
 export interface Pose {
+  /** Where the parts of their body come to be in the picture, when somebody asks. In the picture their right side is the nearer one. */
+  joints?: Joints;
   /** Where the legs are in their stride, in radians. */
   stride: number;
   moving: boolean;

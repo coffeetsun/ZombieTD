@@ -9,11 +9,10 @@ interface Drawn {
   long: number;
   behind: number;
   thrust?: true;
-  both?: true;
 }
 export const DRAWN: Readonly<Record<Exclude<WeaponShape, 'none'>, Drawn>> = {
   stick: { long: 30, behind: 3 },
-  club: { long: 34, behind: 3, both: true },
+  club: { long: 34, behind: 3 },
   bar: { long: 25, behind: 3 },
   knife: { long: 11, behind: 1, thrust: true },
   machete: { long: 21, behind: 2 },
@@ -21,13 +20,13 @@ export const DRAWN: Readonly<Record<Exclude<WeaponShape, 'none'>, Drawn>> = {
   axe: { long: 27, behind: 4 },
   pan: { long: 18, behind: 2 },
   bottle: { long: 12, behind: 1 },
-  pole: { long: 46, behind: 12, both: true },
-  spear: { long: 62, behind: 32, both: true, thrust: true },
-  fork: { long: 50, behind: 16, both: true, thrust: true },
-  shovel: { long: 50, behind: 18, both: true },
+  pole: { long: 46, behind: 12 },
+  spear: { long: 62, behind: 32, thrust: true },
+  fork: { long: 50, behind: 16, thrust: true },
+  shovel: { long: 50, behind: 18 },
   tool: { long: 11, behind: 1 },
   pistol: { long: 10, behind: 1 },
-  rifle: { long: 45, behind: 13, both: true },
+  rifle: { long: 45, behind: 13 },
 };
 const [WOOD, STEEL, IRON, GLASS]: Ramp[] = [BAG, MASK, CASE, PACK] as const;
 

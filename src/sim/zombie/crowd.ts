@@ -1,4 +1,4 @@
-import { holdOf } from '../../content/holds.ts';
+import { type HoldKind, holdOf } from '../../content/holds.ts';
 import type { Part } from '../../content/people.ts';
 import { APPEARS_FROM, APPEARS_INSIDE, BEATS, BODY, CALLED_AGAIN, CLIMBS, COMES, FALLS, HOLD, LIGHTS, LURCH, MIND, MUFFLED, NEAR, NOISES, type NoiseKind, PACE, PACES, PRESS, RESTLESS, STAGGERS, STRAYS, TAKES_SO_MUCH } from '../../content/zombies.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
@@ -82,8 +82,9 @@ export interface Happening {
   at: Spot;
   /** The one that did it. */
   body: Body;
-  /** For a door its name. */
+  /** For a door its name, and what it holds like. */
   door?: string;
+  holds?: HoldKind;
 }
 
 /** One that left their own street or floor, or that a save knows. Positions are kept as they were. */
@@ -969,8 +970,8 @@ export class Crowd {
     return false;
   }
 
-  private tell(what: Happening['what'], body: Body, door?: string): void {
-    this.happened.push({ what, at: body.at, body, ...(door === undefined ? {} : { door }) });
+  private tell(what: Happening['what'], body: Body, door?: HungDoor): void {
+    this.happened.push({ what, at: body.at, body, ...(door === undefined ? {} : { door: door.name, holds: door.kind }) });
   }
 
   private send(b: Body, goal: Goal, state: 'drawn' | 'hunting'): void {
@@ -1259,10 +1260,10 @@ export class Crowd {
     this.turn(b, door.x - b.at.x, door.z - b.at.z, 0.6);
     if (time < b.strikes) return;
     b.strikes = time + this.between(BEATS.every);
-    this.tell('beat', b, door.name);
+    this.tell('beat', b, door);
     const at: Spot = { x: b.at.x, z: b.at.z, level: b.at.level, ...(b.at.inside ? { inside: b.at.inside } : {}) };
     const gave = this.world.doors.hit(door);
-    if (gave) this.tell('gave', b, door.name);
+    if (gave) this.tell('gave', b, door);
     this.noise(gave ? 'crash' : 'beat', at, false);
     // Those beside them who only came for the noise join in, and for less long.
     for (const o of this.bodies) {

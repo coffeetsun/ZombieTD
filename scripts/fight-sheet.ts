@@ -54,13 +54,13 @@ for (const [n, shape] of shapes.entries()) {
   }
   const carried = drawSheet(looks, false, shape);
   put(weapons, carried, 3, 0, left + PICTURE, top + high - carried.cell.h * scale);
-  put(weapons, drawFight(looks, shape), 2, FIGHT_COLUMNS.indexOf(shape === 'pistol' || shape === 'rifle' ? 'aims' : 'hits'), left + PICTURE + 40 * scale, top);
+  put(weapons, drawFight(looks, shape, WEAPONS_BY_ID[id]?.both), 2, FIGHT_COLUMNS.indexOf(shape === 'pistol' || shape === 'rifle' ? 'aims' : 'hits'), left + PICTURE + 40 * scale, top);
   console.log(`row ${Math.floor(n / across) + 1}, ${(n % across) + 1}: ${THING_WORDS[id][0]} ${id} (${shape})`);
 }
 save('fight-weapons', weapons);
 
 for (const [name, shape] of [['drawings', 'club'], ['hands', 'none'], ['pistol', 'pistol'], ['rifle', 'rifle']] as const) {
-  const sheet = drawFight(looks, shape);
+  const sheet = drawFight(looks, shape, shape === 'club' || shape === 'rifle');
   const png = canvas(FIGHT.w * FIGHT_COLUMNS.length * scale, FIGHT.h * 5 * scale);
   for (const [r, row] of [0, 3, 2, 4, 1].entries()) for (let col = 0; col < FIGHT_COLUMNS.length; col++) put(png, sheet, row, col, col * FIGHT.w * scale, r * FIGHT.h * scale);
   save(`fight-${name}`, png);

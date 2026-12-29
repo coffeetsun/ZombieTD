@@ -1,4 +1,5 @@
 import { type Breaks, BOX_BREAKS, DOOR_BREAKS, type LockKind, lockFacts, RUINS, SHOVES } from '../content/locks.ts';
+import type { SoundId } from '../content/sounds.ts';
 import type { ThingId } from '../content/things.ts';
 import type { NoiseKind } from '../content/zombies.ts';
 import { createRng } from '../core/rng.ts';
@@ -53,6 +54,8 @@ export interface LocksmithOf {
     hurt(wound: GivenWound, by: 'shoulder' | 'fist'): void;
     /** A cupboard gave: it is looked into now. */
     opened(box: Found): void;
+    /** What it sounds like close by. */
+    sounds?(id: SoundId, pitch?: number): void;
     /** A door stands open now. */
     through(door: HungDoor): void;
   };
@@ -173,6 +176,7 @@ export function createLocksmith({ seed, doors, at, moves, living, hasLocks, isOp
       const glass = breaksOf(l)?.glass === true && how !== 'cut';
       if ('door' in l) shakes?.(l.door);
       const isDone = before + go.does >= 1 - 1e-6;
+      on.sounds?.(isDone && how !== 'cut' ? (glass ? 'glass-break' : 'door-crash') : how === 'pry' ? 'lock-pry' : how === 'cut' ? 'lock-snap' : glass ? 'door-beat-glass' : 'door-beat');
       noise(isDone && how !== 'cut' ? (glass ? 'glass' : 'force') : go.loud, at());
       if (!isDone) {
         if ('door' in l) doors().hit(l.door, go.does * doors().holds(l.door));
@@ -214,9 +218,11 @@ export function createLocksmith({ seed, doors, at, moves, living, hasLocks, isOp
       noise('creep', at());
       if (breaks && s && ref) {
         moves().turn(ref, 1, []);
+        on.sounds?.('lock-snap', 1.3);
         on.tell({ say: 'pick-broke', id: s.id });
       }
       if (opens) {
+        on.sounds?.('lock-turn');
         on.tell({ say: 'unlocked' });
         return free(l, true);
       }
@@ -231,6 +237,7 @@ export function createLocksmith({ seed, doors, at, moves, living, hasLocks, isOp
     if (!lock || keyFor(carried().list, lock, ownerOf(l), 'door' in l && isSharedWay(l.door), living().power()) < 0) return on.tell({ say: 'no-key' });
     living().work('unlock', 0.9, () => {
       if (isOver(l)) return;
+      on.sounds?.('lock-turn');
       on.tell({ say: 'unlocked' });
       free(l, true);
     });
@@ -247,7 +254,10 @@ export function createLocksmith({ seed, doors, at, moves, living, hasLocks, isOp
     face(what) {
       const lock = lockOf(what);
       if (!lock) return;
-      if (!now || nameOf(now) !== nameOf(what)) on.tell({ say: 'locked' });
+      if (!now || nameOf(now) !== nameOf(what)) {
+        on.sounds?.('lock-rattle');
+        on.tell({ say: 'locked' });
+      }
       now = what;
       const { x, z } = at();
       from = { x, z };
@@ -282,6 +292,7 @@ export function createLocksmith({ seed, doors, at, moves, living, hasLocks, isOp
         const { door: d } = now;
         const here = at();
         const side = (here.x - d.x) * d.nx + (here.z - d.z) * d.nz < 0 ? 1 : -1;
+        on.sounds?.('lock-knock');
         noise('door', here);
         noise('door', { ...here, x: d.x + d.nx * side * 0.6, z: d.z + d.nz * side * 0.6 });
       } else if (how !== 'knock') force(now, how);
@@ -292,6 +303,7 @@ export function createLocksmith({ seed, doors, at, moves, living, hasLocks, isOp
       const by = locks(d);
       if (!by || !doors().lock(d)) return false;
       noise('creep', at());
+      on.sounds?.('lock-turn', 0.85);
       on.tell({ say: 'relocked' });
       return true;
     },

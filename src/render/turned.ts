@@ -44,8 +44,13 @@ const MARKS = 40;
 const [STRIDE, BLOW] = [4.4, 0.62];
 /** Metres that whoever is behind a wall counts as further away, and who lies there for good. */
 const [BEHIND, DEAD_FAR] = [40, 14];
-/** The share of what one takes from which on it shows. */
-const SHOWS = [0.22, 0.62] as const;
+/** The share of what one takes from which on a heavier mark shows; any hit shows at once. */
+const HEAVY_SHOWS = 0.45;
+/** Seconds that a struck body flinches visually after a blow lands. */
+export const FLINCH = 0.22;
+
+/** How visibly marked a body is from blows: 0 untouched, 1 struck, 2 badly beaten, 3 dead. */
+export const struckLevel = (taken: number, tough: number, dead = false): number => (dead ? 3 : taken >= HEAVY_SHOWS * tough ? 2 : taken > 0 ? 1 : 0);
 
 /** Which of them are drawn: the nearest of those on the screen. By their place in the list, the nearest first. `seen` turns the world into the screen. */
 export function nearestSeen(list: readonly Placed[], person: { x: number; y: number; z: number }, seen: THREE.Matrix4, most: number): number[] {
@@ -70,13 +75,16 @@ interface Going {
   fast: number;
   /** Metres that they have gone, for their steps. */
   gone: number;
+  /** Last seen harm taken, and seconds left of the hit flinch. */
+  taken: number;
+  flinch: number;
 }
 
 /** Which column of a figure to show. */
-export function turnedCol({ reaches, state, origin, act }: Pick<Body, 'reaches' | 'state' | 'origin'> & Partial<Pick<Body, 'act'>>, { fast, gone }: Pick<Going, 'fast' | 'gone'>, time: number): number {
+export function turnedCol({ reaches, state, origin, act }: Pick<Body, 'reaches' | 'state' | 'origin'> & Partial<Pick<Body, 'act'>>, { fast, gone, flinch = 0 }: Pick<Going, 'fast' | 'gone'> & { flinch?: number }, time: number): number {
   if (act?.is === 'winds') return WIND;
-  if (act?.is === 'staggers' || act?.is === 'falls' || act?.is === 'rises') return REEL;
   if (act?.is === 'lies') return LIE;
+  if (act?.is === 'staggers' || act?.is === 'falls' || act?.is === 'rises' || flinch > FLINCH * 0.45) return REEL;
   if (reaches || state === 'beating') return STANDS + WALKS + (Math.floor(time / BLOW + (origin.nth % 7) * 0.29) % REACHES);
   return fast < 0.09 ? 0 : STANDS + (Math.floor(gone * STRIDE + (origin.nth % 4)) % WALKS);
 }
@@ -167,7 +175,7 @@ export class TurnedView {
     for (const i of shown) {
       const { body, x, y, z, indoors, down = null, dead = false } = list[i] as Placed;
       const layer = this.figures.layerOf(body.seen.figure);
-      const struck = dead ? 2 : SHOWS.filter((share) => body.taken >= share * body.tough).length;
+      const struck = struckLevel(body.taken, body.tough, dead);
       const row = this.inks.rowOf(body, () => turnedInks(body.seen.look, createRng(this.seed).fork('hurt', body.who.id), struck), struck);
       if (layer === null || row === null) continue;
       const going = this.going.get(body) as Going;
@@ -184,7 +192,7 @@ export class TurnedView {
         // On a ramp the shade would sink into it.
         this.shades.setMatrixAt(shades++, PUT.makeTranslation(x, high, z));
       }
-      lean.setXYZW(n, down?.hx ?? 0, down?.hz ?? 0, down?.by ?? 0, 0);
+      lean.setXYZW(n, down?.hx ?? 0, down?.hz ?? 0, down?.by ?? 0, dead ? 0 : going.flinch / FLINCH);
       n++;
     }
     for (const i of shown) {
@@ -208,7 +216,10 @@ export class TurnedView {
 
   private goes(body: Drawn, dt: number): void {
     let g = this.going.get(body);
-    if (!g) this.going.set(body, (g = { hx: body.hx, hz: body.hz, fast: body.speed, gone: 0 }));
+    if (!g) this.going.set(body, (g = { hx: body.hx, hz: body.hz, fast: body.speed, gone: 0, taken: body.taken, flinch: 0 }));
+    if (body.taken > g.taken && dt > 0) g.flinch = FLINCH;
+    else g.flinch = Math.max(0, g.flinch - dt);
+    g.taken = body.taken;
     const share = 1 - Math.exp(-dt / 0.16);
     [g.hx, g.hz] = [g.hx + (body.hx - g.hx) * share, g.hz + (body.hz - g.hz) * share];
     g.fast += (body.speed - g.fast) * share;
@@ -268,7 +279,7 @@ function turnedMaterial(figures: THREE.DataArrayTexture, inks: THREE.DataTexture
       vec2 off = at.xz - uTorch.xz;
       float away = length(off);
       vTorch = uTorch.w * max(max(0.0, 1.0 - away / 3.2) * 0.6, (uTorchTo.w > 0.5 ? smoothstep(0.7, 0.93, dot(off, uTorchTo.xy) / max(0.01, away)) : 1.0) * sqrt(max(0.0, 1.0 - away / uTorchTo.z)));
-      vec3 drawn = position + vec3(0.0, max(0.0, at.w - 2.0), 0.0);
+      vec3 drawn = position + vec3(sin(lean.w * 28.0) * 0.05 * lean.w, max(0.0, at.w - 2.0), 0.0);
       vec3 upright = uTurn * drawn;
       // One that falls goes from facing the camera to lying flat, as long as before all the way.
       vec3 flatOut = vec3(lean.x, 0.0, lean.y) * drawn.y + vec3(-lean.y, 0.0, lean.x) * drawn.x;

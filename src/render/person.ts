@@ -1,8 +1,12 @@
 import * as THREE from 'three';
-import { drawFight, FIGHT_COLUMNS, type FightPose, type FightSheet, fightColumn } from '../art/person/fight.ts';
-import { CROUCHED, drawCrouched, drawSheet, type Sheet } from '../art/person/sheet.ts';
-import type { WeaponShape } from '../content/weapons.ts';
+import { drawFightSlots, FIGHT, FIGHT_COLUMNS, fightCell, type FightPose, type FightSlotSheet, fightColumn } from '../art/person/fight.ts';
+import { drawHurts, isCovered, type WoundMark } from '../art/person/hurt.ts';
+import { CROUCHED, drawCrouchedSlots, drawSheetSlots, jointsOf, paletteInks, PERSON_INKS, type Sheet, type SlotSheet } from '../art/person/sheet.ts';
+import { type Joints, personOf } from '../art/person/slots.ts';
+import type { Weapon } from '../content/weapons.ts';
+import { PLACES } from '../content/wounds.ts';
 import type { Colour } from '../core/colour.ts';
+import type { Wound } from '../sim/body/wounds.ts';
 import type { Look } from '../sim/person/look.ts';
 import type { Sky } from '../sim/world/sun.ts';
 
@@ -11,11 +15,11 @@ const DIMMEST = 0.62;
 
 /** Metres. Everything beside them is at the same scale. */
 export const TALL = 1.75;
-/** Drawings a second when walking, and when running. */
+/** Drawings a second when walking, and when running. What is heard of their steps goes by the same. */
 const WALK_RATE = 8;
 const RUN_RATE = 13;
 const CREEP_RATE = 4.5;
-const RUNNING = 2.5;
+export const RUNNING = 2.5;
 /** Seconds for one breath in or out. */
 const BREATH = 0.9;
 
@@ -40,7 +44,7 @@ export function cellFor(seconds: number, speed: number): number {
 }
 
 /** The same for somebody who crouches, on the sheet that has only that. */
-const crouchedCell = (seconds: number, speed: number): number => (speed < 0.05 ? 0 : CROUCHED.still + (Math.floor(seconds * CREEP_RATE) % CROUCHED.walk));
+export const crouchedCell = (seconds: number, speed: number): number => (speed < 0.05 ? 0 : CROUCHED.still + (Math.floor(seconds * CREEP_RATE) % CROUCHED.walk));
 
 /** Somebody who lies: the middle of them, how high, and the way that their head is. `tucked` shows only what is not under a blanket. */
 export interface LiesAt {
@@ -52,6 +56,14 @@ export interface LiesAt {
   tucked: boolean;
 }
 
+/** As much of a wound as can be seen. */
+export type Shown = Pick<Wound, 'kind' | 'place' | 'sewn'> & { bound: unknown };
+/** 0 for one that does not show: a bruise, or a sprain that nothing holds. 1 for blood, 2 for a bandage or a splint. */
+const showsAs = ({ kind, bound, sewn }: Shown): 0 | 1 | 2 => {
+  const isOpen = kind === 'scratch' || kind === 'cut' || kind === 'deep' || kind === 'bite';
+  return bound !== null || (sewn && !isOpen) ? 2 : isOpen ? 1 : 0;
+};
+
 export interface PersonView {
   /** Puts them there, `y` metres above the ground. `dt` is in seconds. */
   place(at: Way & { y?: number }, heading: Way, speed: number, dt: number, camera: { yaw: number; pitch: number }, crouched?: boolean, fight?: FightPose | null): void;
@@ -59,6 +71,8 @@ export interface PersonView {
   lay(at: LiesAt): void;
   /** Whether they hang their head and drag their feet from now on. */
   setWorn(worn: boolean): void;
+  /** Their wounds, as often as one likes: what shows is drawn again only when it changes. */
+  setWounds(wounds: readonly Shown[]): void;
   /** The light they stand in, white in full day, and how far it is night, from 0 to 1. */
   setLight(light: Colour, night: number): void;
   setVisible(visible: boolean): void;
@@ -79,9 +93,11 @@ const upright = (wide: number, tall: number, rows: number): THREE.PlaneGeometry 
   return new THREE.PlaneGeometry(wide, high).translate(0, high / 2, 0);
 };
 
-type Drawn = Pick<Sheet, 'width' | 'height' | 'pixels' | 'cell' | 'rows'> | FightSheet;
-function textureOf({ pixels, width, height }: Drawn): THREE.DataTexture {
-  const texture = new THREE.DataTexture(pixels as Uint8ClampedArray<ArrayBuffer>, width, height, THREE.RGBAFormat);
+type Indexed = SlotSheet | FightSlotSheet;
+type SheetBox = { width: number; height: number; cell: { w: number; h: number }; rows: Sheet['rows'] };
+
+function textureOf(pixels: Uint8Array<ArrayBuffer>, width: number, height: number): THREE.DataTexture {
+  const texture = new THREE.DataTexture(pixels, width, height, THREE.RGBAFormat);
   texture.magFilter = THREE.NearestFilter;
   texture.minFilter = THREE.NearestFilter;
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -89,22 +105,34 @@ function textureOf({ pixels, width, height }: Drawn): THREE.DataTexture {
   return texture;
 }
 
+function slotsTextureOf({ slots, width, height }: Indexed): THREE.DataTexture {
+  const texture = new THREE.DataTexture(slots, width, height, THREE.RedFormat);
+  texture.magFilter = THREE.NearestFilter;
+  texture.minFilter = THREE.NearestFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+const paletteTextureOf = (look: Look): THREE.DataTexture => textureOf(paletteInks(look) as Uint8Array<ArrayBuffer>, PERSON_INKS, 1);
+
 /** Somebody with this look, and with this in their hand to fight with. */
-export function createPerson(scene: THREE.Scene, look: Look, weapon: WeaponShape | null = null): PersonView {
-  const sheet = drawSheet(look, false, weapon);
-  const texture = textureOf(sheet);
+export function createPerson(scene: THREE.Scene, look: Look, held: Pick<Weapon, 'shape' | 'both'> | null = null): PersonView {
+  const weapon = held?.shape ?? null;
+  const palette = paletteTextureOf(look);
+  const sheet = drawSheetSlots(look, false, weapon);
+  const texture = slotsTextureOf(sheet);
   /** Made when they are worn out for the first time. */
-  let tired: THREE.DataTexture | null = null;
+  let tired: { sheet: SlotSheet; texture: THREE.DataTexture } | null = null;
   let worn = false;
   /** Made when they crouch for the first time. */
-  let low: { sheet: Drawn; texture: THREE.DataTexture } | null = null;
+  let low: { sheet: SlotSheet; texture: THREE.DataTexture } | null = null;
   /** Made when they fight for the first time. */
-  let fights: { sheet: FightSheet; texture: THREE.DataTexture } | null = null;
+  let fights: { sheet: FightSlotSheet; texture: THREE.DataTexture } | null = null;
 
   const rim = { value: 0 };
   const wide = (TALL * sheet.cell.w) / sheet.cell.h;
   const geometry = upright(wide, TALL, sheet.cell.h);
-  const quad = new THREE.Mesh(geometry, personMaterial(texture, rim));
+  const quad = new THREE.Mesh(geometry, personMaterial(texture, rim, palette));
   quad.name = 'person';
   quad.rotation.order = 'YXZ';
   quad.frustumCulled = false;
@@ -116,7 +144,7 @@ export function createPerson(scene: THREE.Scene, look: Look, weapon: WeaponShape
   striking.visible = false;
 
   // Flat on their back, as seen from above.
-  const down = new THREE.Mesh(new THREE.PlaneGeometry(wide, TALL), new THREE.MeshBasicMaterial({ map: texture, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }));
+  const down = new THREE.Mesh(new THREE.PlaneGeometry(wide, TALL), flatIndexedMaterial(texture, palette));
   down.name = 'lying';
   down.visible = false;
   down.frustumCulled = false;
@@ -134,11 +162,44 @@ export function createPerson(scene: THREE.Scene, look: Look, weapon: WeaponShape
   };
 
   const shadow = softShadow();
+  // Wounds and bandages, over whichever drawing is shown: one small picture as large as a drawing of a fight, painted anew when either changes.
+  const hurts = textureOf(new Uint8Array(FIGHT.w * FIGHT.h * 4), FIGHT.w, FIGHT.h);
+  const reach = (TALL * FIGHT.h) / sheet.cell.h;
+  const overlayGeo = upright((reach * FIGHT.w) / FIGHT.h, reach, FIGHT.h);
+  const overlayMat = personMaterial(hurts, rim);
+  overlayMat.depthWrite = false;
+  overlayMat.polygonOffset = true;
+  overlayMat.polygonOffsetFactor = -1;
+  overlayMat.polygonOffsetUnits = -4;
+  const overlay = new THREE.Mesh(overlayGeo, overlayMat);
+  overlay.name = 'person wounds';
+  overlay.rotation.order = 'YXZ';
+  overlay.frustumCulled = false;
+  overlay.visible = false;
+  overlay.renderOrder = 1;
+  let marks: WoundMark[] = [];
+  let marked = 0;
+  let painted = '';
+  /** Where the parts of the body are in each drawing that marks were painted on. */
+  const joints = new Map<string, Joints>();
+  const paint = (name: string, on: Indexed, row: number, col: number, flip: boolean, of: () => Joints): void => {
+    overlay.visible = marks.length > 0;
+    if (!overlay.visible) return;
+    overlay.rotation.copy(quad.rotation);
+    if (painted === name) return;
+    painted = name;
+    let own = joints.get(name);
+    if (!own) joints.set(name, (own = of()));
+    drawHurts(hurts.image.data as Uint8Array, marks, own, { slots: on.slots, width: on.width, cell: on.cell, row, col }, flip);
+    hurts.needsUpdate = true;
+    show({ ...FIGHT, width: FIGHT.w, height: FIGHT.h, cell: FIGHT, rows: sheet.rows }, 0, 0, flip, overlayGeo);
+  };
+
   const group = new THREE.Group();
-  group.add(shadow, quad, striking, down);
+  group.add(shadow, quad, overlay, striking, down);
   scene.add(group);
 
-  const show = (from: Drawn, row: number, col: number, flip: boolean, on: THREE.BufferGeometry = geometry): void => {
+  const show = (from: SheetBox, row: number, col: number, flip: boolean, on: THREE.BufferGeometry = geometry): void => {
     const uv = on.getAttribute('uv') as THREE.BufferAttribute;
     const { left, right, top: edge, bottom } = cellBox(from, row, col);
     const top = edge + SPARED / from.height;
@@ -168,8 +229,8 @@ export function createPerson(scene: THREE.Scene, look: Look, weapon: WeaponShape
       const { row, flip } = rowFor(heading, camera.yaw);
       if (fight) {
         if (!fights) {
-          const drawn = drawFight(look, weapon ?? 'none');
-          fights = { sheet: drawn, texture: textureOf(drawn) };
+          const drawn = drawFightSlots(look, weapon ?? 'none', held?.both);
+          fights = { sheet: drawn, texture: slotsTextureOf(drawn) };
           const { w, h } = drawn.cell;
           const tall = (TALL * h) / sheet.cell.h;
           striking.geometry.dispose();
@@ -181,33 +242,56 @@ export function createPerson(scene: THREE.Scene, look: Look, weapon: WeaponShape
         if (name !== shown) show(fights.sheet, sheet.rows.indexOf(row), FIGHT_COLUMNS.indexOf(column), flip, striking.geometry);
         quad.material.map = fights.texture;
         shown = name;
+        paint(name, fights.sheet, sheet.rows.indexOf(row), FIGHT_COLUMNS.indexOf(column), flip, () => {
+          const found: Joints = {};
+          fightCell(personOf(look), sheet.rows.indexOf(row), column, weapon ?? 'none', held?.both, found);
+          return found;
+        });
         return;
       }
       const col = crouched ? crouchedCell(seconds, speed) : cellFor(seconds, speed);
       const next = `${row} ${col} ${flip} ${crouched} ${worn}`;
       if (next !== shown) {
         if (crouched && !low) {
-          const drawn = drawCrouched(look, weapon);
-          low = { sheet: drawn, texture: textureOf(drawn) };
+          const drawn = drawCrouchedSlots(look, weapon);
+          low = { sheet: drawn, texture: slotsTextureOf(drawn) };
         }
-        const now = crouched && low ? low : { sheet, texture: worn && tired ? tired : texture };
+        const now = crouched && low ? low : { sheet, texture: worn && tired ? tired.texture : texture };
         quad.material.map = now.texture;
         show(now.sheet, sheet.rows.indexOf(row), col, flip);
       }
       shown = next;
+      const nth = sheet.rows.indexOf(row);
+      paint(next, crouched && low ? low.sheet : worn && tired ? tired.sheet : sheet, nth, col, flip, () => jointsOf(look, nth, col, crouched ? 'crouches' : worn ? 'worn' : 'stands'));
     },
     lay({ x, y, z, wx, wz, tucked }) {
-      [quad.visible, striking.visible, shadow.visible, down.visible] = [false, false, false, true];
+      [quad.visible, overlay.visible, striking.visible, shadow.visible, down.visible] = [false, false, false, false, true];
       group.position.set(x, y, z);
       layFlat(tucked);
       down.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-wz, 0, wx), new THREE.Vector3(wx, 0, wz), new THREE.Vector3(0, 1, 0)));
     },
     setWorn(now) {
-      if (now && !tired) tired = textureOf(drawSheet(look, true, weapon));
+      if (now && !tired) {
+        const drawn = drawSheetSlots(look, true, weapon);
+        tired = { sheet: drawn, texture: slotsTextureOf(drawn) };
+      }
       worn = now;
+    },
+    setWounds(wounds) {
+      // Asked in every frame, and most often nothing has changed.
+      let now = 0;
+      for (let i = 0; i < wounds.length; i++) {
+        const w = wounds[i] as Shown;
+        now = (now * 37 + 1 + PLACES.indexOf(w.place) * 3 + showsAs(w)) % 1e9;
+      }
+      if (now === marked) return;
+      marked = now;
+      marks = wounds.filter((w) => showsAs(w) > 0 && !isCovered(look, w.place)).map((w) => ({ place: w.place, bound: showsAs(w) === 2 }));
+      painted = '';
     },
     setLight([r, g, b], night) {
       quad.material.color.setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
+      overlayMat.color.copy(quad.material.color);
       down.material.color.copy(quad.material.color);
       rim.value = night;
     },
@@ -218,13 +302,15 @@ export function createPerson(scene: THREE.Scene, look: Look, weapon: WeaponShape
       scene.remove(group);
       striking.geometry.dispose();
       fights?.texture.dispose();
-      for (const mesh of [quad, shadow, down]) {
+      hurts.dispose();
+      for (const mesh of [quad, overlay, shadow, down]) {
         mesh.geometry.dispose();
         mesh.material.dispose();
       }
       texture.dispose();
+      palette.dispose();
       low?.texture.dispose();
-      tired?.dispose();
+      tired?.texture.dispose();
     },
   };
 }
@@ -233,18 +319,37 @@ export function createPerson(scene: THREE.Scene, look: Look, weapon: WeaponShape
  * The drawing leans back to face the camera, or from above it would look squashed. But it must not lean into the wall
  * behind, so what is in front of what is decided as if it stood upright.
  */
-function personMaterial(map: THREE.Texture, rim: { value: number }): THREE.MeshBasicMaterial {
+function personMaterial(map: THREE.Texture, rim: { value: number }, inks?: THREE.DataTexture): THREE.MeshBasicMaterial {
   const material = new THREE.MeshBasicMaterial({ map, alphaTest: 0.5 });
+  material.customProgramCacheKey = () => (inks ? 'person-indexed' : 'person-rgba');
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uRim = rim;
+    if (inks) shader.uniforms.uInks = { value: inks };
     // At night the line around them catches a little cold light, so that they stand out from dark ground.
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uRim;').replace('#include <alphatest_fragment>', `#include <alphatest_fragment>
+    const common = inks ? '#include <common>\nuniform float uRim;\nuniform sampler2D uInks;' : '#include <common>\nuniform float uRim;';
+    let fragment = shader.fragmentShader.replace('#include <common>', common);
+    if (inks) {
+      fragment = fragment.replace(
+        '#include <map_fragment>',
+        `#ifdef USE_MAP
+          float slot_ = floor(texture2D(map, vMapUv).r * 255.0 + 0.5);
+          if (slot_ < 0.5) discard;
+          diffuseColor *= texelFetch(uInks, ivec2(int(slot_), 0), 0);
+        #endif`,
+      );
+    }
+    const emptyTest = inks
+      ? `min(min(texture(map, vMapUv + vec2(step_.x, 0.0)).r, texture(map, vMapUv - vec2(step_.x, 0.0)).r), min(texture(map, vMapUv + vec2(0.0, step_.y)).r, texture(map, vMapUv - vec2(0.0, step_.y)).r)) < 0.002`
+      : `min(min(texture(map, vMapUv + vec2(step_.x, 0.0)).a, texture(map, vMapUv - vec2(step_.x, 0.0)).a), min(texture(map, vMapUv + vec2(0.0, step_.y)).a, texture(map, vMapUv - vec2(0.0, step_.y)).a)) < 0.5`;
+    shader.fragmentShader = fragment.replace(
+      '#include <alphatest_fragment>',
+      `#include <alphatest_fragment>
       if (max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) < 0.012) {
         // Only where nothing is beside it: not in the eyes, nor between arm and coat.
         vec2 step_ = 1.0 / vec2(textureSize(map, 0));
-        float beside = min(min(texture(map, vMapUv + vec2(step_.x, 0.0)).a, texture(map, vMapUv - vec2(step_.x, 0.0)).a), min(texture(map, vMapUv + vec2(0.0, step_.y)).a, texture(map, vMapUv - vec2(0.0, step_.y)).a));
-        if (beside < 0.5) diffuseColor.rgb += vec3(0.03, 0.05, 0.1) * uRim;
-      }`);
+        if (${emptyTest}) diffuseColor.rgb += vec3(0.03, 0.05, 0.1) * uRim;
+      }`,
+    );
     shader.vertexShader = shader.vertexShader.replace(
       '#include <project_vertex>',
       `#include <project_vertex>
@@ -253,6 +358,26 @@ function personMaterial(map: THREE.Texture, rim: { value: number }): THREE.MeshB
       standing = projectionMatrix * viewMatrix * standing;
       gl_Position.z = standing.z / standing.w * gl_Position.w;`,
     );
+  };
+  return material;
+}
+
+/** Palette-indexed flat material for lying on a bed. */
+function flatIndexedMaterial(map: THREE.Texture, inks: THREE.DataTexture): THREE.MeshBasicMaterial {
+  const material = new THREE.MeshBasicMaterial({ map, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
+  material.customProgramCacheKey = () => 'person-flat-indexed';
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uInks = { value: inks };
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uInks;')
+      .replace(
+        '#include <map_fragment>',
+        `#ifdef USE_MAP
+          float slot_ = floor(texture2D(map, vMapUv).r * 255.0 + 0.5);
+          if (slot_ < 0.5) discard;
+          diffuseColor *= texelFetch(uInks, ivec2(int(slot_), 0), 0);
+        #endif`,
+      );
   };
   return material;
 }

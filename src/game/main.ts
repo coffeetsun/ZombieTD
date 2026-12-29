@@ -43,6 +43,8 @@ import { createHolds } from './holds.ts';
 import { minutesOf } from './outbreak.ts';
 import { tapAt } from '../sim/world/utilities.ts';
 import { openWorld, startPlay, type View, type World } from './play.ts';
+import { createSoundEngine } from '../render/sound/index.ts';
+import { SOUND_DEFAULTS } from '../content/sounds.ts';
 import { openSaves } from './saves.ts';
 import { parseShot, type Shot } from './shotMode.ts';
 import { HOLDS, listIn } from '../sim/things/carry.ts';
@@ -50,6 +52,7 @@ import { someOf, type Stack } from '../sim/things/stack.ts';
 import { thingsPanel } from '../ui/thingsPanel.ts';
 
 const QUALITY_SETTING = 'quality';
+const SOUND_SETTING = 'sound';
 /** In still pictures it begins at nine. */
 const BEGAN = 9 * 60;
 const clockAt = (minute: number): Clock => ({ day: 1 + Math.floor(minute / 1440), minute: minute % 1440 });
@@ -165,6 +168,7 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
   let world: World | null = null;
   let stick: Stick | null = null;
   let place: PlaceFile | null = null;
+  const audio = createSoundEngine();
   const indexOf = (building: number | string): number | null => {
     const found = typeof building === 'number' ? building : (place?.buildings.findIndex((b) => b.id === building) ?? -1);
     return found >= 0 ? found : null;
@@ -352,7 +356,9 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
     use(does) {
       const found = world?.things.nearestUse(60, does, true);
       if (found) world?.things.go(found, false);
-      return !!found;
+      // The seats of a train are no pieces of a floor.
+      else if (does === 'sit') world?.useIt();
+      return !!found || (does === 'sit' && world?.living.posture()?.how === 'sit');
     },
     play(seconds) {
       world?.walk.find();
@@ -379,6 +385,8 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
       }
       return (performance.now() - began) / frames;
     },
+    sounds: () => audio.sounds(),
+    mute: (on) => audio.setMuted(on),
   });
 
   if (shot) {
@@ -397,11 +405,29 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
     attachOrbit(canvas, () => orbit, setOrbit, (e) => stick?.takes(e) ?? false);
     stage.start();
   }
+  if (!shot) {
+    audio.attach(window);
+    ui.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement | null)?.closest?.('button');
+      if (btn && !btn.disabled) audio.playNow('ui-tick');
+    });
+  }
   if (shot?.ui !== false && !shot?.place) {
     const store = await openSaves();
     const holds = createHolds();
     const chosen = await store.readSetting(QUALITY_SETTING);
     let quality = QUALITIES.find((q) => q === chosen) ?? firstQuality(navigator.hardwareConcurrency);
+    const savedSound = await store.readSetting(SOUND_SETTING);
+    let initialMuted: boolean = SOUND_DEFAULTS.muted;
+    let initialVol: number = SOUND_DEFAULTS.volume;
+    if (savedSound) {
+      const [m, v] = savedSound.split(':');
+      if (m === '1' || m === '0') initialMuted = m === '1';
+      const parsedVol = Number(v);
+      if (Number.isFinite(parsedVol)) initialVol = Math.max(0, Math.min(1, parsedVol));
+    }
+    audio.setMuted(initialMuted);
+    audio.setVolume(initialVol);
     const seed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
     /** Choosing a place covers the whole screen, so the 3D picture behind it rests. */
     const wake = (): void => (shot ? undefined : stage.start());
@@ -423,6 +449,10 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
           quality = next;
           stage.setQuality(next);
           void store.writeSetting(QUALITY_SETTING, next);
+        },
+        sound: audio,
+        setSound(next) {
+          void store.writeSetting(SOUND_SETTING, `${next.muted ? '1' : '0'}:${next.volume}`);
         },
         setStick: (next) => (stick = next),
         setWorld: (next) => (world = next),

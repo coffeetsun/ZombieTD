@@ -1,6 +1,10 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
-import { drawCell, drawSheet } from '../src/art/person/sheet.ts';
+import { drawFightSlots, FIGHT, FIGHT_COLUMNS, fightCell } from '../src/art/person/fight.ts';
+import { drawHurts, type WoundMark } from '../src/art/person/hurt.ts';
+import { drawCell, drawCrouchedSlots, drawSheet, drawSheetSlots, jointsOf, paletteInks } from '../src/art/person/sheet.ts';
+import { type Joints, personOf } from '../src/art/person/slots.ts';
+import { PLACES } from '../src/content/wounds.ts';
 import { GEAR_LOOKS } from '../src/content/gear.ts';
 import { BOTTOMS, BUILDS, CARRIED, EYE_COLOURS, FACE_SHAPES, type Gender, HAIRS, MARKS, SHOES, TOPS } from '../src/content/looks.ts';
 import { createRng } from '../src/core/rng.ts';
@@ -68,3 +72,33 @@ const twelve = [...men.slice(0, 6), ...women.slice(0, 6)];
 const order = ['down', 'near', 'side', 'far', 'up'];
 const rows: string[] = drawSheet(defaultLook()).rows;
 sheet('twelve', order.filter((way) => rows.includes(way)).map((way) => twelve.map((look) => [look, rows.indexOf(way), 0])));
+
+// Blood and bandages at every place, on somebody who walks, runs, crouches and strikes: each has to go with its arm or leg.
+const all = (bound: boolean): WoundMark[] => PLACES.map((place) => ({ place, bound }));
+const hurt = new PNG({ width: 20 * FIGHT.w * 2, height: 5 * (FIGHT.h + 2) * 2 });
+for (let i = 0; i < hurt.data.length; i += 4) hurt.data.set([...GROUND, 255], i);
+const inks = paletteInks(of('male'));
+const [standing, low, fights] = [drawSheetSlots(of('male')), drawCrouchedSlots(of('male')), drawFightSlots(of('male'), 'club', true)];
+const poses: { on: typeof standing | typeof low | typeof fights; col: number; joints: (row: number) => Joints }[] = [
+  ...[0, 2, 3, 5, 8, 9, 11].map((col) => ({ on: standing, col, joints: (row: number) => jointsOf(of('male'), row, col, 'stands') })),
+  { on: low, col: 2, joints: (row: number) => jointsOf(of('male'), row, 2, 'crouches') },
+  ...[0, 2].map((col) => ({ on: fights, col, joints: (row: number) => {
+    const found: Joints = {};
+    fightCell(personOf(of('male')), row, FIGHT_COLUMNS[col] as (typeof FIGHT_COLUMNS)[number], 'club', true, found);
+    return found;
+  } })),
+];
+const over = new Uint8Array(FIGHT.w * FIGHT.h * 4);
+for (const [k, bound] of [false, true].entries()) for (const [n, { on, col, joints }] of poses.entries()) for (const [r, row] of [0, 3, 2, 4, 1].entries()) {
+  drawHurts(over, all(bound), joints(row), { slots: on.slots, width: on.width, cell: on.cell, row, col }, false);
+  const [left, top] = on.cell.w === FIGHT.w ? [0, 0] : [(FIGHT.w - W) / 2, FIGHT.h - H];
+  for (let y = 0; y < FIGHT.h * 2; y++) for (let x = 0; x < FIGHT.w * 2; x++) {
+    const [px, py] = [x >> 1, y >> 1];
+    const [u, v] = [px - left, py - top];
+    const slot = u >= 0 && v >= 0 && u < on.cell.w && v < on.cell.h ? (on.slots[(row * on.cell.h + v) * on.width + col * on.cell.w + u] as number) : 0;
+    const from = (py * FIGHT.w + px) * 4;
+    const ink = over[from + 3] ? over.subarray(from, from + 4) : slot > 0 ? inks.subarray(slot * 4, slot * 4 + 4) : null;
+    if (ink) hurt.data.set(ink, ((r * (FIGHT.h + 2) * 2 + y) * hurt.width + (k * 10 + n) * FIGHT.w * 2 + x) * 4);
+  }
+}
+writeFileSync(`${folder}/wounds.png`, PNG.sync.write(hurt));

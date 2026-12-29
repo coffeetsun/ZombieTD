@@ -22,6 +22,7 @@ interface Rig {
   states: DoorStates;
   moves: Moves;
   told: Tried['say'][];
+  sounds: string[];
   heard: string[];
   wounds: GivenWound[];
   opened: Found[];
@@ -41,7 +42,7 @@ function rig(...has: Stack[]): Rig {
   let skills = freshSkills();
   let next: (() => void) | null = null;
   const out: Rig = {
-    states, moves, told: [], heard: [], wounds: [], opened: [], through: [], skills: () => skills, at: OUT, breath: 1, smith: null as never,
+    states, moves, told: [], sounds: [], heard: [], wounds: [], opened: [], through: [], skills: () => skills, at: OUT, breath: 1, smith: null as never,
     go(most = 1) {
       let n = 0;
       while (n < most && next) {
@@ -68,7 +69,7 @@ function rig(...has: Stack[]): Rig {
   out.smith = createLocksmith({
     seed, doors: () => states, at: () => out.at, moves: () => moves, living: () => living, hasLocks: () => true, isOpened: () => false,
     noise: (kind) => void out.heard.push(kind), guard: () => 0, isFree: () => true,
-    on: { tell: (o) => void out.told.push(o.say), hurt: (w) => void out.wounds.push(w), opened: (b) => void out.opened.push(b), through: (d) => void out.through.push(d.name) },
+    on: { sounds: (id) => void out.sounds.push(id), tell: (o) => void out.told.push(o.say), hurt: (w) => void out.wounds.push(w), opened: (b) => void out.opened.push(b), through: (d) => void out.through.push(d.name) },
   });
   return out;
 }
@@ -245,4 +246,19 @@ test('a door that others broke while somebody was forcing it stays broken', () =
   expect(r.smith.before()).toBeNull();
   r.states.force(d, false);
   expect(r.states.isBroken(d)).toBe(true);
+});
+
+test('each thing that is done at a lock sounds like itself', () => {
+  const r = rig({ id: 'crowbar', n: 1 });
+  r.smith.face({ door: front() });
+  r.smith.does('knock');
+  r.smith.does('pry');
+  r.go(30);
+  expect(r.sounds.slice(0, 3)).toEqual(['lock-rattle', 'lock-knock', 'lock-pry']);
+  expect(r.sounds.at(-1)).toBe('door-crash');
+  const k = rig({ id: 'house-key', n: 1, k: HOME });
+  k.smith.face({ door: front() });
+  k.smith.does('key');
+  k.go();
+  expect(k.sounds).toEqual(['lock-rattle', 'lock-turn']);
 });
