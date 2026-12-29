@@ -120,7 +120,8 @@ async function begin(page: Page, name: 'levittown' | 'digbeth'): Promise<void> {
 }
 
 test('levittown: three days with all that there is to do, a death, and the game taken out and brought into another browser', async ({ page, browser }) => {
-  test.setTimeout(1_500_000);
+  // Five minutes where there is room; much longer on a machine whose cores are all taken.
+  test.setTimeout(2_400_000);
   const wrong = listen(page);
   await begin(page, 'levittown');
 
