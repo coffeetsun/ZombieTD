@@ -38,6 +38,8 @@ export class Ground {
     this.own();
     const { map, base } = this;
     const { at } = own;
+    /** Whether it was in the way on the deck there as well: only then is that another now, and not where a train stands since. */
+    const isUp = (i: number): boolean => own.level === 1 || (base.decks?.high[i] ?? -1) < LOW;
     // What the ground is there with no car at all, and then every other car beside it again.
     const bare = this.bareAt(at);
     const mine = new Set<number>();
@@ -46,7 +48,7 @@ export class Ground {
       const was = bare.get(i);
       map.clear[i] = was ? was.clear : (base.clear[i] as number);
       map.blocked[i] = was ? was.blocked : (base.blocked[i] as number);
-      if (map.decks && base.decks) map.decks.clear[i] = map.decks.high[i] === base.decks.high[i] ? (was ? was.deck : (base.decks.clear[i] as number)) : (map.decks.clear[i] as number);
+      if (map.decks && base.decks && isUp(i)) map.decks.clear[i] = map.decks.high[i] === base.decks.high[i] ? (was ? was.deck : (base.decks.clear[i] as number)) : (map.decks.clear[i] as number);
     });
     for (const o of this.stands.values()) if (Math.hypot(o.at.x - at.x, o.at.z - at.z) < NEAR) this.stamp(o.at, o.level, mine);
     map.version++;
@@ -109,7 +111,7 @@ export class Ground {
         if (cm < (map.clear[i] as number)) map.clear[i] = cm;
         if (off < 0 && map.blocked[i] === 0) map.blocked[i] = THING;
       }
-      if (map.decks && high >= 0 && (level === 1 || high < 100) && cm < (map.decks.clear[i] as number)) map.decks.clear[i] = cm;
+      if (map.decks && high >= 0 && (level === 1 || high < LOW) && cm < (map.decks.clear[i] as number)) map.decks.clear[i] = cm;
     });
   }
 }
@@ -122,6 +124,8 @@ function* charted(map: WalkMap): Steps<void> {
 
 /** Two cars further apart than this, in metres, have no square together. */
 const NEAR = 9;
+/** Centimetres: on a deck lower than this a car in the street beside it is in the way too. */
+const LOW = 100;
 /** Something in the street, as the walk map has it. */
 const THING = 5;
 

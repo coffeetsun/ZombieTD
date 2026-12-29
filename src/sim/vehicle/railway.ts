@@ -31,6 +31,8 @@ export interface Went {
 const [NOWHERE, ON] = [6, 8];
 /** Metres that stay free before a car on the rails, from its middle, and how high rails are that a car can stand on. */
 const [CAR_LONG, LOW] = [5, 1];
+/** Metres from the middle of one train to that of the next within which they would touch, and from which on one goes over the other. */
+const [ABREAST, OVER] = [CAR.half * 2 + 0.15, 3];
 /** Metres from the middle of somebody to their side. */
 const ROOM = 0.3;
 
@@ -121,6 +123,12 @@ export class Railway {
       const off = way > 0 ? o.from - t.to : t.from - o.to;
       if (off > -1 && off - TRAIN.before < best.metres) best = { metres: off - TRAIN.before, what: 'train', platform: null, side: t.side };
     }
+    // Where rails come together one of another line may stand in the way as well.
+    for (const o of this.list) {
+      if (o.run === null || o.run === t.run) continue;
+      const first = this.reaches(o, run, t, way);
+      if (first - TRAIN.before < best.metres) best = { metres: first - TRAIN.before, what: 'train', platform: null, side: t.side };
+    }
     for (const p of boardingOf(this.place).platforms) for (const e of p.edges) {
       if (e.run !== t.run) continue;
       // In the middle of it, or as far along it as a train that is longer than it reaches.
@@ -138,6 +146,19 @@ export class Railway {
       best = { metres: before, what: 'blocked', platform: null, side: t.side };
     }
     return best.metres < NOWHERE ? null : best;
+  }
+  /** Metres from the nose of a train to where another one, that stands on other rails, reaches over its run. */
+  private reaches(o: Train, run: Run, t: Train, way: 1 | -1): number {
+    let first = Infinity;
+    for (const c of o.cars) {
+      if (nearestOn(run, c.x, c.z).off > CAR.long / 2 + ABREAST) continue;
+      for (let u = -CAR.long / 2; u <= CAR.long / 2; u += CAR.long / 10) {
+        const { at, off } = nearestOn(run, ...inCar(c, u, 0));
+        const before = way > 0 ? at - t.to : t.from - at;
+        if (off < ABREAST && before > 0 && before < first && Math.abs(spotOn(run, at).y + t.up - c.y) < OVER) first = before;
+      }
+    }
+    return first;
   }
   /** Whether it can go on its battery alone: only where it stands at no platform, and only to one. */
   crawls(t: Train, way: 1 | -1): boolean {
@@ -201,10 +222,22 @@ export class Railway {
     }
     return best;
   }
+  /**
+   * Takes one off the decks. Two on tracks side by side have squares in common, and each remembers what was there before it:
+   * so those that were put down after it are lifted first, and stand there again once it is gone. The one that goes was put down last.
+   */
   private lifts(map: WalkMap, t: Train): void {
     const own = this.stamps.get(t.id);
-    if (own) liftOffDecks(map, own);
+    if (!own) return;
+    const order = [...this.stamps.keys()];
+    const later = order.slice(order.indexOf(t.id) + 1);
+    for (const id of later.toReversed()) liftOffDecks(map, this.stamps.get(id) as Stamped);
+    liftOffDecks(map, own);
     this.stamps.delete(t.id);
+    for (const id of later) {
+      const again = stampOnDecks(map, this.train(id) as Train, false);
+      if (again) this.stamps.set(id, again);
+    }
   }
   private stands(map: WalkMap, t: Train, goes: boolean): void {
     const own = stampOnDecks(map, t, goes);
