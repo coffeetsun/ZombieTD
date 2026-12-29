@@ -1,0 +1,159 @@
+import * as THREE from 'three';
+import { modelsOf } from '../art/props/models.ts';
+import { bicycleModel, motorbikeModel, scooterModel } from '../art/props/wheels.ts';
+import { CAR_BODIES } from '../content/props.ts';
+import type { VehicleKind } from '../content/vehicles.ts';
+import type { Colour } from '../core/colour.ts';
+import type { MeshData } from '../sim/city/mesh.ts';
+import type { Pose, Vehicle } from '../sim/vehicle/fleet.ts';
+import { geometryOf } from './city/build.ts';
+import { type Light, poolMaterial, propMaterial } from './city/material.ts';
+import { paintOf } from './city/props.ts';
+import type { Quality } from './quality.ts';
+
+/** How a vehicle is drawn: where it is, how high, and how it leans. */
+export interface DrawnVehicle {
+  v: Vehicle;
+  at: Pose;
+  high: number;
+  /** How much higher its front stands for each metre, and how far it leans to its right, in radians. */
+  climbs: number;
+  leans: number;
+  /** Its lamps burn. */
+  lit: boolean;
+}
+
+/** The most of each model that are drawn, metres from which on two wheels are left out, and cars, and the share of both at each level. */
+const [MOST, SMALL, FAR] = [48, 95, 300];
+const SHARE: Readonly<Record<Quality, number>> = { high: 1, medium: 0.7, low: 0.45 };
+const BIKES: readonly Colour[] = [[200, 80, 72], [96, 130, 170], [230, 226, 214], [90, 92, 98], [120, 156, 128], [206, 168, 92]];
+/** Light of head lamps on the ground. */
+const LAMPS = 6;
+
+const modelOf = (kind: VehicleKind, taxi: boolean): MeshData => {
+  if (kind === 'bicycle') return bicycleModel();
+  if (kind === 'scooter') return scooterModel();
+  if (kind === 'motorbike') return motorbikeModel();
+  if (taxi) return modelsOf('taxi')[0] as MeshData;
+  return modelsOf('car')[CAR_BODIES.findIndex((b) => b.name === kind)] as MeshData;
+};
+
+/**
+ * What is ridden and driven, as far as the street has it not: two wheels, and every car that somebody has moved. One mesh a
+ * model, as for the things of the street, but apart from the city: below ground the city is not drawn, and a car may be there.
+ */
+export class VehiclesView {
+  private readonly scene: THREE.Scene;
+  private readonly material: THREE.Material;
+  private readonly levels: THREE.DataTexture;
+  private readonly models = new Map<string, { mesh: THREE.InstancedMesh; paint: THREE.InstancedBufferAttribute }>();
+  private readonly pools: THREE.InstancedMesh;
+  private quality: Quality;
+  private night = 0;
+
+  constructor(scene: THREE.Scene, radius: number, light: Light, quality: Quality) {
+    [this.scene, this.quality] = [scene, quality];
+    this.levels = new THREE.DataTexture(new Float32Array([1e6]), 1, 1, THREE.RedFormat, THREE.FloatType);
+    this.levels.needsUpdate = true;
+    this.material = propMaterial(radius, light, this.levels);
+    this.pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(13, 13).rotateX(-Math.PI / 2), poolMaterial(light), LAMPS);
+    this.pools.frustumCulled = false;
+    this.pools.renderOrder = 1;
+    this.pools.count = 0;
+    scene.add(this.pools);
+  }
+
+  setQuality(quality: Quality): void {
+    this.quality = quality;
+  }
+  setNight(night: number): void {
+    this.night = night;
+  }
+
+  private meshOf(v: Vehicle): { mesh: THREE.InstancedMesh; paint: THREE.InstancedBufferAttribute } {
+    const name = v.taxi ? 'taxi' : v.kind;
+    const had = this.models.get(name);
+    if (had) return had;
+    const geometry = geometryOf(modelOf(v.kind, v.taxi));
+    const paint = new THREE.InstancedBufferAttribute(new Uint8Array(MOST * 4), 4).setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute('paint', paint);
+    geometry.setAttribute('standsOn', new THREE.InstancedBufferAttribute(new Float32Array(MOST).fill(-1), 1));
+    const mesh = new THREE.InstancedMesh(geometry, this.material, MOST);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.name = `vehicles ${name}`;
+    mesh.frustumCulled = false;
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.count = 0;
+    this.scene.add(mesh);
+    const own = { mesh, paint };
+    this.models.set(name, own);
+    return own;
+  }
+
+  /** How many are on the screen. */
+  stats(): { drawn: number } {
+    let drawn = 0;
+    for (const { mesh } of this.models.values()) drawn += mesh.count;
+    return { drawn };
+  }
+
+  /** Draws the nearest of those that are given. `list` is sorted by nobody. */
+  update(list: readonly DrawnVehicle[], person: { x: number; z: number }): void {
+    for (const { mesh } of this.models.values()) mesh.count = 0;
+    const share = SHARE[this.quality];
+    const near = list.map((d) => ({ d, far: Math.hypot(d.at.x - person.x, d.at.z - person.z) })).filter(({ d, far }) => far < (d.v.facts.is === 'car' ? FAR : SMALL) * share).sort((a, b) => a.far - b.far);
+    const m = new THREE.Matrix4();
+    let lamps = 0;
+    for (const { d } of near) {
+      const { mesh, paint } = this.meshOf(d.v);
+      if (mesh.count >= MOST * share) continue;
+      const i = mesh.count++;
+      place(m, d);
+      mesh.setMatrixAt(i, m);
+      const colour = d.v.facts.is === 'car' ? paintOf({ kind: d.v.taxi ? 'taxi' : 'car', variant: d.v.variant, x: 0, z: 0 }) : (BIKES[d.v.variant % BIKES.length] as Colour);
+      paint.setXYZW(i, ...colour, d.lit ? 255 : 0);
+      if (d.lit && lamps < LAMPS && this.night > 0.02) {
+        const [c, s] = [Math.cos(d.at.turn), Math.sin(d.at.turn)];
+        const ahead = d.v.facts.long / 2 + 5.4;
+        const wide = d.v.facts.is === 'car' ? 0.4 : 0.26;
+        this.pools.setMatrixAt(lamps++, m.set(c * 0.95, 0, -s * wide, d.at.x + c * ahead, 0, 1, 0, d.high + 0.07, s * 0.95, 0, c * wide, d.at.z + s * ahead, 0, 0, 0, 1));
+      }
+    }
+    for (const { mesh, paint } of this.models.values()) {
+      mesh.visible = mesh.count > 0;
+      if (mesh.count === 0) continue;
+      mesh.instanceMatrix.needsUpdate = true;
+      paint.needsUpdate = true;
+    }
+    this.pools.count = lamps;
+    this.pools.visible = lamps > 0;
+    this.pools.instanceMatrix.needsUpdate = true;
+  }
+
+  dispose(): void {
+    for (const { mesh } of this.models.values()) {
+      this.scene.remove(mesh);
+      mesh.geometry.dispose();
+      mesh.dispose();
+    }
+    this.scene.remove(this.pools);
+    this.pools.geometry.dispose();
+    (this.pools.material as THREE.Material).dispose();
+    this.pools.dispose();
+    this.material.dispose();
+    this.levels.dispose();
+  }
+}
+
+/** Along it, up from its floor, and to its right: x of the model is ahead, z to the right. */
+function place(m: THREE.Matrix4, { at, high, climbs, leans }: DrawnVehicle): void {
+  const [c, s] = [Math.cos(at.turn), Math.sin(at.turn)];
+  const slope = 1 / Math.hypot(1, climbs);
+  const ahead = new THREE.Vector3(c * slope, climbs * slope, s * slope);
+  const right = new THREE.Vector3(-s, 0, c);
+  const up = new THREE.Vector3().crossVectors(right, ahead);
+  const [cl, sl] = [Math.cos(leans), Math.sin(leans)];
+  const u = up.clone().multiplyScalar(cl).addScaledVector(right, sl);
+  const r = right.clone().multiplyScalar(cl).addScaledVector(up, -sl);
+  m.makeBasis(ahead, u, r).setPosition(at.x, high, at.z);
+}

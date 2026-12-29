@@ -80,6 +80,8 @@ export interface Pose {
   breath: number;
   /** Low on bent knees, for somebody who does not want to be seen. */
   crouched?: boolean;
+  /** On two wheels, with their hands at the bars: with their feet going round, or on a board or on pegs. */
+  rides?: 'pedals' | 'sits';
   /** For one of the turned. */
   turned?: Turned;
   /** For somebody who strikes, shoves, kicks or struggles. */

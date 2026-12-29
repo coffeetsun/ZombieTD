@@ -62,6 +62,25 @@ function crouchedCell(person: Person, row: number, col: number, joints?: Joints)
   return cell.slots;
 }
 
+/** The columns of somebody on two wheels: feet still, six of going round, and with their feet on a board or on pegs. The rows are those of the sheet. */
+export const RIDING = { still: 1, round: 6, sits: 7 } as const;
+/** One drawing of somebody who rides. */
+function ridingCell(person: Person, row: number, col: number, joints?: Joints): Uint8Array {
+  const cell = new Pixels(W, H);
+  const sits = col === RIDING.sits;
+  const round = !sits && col >= RIDING.still;
+  const stride = sits ? 0 : round ? ((col - RIDING.still) / RIDING.round) * Math.PI * 2 + 0.5 : Math.PI / 2;
+  const pose: Pose = { stride, moving: round, running: false, rides: sits ? 'sits' : 'pedals', bob: 2, breath: 0, ...(joints ? { joints } : {}) };
+  if (row === 2) fromSide(cell, person, pose);
+  else if (row > 2) fromCorner(cell, person, pose, row === 4);
+  else fromFront(cell, person, pose, row === 1);
+  if (row > 1 && !sits) lean(cell, row === 2 ? 0.14 : 0.08, joints, 46);
+  cell.outline(NOSE);
+  return cell.slots;
+}
+/** Every drawing of one person on two wheels, in palette slots. Nothing is in their hands but the bars. */
+export const drawRidingSlots = (look: Look): SlotSheet => laySlots(look, RIDING.still + RIDING.round + 1, ridingCell);
+
 /** Every drawing of one person who crouches, in palette slots (1 byte per pixel). */
 export function drawCrouchedSlots(look: Look, weapon: WeaponShape | null = null): SlotSheet {
   return laySlots(look, CROUCHED.still + CROUCHED.walk, crouchedCell, weapon);
@@ -156,9 +175,10 @@ function lay(look: Look, cols: number, draw: (person: Person, row: number, col: 
 }
 
 /** Where the parts of their body are in one drawing of the sheet, or of the one for somebody who crouches. */
-export function jointsOf(look: Look, row: number, col: number, how: 'stands' | 'worn' | 'crouches'): Joints {
+export function jointsOf(look: Look, row: number, col: number, how: 'stands' | 'worn' | 'crouches' | 'rides'): Joints {
   const joints: Joints = {};
   if (how === 'crouches') crouchedCell(personOf(look), row, col, joints);
+  else if (how === 'rides') ridingCell(personOf(look), row, col, joints);
   else cellOf(personOf(look), row, col, how === 'worn', joints);
   return joints;
 }

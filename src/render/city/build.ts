@@ -39,6 +39,8 @@ export interface City {
   setOpen(buildings: readonly number[]): void;
   /** Whether the person is on a platform: its roof is left out around them. */
   setOnPlatform(on: boolean): void;
+  /** Parked cars that are somewhere else by now, and how often that has changed. */
+  setAway(away: ReadonlySet<Prop>, version: number): void;
   /** Below the street there is nothing of the city. */
   setBuried(buried: boolean): void;
   /** What insides are lit and drawn with, as the city is. */
@@ -331,6 +333,10 @@ class BuiltCity implements City {
   }
 
   private readonly roofless = { value: 0 };
+  setAway(away: ReadonlySet<Prop>, version: number): void {
+    this.field.setAway(away, version);
+  }
+
   setOnPlatform(on: boolean): void {
     this.roofless.value = on ? ROOFLESS : 0;
   }

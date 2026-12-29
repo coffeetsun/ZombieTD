@@ -81,8 +81,8 @@ export function fromFront(c: Pixels, p: Person, pose: Pose, away: boolean): void
       const kicks = pose.strikes?.kick && side === (away ? 1 : -1) ? pose.strikes.kick[0] : 0;
       const lift = Math.max(0, swing * side * (away ? -1 : 1)) * (pose.running ? 11 : turned ? (side < 0 ? 3.4 : 1.2) : pose.crouched ? 3 : 5) + kicks * (away ? 7 : 5);
       const hip: Spot = [MIDDLE + side * apart, y(46)];
-      const knee: Spot = pose.crouched ? [MIDDLE + side * (apart + 3.4), 56 - lift * 0.5] : [MIDDLE + side * (apart + 0.4), 56 + pose.bob / 2 - lift * 0.35];
-      const foot: Spot = [pose.crouched ? MIDDLE + side * (apart + 1.4) : knee[0], 65 - lift];
+      const knee: Spot = pose.rides ? [MIDDLE + side * (apart + 1.9), 53 - lift] : pose.crouched ? [MIDDLE + side * (apart + 3.4), 56 - lift * 0.5] : [MIDDLE + side * (apart + 0.4), 56 + pose.bob / 2 - lift * 0.35];
+      const foot: Spot = pose.rides ? [MIDDLE + side * (apart + 1.6), 63 - lift * 1.3] : [pose.crouched ? MIDDLE + side * (apart + 1.4) : knee[0], 65 - lift];
       legs(c, p, hip, knee, foot, thick);
       noteLeg(pose, side === (away ? 1 : -1), hip, knee, foot);
       const [fx, fy] = foot;
@@ -137,9 +137,9 @@ export function fromFront(c: Pixels, p: Person, pose: Pose, away: boolean): void
     // An arm with something in its hand hangs still.
     const w = swing * side * (away ? -1 : 1) * ((p.held && side === holds) || (p.weapon && side === (p.held ? -holds : holds)) ? 0.25 : 1);
     const shoulder: Spot = [MIDDLE + side * (build.shoulder + 0.4), y(28) + up];
-    const elbow: Spot = [MIDDLE + side * (build.shoulder + 2.6), y(36.5) + w * 0.8];
+    const elbow: Spot = pose.rides ? [MIDDLE + side * (build.shoulder + 3.6), y(34.5)] : [MIDDLE + side * (build.shoulder + 2.6), y(36.5) + w * 0.8];
     // A runner's hands come up in front of the chest and go back beside the hip.
-    const hand: Spot = pose.running && !(p.held && side === holds) ? [MIDDLE + side * (build.shoulder + 1 - Math.max(0, -w) * 5), y(39) + w * 5.5] : [MIDDLE + side * (build.shoulder + 2.2 - Math.max(0, -w) * 1.5), y(44) + w * 2.2];
+    const hand: Spot = pose.rides ? [MIDDLE + side * (build.shoulder + 2.4), y(38.5)] : pose.running && !(p.held && side === holds) ? [MIDDLE + side * (build.shoulder + 1 - Math.max(0, -w) * 5), y(39) + w * 5.5] : [MIDDLE + side * (build.shoulder + 2.2 - Math.max(0, -w) * 1.5), y(44) + w * 2.2];
     arm(c, p, shoulder, elbow, hand, thick, false);
     noteArm(pose, side === holds, shoulder, elbow, hand);
     if (p.held && side === holds) held.push(hand);
@@ -170,7 +170,7 @@ export function fromFront(c: Pixels, p: Person, pose: Pose, away: boolean): void
   if (p.pack) (away ? packFromBehind : straps)(brush, p, y, up);
   if (p.bigPack && !away) straps(brush, p, y, up);
   // Their knees are before them.
-  if (pose.crouched && !away) both();
+  if ((pose.crouched || pose.rides) && !away) both();
   if (p.bag) bagFromFront(c, p, y, up, away);
   head(c, p, y(0) + up + (turned ? HANGS : 0), away ? 'away' : 'toward');
   if (p.bigPack && away) bigPackFromBehind(brush, p, y, up);
@@ -308,6 +308,14 @@ function shuffle(pose: Pose, stride: number, far: boolean): number {
   return far ? Math.min(0, Math.sin(stride) * 0.36) - DRAGGED * 0.35 : Math.sin(stride) * 0.52 * SHUFFLE + 0.06;
 }
 
+/** Where a leg is of somebody who rides: round with the pedals, or still before them. The feet are at the lower edge of the drawing, which is put as high as the pedals are. */
+function pedals(pose: Pose, stride: number, wide: number): { hip: Spot; knee: Spot; foot: Spot } {
+  const hip: Spot = [MIDDLE - 4 * wide, 46 + pose.bob];
+  if (pose.rides === 'sits') return { hip, knee: [MIDDLE + 6.5 * wide, 50.5], foot: [MIDDLE + 6 * wide, 63] };
+  const [fx, fy] = [MIDDLE + (3 + Math.sin(stride) * 3.6) * wide, 60.6 - Math.cos(stride) * 3.8];
+  return { hip, knee: [MIDDLE + (6 + Math.sin(stride) * 1.8) * wide, 51.5 - Math.cos(stride) * 2.4], foot: [fx, fy] };
+}
+
 /** Where a leg is of somebody who crouches: the knees before them, one foot behind the other. `wide` is how much of the way ahead goes across the picture. */
 function squat(pose: Pose, stride: number, far: boolean, wide: number): { hip: Spot; knee: Spot; foot: Spot } {
   const step = pose.moving ? Math.sin(stride) * 4 : far ? -3 : 2.4;
@@ -328,7 +336,7 @@ export function fromSide(c: Pixels, p: Person, pose: Pose): void {
     const swing = kick ? kick[0] : pose.strikes?.wide ? (far ? 0.3 : -0.3) : turned ? shuffle(pose, stride, far) : pose.moving ? Math.sin(stride) * (pose.running ? 0.82 : 0.52) + (pose.running ? 0.12 : 0) : far ? -0.1 : 0.06;
     // The leg that travels forward bends.
     const bend = kick ? kick[1] : turned ? (pose.moving && !far ? Math.max(0, Math.cos(stride)) * 0.6 : 0) + 0.16 : pose.moving ? Math.max(0, Math.cos(stride)) * (pose.running ? 1.55 : 0.95) + (pose.running ? 0.2 : 0.08) : 0.05;
-    const low = pose.crouched ? squat(pose, stride, far, 1) : null;
+    const low = pose.rides ? pedals(pose, stride, 1) : pose.crouched ? squat(pose, stride, far, 1) : null;
     const hip: Spot = low ? low.hip : [MIDDLE - 0.5, y(46)];
     const knee: Spot = low ? low.knee : [hip[0] + Math.sin(swing) * 10.5, hip[1] + Math.cos(swing) * 10.5];
     const shin = swing - bend;
@@ -374,10 +382,10 @@ export function fromSide(c: Pixels, p: Person, pose: Pose): void {
     }
     // An arm with something in its hand hangs still.
     const still = (p.held !== null || p.weapon !== null) && !far;
-    const swing = pose.crouched ? 0.35 + (pose.moving && !still ? Math.sin(stride) * 0.2 : 0) : still ? (pose.moving ? Math.sin(stride) * 0.1 : 0) - (p.held === 'suitcase' ? 0.3 : 0) : pose.moving ? Math.sin(stride) * (pose.running ? 0.95 : 0.6) - (pose.running ? 0.15 : 0) : 0.08;
+    const swing = pose.rides ? (pose.rides === 'sits' ? 0.72 : 0.86) : pose.crouched ? 0.35 + (pose.moving && !still ? Math.sin(stride) * 0.2 : 0) : still ? (pose.moving ? Math.sin(stride) * 0.1 : 0) - (p.held === 'suitcase' ? 0.3 : 0) : pose.moving ? Math.sin(stride) * (pose.running ? 0.95 : 0.6) - (pose.running ? 0.15 : 0) : 0.08;
     const shoulder: Spot = [MIDDLE - 0.5, y(29) + up];
     const elbow: Spot = [shoulder[0] + Math.sin(swing) * 8.5, shoulder[1] + Math.cos(swing) * 8.5];
-    const bent = swing + (pose.crouched ? 1 : still ? 0.1 : pose.running ? 1.5 : pose.moving ? 0.45 : 0.2);
+    const bent = swing + (pose.rides ? 0.42 : pose.crouched ? 1 : still ? 0.1 : pose.running ? 1.5 : pose.moving ? 0.45 : 0.2);
     const hand: Spot = [elbow[0] + Math.sin(bent) * 7.5, elbow[1] + Math.cos(bent) * 7.5];
     if (!far) noteArm(pose, true, shoulder, elbow, hand);
     arm(c, p, shoulder, elbow, hand, thick * 1.05, far);
@@ -472,7 +480,7 @@ export function fromCorner(c: Pixels, p: Person, pose: Pose, away: boolean): voi
     const swing = swingOf(stride);
     const kick = far ? undefined : pose.strikes?.kick;
     const bend = kick ? kick[1] : turned ? (pose.moving && !far ? Math.max(0, Math.cos(stride)) * 0.6 : 0) + 0.12 : pose.moving ? Math.max(0, Math.cos(stride)) * (pose.running ? 1.5 : 0.9) + (pose.running ? 0.2 : 0.06) : 0.02;
-    const squats = pose.crouched ? squat(pose, stride, far, SLANT) : null;
+    const squats = pose.rides ? pedals(pose, stride, SLANT) : pose.crouched ? squat(pose, stride, far, SLANT) : null;
     const hip: Spot = [MIDDLE + side * build.hip * 0.42 - (squats ? 1.5 : 0), y(46)];
     const knee: Spot = squats ? [squats.knee[0] + side * 2.4, squats.knee[1] + (far ? -0.6 : 0.6)] : [hip[0] + Math.sin(swing) * 10.5 * SLANT, hip[1] + Math.cos(swing) * 10.3];
     const shin = swing - bend;
@@ -519,10 +527,10 @@ export function fromCorner(c: Pixels, p: Person, pose: Pose, away: boolean): voi
       return end;
     }
     const still = (p.held !== null || p.weapon !== null) && !far;
-    const swing = pose.crouched ? 0.3 + (pose.moving && !still ? Math.sin(stride) * 0.2 : 0) : still ? (pose.moving ? Math.sin(stride) * 0.1 : 0) - (p.held === 'suitcase' ? 0.25 : 0) : pose.moving ? Math.sin(stride) * (pose.running ? 0.9 : 0.58) - (pose.running ? 0.12 : 0) : 0.04;
+    const swing = pose.rides ? (pose.rides === 'sits' ? 0.72 : 0.86) : pose.crouched ? 0.3 + (pose.moving && !still ? Math.sin(stride) * 0.2 : 0) : still ? (pose.moving ? Math.sin(stride) * 0.1 : 0) - (p.held === 'suitcase' ? 0.25 : 0) : pose.moving ? Math.sin(stride) * (pose.running ? 0.9 : 0.58) - (pose.running ? 0.12 : 0) : 0.04;
     const shoulder: Spot = [MIDDLE + side * build.shoulder * (far ? 0.84 : 0.8), y(28.5) + up + (far ? -0.5 : 0.4)];
     const elbow: Spot = [shoulder[0] + side * 0.9 + Math.sin(swing) * 8.5 * SLANT, shoulder[1] + Math.cos(swing) * 8.4 + Math.max(0, Math.sin(swing)) * down * 0.8];
-    const bent = swing + (pose.crouched ? 0.9 : still ? 0.08 : pose.running ? 1.45 : pose.moving ? 0.42 : 0.12);
+    const bent = swing + (pose.rides ? 0.42 : pose.crouched ? 0.9 : still ? 0.08 : pose.running ? 1.45 : pose.moving ? 0.42 : 0.12);
     const hand: Spot = [elbow[0] + Math.sin(bent) * 7.5 * SLANT, elbow[1] + Math.cos(bent) * 7.5 + Math.max(0, Math.sin(bent)) * down * (pose.running ? 1.6 : 0.6)];
     noteArm(pose, !far, shoulder, elbow, hand);
     arm(c, p, shoulder, elbow, hand, thick * 1.02, far);

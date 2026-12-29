@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { drawFightSlots, FIGHT, FIGHT_COLUMNS, fightCell, type FightPose, type FightSlotSheet, fightColumn } from '../art/person/fight.ts';
 import { drawHurts, isCovered, type WoundMark } from '../art/person/hurt.ts';
-import { CROUCHED, drawCrouchedSlots, drawSheetSlots, jointsOf, paletteInks, PERSON_INKS, type Sheet, type SlotSheet } from '../art/person/sheet.ts';
+import { CROUCHED, drawCrouchedSlots, drawRidingSlots, drawSheetSlots, jointsOf, paletteInks, PERSON_INKS, RIDING, type Sheet, type SlotSheet } from '../art/person/sheet.ts';
 import { type Joints, personOf } from '../art/person/slots.ts';
 import type { Weapon } from '../content/weapons.ts';
 import { PLACES } from '../content/wounds.ts';
@@ -67,6 +67,8 @@ const showsAs = ({ kind, bound, sewn }: Shown): 0 | 1 | 2 => {
 export interface PersonView {
   /** Puts them there, `y` metres above the ground. `dt` is in seconds. */
   place(at: Way & { y?: number }, heading: Way, speed: number, dt: number, camera: { yaw: number; pitch: number }, crouched?: boolean, fight?: FightPose | null): void;
+  /** They sit on two wheels there, `up` metres over the ground with their feet, which go round once in so many metres or stay where they are. `gone` are the metres that they have come. */
+  ride(at: Way & { y: number }, heading: Way, on: { up: number; round: number | null; gone: number; moves: boolean }, camera: { yaw: number; pitch: number }): void;
   /** They lie there until the next `place`. */
   lay(at: LiesAt): void;
   /** Whether they hang their head and drag their feet from now on. */
@@ -126,6 +128,8 @@ export function createPerson(scene: THREE.Scene, look: Look, held: Pick<Weapon, 
   let worn = false;
   /** Made when they crouch for the first time. */
   let low: { sheet: SlotSheet; texture: THREE.DataTexture } | null = null;
+  /** Made when they ride for the first time. */
+  let rides: { sheet: SlotSheet; texture: THREE.DataTexture } | null = null;
   /** Made when they fight for the first time. */
   let fights: { sheet: FightSlotSheet; texture: THREE.DataTexture } | null = null;
 
@@ -264,6 +268,24 @@ export function createPerson(scene: THREE.Scene, look: Look, held: Pick<Weapon, 
       const nth = sheet.rows.indexOf(row);
       paint(next, crouched && low ? low.sheet : worn && tired ? tired.sheet : sheet, nth, col, flip, () => jointsOf(look, nth, col, crouched ? 'crouches' : worn ? 'worn' : 'stands'));
     },
+    ride({ x, z, y }, heading, { up, round, gone, moves }, camera) {
+      [quad.visible, striking.visible, shadow.visible, down.visible] = [true, false, true, false];
+      group.position.set(x, y + up, z);
+      shadow.position.y = 0.03 - up;
+      quad.rotation.set(-camera.pitch, camera.yaw, 0);
+      if (!rides) {
+        const drawn = drawRidingSlots(look);
+        rides = { sheet: drawn, texture: slotsTextureOf(drawn) };
+      }
+      const { row, flip } = rowFor(heading, camera.yaw);
+      const col = round === null ? RIDING.sits : moves ? RIDING.still + (((Math.floor((gone / round) * RIDING.round) % RIDING.round) + RIDING.round) % RIDING.round) : 0;
+      const nth = sheet.rows.indexOf(row);
+      const next = `${row} ${col} ${flip} rides`;
+      quad.material.map = rides.texture;
+      if (next !== shown) show(rides.sheet, nth, col, flip);
+      shown = next;
+      paint(next, rides.sheet, nth, col, flip, () => jointsOf(look, nth, col, 'rides'));
+    },
     lay({ x, y, z, wx, wz, tucked }) {
       [quad.visible, overlay.visible, striking.visible, shadow.visible, down.visible] = [false, false, false, false, true];
       group.position.set(x, y, z);
@@ -311,6 +333,7 @@ export function createPerson(scene: THREE.Scene, look: Look, held: Pick<Weapon, 
       palette.dispose();
       low?.texture.dispose();
       tired?.texture.dispose();
+      rides?.texture.dispose();
     },
   };
 }

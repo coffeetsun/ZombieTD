@@ -86,7 +86,7 @@ const MACHINES: readonly Colour[] = [[206, 84, 76], [236, 236, 232], [92, 122, 1
 const FRAMES: readonly Colour[] = [[200, 80, 72], [96, 130, 170], [230, 226, 214], [90, 92, 98], [120, 156, 128]];
 
 const TAXI: Colour = [232, 196, 104];
-const paintOf = ({ kind, variant, x, z }: Prop): Colour => {
+export const paintOf = ({ kind, variant, x, z }: Pick<Prop, 'kind' | 'variant' | 'x' | 'z'>): Colour => {
   if (kind === 'taxi') return TAXI;
   if (kind === 'car') return colourOf(CAR_COLOURS[Math.floor(variant / 6) % CAR_COLOURS.length] as string);
   const pick = (list: readonly Colour[]): Colour => list[variant % list.length] as Colour;
@@ -196,6 +196,17 @@ export class PropField {
     this.at.x = Infinity;
   }
 
+  /** Cars that are not where they were parked: whoever drives them away draws them. */
+  private away: ReadonlySet<Prop> = new Set();
+  private awayAt = -1;
+  setAway(away: ReadonlySet<Prop>, version: number): void {
+    if (this.awayAt === version) return;
+    this.awayAt = version;
+    // The set may be the same one with others in it.
+    this.away = new Set(away);
+    this.at.x = Infinity;
+  }
+
   /** Chooses what is drawn again when the person has gone some way. */
   update(x: number, z: number, away: number): void {
     if (Math.hypot(x - this.at.x, z - this.at.z) < MOVED && Math.abs(away - this.at.away) < 6 + this.at.away * 0.15) return;
@@ -208,7 +219,8 @@ export class PropField {
     };
     for (const { kind, mesh, paint, building, props } of this.models) {
       const { far, most, above } = REACH[kind];
-      const shown = above || away < ABOVE ? near(props, x, z, far * share + away * (above ? 1 : 0.4), Math.min(mesh.instanceMatrix.count, Math.ceil(most * share))) : [];
+      const there = (kind === 'car' || kind === 'taxi') && this.away.size > 0 ? props.filter((p) => !this.away.has(p)) : props;
+      const shown = above || away < ABOVE ? near(there, x, z, far * share + away * (above ? 1 : 0.4), Math.min(mesh.instanceMatrix.count, Math.ceil(most * share))) : [];
       mesh.visible = shown.length > 0;
       mesh.count = shown.length;
       mesh.castShadow = REACH[kind].shadow && away < SHADOWS;
@@ -230,7 +242,7 @@ export class PropField {
     }
     if (this.pools) {
       const lit = near(this.lamps, x, z, 200 + away, Math.min(this.lamps.length, REACH.lamp.most));
-      const cars = near(this.lit, x, z, 120 + away, Math.min(this.lit.length, HEADLIGHTS));
+      const cars = near(this.away.size > 0 ? this.lit.filter((p) => !this.away.has(p)) : this.lit, x, z, 120 + away, Math.min(this.lit.length, HEADLIGHTS));
       lit.forEach((p, i) => {
         const [c, s] = [Math.cos(p.turn), Math.sin(p.turn)];
         // The lamps of a park shine all round, and less far.
