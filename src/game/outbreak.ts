@@ -70,7 +70,7 @@ export interface Outbreak {
   /** Everybody who should be near is there at once, as when a game is opened. */
   settle(clock: Clock, person: Someone): void;
   /** Everybody who can be drawn, when that floor is looked at. */
-  placed(person: Spot, floor: number | null, topOf: (building: number) => number): readonly Placed[];
+  placed(person: Spot, floor: number | null, topOf: (building: number) => number): readonly (Placed & { fallen?: Fallen })[];
   /** What lies in the streets around somebody, within so many metres. The same list until something changes there. */
   lying(at: { x: number; z: number }, within: number): readonly Lying[];
   /** What is under the dead of a floor of a building, `base` metres high. The same list until something changes there. */
@@ -287,7 +287,7 @@ export function createOutbreak({ spread, homes, insides, outside, props, seed, k
       if (begun) crowd?.settle(person);
     },
     placed(person, floor, topOf) {
-      const out: Placed[] = [];
+      const out: (Placed & { fallen?: Fallen })[] = [];
       if (!begun || !crowd) return out;
       const own = person.inside?.building;
       const isOver = ({ x, z }: Spot): boolean => own !== undefined && contains(spread?.place.buildings[own]?.rings ?? [], x, z);
@@ -316,7 +316,7 @@ export function createOutbreak({ spread, homes, insides, outside, props, seed, k
         const hidden = isHidden(f.at);
         if (hidden === null) continue;
         const share = Math.max(0, Math.min(1, (crowd.time - f.since) / DROPS));
-        out.push({ body: corpseOf(f), x, z, y: heightIn(insides, f.at), indoors: isIndoors(f.at, x, z), hidden, mark: null, marked: 0, down: { by: share * share, hx: f.hx, hz: f.hz, up: f.up }, dead: true });
+        out.push({ body: corpseOf(f), x, z, y: heightIn(insides, f.at), indoors: isIndoors(f.at, x, z), hidden, mark: null, marked: 0, down: { by: share * share, hx: f.hx, hz: f.hz, up: f.up }, dead: true, fallen: f });
       }
       return out;
     },

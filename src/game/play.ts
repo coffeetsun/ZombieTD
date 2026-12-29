@@ -42,6 +42,7 @@ import { doorFinder, type Path } from '../sim/city/path.ts';
 import { doorFor, pick } from '../sim/city/pick.ts';
 import { propSteps } from '../sim/city/props.ts';
 import { isOnPlatform } from '../sim/city/boarding.ts';
+import type { Fallen } from '../sim/outbreak/dead.ts';
 import { KnownHomes } from '../sim/outbreak/homes.ts';
 import { packOutbreak, type Remembered, unpackOutbreak } from '../sim/outbreak/kept.ts';
 import type { Death } from '../sim/body/body.ts';
@@ -56,6 +57,7 @@ import { floorName } from '../sim/building/stored.ts';
 import { FLOOR } from '../sim/city/mesh.ts';
 import { type Carry, startingCarry } from '../sim/things/carry.ts';
 import { STREET } from '../sim/things/contents.ts';
+import { ON_THE_DEAD } from '../sim/things/pockets.ts';
 import { intoBox, throughWall } from '../sim/things/point.ts';
 import type { Kept, Pile } from '../sim/things/stuff.ts';
 import type { Save } from '../sim/save/shape.ts';
@@ -298,6 +300,7 @@ export async function openWorld(
     place, seed, outside: map, props, insides, walk: () => walk, floorOf,
     start: { carry: carry ?? startingCarry(look), look, kept },
     hindered: () => living.hindered(),
+    dead: () => outbreak.crowd?.dead.lying ?? [],
     isLocked: (found) => smith.lockOn(found) !== null,
     ages: () => living.ages(),
     on: {
@@ -485,13 +488,14 @@ export async function openWorld(
     isShutAhead,
     on: { told: suffers, stopped: (why) => onNews({ say: why === 'door' ? 'behind-door' : 'no-way' }) },
   });
-  /** Which of the turned a finger points at. */
-  const foeAt = (line: { from: { x: number; y: number; z: number }; to: Vector3 }): Body | null => {
+  type Drawn = { body: Body; fallen?: Fallen | undefined; x: number; y: number; z: number; lies: { hx: number; hz: number } | null };
+  /** Which of the turned a finger points at, or with `dead` which of those who were put down. */
+  const drawnAt = (line: { from: { x: number; y: number; z: number }; to: Vector3 }, dead: boolean): Drawn | null => {
     const { crowd } = outbreak;
     if (!crowd || !outbreak.begun()) return null;
     const here = walk.at();
     const floor = floorOf(here);
-    const list = outbreak.placed(here, floor, city.topOf).filter((p) => !p.dead && !p.hidden).map(({ body, x, y, z, down }) => ({ body: body as Body, x, y, z, lies: down && down.by > 0.5 ? { hx: down.hx, hz: down.hz } : null }));
+    const list: Drawn[] = outbreak.placed(here, floor, city.topOf).filter((p) => (p.dead ?? false) === dead && !p.hidden).map(({ body, fallen, x, y, z, down }) => ({ body: body as Body, fallen, x, y, z, lies: down && down.by > 0.5 ? { hx: down.hx, hz: down.hz } : null }));
     if (list.length === 0) return null;
     const house = here.inside && insides.house(here.inside.building);
     const live = house && insides.floors().find((f) => f.building === house.frame.building && f.floor === floor);
@@ -507,8 +511,9 @@ export async function openWorld(
         return hit !== null && hit * size < at - 0.4;
       });
     });
-    return found?.body ?? null;
+    return found;
   };
+  const foeAt = (line: Parameters<typeof drawnAt>[0]): Body | null => drawnAt(line, false)?.body ?? null;
   /** Water that they stand beside out of doors, looked for now and then. */
   let [wet, looked]: [ReturnType<typeof waterBeside>, { x: number; z: number }] = [null, { x: Infinity, z: Infinity }];
   const waterHere = (): ReturnType<typeof waterBeside> => {
@@ -915,6 +920,9 @@ export async function openWorld(
         return goFor(foe, run);
       }
       fighting.send(null);
+      const fallen = drawnAt(line, true)?.fallen;
+      const body = fallen && things.onDead(fallen);
+      if (body) return things.go(body, run);
       const wall = living.lampSwitch();
       if (wall && intoBox(line, { x: wall.x, z: wall.z, turn: Math.atan2(wall.nz, wall.nx), halfDeep: 0.1, halfWide: 0.17, foot: standing().y + SWITCH_HIGH - 0.19, top: standing().y + SWITCH_HIGH + 0.19 }) !== null) {
         if (wall.near) return living.turnLamp();
@@ -1013,6 +1021,16 @@ export function startOf({ player }: Pick<Save, 'player'>, place: PlaceFile): Spo
   return building < 0 ? { x, z, level: 0 } : { x, z, level: 0, inside: { building, floor, stair } };
 }
 
+/** What is kept of things, but for the pockets of those who are only a stain by now. */
+function withoutGone({ things, outbreak }: World): ReturnType<Things['kept']> {
+  const kept = things.kept();
+  const { [ON_THE_DEAD]: pockets, ...opened } = kept.opened;
+  if (!pockets) return kept;
+  const there = new Set(outbreak().crowd?.dead.lying.map((f) => f.who.id) ?? []);
+  const left = Object.fromEntries(Object.entries(pockets).filter(([id]) => there.has(id)));
+  return { ...kept, opened: Object.keys(left).length > 0 ? { ...opened, [ON_THE_DEAD]: left } : opened };
+}
+
 /** The same the other way round. */
 export const playerAt = ({ x, z, level, inside }: Spot, place: PlaceFile): Save['player'] =>
   inside ? { x, z, floor: inside.floor, building: place.buildings[inside.building]?.id ?? null, stair: inside.stair } : { x, z, floor: level, building: null, stair: null };
@@ -1060,7 +1078,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     const at = world?.walk.at();
     const player = at && place ? playerAt(at, place) : save.player;
     const outbreak = world?.outbreak().kept();
-    return { ...save, ...world?.insides.visited(), ...world?.things.kept(), ...(outbreak ? { outbreak: packOutbreak(outbreak), doors: outbreak.doors } : {}), ...(world ? { living: world.living.kept() } : {}), person: look, backup, player, clock: world ? { ...world.time.clock() } : save.clock, playedSeconds: clock.seconds(performance.now()) };
+    return { ...save, ...world?.insides.visited(), ...(world ? withoutGone(world) : {}), ...(outbreak ? { outbreak: packOutbreak(outbreak), doors: outbreak.doors } : {}), ...(world ? { living: world.living.kept() } : {}), person: look, backup, player, clock: world ? { ...world.time.clock() } : save.clock, playedSeconds: clock.seconds(performance.now()) };
   };
   /** The next write is also the morning that the game goes back to. */
   let morningDue = false;

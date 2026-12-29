@@ -6,7 +6,7 @@ import type { Look } from '../person/look.ts';
 import { type Ages, type Freshness, freshnessOf, hoursLeft, moved, NO_AGES } from './ageing.ts';
 import { canTake, type Carry, type Hold, listIn, lookWith, type Place, put, stow, strap, swap, takeOff, takeOut, unstrap, wear } from './carry.ts';
 import type { Container } from './contents.ts';
-import { isKey } from './keys.ts';
+import { lockOfKey } from './keys.ts';
 import { added, bare, bulkOf, bulkOfAll, type Stack, swapped, without } from './stack.ts';
 import type { Pile, Stuff } from './stuff.ts';
 
@@ -168,7 +168,10 @@ export function createMoves(stuff: Stuff, start: { carry: Carry; look: Look }, g
     return moved(named({ ...s, n: Math.min(n, s.n) }, containers[ref.source]), coldIn(ref.source), null, ages());
   };
   /** A key is known by where it lay, and says so from then on. */
-  const named = (s: Stack, c: Container | undefined): Stack => (c?.keys && s.k === undefined && isKey(s.id) ? { ...s, k: c.keys } : s);
+  const named = (s: Stack, c: Container | undefined): Stack => {
+    const k = c && s.k === undefined ? lockOfKey(s.id, c) : undefined;
+    return k ? { ...s, k } : s;
+  };
   const stackAt = (ref: Ref): Stack | undefined => (ref.from === 'source' ? listOf(ref.source)[ref.at] : listIn(carry, ref.from)[ref.at]);
   /** How many of these somebody could carry, wherever they go. */
   const carried = (s: Stack): number => s.n - (stow(carry, look, bare(s)).left?.n ?? 0);

@@ -42,6 +42,7 @@ const NAMES: readonly (readonly [RegExp, string])[] = [
   [/^(medicine-cupboard|cupboard-glass|shelf-medicine|wall-medicine)/, '药柜'],
   [/^(cart-red|trolley-steel|table-tools|cart-linen|cart-meals|cart-rooms|cart-cleaner|trolley|salon-trolley)/, '推车'],
   [/^letter-boxes|^mail-slots/, '信箱'],
+  [/^pockets$/, '死者身上'],
   [/^cage/, '储物笼'],
   [/^(filing-cabinet|cabinet-low|cabinet-high|shelf-files|wall-files|shelf-mobile|pedestal|shelf-paper|wall-paper|rolls-plans|shelf-evidence)/, '文件柜'],
   [/^(locker|lockers|cubbies)/, '储物柜'],

@@ -23,6 +23,12 @@ export function readKey(k: string | undefined): KeyFor | null {
   return building && (of === 'h' || of === 'u' || of === 'b') ? { of: of === 'h' ? 'home' : of === 'u' ? 'unit' : 'building', building, floor: Number(floor), nth: Number(nth) } : null;
 }
 
+/** Which lock a key is for that lies in something: that of whoever has the thing. In the pockets of somebody who only worked there a door key is for a home that nobody knows. */
+export function lockOfKey(id: ThingId, { place, keys }: { place: string; keys?: string | undefined }): string | undefined {
+  if (!keys || !isKey(id) || (place === 'dead' && id === 'house-key' && !keys.startsWith('h/'))) return undefined;
+  return keys;
+}
+
 const KEYS: Readonly<Partial<Record<ThingId, 'key' | 'card' | 'small'>>> = { 'house-key': 'key', 'key-ring': 'key', 'key-card': 'card', 'padlock-key': 'small' };
 export const isKey = (id: ThingId): boolean => KEYS[id] !== undefined;
 

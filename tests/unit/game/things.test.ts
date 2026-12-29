@@ -9,6 +9,8 @@ import type { FloorPlan } from '../../../src/sim/building/plan.ts';
 import { FLOOR } from '../../../src/sim/city/mesh.ts';
 import { propsAndMap } from '../../../src/sim/city/props.ts';
 import type { WalkMap } from '../../../src/sim/city/walk.ts';
+import type { Fallen } from '../../../src/sim/outbreak/dead.ts';
+import { homeKey } from '../../../src/sim/things/keys.ts';
 import { defaultLook, type Look } from '../../../src/sim/person/look.ts';
 import { allOf, startingCarry } from '../../../src/sim/things/carry.ts';
 import { searchable } from '../../../src/sim/things/contents.ts';
@@ -27,7 +29,7 @@ interface World {
   things_(floor: number): readonly Placed[];
   play(seconds: number, way?: { dx: number; dz: number }): void;
 }
-function world(kept?: Kept): World {
+function world(kept?: Kept, dead: Fallen[] = []): World {
   const place = town({ radius: 120, buildings: [solid('a', [square(0, 0, 26, 18)], 9, { kind: 'flats' }), solid('far', [square(60, 60, 10)], 9)], streets: [street([-100, -8, 100, -8])] });
   const { map, doors, props } = propsAndMap(place, 1);
   const insides = createInsides(place, map, doors, 1);
@@ -40,7 +42,7 @@ function world(kept?: Kept): World {
   const out = { opened: [] as (Found | null)[], picked: [] as [Pile, number][], looks: [] as Look[], short: 0 };
   const look = defaultLook();
   const things: Things = createThings({
-    place, seed: 1, outside: map, props, insides, walk: () => walk, floorOf: (s) => s.inside?.floor ?? null, start: { carry: startingCarry(look), look, kept },
+    dead: () => dead, place, seed: 1, outside: map, props, insides, walk: () => walk, floorOf: (s) => s.inside?.floor ?? null, start: { carry: startingCarry(look), look, kept },
     on: { short: () => void out.short++, picked: (p, n) => void out.picked.push([p, n]), opened: (f) => void out.opened.push(f), looks: (l) => void out.looks.push(l) },
   });
   return Object.assign(out, {
@@ -173,4 +175,31 @@ test('a parked car is pointed at, stood beside, and has a boot and a glovebox', 
     expect(things.carAt(line, 0.01)).toBeNull();
   }
   expect(stood).toBeGreaterThan(cars.length * 0.9);
+});
+
+test('one who was put down is gone to and searched, and the key on them says which home it is for', () => {
+  const dead: Fallen[] = [];
+  const w = world(undefined, dead);
+  const at = w.walk.at();
+  const id = (n: number): Fallen => ({ who: { id: `a/1/2/${n}`, wardrobe: 'home', old: false }, origin: { from: 'x', nth: n }, part: 'resident', at: { ...at }, hx: 1, hz: 0, up: true, since: 0 });
+  // Not everybody has one on them.
+  const nth = Array.from({ length: 60 }, (_, n) => n).find((n) => {
+    w.things.moves.face(w.things.onDead(id(n))?.containers ?? []);
+    return w.things.moves.inSource(0).some((s) => s.id === 'house-key');
+  }) as number;
+  w.things.moves.face([]);
+  dead.push(id(nth));
+  const next = w.things.nearest();
+  expect(next && 'containers' in next && next.piece).toBe('pockets');
+  w.things.go(next as Found, false);
+  w.play(6);
+  expect(w.things.open()?.piece).toBe('pockets');
+  const key = w.things.moves.inSource(0).findIndex((s) => s.id === 'house-key');
+  expect(w.things.moves.keyAt({ from: 'source', source: 0, at: key })).toBe(homeKey('a', 1, 2));
+  expect(w.things.moves.take(0, key, 1)).toBe(1);
+  expect(allOf(w.things.moves.carry).find((s) => s.id === 'house-key')?.k).toBe(homeKey('a', 1, 2));
+  // It is gone from there, also when somebody looks again.
+  w.things.stop();
+  w.things.moves.face(w.things.onDead(dead[0] as Fallen)?.containers ?? []);
+  expect(w.things.moves.inSource(0).some((s) => s.id === 'house-key')).toBe(false);
 });

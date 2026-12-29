@@ -17,6 +17,10 @@ import { carContainers, type Container, containerOf, searchable, spotOf, STREET 
 import { createMoves, type Ground, IN_REACH, type Moves, type Weather } from '../sim/things/moves.ts';
 import { boxOfCar, intoBox, type Line, pileAt, pointedAt, type Shown } from '../sim/things/point.ts';
 import { BODY, standAt } from '../sim/things/reach.ts';
+import { regionOf } from '../content/regions.ts';
+import { heightIn } from '../sim/building/house.ts';
+import type { Fallen } from '../sim/outbreak/dead.ts';
+import { pocketsOf } from '../sim/things/pockets.ts';
 import { createStuff, type Kept, type Pile, type Stuff } from '../sim/things/stuff.ts';
 import type { Insides } from './insides.ts';
 import type { Walk } from './walker.ts';
@@ -43,6 +47,8 @@ const [THERE, AWAY] = [0.6, 0.5];
 const STRETCH = 1.9;
 /** Metres around somebody in which a key finds the next thing to search. */
 const AROUND = 2.4;
+/** Metres from the feet of somebody who lies there to their chest. */
+const CHEST = 1.15;
 
 type State = { now: 'going'; found: Found } | { now: 'fetching'; pile: Pile; place: string } | { now: 'searching'; found: Found; share: number; seconds: number } | { now: 'open'; found: Found; at: { x: number; z: number } };
 
@@ -53,6 +59,8 @@ export interface Things {
   pointed(line: Line, shown: Shown | null, floor: number | null, meant: { meant: Meant; t: number } | null): Found | Pile | null;
   /** The parked car that a line meets before it has gone so far. */
   carAt(line: Line, before: number): Found | null;
+  /** One of those who were put down, as something to go to. */
+  onDead(fallen: Fallen): Found | null;
   /** What lies about at a spot of the ground outside. */
   pileOutside(spot: Pick<Spot, 'x' | 'z' | 'level'>): Pile | null;
   /** Goes there and looks into it, or picks it up. */
@@ -91,6 +99,8 @@ export interface ThingsDeps {
   walk: () => Walk;
   floorOf(s: Spot): number | null;
   start: { carry: Carry; look: Look; kept?: Kept | undefined };
+  /** Those who were put down, wherever they lie. */
+  dead?: () => readonly Fallen[];
   /** Whether something that holds things is locked. */
   isLocked?: (found: Found) => boolean;
   /** What a search takes longer by: the dark, tiredness, and wounds with step 4. */
@@ -114,7 +124,7 @@ export interface ThingsDeps {
 }
 
 /** The person among things: finds what is meant, goes there, searches it, and says what then stands open. */
-export function createThings({ place, seed, outside, props, insides, walk, floorOf, start, isLocked = () => false, hindered = () => 1, ages, on }: ThingsDeps): Things {
+export function createThings({ place, seed, outside, props, insides, walk, floorOf, start, dead = () => [], isLocked = () => false, hindered = () => 1, ages, on }: ThingsDeps): Things {
   const stuff = createStuff(seed, start.kept);
   const cars = props.filter((p) => p.kind === 'car' || p.kind === 'taxi');
   let state: State | null = null;
@@ -184,6 +194,18 @@ export function createThings({ place, seed, outside, props, insides, walk, floor
     if (!best) return null;
     const off = Math.hypot(b.x - best.x, b.z - best.z) || 1;
     return { piece: 'car', containers: carContainers(car, place), use: null, stand: { ...best, level: 0 }, face: { x: (b.x - best.x) / off, z: (b.z - best.z) / off }, top: { x: b.x, y: b.top, z: b.z } };
+  };
+  const region = regionOf(place.centre);
+  const deadFound = (f: Fallen): Found => {
+    const at = walk().at();
+    // On their knees beside the chest, on the side that they come from, or as near as there is room.
+    const [cx, cz] = [f.at.x + f.hx * CHEST, f.at.z + f.hz * CHEST];
+    const map = mapHere(f.at);
+    const side = (at.x - cx) * -f.hz + (at.z - cz) * f.hx < 0 ? -1 : 1;
+    const spots = [[0.5 * side, 0], [-0.5 * side, 0], [0.55 * side, -0.5], [-0.55 * side, -0.5]].map(([a, u]) => ({ x: cx - f.hz * (a as number) + f.hx * (u as number), z: cz + f.hx * (a as number) + f.hz * (u as number) }));
+    const spot = (f.at.inside?.stair ? undefined : spots.find((s) => map && isFree(map, s.x, s.z, BODY, f.at.level))) ?? { x: f.at.x, z: f.at.z };
+    const off = Math.hypot(cx - spot.x, cz - spot.z) || 1;
+    return { piece: 'pockets', containers: [pocketsOf(f, region, place.buildings)], use: null, stand: { ...f.at, ...spot }, face: { x: (cx - spot.x) / off, z: (cz - spot.z) / off }, top: { x: cx, y: heightIn(insides, f.at) + 0.5, z: cz } };
   };
   /** A list of piles is remembered by where it is, so that one is found again after others have changed. */
   const lyingAt = (name: string): readonly Pile[] => stuff.lying(name);
@@ -255,6 +277,7 @@ export function createThings({ place, seed, outside, props, insides, walk, floor
       }
       return best && carFound(best, walk().at());
     },
+    onDead: deadFound,
     pileOutside: (spot) => pileAt(lyingAt(spot.level === 1 ? DECK : STREET), spot, 0.45),
     go(to, run) {
       shut();
@@ -295,6 +318,15 @@ export function createThings({ place, seed, outside, props, insides, walk, floor
         const far = Math.hypot(car.x - at.x, car.z - at.z) - 1.6;
         const found = far < least ? carFound(car, at) : null;
         if (found) [best, least] = [found, far];
+      }
+      for (const f of dead()) {
+        if ((f.at.inside?.building ?? null) !== (at.inside?.building ?? null) || (f.at.inside?.floor ?? 0) !== (at.inside?.floor ?? 0) || f.at.level !== at.level) continue;
+        const far = Math.hypot(f.at.x + f.hx * CHEST - at.x, f.at.z + f.hz * CHEST - at.z);
+        if (far > AROUND || far >= least) continue;
+        const found = deadFound(f);
+        // Whom they have searched comes after everything else.
+        const worth = far + (found.containers.every((c) => stuff.isOpen(c)) ? 1.6 : 0);
+        if (worth < least) [best, least] = [found, worth];
       }
       for (const { p, far } of piles) if (far < least) [best, least] = [p, far];
       return best;

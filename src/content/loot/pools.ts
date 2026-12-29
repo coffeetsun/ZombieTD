@@ -120,5 +120,7 @@ export const POOLS = {
   hay: pool('rope 3, garden-fork 2, seed-packets 1 1-4, bucket 2'),
   letters: pool('letter 14 1-3, newspaper 5, postcard 3, magazine 4, folded-map 0.4'),
   arms: pool('rope 1'),
+  // What somebody has on them.
+  pockets: pool('wallet 10, phone 11, coins 7 1-6, cash-notes 4 1-3, id-card 4, cigarettes 2.5, lighter 3, pen 3 1-2, sweets-bag 1.5, energy-bar 1.2, glasses 1, lipstick 1, headphones 2, painkillers 0.8, letter 0.8, folded-map 0.3, pocket-knife 0.25, family-photo 0.8, whistle 0.2'),
 } as const satisfies Record<string, readonly Lot[]>;
 export type PoolId = keyof typeof POOLS;
