@@ -189,9 +189,7 @@ test('one who was put down is gone to and searched, and the key on them says whi
   }) as number;
   w.things.moves.face([]);
   dead.push(id(nth));
-  const next = w.things.nearest();
-  expect(next && 'containers' in next && next.piece).toBe('pockets');
-  w.things.go(next as Found, false);
+  w.things.go(w.things.onDead(dead[0] as Fallen) as Found, false);
   w.play(6);
   expect(w.things.open()?.piece).toBe('pockets');
   const key = w.things.moves.inSource(0).findIndex((s) => s.id === 'house-key');

@@ -3,7 +3,9 @@ import { GUARDS } from '../../../../src/content/guards.ts';
 import { BOTTOMS, SHOES, TOPS } from '../../../../src/content/looks.ts';
 import { type ThingId, THINGS } from '../../../../src/content/things.ts';
 import { defaultLook } from '../../../../src/sim/person/look.ts';
-import { guardOf } from '../../../../src/sim/things/guard.ts';
+import { COSTS, GEAR } from '../../../../src/content/gear.ts';
+import { isWorn } from '../../../../src/sim/things/carry.ts';
+import { costOf, guardOf } from '../../../../src/sim/things/guard.ts';
 
 const look = { ...defaultLook(), top: TOPS.indexOf('tee'), shoes: SHOES.indexOf('trainers') };
 
@@ -22,7 +24,27 @@ test('a coat over trousers is more than either on a leg, and never all', () => {
 });
 
 test('all that can be worn on the body is in the table, but for what covers nothing, and all in it can be worn', () => {
-  expect((Object.keys(GUARDS) as ThingId[]).filter((id) => !THINGS[id].garment)).toEqual([]);
-  const none = (Object.keys(THINGS) as ThingId[]).filter((id) => THINGS[id].garment && !GUARDS[id]);
+  expect((Object.keys(GUARDS) as ThingId[]).filter((id) => !isWorn(id))).toEqual([]);
+  expect((Object.keys(COSTS) as ThingId[]).filter((id) => !isWorn(id))).toEqual([]);
+  const none = (Object.keys(THINGS) as ThingId[]).filter((id) => isWorn(id) && !GUARDS[id]);
   expect(none).toEqual(['shorts', 'glasses', 'sunglasses', 'dust-mask']);
+});
+
+test('gloves, a helmet and pads turn teeth where they are, and all of it together costs breath and pace', () => {
+  const worn = { hands: 'work-gloves', head: 'motorcycle-helmet', knees: 'knee-pads', top: 't-shirt' } as const;
+  const [bare, clad] = [guardOf(look, { top: 't-shirt' }), guardOf(look, worn)];
+  expect([bare('hand-left'), bare('head')]).toEqual([0, 0]);
+  expect(clad('hand-right')).toBeGreaterThan(0.7);
+  expect(clad('head')).toBeGreaterThan(0.9);
+  expect(clad('leg-left')).toBeGreaterThan(bare('leg-left'));
+  expect(costOf(look, { top: 't-shirt' })).toEqual({ pace: 1, breath: 1, hands: 1 });
+  const cost = costOf(look, worn);
+  expect(cost.pace).toBeLessThan(0.98);
+  expect(cost.pace).toBeGreaterThan(0.9);
+  expect(cost.breath).toBeGreaterThan(1.05);
+  expect(cost.hands).toBeGreaterThan(1.1);
+});
+
+test('nothing of it is a garment to the rule for things, which would change what is in every cupboard', () => {
+  expect((Object.keys(GEAR) as ThingId[]).filter((id) => THINGS[id].garment)).toEqual([]);
 });

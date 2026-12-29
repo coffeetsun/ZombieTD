@@ -4,12 +4,13 @@ import { BOTTOMS, CLOTH_COLOURS, SHOES, TOPS } from '../content/looks.ts';
 import { pieceName } from '../content/strings/pieces.ts';
 import { THING_WORDS } from '../content/strings/things.ts';
 import { S } from '../content/strings/zh.ts';
-import { type Slot, THINGS } from '../content/things.ts';
+import { THINGS } from '../content/things.ts';
 import { fill } from '../core/fill.ts';
 import { followFingers } from '../render/fingers.ts';
 import { isWeapon } from '../sim/fight/blow.ts';
 import type { Look } from '../sim/person/look.ts';
-import { felt, type Hold, HOLDS, listIn, litresIn, paceOf, type Place, PLACES, usedIn, wornIn } from '../sim/things/carry.ts';
+import type { WornSlot } from '../content/gear.ts';
+import { felt, type Hold, HOLDS, isWorn, listIn, litresIn, paceOf, type Place, PLACES, usedIn, wornIn } from '../sim/things/carry.ts';
 import type { Moves, Ref } from '../sim/things/moves.ts';
 import { bulkOf, bulkOfAll, cutOf, type Stack, weightOf } from '../sim/things/stack.ts';
 import { button, h } from './dom.ts';
@@ -45,7 +46,7 @@ export interface Knows {
 }
 
 /** What is chosen: a thing that lies somewhere, a garment that is worn, or a bag that is carried. */
-type Chosen = Ref | { from: 'worn'; slot: Slot } | { from: 'bag'; place: Place };
+type Chosen = Ref | { from: 'worn'; slot: WornSlot } | { from: 'bag'; place: Place };
 
 /** Milliseconds that a finger stays for a hold, and points that it may move meanwhile. */
 const [HOLD_MS, STILL] = [380, 10];
@@ -172,7 +173,7 @@ export function thingsPanel(moves: Moves, on: { close(): void; say(text: string)
     const s = chosen && stackOf(chosen);
     if (!chosen || !s) return void detail.replaceChildren(h('p', 'quiet', looting ? S.lootHint : S.bagHint));
     const c = chosen;
-    const { garment, bag } = THINGS[s.id];
+    const { bag } = THINGS[s.id];
     many = Math.max(1, Math.min(many, s.n));
     const count = h('output', '', `${many}`);
     const actions = h('div', 'actions');
@@ -207,7 +208,7 @@ export function thingsPanel(moves: Moves, on: { close(): void; say(text: string)
     };
     const one: Stack = { ...s, n: 1 };
     if (c.from === 'worn') {
-      if (c.slot === 'head' || c.slot === 'eyes' || c.slot === 'mouth') add(S.takeOff, () => moves.bare(c.slot), 'primary');
+      if (c.slot !== 'top' && c.slot !== 'bottom' && c.slot !== 'shoes') add(S.takeOff, () => moves.bare(c.slot), 'primary');
       else actions.append(h('p', 'quiet', S.onlyChanged));
     } else if (c.from === 'bag') {
       add(S.setDown, () => moves.setDown(c.place), 'primary');
@@ -217,7 +218,7 @@ export function thingsPanel(moves: Moves, on: { close(): void; say(text: string)
       else if (source !== groundAt()) add(S.putIn, () => moves.give(c.from as Hold, c.at, many, source), 'primary', moves.room(one, { source }) > 0);
       fillOwn();
       actions.append(own);
-      if (garment) add(S.putOn, () => moves.putOn(c));
+      if (isWorn(s.id)) add(S.putOn, () => moves.putOn(c));
       if (bag) add(S.carryIt, () => moves.putOn(c));
       if (c.from !== 'source') {
         // A weapon is taken in the hand by a button of its own.
@@ -269,7 +270,7 @@ export function thingsPanel(moves: Moves, on: { close(): void; say(text: string)
     load.dataset.state = grams <= LOADS.easy ? 'easy' : runs ? 'slow' : grams < LOADS.most * 0.97 ? 'heavy' : 'full';
     state.textContent = S[`load_${load.dataset.state as 'easy' | 'slow' | 'heavy' | 'full'}`];
 
-    worn.replaceChildren(...Object.entries(wornIn(look, carry.worn)).map(([slot, s]) => tile(s, { from: 'worn', slot: slot as Slot })));
+    worn.replaceChildren(...Object.entries(wornIn(look, carry.worn)).map(([slot, s]) => tile(s, { from: 'worn', slot: slot as WornSlot })));
     if (drawn !== look) {
       drawn = look;
       figure.getContext('2d')?.putImageData(new ImageData(drawCell(look, 0, 0), 48, 72), 0, 0);

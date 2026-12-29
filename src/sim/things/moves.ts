@@ -1,10 +1,11 @@
 import { coldOf } from '../../content/cold.ts';
 import { VESSELS } from '../../content/keeping.ts';
-import { type Slot, THINGS } from '../../content/things.ts';
+import type { WornSlot } from '../../content/gear.ts';
+import { THINGS } from '../../content/things.ts';
 import { isWeapon } from '../fight/blow.ts';
 import type { Look } from '../person/look.ts';
 import { type Ages, type Freshness, freshnessOf, hoursLeft, moved, NO_AGES } from './ageing.ts';
-import { canTake, type Carry, type Hold, listIn, lookWith, type Place, put, stow, strap, swap, takeOff, takeOut, unstrap, wear } from './carry.ts';
+import { canTake, type Carry, type Hold, isWorn, listIn, lookWith, type Place, put, stow, strap, swap, takeOff, takeOut, unstrap, wear } from './carry.ts';
 import type { Container } from './contents.ts';
 import { lockOfKey } from './keys.ts';
 import { added, bare, bulkOf, bulkOfAll, type Stack, swapped, without } from './stack.ts';
@@ -64,7 +65,7 @@ export interface Moves {
   /** Puts away what they hold. */
   unhold(): boolean;
   /** Takes a cap, glasses or a mask off. */
-  bare(slot: Slot): boolean;
+  bare(slot: WornSlot): boolean;
   /** Takes a bag off with all that is in it: into the arms when it goes there, else onto the floor. With `down` always onto the floor. */
   setDown(place: Place, down?: boolean): boolean;
   /** How many of these would go: into a hold, a source, or with `null` wherever they can carry them. */
@@ -253,8 +254,8 @@ export function createMoves(stuff: Stuff, start: { carry: Carry; look: Look }, g
     putOn(ref) {
       const s = stackAt(ref);
       if (!s) return false;
-      const { garment, bag } = THINGS[s.id];
-      if (!garment && !bag) return false;
+      const { bag } = THINGS[s.id];
+      if (!isWorn(s.id) && !bag) return false;
       const one = lift(ref, 1);
       if (!one) return false;
       if (bag) shoulder(bare(one));

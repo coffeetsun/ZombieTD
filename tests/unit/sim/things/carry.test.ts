@@ -178,4 +178,30 @@ describe('clothes', () => {
     expect(wornIn({ ...look, shoes: SHOES.indexOf('tallBoots') }, {}).shoes).toEqual({ id: 'boots', n: 1, v: cut(SHOES.indexOf('tallBoots'), 0) });
     expect(CLOTH_COLOURS.length).toBeLessThan(100);
   });
+
+  test('gloves and a helmet go over what is worn, show on the person, and come off as they were', () => {
+    const cap = wear(bare, look, { id: 'cap', n: 1, v: 0 });
+    const helmet = wear(cap.carry, cap.look, { id: 'motorcycle-helmet', n: 1 });
+    // No cap under it.
+    expect([helmet.off, helmet.look.marks]).toEqual([{ id: 'cap', n: 1, v: 0 }, []]);
+    const both = wear(helmet.carry, helmet.look, { id: 'work-gloves', n: 1 });
+    expect(both.off).toBeNull();
+    expect(lookWith(both.look, both.carry).gear?.sort()).toEqual(['fullHelmet', 'workGloves']);
+    expect(wornIn(both.look, both.carry.worn).hands).toEqual({ id: 'work-gloves', n: 1 });
+    const off = takeOff(both.carry, both.look, 'head');
+    expect(off?.off).toEqual({ id: 'motorcycle-helmet', n: 1 });
+    expect(lookWith(both.look, off?.carry as Carry).gear).toEqual(['workGloves']);
+    const none = takeOff(off?.carry as Carry, both.look, 'hands');
+    // Without any the look is what it was before there was gear.
+    expect(lookWith(both.look, none?.carry as Carry)).toEqual(lookWith(look, bare));
+    // And a cap in place of a helmet.
+    expect(wear(helmet.carry, helmet.look, { id: 'cap', n: 1, v: 0 }).off).toEqual({ id: 'motorcycle-helmet', n: 1 });
+  });
+
+  test('a fire coat is worn as a top, and lies on one pile with others once it is off', () => {
+    const on = wear(bare, look, { id: 'firefighter-jacket', n: 1 });
+    expect(TOPS[on.look.top]).toBe('coat');
+    expect(wornIn(on.look, on.carry.worn).top?.id).toBe('firefighter-jacket');
+    expect(wear(on.carry, on.look, { id: 'jacket', n: 1, v: 0 }).off).toEqual({ id: 'firefighter-jacket', n: 1 });
+  });
 });

@@ -1,4 +1,5 @@
 import { BOTTOMS, BUILDS, type BuildShape, CARRIED, CLOTH_COLOURS, EYE_COLOURS, FACE_SHAPES, HAIR_COLOURS, HAIRS, type HairShape, MARKS, SHOES, SKINS, TOPS } from '../../content/looks.ts';
+import type { GearLook } from '../../content/gear.ts';
 import type { WeaponShape } from '../../content/weapons.ts';
 import type { Look } from '../../sim/person/look.ts';
 import type { Ramp } from './pixels.ts';
@@ -25,6 +26,8 @@ export const [NOSE, IRIS, LIP] = [46, 47, 48];
 /** What is carried in a hand: cloth, and a hard shell. */
 export const HOLD: Ramp = [49, 50, 51, 52];
 export const CASE: Ramp = [53, 54, 55, 56];
+/** Gloves, only on whoever wears some: the slots of the turned begin at 64. */
+export const GLOVE: Ramp = [57, 58, 59, 60];
 
 export type Rgb = [number, number, number];
 const rgb = (hex: string): Rgb => {
@@ -46,13 +49,17 @@ export const chosen = <T>(list: readonly T[], at: number): T => list[at] ?? (lis
 
 const SHOE_COLOURS: Record<(typeof SHOES)[number], string> = { boots: '#5a4644', trainers: '#c9c6bf', loafers: '#4a2e26', tallBoots: '#37303a' };
 
+/** What is worn on a head has the colour that its picture has. */
+const HEAD_COLOURS: readonly (readonly [GearLook, string])[] = [['fullHelmet', '#8c2c30'], ['bikeHelmet', '#5f8fc0'], ['hardHat', '#e0ac34'], ['woollyHat', '#b8433c']];
+
 export function paletteOf(look: Look): Rgb[] {
   const skin = chosen(SKINS, look.skin);
   const shoes = SHOE_COLOURS[chosen(SHOES, look.shoes)];
   // A cap of another colour than the top it is worn with.
-  const cap = CLOTH_COLOURS[(look.topColour * 5 + look.bottomColour + 3) % CLOTH_COLOURS.length] as string;
+  const gear = new Set(look.gear ?? []);
+  const cap = HEAD_COLOURS.find(([what]) => gear.has(what))?.[1] ?? CLOTH_COLOURS[(look.topColour * 5 + look.bottomColour + 3) % CLOTH_COLOURS.length] as string;
   const materials = [skin, chosen(HAIR_COLOURS, look.hairColour), chosen(CLOTH_COLOURS, look.topColour), chosen(CLOTH_COLOURS, look.bottomColour), shoes, '#4f6140', '#cfc8b8'];
-  return [[0, 0, 0], [23, 16, 22], ...materials.flatMap(ramp), [30, 22, 30], ...['#76513a', cap, '#cdd6da'].flatMap(ramp), rgb('#a8443c'), rgb('#f0c45a'), rgb('#9fc0cf'), mixed(ramp(skin)[1] as Rgb, rgb(skin), 0.25), mixed(rgb(chosen(EYE_COLOURS, look.eyeColour)), [255, 255, 255], 0.12), mixed(ramp(skin)[0] as Rgb, rgb('#b0483e'), 0.45), ...ramp('#3d4a68'), ...ramp('#7d878c')];
+  return [[0, 0, 0], [23, 16, 22], ...materials.flatMap(ramp), [30, 22, 30], ...['#76513a', cap, gear.has('gasMask') ? '#4c5157' : '#cdd6da'].flatMap(ramp), rgb('#a8443c'), rgb('#f0c45a'), rgb('#9fc0cf'), mixed(ramp(skin)[1] as Rgb, rgb(skin), 0.25), mixed(rgb(chosen(EYE_COLOURS, look.eyeColour)), [255, 255, 255], 0.12), mixed(ramp(skin)[0] as Rgb, rgb('#b0483e'), 0.45), ...ramp('#3d4a68'), ...ramp('#7d878c'), ...ramp(gear.has('woolGloves') ? '#48618a' : '#c98a34')];
 }
 
 /** One moment of standing or walking. */
@@ -116,6 +123,8 @@ export interface Person {
   /** What they have in the other hand to fight with, or null. */
   weapon: WeaponShape | null;
   marks: ReadonlySet<(typeof MARKS)[number]>;
+  /** What they wear over their clothes. */
+  gear: ReadonlySet<GearLook>;
 }
 
 export function personOf(look: Look): Person {
@@ -135,6 +144,7 @@ export function personOf(look: Look): Person {
     bag: carried.includes('shoulderBag'),
     held: (['carrier', 'holdall', 'suitcase'] as const).find((k) => carried.includes(k)) ?? null,
     weapon: null,
+    gear: new Set(look.gear ?? []),
     marks: new Set(look.marks.flatMap((at) => (MARKS[at] !== undefined && !(MARKS[at] === 'beard' && look.gender === 'female') ? [MARKS[at]] : []))),
   };
 }

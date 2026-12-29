@@ -3,8 +3,7 @@ import type { PartOf } from './wounds.ts';
 
 /**
  * What clothes do against teeth and nails: the share of bites on a part of the body that a garment turns into a bruise.
- * Only what the drawn person can wear is here. Gloves, helmets, vests and pads that are carried do nothing until step 5
- * lets them be worn.
+ * What it costs to wear is `COSTS` in `gear.ts`.
  */
 export const GUARDS: Readonly<Partial<Record<ThingId, Readonly<Partial<Record<PartOf, number>>>>>> = {
   't-shirt': { chest: 0.05, belly: 0.05 },
@@ -23,4 +22,14 @@ export const GUARDS: Readonly<Partial<Record<ThingId, Readonly<Partial<Record<Pa
   boots: { foot: 0.85, leg: 0.2 },
   'work-boots': { foot: 0.96, leg: 0.25 },
   cap: { head: 0.05 },
+  // What is worn over clothes. Teeth do not go through a work glove at once, and a wool one hardly stops nails.
+  'work-gloves': { hand: 0.8 },
+  'wool-gloves': { hand: 0.22 },
+  'bike-helmet': { head: 0.5 },
+  'motorcycle-helmet': { head: 0.95 },
+  'hard-hat': { head: 0.42 },
+  'woolly-hat': { head: 0.1 },
+  'gas-mask': { head: 0.45 },
+  'knee-pads': { leg: 0.3 },
+  'firefighter-jacket': { chest: 0.86, belly: 0.82, arm: 0.86, head: 0.15 },
 };

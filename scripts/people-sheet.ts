@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import { drawCell, drawSheet } from '../src/art/person/sheet.ts';
+import { GEAR_LOOKS } from '../src/content/gear.ts';
 import { BOTTOMS, BUILDS, CARRIED, EYE_COLOURS, FACE_SHAPES, type Gender, HAIRS, MARKS, SHOES, TOPS } from '../src/content/looks.ts';
 import { createRng } from '../src/core/rng.ts';
 import { defaultLook, type Look, randomLook } from '../src/sim/person/look.ts';
@@ -57,6 +58,7 @@ sheet('clothes', [
   ]),
 ]);
 sheet('marks', ways([...each(MARKS, (at) => ({ marks: [at], hair: 3 }), of('male')), ...each(CARRIED, (at) => ({ carried: [at] }), of('female')), ...each(BUILDS.male, (build) => ({ build }), of('male')), ...each(BUILDS.female, (build) => ({ build }), of('female'))]));
+sheet('gear', [...ways([...GEAR_LOOKS.map((what): Look => ({ ...of('male'), top: 2, gear: [what] })), ...GEAR_LOOKS.map((what): Look => ({ ...of('female'), top: 4, gear: [what] })), { ...of('male'), gear: ['fullHelmet', 'workGloves', 'kneePads'] }]), ...[2, 3].map((row) => Array.from({ length: 12 }, (_, n): [Look, number, number] => [{ ...of('male'), gear: ['hardHat', 'workGloves', 'kneePads'] }, row, n + 2]))]);
 sheet('bags', [...ways([...each(CARRIED, (at) => ({ carried: [at] }), of('male')), { ...of('female'), carried: [2, 1, 4] }]), ...each(CARRIED, (at) => ({ carried: [at] }), of('male')).flatMap((look) => [0, 2, 4].map((row) => Array.from({ length: 12 }, (_, n): [Look, number, number] => [look, row, n + 2])))]);
 sheet('moving', [of('male'), women[0] as Look].flatMap((look) => [0, 3, 2, 4, 1].map((row) => Array.from({ length: 12 }, (_, n): [Look, number, number] => [look, row, n + 2]))));
 sheet('faces', (['male', 'female'] as const).flatMap((gender) => ways([...each(FACE_SHAPES, (faceShape) => ({ faceShape }), of(gender)), ...each(EYE_COLOURS, (eyeColour) => ({ eyeColour }), of(gender))])));

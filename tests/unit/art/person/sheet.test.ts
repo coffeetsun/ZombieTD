@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { drawCell, drawSheet, type Sheet } from '../../../../src/art/person/sheet.ts';
+import { GEAR_LOOKS } from '../../../../src/content/gear.ts';
 import { BOTTOMS, BUILDS, CARRIED, CLOTH_COLOURS, FACE_SHAPES, HAIR_COLOURS, HAIRS, MARKS, SHOES, SKINS, TOPS } from '../../../../src/content/looks.ts';
 import { createRng } from '../../../../src/core/rng.ts';
 import { defaultLook, type Look, randomLook } from '../../../../src/sim/person/look.ts';
@@ -225,4 +226,13 @@ test('every kind of bag shows from every side, standing, walking and running', (
   );
   // No two are taken for each other.
   for (let a = 0; a < seen.length; a++) for (let b = 0; b < a; b++) expect(seen[a]).not.toEqual(seen[b]);
+});
+
+test('what is worn over clothes shows from every side, and changes nothing of whoever wears none', () => {
+  const plain = drawSheet(defaultLook());
+  for (const gear of GEAR_LOOKS) {
+    const worn = drawSheet({ ...defaultLook(), gear: [gear] });
+    for (let row = 0; row < 5; row++) expect(cellOf(worn, 0, row), `${gear} ${row}`).not.toEqual(cellOf(plain, 0, row));
+  }
+  expect(drawSheet({ ...defaultLook(), gear: [] }).pixels).toEqual(plain.pixels);
 });

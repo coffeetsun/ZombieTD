@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { BOTTOMS, BUILDS, CLOTH_COLOURS, EYE_COLOURS, FACES, GENDERS, HAIR_COLOURS, HAIRS, MARKS, SHOES, SKINS, STARTERS, TOPS } from '../../content/looks.ts';
+import { GEAR_LOOKS } from '../../content/gear.ts';
 import type { Rng } from '../../core/rng.ts';
 
 /** A place in one of the lists of `content/looks.ts`. Past the end of the list, the first is drawn. */
@@ -25,6 +26,8 @@ export const LookSchema = z.object({
   bottomColour: Choice,
   shoes: Choice,
   carried: z.array(Choice),
+  /** What they wear over all that, once it was found: only on whoever wears any (`content/gear.ts`). */
+  gear: z.array(z.enum(GEAR_LOOKS)).optional(),
 });
 
 export type Look = z.infer<typeof LookSchema>;

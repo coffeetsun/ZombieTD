@@ -36,7 +36,8 @@ import { canHold } from '../sim/body/wounds.ts';
 import type { Stack } from '../sim/things/stack.ts';
 import { weaponOf } from '../sim/fight/blow.ts';
 import type { Told } from '../sim/fight/fight.ts';
-import { guardOf } from '../sim/things/guard.ts';
+import type { Cost } from '../content/gear.ts';
+import { costOf, guardOf } from '../sim/things/guard.ts';
 import { createFighting, type Fighting } from './fighting.ts';
 import { doorFinder, type Path } from '../sim/city/path.ts';
 import { doorFor, pick } from '../sim/city/pick.ts';
@@ -350,6 +351,7 @@ export async function openWorld(
     wakes: () => outbreak.wakes(),
     isOpen: (d) => outbreak.doors.isOpen(d),
     isLocked: (d) => outbreak.doors.isLocked(d),
+    wears: () => wears(),
     fights: () => fighting.isBusy(),
     heldBy: () => outbreak.crowd?.holding.length ?? 0,
     on: {
@@ -432,6 +434,13 @@ export async function openWorld(
     }
   };
   let guard: { look: Look | null; worn: Carry['worn'] | null; of: ReturnType<typeof guardOf> } = { look: null, worn: null, of: () => 0 };
+  let costs: { look: Look | null; worn: Carry['worn'] | null; is: Cost } = { look: null, worn: null, is: { pace: 1, breath: 1, hands: 1 } };
+  /** What the clothes that they wear cost them, worked out again only when they change. */
+  function wears(): Cost {
+    const { look: own, carry: has } = things.moves;
+    if (costs.look !== own || costs.worn !== has.worn) costs = { look: own, worn: has.worn, is: costOf(own, has.worn) };
+    return costs.is;
+  }
   const guards = (place_: Place): number => {
     const { look: own, carry: has } = things.moves;
     if (guard.look !== own || guard.worn !== has.worn) guard = { look: own, worn: has.worn, of: guardOf(own, has.worn) };

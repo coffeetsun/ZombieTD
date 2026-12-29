@@ -18,6 +18,7 @@ import { windowsOf } from '../sim/building/windows.ts';
 import { type Act, type Body, type Death, diedOf, effectsOf, hurt, isDead, isIll, passed, roomForWater, spend, stagesOf, swallow } from '../sim/body/body.ts';
 import { bind, bleeding, clean, ease, medicate, painOf, sew, splint, type Wound, wounded } from '../sim/body/wounds.ts';
 import { practised, type Skill, type Skills } from '../sim/fight/blow.ts';
+import type { Cost } from '../content/gear.ts';
 import type { Mishap } from '../sim/body/accidents.ts';
 import type { GivenWound } from '../sim/body/wounds.ts';
 import { createRng } from '../core/rng.ts';
@@ -94,6 +95,8 @@ export interface LivingOf {
   isOpen(door: HungDoor): boolean;
   /** And whether one that is shut is locked. */
   isLocked?(door: HungDoor): boolean;
+  /** What the clothes that they wear cost them. */
+  wears?(): Cost;
   on: {
     news(news: News): void;
     /** Behind a closed door for an hour or more: from here on the game can go back to this moment. */
@@ -205,7 +208,7 @@ const BREATHLESS = 12 * 60;
 /** From so dark on somebody needs a lamp. */
 export const DARK = 0.5;
 
-export function createLiving({ seed, start, clock, walk, things, insides, floorOf, night, lit, isHunted, wakes, isOpen, isLocked = () => false, fights = () => false, heldBy = () => 0, on }: LivingOf): Living {
+export function createLiving({ seed, start, clock, walk, things, insides, floorOf, night, lit, isHunted, wakes, isOpen, isLocked = () => false, wears = () => ({ pace: 1, breath: 1, hands: 1 }), fights = () => false, heldBy = () => 0, on }: LivingOf): Living {
   const utilities = utilitiesOf(seed);
   let { body, skills } = start;
   let torchOn = start.torch;
@@ -265,6 +268,11 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
     }
     return null;
   };
+  /** What needs and wounds do to them, and what they wear. */
+  const effect = (): Effect => {
+    const [e, w] = [effectsOf(body, minute()), wears()];
+    return { ...e, pace: e.pace * w.pace, breath: e.breath * w.breath, hands: e.hands * w.hands };
+  };
   /** Among what they carry and what stands open before them. */
   const within = (test: (id: ThingId) => boolean): boolean => allOf(moves().carry).some((s) => test(s.id)) || moves().sources.some((_, i) => moves().inSource(i).some((s) => test(s.id)));
 
@@ -308,18 +316,18 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
   };
   const begin = (what: Doing['what'], seconds: number, done: () => void): void => {
     if (heldBy() > 0) return;
-    doing = { what, seconds: seconds * effectsOf(body, minute()).hands, share: 0, done };
+    doing = { what, seconds: seconds * effect().hands, share: 0, done };
   };
   const refuse = (why: Extract<News, { say: 'refused' }>['why']): void => on.news({ say: 'refused', why });
 
   /** What they do, as the body counts it. */
   const act = (): Act => {
-    const load = felt(moves().carry);
-    if (fights()) return { doing: 'fight', load };
+    const [load, stifles] = [felt(moves().carry), wears().breath];
+    if (fights()) return { doing: 'fight', load, stifles };
     if (sleep) return { doing: 'sleep', soft: sleep.soft };
     if (posture) return { doing: posture.how };
     const speed = walk().speed();
-    return { doing: speed < 0.1 ? 'stand' : speed > 2.2 ? 'run' : 'walk', load };
+    return { doing: speed < 0.1 ? 'stand' : speed > 2.2 ? 'run' : 'walk', load, stifles };
   };
 
   /** Whether the rooms around them are shut off, by doors that are so. Null outside. */
@@ -616,10 +624,10 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
       doing = null;
       done();
     },
-    effect: () => effectsOf(body, minute()),
+    effect,
     hindered() {
       const { dark } = here();
-      return effectsOf(body, minute()).hands * (dark > DARK && !torchOn ? 1.7 : 1);
+      return effect().hands * (dark > DARK && !torchOn ? 1.7 : 1);
     },
     here,
     power: powered,

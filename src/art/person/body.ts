@@ -1,4 +1,5 @@
 import { bagFromFront, bigPackFromBehind, Brush, heldBag, LONG, packFromBehind, sideOf, straps, topFromBehind, topFromFront } from './clothes.ts';
+import { glove, kneePad } from './gear.ts';
 import { head } from './head.ts';
 import { between, type Pixels, type Ramp, type Row, type Spot } from './pixels.ts';
 import { BAG, GOLD, LEGS, MIDDLE, PACK, type Person, type Pose, SHIRT, SHOE, SKIN, SOLE, type Strikes, TOP, W, WHITE } from './slots.ts';
@@ -171,6 +172,10 @@ function laces(c: Pixels, p: Person, x: number, y: number, away: boolean): void 
 
 /** Both halves of one leg: bare below the knee in shorts and skirts, loose in cargo trousers, close in leggings. */
 function legs(c: Pixels, p: Person, hip: Spot, knee: Spot, foot: Spot, thick: number, cloth: Ramp = LEGS, skin: Ramp = SKIN, shoe: Ramp = SHOE): void {
+  bareLegs(c, p, hip, knee, foot, thick, cloth, skin, shoe);
+  if (p.gear.size > 0) kneePad(c, p.gear, knee, thick, cloth !== LEGS);
+}
+function bareLegs(c: Pixels, p: Person, hip: Spot, knee: Spot, foot: Spot, thick: number, cloth: Ramp = LEGS, skin: Ramp = SKIN, shoe: Ramp = SHOE): void {
   const loose = p.bottom === 'cargo' ? 0.5 : p.bottom === 'leggings' ? -0.55 : 0;
   const ankle: Spot = [foot[0], foot[1] - 1];
   const bootLeg = (): void => {
@@ -208,7 +213,15 @@ function legs(c: Pixels, p: Person, hip: Spot, knee: Spot, foot: Spot, thick: nu
   bootLeg();
 }
 
+/** An arm with its hand, and what is over it. */
 function arm(c: Pixels, p: Person, shoulder: Spot, elbow: Spot, hand: Spot, thick: number, far: boolean): void {
+  bareArm(c, p, shoulder, elbow, hand, thick, far);
+  if (p.gear.size === 0) return;
+  const long = Math.hypot(hand[0] - elbow[0], hand[1] - elbow[1]) || 1;
+  const [ux, uy] = [(elbow[0] - hand[0]) / long, (elbow[1] - hand[1]) / long];
+  glove(c, p.gear, [hand[0] - ux * 2.3, hand[1] - uy * 2.3], [ux, uy], thick, far);
+}
+function bareArm(c: Pixels, p: Person, shoulder: Spot, elbow: Spot, hand: Spot, thick: number, far: boolean): void {
   const cloth: Ramp = far ? [TOP[0], TOP[0], TOP[0], TOP[1]] : TOP;
   const skin: Ramp = far ? [SKIN[0], SKIN[0], SKIN[1], SKIN[1]] : SKIN;
   const long = Math.hypot(hand[0] - elbow[0], hand[1] - elbow[1]) || 1;

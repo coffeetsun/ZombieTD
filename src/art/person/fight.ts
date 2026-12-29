@@ -2,7 +2,7 @@ import type { WeaponShape } from '../../content/weapons.ts';
 import type { Look } from '../../sim/person/look.ts';
 import { fromCorner, fromFront, fromSide } from './body.ts';
 import { OUTLINE, Pixels, type Spot } from './pixels.ts';
-import { H, NOSE, paletteOf, type Person, personOf, type Pose, type Rgb, SKIN, type Strikes, W } from './slots.ts';
+import { GLOVE, H, NOSE, paletteOf, type Person, personOf, type Pose, type Rgb, SKIN, type Strikes, W } from './slots.ts';
 import { DRAWN, drawWeapon } from './weapon.ts';
 
 /**
@@ -98,7 +98,7 @@ export function fightCell(person: Person, row: number, col: FightColumn, shape: 
     drawWeapon(c, shape, grip, way);
     // The fist is around it.
     if (shape !== 'none') {
-      c.oval(grip[0], grip[1], 2.5, 2.4, SKIN);
+      c.oval(grip[0], grip[1], 2.5, 2.4, person.gear.has('workGloves') || person.gear.has('woolGloves') ? GLOVE : SKIN);
       c.dot(OUTLINE, [Math.round(grip[0] - 0.5), Math.round(grip[1] + 0.6)]);
     }
   }

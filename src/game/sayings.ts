@@ -10,7 +10,9 @@ import type { Source } from '../sim/world/taps.ts';
 import { hourText } from '../ui/lookPanel.ts';
 import type { WoundLine } from '../ui/bodyPanel.ts';
 import { inWords, type Knows, nameOf } from '../ui/thingsPanel.ts';
-import { BLEEDS } from '../content/wounds.ts';
+import { COSTS } from '../content/gear.ts';
+import { GUARDS } from '../content/guards.ts';
+import { BLEEDS, type PartOf } from '../content/wounds.ts';
 import { bleedsOf, canHold, effectOf, gripOf, isSoaked, stageOf, type Wound } from '../sim/body/wounds.ts';
 import { isIll } from '../sim/body/body.ts';
 import { weaponOf, isWeapon } from '../sim/fight/blow.ts';
@@ -190,6 +192,16 @@ export function knowsOf(living: Living, moves: Moves, found: Found | null, close
         if (weapon.both) out.push(S.needsBoth);
         if (weapon.lasts !== Infinity) out.push(weapon.dulls === undefined ? (left > 660 ? S.weapon_whole : left > 280 ? S.weapon_worn : S.weapon_cracked) : left > 600 ? S.blade_sharp : left > 150 ? S.blade_worn : S.blade_dull);
       } else if (s.q !== undefined) out.push(fill(S.isLeft, { n: Math.max(1, Math.round(s.q / 10)) }));
+      const turned = GUARDS[s.id];
+      if (turned) {
+        const parts = (from: number, to: number): string => (Object.entries(turned) as [PartOf, number][]).filter(([, v]) => v >= from && v < to).map(([part]) => S[`part_${part}`]).join('、');
+        const [well, some] = [parts(0.6, 2), parts(0.2, 0.6)];
+        if (well) out.push(fill(S.guardsWell, { parts: well }));
+        if (some) out.push(fill(S.guardsSome, { parts: some }));
+      }
+      const cost = COSTS[s.id];
+      if (cost && (cost.breath >= 1.05 || cost.pace < 0.975)) out.push(S.costsPace);
+      if (cost && cost.hands > 1.1) out.push(S.costsHands);
       const fresh = ref && moves.freshness(ref);
       if (fresh) {
         out.push(S[fresh.is === 'fresh' ? 'isFresh' : fresh.is === 'going' ? 'isGoing' : 'isSpoiled']);

@@ -322,10 +322,10 @@ export function createThings({ place, seed, outside, props, insides, walk, floor
       for (const f of dead()) {
         if ((f.at.inside?.building ?? null) !== (at.inside?.building ?? null) || (f.at.inside?.floor ?? 0) !== (at.inside?.floor ?? 0) || f.at.level !== at.level) continue;
         const far = Math.hypot(f.at.x + f.hx * CHEST - at.x, f.at.z + f.hz * CHEST - at.z);
-        if (far > AROUND || far >= least) continue;
+        if (far > AROUND) continue;
         const found = deadFound(f);
         // Whom they have searched comes after everything else.
-        const worth = far + (found.containers.every((c) => stuff.isOpen(c)) ? 1.6 : 0);
+        const worth = far + (found.containers.every((c) => stuff.isOpen(c)) ? 1.6 : -0.9);
         if (worth < least) [best, least] = [found, worth];
       }
       for (const { p, far } of piles) if (far < least) [best, least] = [p, far];

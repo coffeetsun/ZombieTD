@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { HANDS, LOADS } from '../../content/carry.ts';
+import { GEAR, type GearLook, type WornSlot } from '../../content/gear.ts';
 import { BOTTOMS, CARRIED, MARKS, SHOES, TOPS } from '../../content/looks.ts';
 import { type Bag, isThing, type Slot, THING_IDS, type ThingId, THINGS } from '../../content/things.ts';
 import { isWeapon } from '../fight/blow.ts';
@@ -13,7 +14,7 @@ import { added, bulkOf, bulkOfAll, cut, cutOf, type Stack, swapped, weightOf, we
  * what of them shows (`lookWith`). Nothing here changes what it is given.
  */
 export interface Carry {
-  worn: { [slot in Slot]?: ThingId | undefined };
+  worn: { [slot in WornSlot]?: ThingId | undefined };
   hands: Stack[];
   pockets: Stack[];
   /** At most one bag on the back, one over the shoulder and one in a hand, each with what is in it. */
@@ -28,7 +29,7 @@ export interface Carry {
 const ThingSchema = z.custom<ThingId>((v) => typeof v === 'string' && isThing(v));
 const BagSchema = StackSchema.refine((s) => s.n === 1 && THINGS[s.id].bag !== undefined).nullable();
 export const CarrySchema: z.ZodType<Carry> = z.object({
-  worn: z.object({ top: ThingSchema.optional(), bottom: ThingSchema.optional(), shoes: ThingSchema.optional(), head: ThingSchema.optional(), eyes: ThingSchema.optional(), mouth: ThingSchema.optional() }),
+  worn: z.object({ top: ThingSchema.optional(), bottom: ThingSchema.optional(), shoes: ThingSchema.optional(), head: ThingSchema.optional(), eyes: ThingSchema.optional(), mouth: ThingSchema.optional(), hands: ThingSchema.optional(), knees: ThingSchema.optional() }),
   hands: z.array(StackSchema),
   pockets: z.array(StackSchema),
   back: BagSchema,
@@ -145,8 +146,10 @@ export function strap(c: Carry, bag: Stack): { carry: Carry; off: Stack | null }
 }
 export const unstrap = (c: Carry, place: Place): { carry: Carry; off: Stack | null } => ({ carry: { ...c, [place]: null }, off: c[place] });
 
-/** Their look with the bags that they carry now. */
-export const lookWith = (look: Look, c: Carry): Look => ({ ...look, carried: PLACES.flatMap((p) => (c[p] ? [CARRIED.indexOf(bagOf(c[p] as Stack).shows as (typeof CARRIED)[number])] : [])) });
+/** What of that they wear is drawn over their clothes. */
+const gearOn = (c: Carry): GearLook[] => Object.values(c.worn).flatMap((id) => (id && GEAR[id]?.shows) ?? []);
+/** Their look with the bags that they carry now, and with what they wear over their clothes. */
+export const lookWith = ({ gear: _, ...look }: Look, c: Carry): Look => ({ ...look, ...(gearOn(c).length > 0 ? { gear: gearOn(c) } : {}), carried: PLACES.flatMap((p) => (c[p] ? [CARRIED.indexOf(bagOf(c[p] as Stack).shows as (typeof CARRIED)[number])] : [])) });
 
 const MARK_OF = { head: MARKS.indexOf('cap'), eyes: MARKS.indexOf('glasses'), mouth: MARKS.indexOf('mask') } as const;
 const LISTS = { top: TOPS, bottom: BOTTOMS, shoes: SHOES } as const;
@@ -157,16 +160,20 @@ function usual(slot: Slot, style: string): ThingId {
 }
 
 /** What somebody wears, as things, by their look. `worn` is only believed where it could look like that. */
-export function wornIn(look: Look, worn: Carry['worn']): Partial<Record<Slot, Stack>> {
-  const out: Partial<Record<Slot, Stack>> = {};
+export function wornIn(look: Look, worn: Carry['worn']): Partial<Record<WornSlot, Stack>> {
+  const out: Partial<Record<WornSlot, Stack>> = {};
   for (const slot of ['top', 'bottom', 'shoes'] as const) {
     const list: readonly string[] = LISTS[slot];
     const style = list[look[slot]] === undefined ? 0 : look[slot];
     const own = worn[slot];
-    const id = own && THINGS[own].garment?.styles.includes(list[style] as string) ? own : usual(slot, list[style] as string);
+    const id = own && (THINGS[own].garment?.styles.includes(list[style] as string) || GEAR[own]?.as?.style === list[style]) ? own : usual(slot, list[style] as string);
     out[slot] = { id, n: 1, v: cut(style, slot === 'top' ? look.topColour : slot === 'bottom' ? look.bottomColour : 0) };
   }
-  for (const slot of ['head', 'eyes', 'mouth'] as const) if (look.marks.includes(MARK_OF[slot])) out[slot] = { id: worn[slot] ?? usual(slot, MARKS[MARK_OF[slot]] as string), n: 1, v: 0 };
+  for (const slot of ['hands', 'knees', 'head', 'mouth'] as const) {
+    const own = worn[slot];
+    if (own && GEAR[own]) out[slot] = { id: own, n: 1 };
+  }
+  for (const slot of ['head', 'eyes', 'mouth'] as const) if (!out[slot] && look.marks.includes(MARK_OF[slot])) out[slot] = { id: worn[slot] ?? usual(slot, MARKS[MARK_OF[slot]] as string), n: 1, v: 0 };
   return out;
 }
 
@@ -193,9 +200,17 @@ function repocketed(carry: Carry, look: Look): { carry: Carry; over: Stack[] } {
 
 /** Puts a garment on in place of what is there. */
 export function wear(c: Carry, look: Look, s: Stack): Changed {
-  const { slot } = THINGS[s.id].garment as NonNullable<(typeof THINGS)[ThingId]['garment']>;
-  const { style, colour } = cutOf(s.v ?? 0);
-  const off = wornIn(look, c.worn)[slot] ?? null;
+  const gear = GEAR[s.id];
+  const slot = gear?.slot ?? (THINGS[s.id].garment?.slot as Slot);
+  const was = wornIn(look, c.worn)[slot] ?? null;
+  // What is no garment to the rule for things has no cut of its own while it lies somewhere.
+  const off = was && GEAR[was.id] ? { id: was.id, n: 1 } : was;
+  if (slot === 'hands' || slot === 'knees' || (gear && !gear.as)) {
+    // A helmet and a cap do not go over each other, nor two masks.
+    const marks = slot === 'head' || slot === 'mouth' ? look.marks.filter((m) => m !== MARK_OF[slot]) : look.marks;
+    return { ...repocketed({ ...c, worn: { ...c.worn, [slot]: s.id } }, look), look: { ...look, marks }, off };
+  }
+  const { style, colour } = gear?.as ? { style: (TOPS as readonly string[]).indexOf(gear.as.style), colour: gear.as.colour } : cutOf(s.v ?? 0);
   const next: Look =
     slot === 'top' ? { ...look, top: style, topColour: colour }
       : slot === 'bottom' ? { ...look, bottom: style, bottomColour: colour }
@@ -204,11 +219,15 @@ export function wear(c: Carry, look: Look, s: Stack): Changed {
   return { ...repocketed({ ...c, worn: { ...c.worn, [slot]: s.id } }, next), look: next, off };
 }
 
-/** Takes off what somebody can be without: a cap, glasses, a mask. Nobody goes without a shirt, trousers and shoes: these are only changed for others. */
-export function takeOff(c: Carry, look: Look, slot: Slot): Changed | null {
+/** Whether somebody can put a thing on. */
+export const isWorn = (id: ThingId): boolean => THINGS[id].garment !== undefined || GEAR[id] !== undefined;
+
+/** Takes off what somebody can be without: a cap, glasses, a mask, gloves. Nobody goes without a shirt, trousers and shoes: these are only changed for others. */
+export function takeOff(c: Carry, look: Look, slot: WornSlot): Changed | null {
   if (slot === 'top' || slot === 'bottom' || slot === 'shoes') return null;
   const off = wornIn(look, c.worn)[slot];
   if (!off) return null;
   const { [slot]: _, ...worn } = c.worn;
-  return { carry: { ...c, worn }, look: { ...look, marks: look.marks.filter((m) => m !== MARK_OF[slot]) }, off, over: [] };
+  const marks = slot === 'hands' || slot === 'knees' || GEAR[off.id] ? look.marks : look.marks.filter((m) => m !== MARK_OF[slot]);
+  return { carry: { ...c, worn }, look: { ...look, marks }, off, over: [] };
 }

@@ -1,4 +1,5 @@
 import type { HairShape } from '../../content/looks.ts';
+import { headGear } from './gear.ts';
 import { between, type Pixels, type Spot } from './pixels.ts';
 import { CAP, EYE, GOLD, HAIR, IRIS, LENS, LIP, MASK, MIDDLE, NOSE, type Person, SCAR, SKIN, WHITE } from './slots.ts';
 
@@ -153,7 +154,8 @@ function marksOf(c: Pixels, p: Person, y: number, way: Facing, wide: number): vo
       if (way === 'away' || way === 'far') c.dot(CAP[3], [23 + turn, y + 10], [24 + turn, y + 10]);
     }
   }
-  if (marks.has('earrings') && seen) c.dot(GOLD, ...(side ? ([[21, y + 18], [21, y + 19]] as const) : way === 'near' ? ([[16, y + 17], [16, y + 18]] as const) : ([[15, y + 17], [15, y + 18], [32, y + 17], [32, y + 18]] as const)));
+  if (p.gear.size > 0) headGear(c, p.gear, y, way, wide);
+  if (marks.has('earrings') && seen && !p.gear.has('fullHelmet')) c.dot(GOLD, ...(side ? ([[21, y + 18], [21, y + 19]] as const) : way === 'near' ? ([[16, y + 17], [16, y + 18]] as const) : ([[15, y + 17], [15, y + 18], [32, y + 17], [32, y + 18]] as const)));
 }
 
 /** An eye: lashes over it, the white with the iris in it, and the shade under it. `d` is the way to the nose. */

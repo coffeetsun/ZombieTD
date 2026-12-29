@@ -50,6 +50,8 @@ export interface Act {
   load?: number;
   /** How well they sleep there, 1 in a good bed. */
   soft?: number;
+  /** How much more breath it takes in what they wear. */
+  stifles?: number;
 }
 
 /** The numbers that are needed for a while behave alike only for so many minutes: longer times are gone through in such steps. */
@@ -96,9 +98,9 @@ export function passed(body: Body, minutes: number, act: Act, minute: number): B
   return now;
 }
 
-function stepped(body: Body, hours: number, { doing, load = 0, soft = 1 }: Act, minute: number): Body {
+function stepped(body: Body, hours: number, { doing, load = 0, soft = 1, stifles = 1 }: Act, minute: number): Body {
   const { food: hungry, water: thirsty } = stagesOf(body);
-  const { breath } = effectsOf(body, minute);
+  const breath = effectsOf(body, minute).breath * stifles;
   const sleeps = doing === 'sleep';
   const fever = feltFever(body, minute);
   const food = within(body.food - spent(FOOD, doing) * hours, FOOD.least, FOOD.most);
