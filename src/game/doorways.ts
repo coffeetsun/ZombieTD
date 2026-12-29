@@ -55,10 +55,21 @@ export interface DoorwaysOf {
   onDoor?(door: HungDoor, open: boolean, at: Spot): void;
 }
 
+/** Metres in a frame from which on somebody has moved, and those that nobody walks in one. */
+const [MOVED, PUT] = [1e-4, 0.6];
+
 export function createDoorways({ floors, states, noise, others, platform, power = () => true, locked = () => undefined, opened = () => undefined, onDoor }: DoorwaysOf): Doorways {
   /** The panes that they are pushing apart, and for how many seconds. */
   let pushing: { name: string; seconds: number } | null = null;
   let wanted: { door: HungDoor; open: boolean } | null = null;
+  /** Where they were a frame ago. */
+  let was: Spot | null = null;
+  /** The way that they went since then. Whoever turns round before a door faces it still while they walk off, and would push it open again. Those who did not move, or were put somewhere, go where they look. */
+  const goes = (at: Spot, heading: { x: number; z: number }): { x: number; z: number } => {
+    const [dx, dz] = was && (was.inside?.floor ?? null) === (at.inside?.floor ?? null) ? [at.x - was.x, at.z - was.z] : [0, 0];
+    const far = Math.hypot(dx, dz);
+    return far > MOVED && far < PUT ? { x: dx / far, z: dz / far } : heading;
+  };
   const NONE: readonly HungDoor[] = [];
   /** The doors that somebody there may come to. */
   const here = (at: Spot): readonly HungDoor[] => {
@@ -105,7 +116,9 @@ export function createDoorways({ floors, states, noise, others, platform, power 
         // It may have been opened by walking through it meanwhile.
         if (states.isOpen(door) !== open && besideDoor([door], at) && here(at).includes(door)) toggle(door, at);
       }
-      const p = { x: at.x, z: at.z, hx: heading.x, hz: heading.z, speed };
+      const way = goes(at, heading);
+      was = at;
+      const p = { x: at.x, z: at.z, hx: way.x, hz: way.z, speed };
       let stuck = false;
       for (const d of here(at)) {
         if (!isPushed(d, p) || states.isOpen(d) || isBarred(d, at)) continue;

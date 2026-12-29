@@ -37,6 +37,24 @@ test('one can be pushed shut and opened again from beside it, but not with someb
   expect(ways.toggle(door, at(0, 1))).toBe(false);
 });
 
+test('whoever has shut a door and walks off does not push it open again while they turn round', () => {
+  const door = hung(0, 0, { found: true, lock: 'home', inside: 1 });
+  const { states, ways } = scene([floor([door])]);
+  // Up to it, facing it, and shut and bolted.
+  for (let z = 1.6; z > 0.8; z -= 0.05) ways.step(at(0.5, z), { x: 0, z: -1 }, 1.4);
+  expect(ways.toggle(door, at(0.5, 0.8))).toBe(true);
+  states.lock(door);
+  // Off to the side and away: their feet go there before their eyes do.
+  for (let i = 1; i <= 12; i++) {
+    const turn = Math.min(1, i / 8) * Math.PI;
+    ways.step(at(0.5 - i * 0.04, 0.8 + i * 0.03), { x: -Math.sin(turn), z: -Math.cos(turn) }, 1.5);
+  }
+  expect([states.isOpen(door), states.isLocked(door)]).toEqual([false, true]);
+  // Who goes at it opens it.
+  for (let z = 1.2; z > 0.3; z -= 0.05) ways.step(at(0, z), { x: 0, z: -1 }, 1.4);
+  expect(states.isOpen(door)).toBe(true);
+});
+
 test('one of them in a doorway keeps it open', () => {
   const door = hung(0, 0, { found: true });
   const { states, ways } = scene([floor([door])], [{ x: 0.2, z: 0.1 }]);
