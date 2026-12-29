@@ -33,4 +33,12 @@ Both branches of the owner's Antigravity are in: `antigravity/part2-step6-sound`
 | Every train had bags in it from the first minute, also where nothing had happened | by the story that its doors have; stains where people were hurt |
 | Words and lists were made for each frame | none |
 
+Made and mended on the way: the smaller shadow map at first took the whole city out of a game that opened at dusk or at night. The kept pictures showed it. It is drawn once at any hour now (`needsUpdate` in `src/render/city/build.ts`).
+
+## Numbers
+
+Textures at High (`node scripts/budget.ts shibuya-crossing high <preview> turned`): 66 to 68 MB before, 57 to 58 MB now, and 57 to 59 MB at Marina Bay Sands; 30 to 32 MB at Medium. Up to 110 calls of 150 in Shibuya, one more than before.
+
+`npm run check` passes. `npm test`: 3,873 tests in 230 files; the run on the last code had one timing test over its limit (`tests/unit/sim/city/ways.test.ts`, 8.8 ms of 8), which passes alone and passed in the full run before. `npm run pictures`: 225 tests; four kept pictures were made again: `fight-blow` (marked at the first blow), `fight-dead` (sleeves stained too), `stations-car-fled` (a shoe that somebody lost), `city-roofs` (edges of shadows, some 200 pixels). All others are as they were.
+
 Not done: task 6 of part A. Why is in `docs/NEXT.md` under "Next".
