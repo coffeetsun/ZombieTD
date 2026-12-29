@@ -44,10 +44,12 @@
 
 - **Part 2, step 6: sound, and part A of the mending.** Branch `claude/bring-in-sound-mending-a`, built by the owner's Antigravity, brought in and reviewed here. **The game is heard**, all of it made by code: steps by the floor that is drawn, doors by what they are, the turned to the left and right and through walls, beating, blows, hands, breath and heart, rain, wind, and the hum of power that one day stops. 声音 has a switch and a volume, kept on the device. **Part A:** one of the turned that is struck reels for a moment and is marked at once; blood and bandages show on the person, on the arm or leg where they are; what takes both hands is held in both; trains have benches to sit on and, where people ran, their bags. No rule, no table that saves depend on and no shape of the save has changed. What the review found and put right is in `docs/handoff/review-sound-mending-a.md`.
 
+- **Part 2, step 7b: windows, ladders and ropes.** Branch `claude/part2-step7b-ropes`. Every window that opens is a second way into and out of a building. Some stand open, most are latched, some have bars, by region; whole fronts of glass only break. A button (V on a keyboard) says what is near, 窗户 or 梯子 or 绳子, and its menu what can be done: open, shut, latch, break in, lay a blanket over the splinters, climb through, set a ladder, tie a rope. A ladder of 5 m goes up to a first floor, a balcony or a low flat roof, and can be pulled up or pushed over. A rope is tied to something heavy in the room; as many as it takes are knotted together, and the menu says how far the end is from the ground. It is slow and hard to go up and quick to go down; load, hurt arms and breath count, and whoever has no breath left falls, is hurt by how high it was, and may break something. Low walls, hedges and railings are climbed over. Whoever is sent somewhere takes these ways by themselves when they are shorter, and never one that would hurt. The turned come in by a window on the ground floor that is open or broken, seven seconds each, and climb nothing else: they stand below and beat. An open window on the ground floor makes a room not closed for sleep. A game that is left half way down a rope opens there. `docs/look/climbing.html` shows it. Saves are version 15 (14 is for step 7). **Every save has all of it, and nothing is for new games only**; in buildings that an older save had visited before there were locks no window is latched or stands open until somebody changes it.
+
 ## Next
 
 - **Part 2, step 7: things ridden and driven** is being built on `claude/part2-step7-driven`: `docs/superpowers/plans/2026-12-29-part2-step7-ridden-driven.md`. The train is kept simple (the owner, 29 Dec 2026): it runs along its track to the next station or the edge and stops.
-- **Part 2, step 7b: ropes, ladders and windows** is being built on `claude/part2-step7b-ropes`: `docs/superpowers/plans/2026-12-29-part2-step7b-ropes.md`.
+- **Part 2, step 7b (windows, ladders, ropes) is built** on `claude/part2-step7b-ropes` and waits to be merged. Its save is version 15, and 13 to 14 is an empty step there. Whoever merges it with step 7 puts that step's migration in the place of the empty one (`from: 13` in `src/sim/save/migrate.ts`) and keeps 14 to 15 as it is.
 - **Step 5 is on `main` and was not deployed on 29 Dec 2026** (the day's Vercel limit was spent by another project): deploy once with what is finished next.
 - **Until Tuesday 29 Dec 2026, 4:00 in Singapore, easy work goes to the owner's Antigravity** (the owner, 27 Dec 2026: usage here is low). Its prompts are in `docs/handoff/antigravity-prompts.md`; it works on branches `antigravity/…` and writes a report into `docs/handoff/`. The main session checks and merges.
 - **The owner listens** (the first list below). How loud and how far each sound is stands in `src/content/sounds.ts`, how it is made in `src/render/sound/synth.ts`: nobody has heard any of it on a real speaker yet, only measured it.
@@ -104,6 +106,9 @@ Audit of every event emitted today across `Crowd.happened` (`src/sim/zombie/crow
 | `Things` / `play.ts` | Searching (`RUMMAGES`), opening/closing bag (`toggleBag`) | `hand-rummage`, `bag-zip` | Soft rummaging rustle; short zipper sweep |
 | `Body` state | Low stamina after running; held or badly hurt (`health < 0.45`) | `bed-breath`, `bed-heartbeat` | Low rhythmic breath / heartbeat bed |
 | World state | Rain strength, wind, indoor power hum & fridges, powered escalators, running tap | `bed-rain`, `bed-wind`, `bed-hum`, `bed-escalator`, `bed-tap` | Smoothly fading looping beds |
+| `Climber` / `play.ts` | A hand further on a ladder, on a rope, a leg over a sill or a fence, feet on the ground again | `climb-ladder`, `climb-rope`, `climb-sill`, `climb-land` | A light ring of metal, a creak of fibre, cloth over wood, a soft double thud; by how far they got |
+| `Climber` | A ladder set or taken, one that falls, a rope tied or loosed | `ladder-set`, `ladder-fall`, `rope-tie` | Two knocks of metal, a clatter, a rub of rope |
+| `Climber` | A pane that is opened or shut (one beaten in is `glass-break`) | `pane-open`, `pane-shut` | A frame that slides, and one that closes |
 | UI (`ui/`) | Button press | `ui-tick` | Soft short tick on button click |
 
 ## Numbers from part 2, step 1
@@ -520,6 +525,63 @@ Low enough to be climbed over (railings, hedges, garden walls, in pieces of 2 m)
 **A rope** is in 1 to 6% of homes, 0.4 to 15% of shops and 7 to 11% of parked cars. **A ladder** is in no home at all under the first rule for things, and in 0 to 2% of shops: it takes 40 litres and hardly fits into anything. But one stands or hangs as furniture in 11 to 53% of all buildings that are no homes (3% in Shibuya).
 
 **Decided from it.** The ladder is **5 m** long: it reaches the first floor of two buildings in three, and not that over a high shop. Nothing changes in the rule for things: whoever comes to a piece of furniture that has a ladder among it (`LADDERS` in `src/content/climbing.ts`) may take one along, once, and the save knows from where. Ropes are looked for in the boots of cars.
+
+**What is really climbed** (`node scripts/sills.ts [landmarks] [so many buildings]`, 24 buildings of each, half a minute): of the windows at street level that open, so many are climbed through by hand, and of those on the first floor, so many are reached by a ladder.
+
+| Place | At street level: climbed through | bars | furniture in the way | no ground before it | On the first floor: by a ladder | too high | no ground | furniture |
+|---|---|---|---|---|---|---|---|---|
+| shibuya-crossing | 73% | 8% | 13% | 6% | 34% | 47% | 18% | 1% |
+| sapporo-station | 87% | 0% | 7% | 6% | 44% | 50% | 3% | 3% |
+| levittown | 92% | 0% | 6% | 2% | 78% | 5% | 12% | 4% |
+| bowdoin-square | 84% | 0% | 8% | 8% | 30% | 60% | 8% | 2% |
+| harvard-yard | 93% | 0% | 4% | 2% | 49% | 46% | 2% | 4% |
+| digbeth | 93% | 0% | 3% | 5% | 43% | 46% | 5% | 5% |
+| toa-payoh | 83% | 0% | 2% | 15% | 62% | 29% | 5% | 5% |
+
+**What a climb takes** (`node scripts/climb-costs.ts`). Seconds, breath that is left at the end, and how many of 4000 fell on the way. A storey is about 3 m, a rope 10 m with a metre around what it is tied to; two tied together reach 18.4 m.
+
+| Way | whole, 5 kg | whole, 12 kg | whole, 25 kg | half their breath, 12 kg | an arm badly hurt, 5 kg |
+|---|---|---|---|---|---|
+| ladder up 3 m | 6.0 s, 96% left, falls 0% | 7.3 s, 94% left, falls 0% | 10.1 s, 89% left, falls 0% | 7.3 s, 44% left, falls 0% | 7.8 s, 94% left, falls 1% |
+| ladder up 5 m | 10.0 s, 93% left, falls 0% | 12.2 s, 90% left, falls 0% | 16.8 s, 81% left, falls 0% | 12.2 s, 40% left, falls 0% | 12.8 s, 90% left, falls 3% |
+| ladder down 5 m | 7.9 s, 96% left, falls 0% | 9.6 s, 95% left, falls 0% | 13.2 s, 90% left, falls 0% | 9.6 s, 45% left, falls 0% | 10.1 s, 95% left, falls 2% |
+| rope up 3 m | 11.8 s, 77% left, falls 0% | 14.4 s, 67% left, falls 0% | 19.8 s, 37% left, falls 0% | 14.4 s, 17% left, falls 0% | 17.8 s, 61% left, falls 12% |
+| rope up 6 m | 23.6 s, 55% left, falls 0% | 28.7 s, 33% left, falls 0% | 37.4 s, 1% left, falls 36% | 26.1 s, 0% left, falls 45% | 33.3 s, 28% left, falls 23% |
+| rope up 9 m | 35.4 s, 32% left, falls 0% | 43.0 s, 0% left, falls 4% | 44.7 s, 1% left, falls 78% | 30.4 s, 0% left, falls 83% | 44.3 s, 16% left, falls 65% |
+| rope down 6 m | 7.8 s, 91% left, falls 0% | 9.5 s, 87% left, falls 0% | 13.0 s, 75% left, falls 0% | 9.5 s, 37% left, falls 0% | 11.0 s, 86% left, falls 23% |
+| rope down 9 m | 11.7 s, 87% left, falls 0% | 14.2 s, 81% left, falls 0% | 19.5 s, 63% left, falls 0% | 14.2 s, 31% left, falls 0% | 15.6 s, 80% left, falls 32% |
+| rope down 19 m | 24.6 s, 72% left, falls 0% | 30.0 s, 59% left, falls 0% | 41.3 s, 22% left, falls 0% | 29.6 s, 10% left, falls 15% | 27.3 s, 65% left, falls 55% |
+
+**What a fall does.** By the height of the feet over the ground. Blood that is lost afterwards comes on top.
+
+| From | Health it takes | Wounds | Something broken | Dead who were whole | Dead who had half |
+|---|---|---|---|---|---|
+| 2 m | 1% | 0.3 | 0% | 0% | 0% |
+| 3 m | 7% | 1.1 | 0% | 0% | 0% |
+| 4 m | 18% | 1.7 | 13% | 0% | 0% |
+| 5 m | 30% | 2.2 | 41% | 0% | 0% |
+| 6 m | 46% | 2.6 | 62% | 0% | 21% |
+| 7 m | 62% | 3.0 | 77% | 0% | 100% |
+| 8 m | 81% | 3.4 | 91% | 0% | 100% |
+| 9.5 m | 110% | 4.0 | 94% | 80% | 100% |
+
+A rope lets somebody down who has a third of their breath left, from two floors up. Up it, one storey is easy, two take nearly all, and three with a full bag end in a fall: that is meant, and the way by itself never leads up one that their breath does not last for.
+
+### The tables of climbing
+
+All in `src/content/climbing.ts`.
+
+| Table | What it turns |
+|---|---|
+| `CLIMBING` | pace up and down a sill, a ladder, a rope and a fence, and the breath a metre takes |
+| `LADEN`, `HURT_ARMS`, `SLIPS` | what a load and hurt arms add, and how often somebody slips without breath |
+| `FALLS_FROM`, `FALL_HURTS`, `BREAKS` | what a fall does, by its height |
+| `LADDER`, `ROPE`, `ANCHORS`, `LADDERS` | how long a ladder and a rope are, seconds to set and tie them, what a rope is tied to, and which furniture has a ladder among it |
+| `LATCHED`, `AJAR`, `BARRED`, `FIXED`, `PANE` | which windows open, are latched, stand open or have bars. Panes nobody touched follow these, so a change shows in games that run |
+| `EDGES`, `PADS` | how often splinters cut, and what is laid over them |
+| `DETOUR`, `AROUND` | how much longer the way around must be before somebody who is sent climbs |
+| `LOW` | which walls, hedges and railings are low enough |
+| `TURNED_CLIMB` | seconds that one of the turned takes through a window; what a pane holds is `pane` in `src/content/holds.ts` |
 
 ## Part 2 step 4, before anything was changed
 
@@ -1011,6 +1073,18 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 
 ## For the owner to try on the iPad, the most important first
 
+### Windows, ladders and ropes (part 2, step 7b)
+
+Look at `docs/look/climbing.html` first. All of it is in every game.
+
+1. **Get into a locked house by a window.** Stand at one on the ground floor and press 窗户 at the lower right. Is it clear what 弄开它 leads to, and is it better than the door?
+2. **Go down a rope.** Ropes are in the boots of cars more than anywhere. Upstairs, at a window: 推开, 放下绳子, 顺着绳子下去. Does it look right, and is it too fast or too slow? Steer while on it: the thumb up and down.
+3. **Climb it again with a full bag.** Three storeys drop you. Too hard?
+4. **A ladder** stands among the things of works, sheds, shops and stores: 拿走一把梯子. Set it against a house and go up to a bedroom, then 收起梯子 from above. Do they still get at you?
+5. **Break a window on the ground floor and wait inside.** They come in by it, one after the other. Is seven seconds each right?
+6. **Sleep with a window open downstairs, then upstairs.** Only the first counts as open.
+7. **Tap past a low wall or a fence.** Do they climb it when you want them to, and not when you do not?
+
 ### Locks, clothes and guns (part 2, step 5)
 
 Look at `docs/look/locks.html` first. All of it is in every game once the outbreak has begun; in buildings that you had been in before nothing is locked until you lock it.
@@ -1135,6 +1209,8 @@ None of this can be tried in Safari from the cloud. **Start a new game for it** 
 
 ## To know
 
+- **What looks weakest in part 2, step 7b, in order.** Climbing is two drawings, and going through a window has none of its own. A ladder and a rope are drawn straight through what stands out from the wall below them (a balcony's edge, a roof over a door): only the ground is looked at. Every balcony counts as equally deep. Nobody can shoot, strike or open the bag on a rope or a ladder, and nobody shoots down from a roof. The turned beat on no window to break it: they come by one that is open or broken already. Which windows stand open upstairs is seen only near the person. What stands in a street as a barrier is not climbed. Nobody jumps or lets go on purpose.
+
 - **What looks weakest in what was mended (part B), in order.** One platform in Shibuya still has one way only, whose single gap to the street is the planks at its low end, and one there is left out: it lies in a yard between raised tracks, and only a footbridge would lead to it, which the walk map could hold and nobody has drawn. (The other one that was counted as left out, in Sapporo, is the end of its longest platform beyond 230 m.) The lift on a platform is a frame of steel with no doors that move, and one gets no picture of the ride. Three slim blocks of seven to twelve floors have no lift because they are 3.4 m wide with their walls and a stair fills them, and one of 10 m² is a shaft. A fall is a crouch for a second and a half, with no drawing of its own. Glass does not crunch: whoever walks on it is not heard more. Windows cannot be climbed yet, so only a doorway whose pane broke has edges that cut; the same table (`GLASS.pane`) is for windows when step 5 lets them be climbed. Nothing breaks a bone. The turned do not use lifts and are not cut by glass. The hall under a platform is there for as long as somebody is on it, with the stairs nearest to them; it is drawn only within 12 m of its stairs (`seenFrom` in `insides.ts`), which keeps platforms inside the budget: at most 233,274 triangles and 127 calls at High, 132,804 and 70 at Medium, in Jurong East, Sapporo and Shibuya; one on a platform who is after somebody down in the street comes only through a hall that is there, and otherwise by an open stair or a slope, or gives up. One that sees somebody across the tracks, where the way around is over a hundred metres, stands and looks at them. One that came down from a train on a viaduct and stands right under it when the person goes far away is in the train again when they come back.
 - **What looks weakest in the side step of stations, in order.** Nothing can be searched in a train; its benches are sat on by the button near them, not by a tap. In hotels and office towers the escalators stand behind plain walls in place of in the open lobby. From the platform an escalator's head looks like a stair's. Trains wear flat colours, so two of a line look alike.
 - **Platforms end where a bridge or a road crosses them**, because the walk map knows one deck over a spot. Some are shorter than in life.
@@ -1142,7 +1218,6 @@ None of this can be tried in Safari from the cloud. **Start a new game for it** 
 - **Left as they are:** four buildings of more than six floors have no lift (shibuya-crossing 32, 228 and 328, toa-payoh 66). Older games have none in 69, 417 and 428 either, and no door for the second half of the mall at Marina Bay (35).
 - **What looks weakest in part 2, step 4, in order.** A blow is three drawings, and one does not see the arm of the turned that is hit; nothing splashes. Things that want both hands are often drawn in one. The person has one face in all of it. A wound is not seen on the person, only on the small figure, and neither is a bandage. The dead lie flat as they were drawn, all in two postures, also half on a kerb or with an arm through a wall. A bag in the hand is not drawn during a blow that is seen from in front. A fight has no sound (step 6), so being struck from behind is seen only by the edge of the screen and a line.
 - **A street that was cleared fills again.** Those put down never come back, but the counts beyond move on as if they still stood there, because the rule of the outbreak takes no notice of the player: of the six fullest stretches in Shibuya, cleared four hours in, half are in the counts of streets around a day later. Buildings hardly change. Whoever wants a street to stay empty needs a rule for it.
-- **Nothing gives a break yet**: a fall from high up and cars come later.
 - A shut door of glass is one to them now: they see through it, beat on it, and neither side reaches through. Before this step they stood behind it and looked.
 - Fighting is learned so slowly that a week of it shows: after two hundred blows somebody puts one down in a third less time. Nothing says how practised one is.
 - Whoever is held while time is hurried is back at 1× at once. A fight itself cannot be hurried.
