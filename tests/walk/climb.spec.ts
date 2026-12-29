@@ -5,7 +5,8 @@ import { fakeMap, newGame } from '../pictures/map.ts';
 const HOUSE = 'eff1acf2-650e-4184-a201-04fac61420f2';
 
 test('down a rope from a bedroom, out of the game and in again, and up a ladder', async ({ page }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(180_000);
+  page.setDefaultTimeout(30_000);
   const wrong: string[] = [];
   page.on('pageerror', (e) => wrong.push(e.message));
   await fakeMap(page, 'levittown');
@@ -16,6 +17,8 @@ test('down a rope from a bedroom, out of the game and in again, and up a ladder'
     const d = window.__debug as NonNullable<Window['__debug']>;
     d.give('rope', 1);
     d.enter(house, 1, { x: -30, z: 243 });
+    // One in eight stands open by luck, and most are latched.
+    for (const { name } of d.panes()) d.setPane(name, 'shut');
     d.play(1);
   }, HOUSE);
   // The button says what is near, and its menu what can be done.
@@ -27,7 +30,7 @@ test('down a rope from a bedroom, out of the game and in again, and up a ladder'
   await page.getByRole('button', { name: '顺着绳子下去' }).tap();
   const half = await page.evaluate(() => {
     const d = window.__debug as NonNullable<Window['__debug']>;
-    for (let i = 0; i < 200 && (d.climb()?.on?.kind !== 'rope' || d.person()?.inside || d.climb()!.height > 2); i++) d.play(0.1);
+    for (let i = 0; i < 30 && (d.climb()?.on?.kind !== 'rope' || d.person()?.inside || d.climb()!.height > 2); i++) d.play(0.5);
     return { ...d.climb(), minute: d.days()?.minute };
   });
   expect(half.on?.kind).toBe('rope');
@@ -54,7 +57,7 @@ test('down a rope from a bedroom, out of the game and in again, and up a ladder'
     d.give('ladder', 1);
     d.walkTo(-26.9, 247.2);
     d.play(12);
-    for (let i = 0; i < 20 && d.climb()?.near !== 'wall'; i++) d.play(0.5);
+    for (let i = 0; i < 8 && d.climb()?.near !== 'wall'; i++) d.play(0.5);
     const { near } = d.climb() ?? {};
     d.climbUse();
     d.climbDoes('ladder');

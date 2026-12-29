@@ -1,0 +1,166 @@
+[
+ {
+  "heading": "What a climb takes",
+  "text": "Seconds, breath that is left at the end, and how many of 4000 fell on the way. A storey is about 3 m, a rope 10 m with a metre around what it is tied to; two tied together reach 18.4 m.",
+  "rows": [
+   [
+    "Way",
+    "whole, 5 kg",
+    "whole, 12 kg",
+    "whole, 25 kg",
+    "half their breath, 12 kg",
+    "an arm badly hurt, 5 kg"
+   ],
+   [
+    "ladder up 3 m",
+    "6.0 s, 96% left, falls 0%",
+    "7.3 s, 94% left, falls 0%",
+    "10.1 s, 89% left, falls 0%",
+    "7.3 s, 44% left, falls 0%",
+    "7.8 s, 94% left, falls 1%"
+   ],
+   [
+    "ladder up 5 m",
+    "10.0 s, 93% left, falls 0%",
+    "12.2 s, 90% left, falls 0%",
+    "16.8 s, 81% left, falls 0%",
+    "12.2 s, 40% left, falls 0%",
+    "12.8 s, 90% left, falls 3%"
+   ],
+   [
+    "ladder down 5 m",
+    "7.9 s, 96% left, falls 0%",
+    "9.6 s, 95% left, falls 0%",
+    "13.2 s, 90% left, falls 0%",
+    "9.6 s, 45% left, falls 0%",
+    "10.1 s, 95% left, falls 2%"
+   ],
+   [
+    "rope up 3 m",
+    "11.8 s, 77% left, falls 0%",
+    "14.4 s, 67% left, falls 0%",
+    "19.8 s, 37% left, falls 0%",
+    "14.4 s, 17% left, falls 0%",
+    "17.8 s, 61% left, falls 12%"
+   ],
+   [
+    "rope up 6 m",
+    "23.6 s, 55% left, falls 0%",
+    "28.7 s, 33% left, falls 0%",
+    "37.4 s, 1% left, falls 36%",
+    "26.1 s, 0% left, falls 45%",
+    "33.3 s, 28% left, falls 23%"
+   ],
+   [
+    "rope up 9 m",
+    "35.4 s, 32% left, falls 0%",
+    "43.0 s, 0% left, falls 4%",
+    "44.7 s, 1% left, falls 78%",
+    "30.4 s, 0% left, falls 83%",
+    "44.3 s, 16% left, falls 65%"
+   ],
+   [
+    "rope down 6 m",
+    "7.8 s, 91% left, falls 0%",
+    "9.5 s, 87% left, falls 0%",
+    "13.0 s, 75% left, falls 0%",
+    "9.5 s, 37% left, falls 0%",
+    "11.0 s, 86% left, falls 23%"
+   ],
+   [
+    "rope down 9 m",
+    "11.7 s, 87% left, falls 0%",
+    "14.2 s, 81% left, falls 0%",
+    "19.5 s, 63% left, falls 0%",
+    "14.2 s, 31% left, falls 0%",
+    "15.6 s, 80% left, falls 32%"
+   ],
+   [
+    "rope down 19 m",
+    "24.6 s, 72% left, falls 0%",
+    "30.0 s, 59% left, falls 0%",
+    "41.3 s, 22% left, falls 0%",
+    "29.6 s, 10% left, falls 15%",
+    "27.3 s, 65% left, falls 55%"
+   ]
+  ]
+ },
+ {
+  "heading": "What a fall does",
+  "text": "By the height of the feet over the ground. Blood that is lost afterwards comes on top.",
+  "rows": [
+   [
+    "From",
+    "Health it takes",
+    "Wounds",
+    "Something broken",
+    "Dead who were whole",
+    "Dead who had half"
+   ],
+   [
+    "2 m",
+    "1%",
+    "0.3",
+    "0%",
+    "0%",
+    "0%"
+   ],
+   [
+    "3 m",
+    "7%",
+    "1.1",
+    "0%",
+    "0%",
+    "0%"
+   ],
+   [
+    "4 m",
+    "18%",
+    "1.7",
+    "13%",
+    "0%",
+    "0%"
+   ],
+   [
+    "5 m",
+    "30%",
+    "2.2",
+    "41%",
+    "0%",
+    "0%"
+   ],
+   [
+    "6 m",
+    "46%",
+    "2.6",
+    "62%",
+    "0%",
+    "21%"
+   ],
+   [
+    "7 m",
+    "62%",
+    "3.0",
+    "77%",
+    "0%",
+    "100%"
+   ],
+   [
+    "8 m",
+    "81%",
+    "3.4",
+    "91%",
+    "0%",
+    "100%"
+   ],
+   [
+    "9.5 m",
+    "110%",
+    "4.0",
+    "94%",
+    "80%",
+    "100%"
+   ]
+  ]
+ }
+]
