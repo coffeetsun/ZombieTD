@@ -272,6 +272,30 @@ Everything that the owner may want turned is a number in one of these:
 | `src/content/guards.ts` | what clothes turn |
 | `STAMINA` in `src/content/body.ts` | how breath comes back |
 
+## Numbers from part 2, step 5
+
+**What the first rule for things gives** (`node scripts/rare.ts [landmarks] [homes of each] [regions]`; each cupboard filled with the luck of many worlds, so that what is in one home of a thousand shows): the share of homes, shops and parked cars that have at least one.
+
+| Homes in | Region | A gun | Rounds | Bow or crossbow | Picks | Tweezers, wire | To pry with | A key | Work gloves | Helmet | Boots |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| marina-bay-sands | singapore | 0 | 0 | 0 | 0 | 5% | 6% | 13% | 0.4% | 1% | 17% |
+| shibuya-crossing | japan | 0 | 0 | 0.1% | 0 | 4% | 5% | 12% | 0.8% | 0.9% | 26% |
+| sapporo-station | japan | 0 | 0 | 0 | 0 | 6% | 3% | 12% | 1% | 1% | 17% |
+| levittown | north-america | 18% | 14% | 0.2% | 0 | 9% | 20% | 31% | 2% | 3% | 44% |
+| bowdoin-square | north-america | 5% | 4% | 0.1% | 0 | 6% | 3% | 12% | 0.7% | 1% | 11% |
+| harvard-yard | north-america | 7% | 6% | 0.1% | 0 | 4% | 7% | 15% | 1% | 2% | 40% |
+| digbeth | europe | 0.7% | 1% | 1% | 0 | 9% | 8% | 23% | 1% | 2% | 33% |
+| lalibela | africa | 0.3% | 0.3% | 0.1% | 0 | 2% | 4% | 6% | 0.7% | 0.6% | 12% |
+| kansas-crossroads (one house) | north-america | 35% | 22% | 0 | 0 | 8% | 15% | 22% | 8% | 5% | 57% |
+| toa-payoh | singapore | 0 | 0 | 0 | 0 | 4% | 4% | 12% | 0.7% | 1% | 23% |
+| jurong-east | singapore | 0 | 0 | 0 | 0 | 4% | 5% | 14% | 1% | 1% | 30% |
+
+Of shops none in a thousand has a gun anywhere, 0.3% a bow or a crossbow, 10 to 38% tweezers or wire, 0 to 16% work gloves and 0 to 14% a helmet. Of cars 1% have a pistol in North America and one in a thousand in Europe, one in a thousand picks, 7% something to pry with, 6% gloves. The police station of Bowdoin Square has 4 guns, 9 boxes of rounds, 1.6 sets of picks and 30 keys; what the police have they have in every country.
+
+The same homes asked as if they stood elsewhere, guns in a hundred of them: North America 17, Latin America 2.5, Europe, Oceania, Africa, the Middle East, South and South-East Asia 1.4, Malaysia 0.1, Singapore, Japan, Korea, China, Hong Kong and Taiwan none.
+
+**Decided from it: no second rule for things.** The first one goes from none to many as the design asks (a town of flats in Massachusetts 5 to 7%, a suburb 18%, a farm in Kansas 35%), and rounds are scarcer than guns. Europe has fewer than the real one, which is on the careful side. Picks are as good as only with the police, so what else opens a lock by hand is said by a table: wire, tweezers and needles do it badly. **Bows and crossbows are left out**: one home in five hundred has one, and no shop is likely to.
+
 ## Part 2 step 4, before anything was changed
 
 `npm run check` passed; `npm test`: 3,532 tests in 201 files passed, 6 min 48 s here (commit 5d4aba8). Fourteen days of eight routines are recorded in `tests/unit/sim/body/fixtures/days-without-a-fight.json`: whoever is in no fight must still come out so.

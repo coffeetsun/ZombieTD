@@ -55,6 +55,7 @@ Node 22. `npm install` first.
 | `node scripts/things-pack.ts [folder]` | cuts the drawn pictures of things (on the branch `art/things`; the script's head says how to fetch them) from their magenta and packs them into `src/art/things/drawn/`; names what is missing or wrong |
 | `node scripts/loot-sheet.ts <landmark> <kind> [how many] [brief]` | what homes, shops, offices or cars hold, with weight and days of food, and how much of it is still good on day 1, 7 and 14 |
 | `node scripts/arms.ts [landmarks] [how many of each]` | how often homes, shops, pharmacies and hospitals hold something to fight with, to treat with, or against a bite. About two minutes for all |
+| `node scripts/rare.ts [landmarks] [homes of each] [regions]` | how many guns, rounds, keys, picks, gloves, helmets and boots homes, shops, police stations and cars hold, over the luck of many worlds; with `regions` the same homes as if they stood in each part of the world. About two minutes for all |
 | `node scripts/containers.ts <landmark> [one building of so many]` | how many containers a place has, by what is in them |
 | `node scripts/things-gallery.ts` | the same as the other galleries, for `docs/look/things.html` |
 | `node scripts/days.ts [days]` | lives days by written routines and prints the body each morning, also with wounds, treated and not, for tuning `src/content/body.ts` and `wounds.ts` |
