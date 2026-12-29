@@ -171,7 +171,7 @@ export function hangRope(a: Against, tied: Point, ropes: number, outside: WalkMa
   const low = high - ropeLong(ropes, Math.hypot(tied[0] - wall.x, tied[2] - wall.z));
   const off = ledge + 0.35;
   const reaches = low <= DROPS;
-  const before = groundBefore(outside, wall, off, 0.9);
+  const before = groundBefore(outside, wall, off, 1.6);
   if (reaches && !before) return 'no-ground';
   const end = Math.max(0, low);
   const name = 'roof' in a ? `rope ${a.roof.building}:r${a.roof.solid} ${Math.round(a.x * 100)},${Math.round(a.z * 100)}` : `rope ${a.gap.name}`;

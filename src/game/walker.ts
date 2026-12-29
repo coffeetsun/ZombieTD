@@ -6,7 +6,7 @@ import { RAMP_FLOOR } from '../sim/building/ramp.ts';
 import { behindDoor, moveAbout, type Ways } from '../sim/building/house.ts';
 import { findRoute, overLow, underBlocks } from '../sim/building/route.ts';
 import { CLIMBING } from '../content/climbing.ts';
-import { type Climb, longOf, onClimb, wayAlong } from '../sim/climb/climb.ts';
+import { alongClimb, type Climb, longOf, onClimb, wayAlong } from '../sim/climb/climb.ts';
 import { isFree, move, nearestFree, type WalkMap } from '../sim/city/walk.ts';
 
 /** Metres from the person's middle to their side. */
@@ -52,6 +52,8 @@ export interface Walk {
   at(): Spot;
   /** Puts them somewhere at once. */
   put(spot: Spot): void;
+  /** Steps onto a climb that begins right here, and goes along it to its other end. */
+  climb(climb: Climb, up: boolean): void;
   /** The way they face, one metre long. */
   heading(): Way;
   /** Turns to look that way while they stand. */
@@ -175,6 +177,8 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
     const [pace, long, { gone }] = [Math.max(0, paceOn(own, up)), longOf(own), at.air];
     const left = up ? long - gone : gone;
     const by = Math.min(left, pace * time);
+    // Something holds them up there: they are on no way any more.
+    if (pace === 0) [path, face] = [null, null];
     const was = at;
     at = onClimb(own, up ? gone + by : gone - by);
     climbs = own.kind === 'sill' || own.kind === 'over' ? (up ? 1 : -1) : 0;
@@ -289,6 +293,13 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
       drop();
       climbs = 0;
       at = spot;
+    },
+    climb(climb, up) {
+      const from = at;
+      drop();
+      const start = climb.ends[up ? 0 : 1];
+      const on = from.air?.climb?.name === climb.name && from.air.climb ? alongClimb(climb, up, from.air.gone).slice(1) : [...(start ? [start] : []), ...alongClimb(climb, up)];
+      [path, next, pace] = [{ points: [from, ...on], reached: true, length: 0, door: null }, 1, WALK];
     },
     find: () => look(Infinity),
     at: () => at,

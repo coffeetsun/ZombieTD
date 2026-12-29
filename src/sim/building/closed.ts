@@ -10,13 +10,14 @@ export interface Closed {
 /**
  * The rooms that hang together by open doors around somebody are theirs. It is closed when none of them opens onto the
  * street, a stair or a lift, or a corridor that others use. `isShut` says of a door, by its place in the plan, whether
- * a leaf stands in it and is shut.
+ * a leaf stands in it and is shut, and `leaks` of a room whether somebody could come in by one of its panes.
  */
-export function closedAround(plan: FloorPlan, room: number, isShut: (door: number) => boolean, isShared: (room: number) => boolean): Closed {
+export function closedAround(plan: FloorPlan, room: number, isShut: (door: number) => boolean, isShared: (room: number) => boolean, leaks: (room: number) => boolean = () => false): Closed {
   const seen = new Set([room]);
   const open: number[] = [];
   let ways = plan.rooms[room]?.core != null || isShared(room);
   for (const id of seen) {
+    ways ||= leaks(id);
     for (const [i, d] of plan.doors.entries()) {
       if ((d.a !== id && d.b !== id) || isShut(i)) continue;
       const to = d.a === id ? d.b : d.a;

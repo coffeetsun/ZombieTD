@@ -7,7 +7,7 @@ import type { GivenWound } from './wounds.ts';
  * stairs. By the numbers in `src/content/wounds.ts`. Luck is drawn stride by stride and not frame by frame, so how fast
  * a machine draws changes nothing.
  */
-export type Mishap = 'glass' | 'pane' | 'stairs';
+export type Mishap = 'glass' | 'pane' | 'stairs' | 'height';
 export interface Accident {
   what: Mishap;
   wounds: readonly GivenWound[];
@@ -32,6 +32,14 @@ export interface Going {
   pane: string | null;
   /** The share of what cuts that their clothes turn, there. */
   guard(place: Place): number;
+}
+
+/** The edges of a broken pane, for whoever climbs through it: one cut or none, by luck of its own. */
+export function edgesCut(luck: Rng, { cuts, deep }: { cuts: number; deep: number }, guard: (place: Place) => number): GivenWound | null {
+  if (luck.next() >= cuts) return null;
+  const place = drawn(luck, GLASS.pane.where);
+  if (luck.next() < guard(place)) return null;
+  return { kind: luck.next() < deep ? 'deep' : 'cut', place, deep: luck.next(), luck: [luck.next(), luck.next()] };
 }
 
 export class Accidents {

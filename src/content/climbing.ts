@@ -92,6 +92,8 @@ export const LADDERS: ReadonlySet<string> = new Set(['ladders', 'ladder-wall']);
 /** A rope: how long one is, what a knot between two takes, how much goes around what it is tied to, and seconds to tie it and to let it down. */
 export const ROPE = { long: 10, knot: 0.6, tied: 1, ties: 7, looses: 4, /** Metres from the window to what it may be tied to. */ near: 3.2 } as const;
 
+/** What a rope may be tied to: furniture that is heavy enough by what it is, or by its name, and what stands on roofs. */
+export const ANCHORS = { is: ['bed', 'storage', 'bath', 'cooker', 'fridge', 'counter', 'machine', 'engine'], named: /^(radiator|sofa|piano|desk|washer|toilet|bench|pew|table-dining)/, roof: ['tank', 'acUnit', 'vent', 'railing', 'hatch', 'duct'] } as const;
 /** What stands out in a street and is lower than somebody: how high each is. Nobody climbs over what is higher than `most`. */
 export const LOW = { most: 1.5, height: { railing: 1.1, hedge: 1.15, stoneWall: 1.05 } } as const;
 export type LowKind = keyof typeof LOW.height;

@@ -7,6 +7,7 @@ import { GLASS } from '../content/wounds.ts';
 import { heightIn } from '../sim/building/house.ts';
 import { inDoorway } from '../sim/building/passing.ts';
 import { brokenOutside, DoorStates, type HungDoor, QUIET } from '../sim/building/shutting.ts';
+import type { Climb } from '../sim/climb/climb.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import { FLOOR } from '../sim/city/mesh.ts';
 import type { Prop } from '../sim/city/props.ts';
@@ -117,6 +118,8 @@ export interface OutbreakOf {
   trainDoors?(): readonly HungDoor[];
   /** Whether a spot on the upper level out of doors is in one of them. */
   inTrain?(at: { x: number; z: number }): boolean;
+  /** The panes of a building at street level that somebody could come in by. */
+  sills?(building: number): readonly Climb[];
   /** They tried a door that is locked, and one that they opened. */
   locked?(door: HungDoor): void;
   opened?(door: HungDoor): void;
@@ -143,7 +146,7 @@ const LOW = 3;
 /** A floor as the crowd knows it. */
 export const heldFloor = (f: LiveFloor): HeldFloor => ({ building: f.building, floor: f.floor, plan: f.mesh.plan, frame: f.frame, things: f.things, doors: f.doors, stories: f.stories });
 
-export function createOutbreak({ spread, homes, insides, outside, props, seed, kept, air, look, power, platform, trainDoors, inTrain, locked, opened, onDoor, now = () => performance.now() }: OutbreakOf): Outbreak {
+export function createOutbreak({ spread, homes, insides, outside, props, seed, kept, air, look, power, platform, trainDoors, inTrain, sills, locked, opened, onDoor, now = () => performance.now() }: OutbreakOf): Outbreak {
   const doors = new DoorStates(kept?.doors);
   const floors = new WeakMap<LiveFloor, HeldFloor>();
   let [seen, held]: [readonly LiveFloor[] | null, HeldFloor[]] = [null, []];
@@ -159,7 +162,7 @@ export function createOutbreak({ spread, homes, insides, outside, props, seed, k
     });
     return held;
   };
-  const crowd = spread && new Crowd({ ways: insides, spread, doors, homes, outside: coverOutside(outside, props), floors: floorsHeld, air, player: look, ...(trainDoors ? { trainDoors } : {}), ...(inTrain ? { inTrain } : {}) }, seed, kept);
+  const crowd = spread && new Crowd({ ways: insides, spread, doors, homes, outside: coverOutside(outside, props), floors: floorsHeld, air, player: look, ...(trainDoors ? { trainDoors } : {}), ...(inTrain ? { inTrain } : {}), ...(sills ? { sills } : {}) }, seed, kept);
   let begun = false;
   let work: Steps<void> | null = null;
   let loud = 0;
@@ -212,15 +215,16 @@ export function createOutbreak({ spread, homes, insides, outside, props, seed, k
   };
   /** The panes of the street that gave, with what lies before them: of all buildings, and of trains, where it lies on both sides. */
   const shardsOutside = (): { name: string; list(): Lying[] } => {
-    const street = brokenPanes(streetDoors(), doors);
+    const street = [...brokenPanes(streetDoors(), doors), ...brokenPanes(panesOf(), doors)];
     const carriages = brokenPanes(trainDoors?.() ?? [], doors);
     return {
       name: [...street, ...carriages].map((d) => d.name).join(),
       list: () => [...street.flatMap((d) => shardsAt(d, 1)), ...carriages.flatMap((d) => ([1, -1] as const).flatMap((side) => shardsAt(d, side, heightIn(insides, { x: d.x + d.nx * 0.5, z: d.z + d.nz * 0.5, level: 1 }))))],
     };
   };
+  const panesOf = (building?: number): readonly HungDoor[] => insides.floors().flatMap((f) => (f.floor === 0 && (building === undefined || f.building === building) ? f.panes : []));
   const doorsHere = (at: Spot): readonly HungDoor[] =>
-    at.inside ? (at.inside.stair ? [] : (insides.floors().find((f) => f.building === at.inside?.building && f.floor === at.inside.floor)?.doors ?? [])) : at.level === 1 ? (platform?.(at) ?? []) : insides.floors().flatMap((f) => (f.floor === 0 ? f.doors.filter((d) => d.outer !== null) : []));
+    at.air ? [] : at.inside ? (at.inside.stair ? [] : (insides.floors().find((f) => f.building === at.inside?.building && f.floor === at.inside.floor)?.doors ?? [])) : at.level === 1 ? (platform?.(at) ?? []) : insides.floors().flatMap((f) => (f.floor === 0 ? f.doors.filter((d) => d.outer !== null) : []));
   let pooled: { name: string; list: readonly Lying[] } = { name: '', list: [] };
   /** The dead as they are drawn, the same for as long as they lie there. */
   const corpses = new WeakMap<Fallen, Drawn>();
@@ -257,16 +261,18 @@ export function createOutbreak({ spread, homes, insides, outside, props, seed, k
     return list;
   };
   const pools = (building: number, floor: number, base: number): readonly Lying[] => {
-    const panes = brokenPanes(insides.floors().find((f) => f.building === building && f.floor === floor)?.doors ?? [], doors);
+    const live = insides.floors().find((f) => f.building === building && f.floor === floor);
+    const panes = brokenPanes([...(live?.doors ?? []), ...(live?.panes ?? [])], doors);
     const name = `${building} ${floor} ${crowd?.dead.version ?? 0} ${begun} ${panes.map((d) => d.name).join()}`;
     // What was beaten in from the street lies inside, and of a door between two rooms on both sides.
-    if (name !== pooled.name) pooled = { name, list: begun ? [...poolsOf((o) => o.inside?.building === building && o.inside.floor === floor, base), ...panes.flatMap((d) => [...shardsAt(d, -1, base), ...(d.outer === null ? shardsAt(d, 1, base) : [])])] : [] };
+    if (name !== pooled.name) pooled = { name, list: begun ? [...poolsOf((o) => o.inside?.building === building && o.inside.floor === floor, base), ...panes.flatMap((d) => [...shardsAt(d, -1, base), ...(d.outer === null && d.kind !== 'pane' ? shardsAt(d, 1, base) : [])])] : [] };
     return pooled.list;
   };
   return {
     spread, doors, doorways, crowd, noise, lying, pools,
     isOnGlass(at) {
       const { inside } = at;
+      if (at.air) return false;
       if (inside?.stair) return false;
       if (!inside) return isOnGlass(around.list.filter((p) => Math.abs(p.y - (at.level === 1 ? heightIn(insides, at) : 0)) < 0.6), at);
       const live = insides.floors().find((f) => f.building === inside.building && f.floor === inside.floor);

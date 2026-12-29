@@ -26,6 +26,8 @@ import type { Spot } from '../sim/city/levels.ts';
 import type { PlaceFile } from '../sim/place/shape.ts';
 import { isKey, readKey } from '../sim/things/keys.ts';
 import type { LockKind } from '../content/locks.ts';
+import type { DoorStates } from '../sim/building/shutting.ts';
+import type { Before, Climber, Offer as Climbs } from './climber.ts';
 import type { Living, News } from './living.ts';
 import type { Locked, Locksmith, Offer } from './locksmith.ts';
 import type { Found } from './things.ts';
@@ -37,6 +39,7 @@ export const inSay = (text: string, { day, minute }: Clock): string => fill(text
 
 const NEWS: Readonly<Record<Exclude<News, { why: unknown } | { say: 'hurt' | 'broke' | 'dull' | 'pick-broke' | 'tool-broke' }>['say'], string>> = {
   locked: S.say_locked, unlocked: S.say_unlocked, relocked: S.say_relocked, forced: S.say_forced, shattered: S.say_shattered, 'no-pick': S.sayNoPick, breathless: S.sayBreathless, 'no-key': S.sayNoKey,
+  slipped: S.saySlipped, latched: S.sayLatched, 'ladder-set': S.sayLadderSet, 'ladder-gone': S.sayLadderGone, 'rope-tied': S.sayRopeTied, 'hands-full': S.cant_full, 'too-high': S.cant_highWall, 'no-ground': S.cant_ground, 'no-room': S.cant_within, 'no-hold': S.cant_anchor,
   fell: S.fellAsleep, hunted: S.speedHunted, moving: S.speedMoving, 'power-warns': S.powerWarns, 'power-off': S.powerOff, 'power-cut': S.powerCut, 'power-back': S.powerBack, 'water-brown': S.waterBrown, 'water-off': S.waterOff,
   ill: S.youAreIll, winded: S.winded, batteries: S.newBatteries, 'torch-out': S.torchOut, 'not-tired': S.notTired, kept: S.dayKept, bleeds: S.bleeds, fever: S.haveFever, fester: S.haveFester, 'sewn-badly': S.sewnBadly,
   // The line in the middle of the screen says that they are held.
@@ -108,6 +111,56 @@ export function lockMenu(smith: Locksmith, living: Living, isLocked: (l: Locked)
     title,
     lines: [S[`lock_${lock}`], ways.length === 0 ? S.noWayIn : ways[0]?.how === 'key' ? '' : S.loudHint].filter((l) => l !== ''),
     choices: offers.map((o, nth) => ({ key: o.how, label: label(o), primary: nth === 0 && (o.how === 'key' || o.how === 'cut' || (o.how === 'pick' && (o.chance ?? 0) >= 0.1)), does: () => smith.does(o.how) })),
+  };
+}
+
+/** The word on the button for what they stand before. */
+export const nearWord = (what: Before | null): string | null => (what === null ? null : what.is === 'rig' ? S[`near_${what.rig.kind}`] : what.is === 'ladders' ? S.near_ladder : S[`near_${what.is}`]);
+const PANE_TITLES = { pane: S.climbPane, balcony: S.climbBalcony, wall: S.climbWall, edge: S.climbEdge, ladders: S.climbLadders, low: S.near_low } as const;
+/** What can be climbed from where they stand, and what can be done for it. Null when nothing is asked. */
+export function climbMenu(climber: Climber, living: Living, doors: DoorStates, inAir: boolean): Menu | null {
+  const what = climber.before();
+  if (!what) return null;
+  const title = what.is === 'rig' ? (what.rig.kind === 'rope' ? S.climbRope : S.climbLadder) : PANE_TITLES[what.is];
+  const busy = living.doing();
+  if (busy) return { title, lines: [S.atWork], choices: [{ label: S.handsOff, primary: true, does: () => living.stop() }] };
+  const isIn = what.is === 'balcony' || (what.is === 'pane' && what.within);
+  const metres = (m: number): string => (m < 10 ? m.toFixed(1) : `${Math.round(m)}`);
+  const label = (o: Climbs): string => {
+    if (o.how === 'pad') return fill(S.does_pad, { name: nameOf({ id: o.with as ThingId }) });
+    if (o.how === 'through') {
+      const does = what.is === 'balcony' ? S.does_through : isIn ? S.does_throughOut : S.does_throughIn;
+      return o.no === 'cuts' ? fill(S.does_cuts, { does }) : does;
+    }
+    if (o.how === 'force') return isIn ? S.does_forceIn : S.does_force;
+    if (o.how === 'rope') {
+      const does = (o.ropes ?? 1) > 1 ? fill(S.does_ropeMany, { n: o.ropes ?? 1 }) : S.does_rope;
+      return o.short ? fill(S.does_ropeShort, { does, m: metres(o.short) }) : does;
+    }
+    if (o.how === 'down' && o.what) return o.short ? fill(S.does_downShort, { does: S[`does_down_${o.what}`], m: metres(o.short) }) : S[`does_down_${o.what}`];
+    if (o.how === 'up' && o.what) return S[`does_up_${o.what}`];
+    if (o.how === 'take' && o.what) return S[`does_take_${o.what}`];
+    if (o.how === 'push') return S.does_push_ladder;
+    if (o.how === 'pick') return S.does_pick_ladder;
+    return o.how === 'open' ? S.does_open : o.how === 'shut' ? S.does_shut : o.how === 'latch' ? S.does_latch : o.how === 'ladder' ? S.does_ladder : S.does_over;
+  };
+  const WHY = { 'too-high': S.cant_highWall, 'no-ground': S.cant_ground, 'no-room': S.cant_within, 'no-hold': S.cant_anchor, 'no-anchor': S.cant_anchor, arms: S.cant_arms, full: S.cant_full, cuts: '', 'shut-first': '' } as const;
+  const offers = climber.offers();
+  const line = (): string => {
+    if (what.is === 'pane') {
+      const { pane } = what;
+      if (doors.isBroken(pane)) return climber.isPadded(pane.name) ? S.panePadded : S.paneBroken;
+      return pane.barred ? S.paneBarred : doors.isOpen(pane) ? S.paneOpen : !pane.opens ? S.paneFixed : doors.isLocked(pane) ? S.paneLatched : S.paneShut;
+    }
+    if (what.is === 'wall') return 'roof' in what.against ? S.wallRoof : what.against.gap.balcony ? S.wallBalcony : S.wallPane;
+    return '';
+  };
+  const hasRope = offers.some((o) => (o.how === 'up' || o.how === 'down' || o.how === 'rope') && (o.what === 'rope' || o.how === 'rope') && !o.no);
+  const reasons = offers.flatMap((o) => (o.no ? [WHY[o.no]] : []));
+  return {
+    title,
+    lines: [...new Set([line(), ...reasons, hasRope ? S.ropeHint : ''])].filter((l) => l !== ''),
+    choices: offers.filter((o) => !o.no || o.no === 'cuts').map((o, nth) => ({ key: `${o.how} ${o.what ?? ''} ${inAir}`, label: label(o), primary: nth === 0, does: () => climber.does(o) })),
   };
 }
 

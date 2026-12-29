@@ -37,6 +37,7 @@ import { drawnFrom, POND, type Source, sourceOf } from '../sim/world/taps.ts';
 import { hasPower, isFailing, tapAt, utilitiesOf, type Utilities } from '../sim/world/utilities.ts';
 import type { Clock } from '../sim/world/clock.ts';
 import type { Insides, LiveFloor } from './insides.ts';
+import type { Said } from './climber.ts';
 import type { Tried } from './locksmith.ts';
 import { minutesOf } from './outbreak.ts';
 import type { Found, Things } from './things.ts';
@@ -51,7 +52,7 @@ export interface Posture {
   soft: number | null;
 }
 /** What hands do at a lock and with a gun, one go at a time. */
-export type Work = 'unlock' | 'pick' | 'force' | 'cut' | 'load';
+export type Work = 'unlock' | 'pick' | 'force' | 'cut' | 'load' | 'set' | 'tie';
 /** Something that takes a little time: eating, cooking, filling a bottle, binding a wound. */
 interface Doing {
   what: 'eat' | 'drink' | 'cook' | 'boil' | 'fill' | 'pill' | Work | Treating;
@@ -71,6 +72,7 @@ export type News =
   /** What came of a fight: a wound, a thing that broke, how many hold them, and why they do not fight. */
   | { say: 'hurt'; kind: GivenWound['kind']; place: GivenWound['place']; turned: boolean; /** What it came of, when it was not one of them. */ by?: Mishap | 'slip' | 'broke' | 'shoulder' | 'fist' }
   | Tried
+  | Said
   | { say: 'broke' | 'dull'; id: ThingId }
   | { say: 'held' | 'freed' | 'behind-door' | 'no-way' | 'cannot-hold' | 'empty' | 'no-rounds' }
   | { say: 'refused'; why: Refused | 'no-water' | 'no-pot' | 'no-power' | 'no-gas' | 'no-fire' | 'nothing-to-boil' | 'nothing-to-fill' | 'dry' | 'no-remedy' };
@@ -332,6 +334,8 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
     return { doing: speed < 0.1 ? 'stand' : speed > 2.2 ? 'run' : 'walk', load, stifles };
   };
 
+  /** A pane at street level that somebody could come in by. */
+  const isGap = (p: LiveFloor['panes'][number]): boolean => !p.barred && isOpen(p);
   /** Whether the rooms around them are shut off, by doors that are so. Null outside. */
   const shutBy = (is: (d: HungDoor) => boolean): boolean | null => {
     const own = liveHere();
@@ -341,13 +345,13 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
     // In a house the stair stands in a room, and leads to nobody else once the doors to the street are shut.
     const isHouse = live.frame.kind === 'house';
     const ground = isHouse ? insides.floors().find((f) => f.building === live.building && f.floor === 0) : undefined;
-    const isShut = ground !== undefined && ground.doors.every((d) => d.outer === null || is(d));
+    const isShut = ground !== undefined && ground.doors.every((d) => d.outer === null || is(d)) && !ground.panes.some(isGap);
     const stairs = new Set(isShut ? [] : live.frame.cores.filter((c) => plan.stairs.some((s) => s.core === c.id) && !plan.rooms.some((r) => r.core === c.id)).flatMap((c) => plan.rooms.find((r) => contains([r.ring, ...r.holes], ...footOf(c)))?.id ?? []));
     const homes = hasHomes(plan, live.frame) ? homeOfRooms(plan) : null;
     return closedAround(plan, room, (door) => {
       const d = live.doors.find((o) => o.door === door);
       return d !== undefined && is(d);
-    }, (r) => plan.rooms[r]?.use === 'corridor' || stairs.has(r) || (homes !== null && homes[r] === -1)).closed;
+    }, (r) => plan.rooms[r]?.use === 'corridor' || stairs.has(r) || (homes !== null && homes[r] === -1), (r) => live.floor === 0 && live.panes.some((p) => p.room === r && isGap(p))).closed;
   };
   const closed = (): boolean | null => shutBy((d) => !isOpen(d));
   /** Shut off by doors that are locked, whatever stands open or ajar between those. */

@@ -136,7 +136,9 @@ export function createLocksmith({ seed, doors, at, moves, living, hasLocks, isOp
   const goes = (l: Locked, lock: LockKind): Go[] => {
     const breaks = breaksOf(l);
     const { list, held } = carried();
-    return breaks ? goesAt(breaks, lock, list, held, arms()) : [];
+    // Bars hold, and glass in no frame has nothing to heave at.
+    if (lock === 'grille') return [];
+    return breaks ? goesAt(breaks, lock, list, held, arms()).filter((g) => lock !== 'fixed' || g.how !== 'pry') : [];
   };
   const doneOf = (l: Locked): number => ('door' in l ? doors().wear(l.door) : facts(l).done);
 
@@ -173,7 +175,9 @@ export function createLocksmith({ seed, doors, at, moves, living, hasLocks, isOp
         if (!left) on.tell({ say: 'tool-broke', id: tool.id });
       }
       if (how === 'body') hurts(l, luck);
-      const glass = breaksOf(l)?.glass === true && how !== 'cut';
+      // A latch gives without the glass.
+      const isLatch = how === 'pry' && 'door' in l && l.door.kind === 'pane';
+      const glass = breaksOf(l)?.glass === true && how !== 'cut' && !isLatch;
       if ('door' in l) shakes?.(l.door);
       const isDone = before + go.does >= 1 - 1e-6;
       on.sounds?.(isDone && how !== 'cut' ? (glass ? 'glass-break' : 'door-crash') : how === 'pry' ? 'lock-pry' : how === 'cut' ? 'lock-snap' : glass ? 'door-beat-glass' : 'door-beat');
@@ -185,7 +189,7 @@ export function createLocksmith({ seed, doors, at, moves, living, hasLocks, isOp
       }
       if ('door' in l) {
         if (how === 'cut') doors().force(l.door, false);
-        else doors().force(l.door, glass || luck.next() < RUINS[how]);
+        else doors().force(l.door, glass || (!isLatch && luck.next() < RUINS[how]));
       }
       on.tell({ say: glass ? 'shattered' : 'forced' });
       free(l, false);
@@ -280,7 +284,7 @@ export function createLocksmith({ seed, doors, at, moves, living, hasLocks, isOp
       const glass = breaksOf(l)?.glass === true;
       const left = 1 - doneOf(l);
       for (const g of goes(l, lock)) out.push({ how: g.how, with: list[g.at]?.id ?? null, seconds: secondsFor(g) * left, ...(glass && g.how !== 'cut' ? { glass } : {}) });
-      if ('door' in l) out.push({ how: 'knock', with: null, seconds: 0 });
+      if ('door' in l && l.door.kind !== 'pane') out.push({ how: 'knock', with: null, seconds: 0 });
       return out;
     },
     does(how) {
