@@ -522,7 +522,9 @@ function* lay(map: WalkMap, place: PlaceFile, found: Boarding): Steps<void> {
   }
   yield STOP;
   const stamped = new Map<string, Stamped>();
-  for (const t of trainsAt(place, found)) {
+  const trains = trainsAt(place, found);
+  for (const t of trains) {
+    yield STOP;
     const own = stampOnDecks(map, t);
     if (own) stamped.set(t.id, own);
   }
