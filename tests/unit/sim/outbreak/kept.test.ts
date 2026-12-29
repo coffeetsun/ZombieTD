@@ -59,7 +59,9 @@ const rest = (s: Remembered['strays'][number] | undefined) => {
 
 test('one of them costs a save about a hundred letters, and nonsense is no save', () => {
   expect(JSON.stringify(packOutbreak(kept)).length).toBeLessThan(600);
-  const bad = { ...newSave('a', 'x', 5), doors: { 'b:0:3': [3, 0] } };
+  const bad = { ...newSave('a', 'x', 5), doors: { 'b:0:3': [4, 0] } };
   expect(parseSave(bad).ok).toBe(false);
+  // 3 is locked, since step 5 of part 2.
+  expect(parseSave({ ...newSave('a', 'x', 5), doors: { 'b:0:3': [3, 0] } }).ok).toBe(true);
   expect(parseSave({ ...newSave('a', 'x', 5), outbreak: { ...packOutbreak(kept), rule: 99 } }).ok).toBe(false);
 });
