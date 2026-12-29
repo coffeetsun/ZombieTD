@@ -8,7 +8,7 @@ Every finding is mended. No rule that saves have seen has changed, no recorded p
 
 ### 1. Whoever was in a train between two platforms when the game was kept woke in the street under it
 - **What the player sees:** they close the game while their train goes, or after it stopped on the way. Opened again they stand in the street, up to 11.5 m lower, and the train is out of reach. It also happens to a game that is closed by the system, because play is kept every minute.
-- **Where:** `openWorld` in `src/game/play.ts`. A train that stands anywhere lies across the squares of the walk map in its own way, and the spot in the cab may be in none that is free. Then they went to the nearest free ground. In 12 journeys at Shibuya and Digbeth, 182 of 556 spots in a train were lost like that.
+- **Where:** `openWorld` in `src/game/play.ts`. A train that stands anywhere lies across the squares of the walk map in its own way, and the spot in the cab may be in none that is free. Then they went to the nearest free ground. In 12 journeys at Shibuya and Digbeth, 179 of 548 spots in a train were lost like that.
 - **Test:** `whoever was in it when the game was kept is in it when it is opened, wherever it was on its way`. It asks the new `Railway.within`; the old line had no function to call, and the numbers above are of that line.
 - **Mended** (f232807): they stand in the same car, at the nearest spot of it with room.
 
@@ -95,7 +95,7 @@ Every finding is mended. No rule that saves have seen has changed, no recorded p
 
 - **The walk map lent and copied.** 300 cars put at random beside others, near rails and on bridges in five landmarks, then compared with the same save loaded, and with all of them home again. In Levittown, which has no trains, every square is the same both times. In the others only the squares of 11 and 12 differed.
 - **Getting in and out.** Every vehicle of eight landmarks was got into and out of. None jumps by more than 0.28 m when somebody gets in, and nobody gets out through a wall. 20 of 1,802 have no side to stand at, and one is told that they cannot be reached.
-- **A car on a ramp or in a gate.** At eight ramps a van was stopped at 70 spots each on its way down: there is room to get out at all of them. Loaded there it stands where it stood.
+- **A car on a ramp or in a gate.** At eight ramps a van was stopped at 70 spots each on its way down: there is room to get out at all of them. Kept and loaded at 20 spots each of five of them, it stands where it stood within 5 cm.
 - **A save made in a moving car**, and **whoever dies in a car and goes back to the morning**: test `whoever dies in a car far down the road is in it again where it stood that morning, and nothing is left of where it went`.
 - **Asleep in a car.** They wake as soon as one hunts them, long before the window gives (some thirty seconds of blows). With a broken window they are awake before the first hand.
 - **3,000 moves by chance** with a boot, a glove box and seats, driving in between: test of that name. Nothing lost or made.
