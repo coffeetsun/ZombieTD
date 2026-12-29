@@ -40,7 +40,7 @@
 
 - **Mending after step 4 and the stations, part B.** Branch `claude/mending-b`, by `docs/superpowers/plans/2026-12-27-mending-after-step4.md`. **Every save has:** the turned come up out of a station's hall to its platforms after somebody and go down again, and see and catch them up there; shut doors of trains in the open hold them, who beat on them and come in when they give; glass where a pane was beaten in or strewn cuts feet, its edges cut hands and arms, whoever runs up stairs with no breath, or has not slept for days, may fall and sprain something, and a fight that goes badly gives cuts and now and then a deep wound. **Only new games have:** people on the trains when it begins, some of whom turned there and stand in the cars; a second way onto two platforms; lifts from large halls to each platform and down to the trains below ground; a lift in three slim blocks, and a door for half of a mall. The save has the shape it had (12), but new ones say 2 for the rule of the outbreak and 5 for the doors, and their place the fifth way.
 
-- **Part 2, step 5: locks, clothes that protect, guns.** Branch `claude/part2-step5-locks`. Doors are locked by what happened behind them: whoever left for work locked up, whoever fled did not, whoever hides bolted theirs, and shops that had not opened yet stay shut. Whoever is sent in comes to the door, and a menu says what can be done with what they have: the right key, picks (or wire and tweezers, badly), bolt cutters, a crowbar, what is in their hand, a shoulder, and knocking to hear who is there. Cupboards, tills, glass cases, machines, gun racks and safes lock too. 锁门 locks a door behind oneself, and sleep behind a locked one is better. Those who were put down can be searched; some have the key of their home on them, and it says where that is. Gloves, helmets, knee pads, boots and a fireman's coat are worn from the bag, show on the person, turn teeth, and cost a little pace and breath. Four guns are aimed and shot by a tap, loaded round by round (装弹), and call everything within 250 m. `docs/look/locks.html` shows it. Saves are version 13. **Every save has all of it**, but buildings that an older save had visited stay unlocked there; nothing is for new games only.
+- **Part 2, step 5: locks, clothes that protect, guns.** Branch `claude/part2-step5-locks`. Doors are locked by what happened behind them: whoever left for work locked up, whoever fled did not, whoever hides bolted theirs, and shops that had not opened yet stay shut. Whoever is sent in comes to the door, and a menu says what can be done with what they have: the right key, picks (or wire and tweezers, badly), bolt cutters, a crowbar, what is in their hand, a shoulder, and knocking to hear who is there. Cupboards, tills, glass cases, machines, gun racks and safes lock too. 锁门 locks a door behind oneself, and sleep behind a locked one is better. Those who were put down can be searched; some have the key of their home on them, and it says where that is. Gloves, helmets, knee pads, boots and a fireman's coat are worn from the bag, show on the person, turn teeth, and cost a little pace and breath. Four guns are aimed and shot by a tap, loaded round by round (装弹), and call everything within 250 m. `docs/look/locks.html` shows it. Saves are version 13. **Every save has all of it**, but in buildings that an older save had visited nothing is found locked (one can lock them oneself); nothing is for new games only.
 
 ## Next
 
@@ -361,60 +361,60 @@ So with a bat against two, gloves take 39% with a bite down to 30%, and everythi
 
 | With | Against | Won | Got away | Died | Has a wound | Has a bite | Half took less than | Health left | Shots |
 |---|---|---|---|---|---|---|---|---|---|
-| bare hands 空手 | 1 | 37% | 63% | 0% | 28% | 18% | 43 s | 0.97 | 0.0 |
-| bare hands 空手 | 2 | 0% | 100% | 0% | 93% | 84% | 29 s | 0.77 | 0.0 |
-| bare hands 空手 | 3 | 0% | 66% | 34% | 100% | 99% | 23 s | 0.46 | 0.0 |
+| bare hands 空手 | 1 | 36% | 64% | 0% | 35% | 19% | 41 s | 0.97 | 0.0 |
+| bare hands 空手 | 2 | 0% | 99% | 0% | 95% | 87% | 30 s | 0.74 | 0.0 |
+| bare hands 空手 | 3 | 0% | 66% | 33% | 99% | 98% | 22 s | 0.49 | 0.0 |
 | 棒球棍 | 1 | 100% | 0% | 0% | 2% | 1% | 7 s | 1.00 | 0.0 |
-| 棒球棍 | 2 | 82% | 18% | 0% | 52% | 37% | 15 s | 0.94 | 0.0 |
-| 棒球棍 | 3 | 19% | 74% | 7% | 92% | 80% | 22 s | 0.75 | 0.0 |
+| 棒球棍 | 2 | 84% | 16% | 0% | 55% | 39% | 15 s | 0.94 | 0.0 |
+| 棒球棍 | 3 | 17% | 75% | 9% | 92% | 83% | 22 s | 0.73 | 0.0 |
 | 手枪, 4 m off | 1 | 100% | 0% | 0% | 0% | 0% | 4 s | 1.00 | 3.5 |
-| 手枪, 4 m off | 3 | 81% | 18% | 1% | 39% | 27% | 13 s | 0.93 | 7.7 |
-| 手枪, 4 m off | 5 | 18% | 70% | 12% | 93% | 87% | 20 s | 0.67 | 7.5 |
+| 手枪, 4 m off | 3 | 82% | 18% | 1% | 38% | 27% | 13 s | 0.93 | 7.7 |
+| 手枪, 4 m off | 5 | 18% | 73% | 9% | 93% | 87% | 20 s | 0.68 | 7.5 |
 | 手枪, 12 m off | 1 | 100% | 0% | 0% | 0% | 0% | 7 s | 1.00 | 5.6 |
-| 手枪, 12 m off | 3 | 79% | 20% | 1% | 31% | 24% | 24 s | 0.94 | 11.2 |
-| 手枪, 12 m off | 5 | 14% | 71% | 15% | 88% | 79% | 32 s | 0.66 | 12.0 |
-| 手枪, 20 m off | 1 | 98% | 3% | 0% | 8% | 6% | 15 s | 0.99 | 9.3 |
-| 手枪, 20 m off | 3 | 25% | 69% | 6% | 82% | 71% | 54 s | 0.78 | 12.0 |
-| 手枪, 20 m off | 5 | 0% | 68% | 33% | 98% | 95% | 54 s | 0.49 | 12.0 |
+| 手枪, 12 m off | 3 | 78% | 21% | 2% | 33% | 26% | 24 s | 0.92 | 11.2 |
+| 手枪, 12 m off | 5 | 14% | 72% | 14% | 89% | 81% | 33 s | 0.66 | 12.0 |
+| 手枪, 20 m off | 1 | 97% | 3% | 0% | 9% | 7% | 15 s | 0.99 | 9.3 |
+| 手枪, 20 m off | 3 | 27% | 68% | 5% | 82% | 72% | 56 s | 0.78 | 12.0 |
+| 手枪, 20 m off | 5 | 1% | 68% | 31% | 98% | 94% | 55 s | 0.51 | 12.0 |
 | 手枪, 12 m off, practised | 1 | 100% | 0% | 0% | 0% | 0% | 3 s | 1.00 | 3.6 |
-| 手枪, 12 m off, practised | 3 | 97% | 3% | 1% | 8% | 7% | 11 s | 0.98 | 9.3 |
-| 手枪, 12 m off, practised | 5 | 49% | 44% | 7% | 63% | 54% | 30 s | 0.81 | 11.6 |
+| 手枪, 12 m off, practised | 3 | 95% | 4% | 1% | 8% | 7% | 11 s | 0.98 | 9.3 |
+| 手枪, 12 m off, practised | 5 | 49% | 45% | 6% | 59% | 51% | 30 s | 0.83 | 11.6 |
 | 左轮手枪, 4 m off | 1 | 100% | 0% | 0% | 1% | 0% | 4 s | 1.00 | 3.1 |
 | 左轮手枪, 4 m off | 3 | 57% | 43% | 1% | 57% | 48% | 20 s | 0.89 | 5.7 |
-| 左轮手枪, 4 m off | 5 | 2% | 86% | 13% | 100% | 98% | 21 s | 0.61 | 5.3 |
-| 左轮手枪, 12 m off | 1 | 100% | 0% | 0% | 2% | 1% | 8 s | 1.00 | 4.3 |
-| 左轮手枪, 12 m off | 3 | 28% | 68% | 5% | 85% | 74% | 32 s | 0.77 | 6.0 |
-| 左轮手枪, 12 m off | 5 | 0% | 63% | 38% | 100% | 98% | 31 s | 0.40 | 6.0 |
-| 左轮手枪, 20 m off | 1 | 92% | 8% | 0% | 17% | 13% | 23 s | 0.98 | 5.3 |
-| 左轮手枪, 20 m off | 3 | 12% | 83% | 6% | 93% | 82% | 48 s | 0.76 | 6.0 |
-| 左轮手枪, 20 m off | 5 | 0% | 61% | 39% | 99% | 98% | 47 s | 0.46 | 6.0 |
-| 左轮手枪, 12 m off, practised | 1 | 100% | 0% | 0% | 1% | 0% | 4 s | 1.00 | 3.1 |
-| 左轮手枪, 12 m off, practised | 3 | 61% | 36% | 3% | 54% | 47% | 27 s | 0.86 | 5.8 |
-| 左轮手枪, 12 m off, practised | 5 | 5% | 68% | 27% | 99% | 94% | 32 s | 0.53 | 6.0 |
+| 左轮手枪, 4 m off | 5 | 2% | 82% | 17% | 100% | 99% | 21 s | 0.57 | 5.3 |
+| 左轮手枪, 12 m off | 1 | 100% | 0% | 0% | 3% | 2% | 8 s | 1.00 | 4.3 |
+| 左轮手枪, 12 m off | 3 | 28% | 70% | 3% | 85% | 78% | 32 s | 0.79 | 6.0 |
+| 左轮手枪, 12 m off | 5 | 0% | 69% | 31% | 100% | 99% | 30 s | 0.48 | 6.0 |
+| 左轮手枪, 20 m off | 1 | 93% | 7% | 0% | 13% | 10% | 23 s | 0.99 | 5.3 |
+| 左轮手枪, 20 m off | 3 | 13% | 81% | 6% | 92% | 82% | 47 s | 0.74 | 6.0 |
+| 左轮手枪, 20 m off | 5 | 0% | 68% | 32% | 100% | 97% | 47 s | 0.47 | 6.0 |
+| 左轮手枪, 12 m off, practised | 1 | 100% | 0% | 0% | 3% | 0% | 4 s | 1.00 | 3.1 |
+| 左轮手枪, 12 m off, practised | 3 | 62% | 33% | 5% | 53% | 45% | 27 s | 0.85 | 5.8 |
+| 左轮手枪, 12 m off, practised | 5 | 4% | 68% | 28% | 99% | 95% | 33 s | 0.49 | 6.0 |
 | 霰弹枪, 4 m off | 1 | 100% | 0% | 0% | 0% | 0% | 3 s | 1.00 | 1.6 |
 | 霰弹枪, 4 m off | 3 | 98% | 3% | 0% | 7% | 4% | 9 s | 0.99 | 4.4 |
-| 霰弹枪, 4 m off | 5 | 34% | 59% | 5% | 64% | 58% | 23 s | 0.81 | 5.0 |
+| 霰弹枪, 4 m off | 5 | 35% | 59% | 4% | 65% | 57% | 23 s | 0.81 | 5.0 |
 | 霰弹枪, 12 m off | 1 | 100% | 0% | 0% | 0% | 0% | 3 s | 1.00 | 2.3 |
-| 霰弹枪, 12 m off | 3 | 82% | 18% | 0% | 23% | 18% | 18 s | 0.97 | 4.9 |
-| 霰弹枪, 12 m off | 5 | 8% | 73% | 18% | 90% | 84% | 33 s | 0.62 | 5.0 |
-| 霰弹枪, 20 m off | 1 | 98% | 2% | 0% | 8% | 4% | 9 s | 0.99 | 4.1 |
-| 霰弹枪, 20 m off | 3 | 22% | 71% | 8% | 78% | 63% | 44 s | 0.80 | 5.0 |
-| 霰弹枪, 20 m off | 5 | 0% | 70% | 30% | 92% | 86% | 44 s | 0.54 | 5.0 |
+| 霰弹枪, 12 m off | 3 | 85% | 15% | 0% | 22% | 15% | 18 s | 0.97 | 4.9 |
+| 霰弹枪, 12 m off | 5 | 8% | 77% | 16% | 91% | 82% | 33 s | 0.64 | 5.0 |
+| 霰弹枪, 20 m off | 1 | 97% | 3% | 0% | 10% | 6% | 9 s | 0.99 | 4.1 |
+| 霰弹枪, 20 m off | 3 | 19% | 76% | 5% | 78% | 66% | 44 s | 0.80 | 5.0 |
+| 霰弹枪, 20 m off | 5 | 0% | 72% | 28% | 91% | 86% | 45 s | 0.56 | 5.0 |
 | 霰弹枪, 12 m off, practised | 1 | 100% | 0% | 0% | 0% | 0% | 2 s | 1.00 | 2.0 |
-| 霰弹枪, 12 m off, practised | 3 | 87% | 13% | 0% | 14% | 12% | 7 s | 0.97 | 4.7 |
-| 霰弹枪, 12 m off, practised | 5 | 15% | 73% | 12% | 78% | 69% | 32 s | 0.74 | 5.0 |
+| 霰弹枪, 12 m off, practised | 3 | 88% | 13% | 0% | 14% | 13% | 7 s | 0.97 | 4.7 |
+| 霰弹枪, 12 m off, practised | 5 | 18% | 70% | 13% | 80% | 72% | 31 s | 0.71 | 5.0 |
 | 猎枪, 4 m off | 1 | 100% | 0% | 0% | 1% | 1% | 5 s | 1.00 | 1.9 |
-| 猎枪, 4 m off | 3 | 41% | 57% | 2% | 75% | 55% | 22 s | 0.88 | 3.6 |
-| 猎枪, 4 m off | 5 | 1% | 83% | 17% | 99% | 94% | 21 s | 0.56 | 2.9 |
+| 猎枪, 4 m off | 3 | 43% | 57% | 1% | 76% | 55% | 22 s | 0.87 | 3.6 |
+| 猎枪, 4 m off | 5 | 1% | 83% | 16% | 99% | 97% | 21 s | 0.55 | 2.9 |
 | 猎枪, 12 m off | 1 | 100% | 0% | 0% | 0% | 0% | 5 s | 1.00 | 2.0 |
-| 猎枪, 12 m off | 3 | 72% | 28% | 0% | 39% | 27% | 25 s | 0.95 | 4.0 |
-| 猎枪, 12 m off | 5 | 0% | 76% | 24% | 100% | 94% | 34 s | 0.54 | 4.0 |
+| 猎枪, 12 m off | 3 | 67% | 33% | 0% | 40% | 28% | 26 s | 0.94 | 4.0 |
+| 猎枪, 12 m off | 5 | 2% | 71% | 28% | 98% | 93% | 34 s | 0.52 | 4.0 |
 | 猎枪, 20 m off | 1 | 100% | 0% | 0% | 0% | 0% | 5 s | 1.00 | 2.0 |
-| 猎枪, 20 m off | 3 | 73% | 28% | 0% | 40% | 27% | 36 s | 0.95 | 4.0 |
-| 猎枪, 20 m off | 5 | 3% | 83% | 13% | 87% | 74% | 49 s | 0.70 | 4.0 |
+| 猎枪, 20 m off | 3 | 75% | 25% | 0% | 35% | 21% | 35 s | 0.96 | 4.0 |
+| 猎枪, 20 m off | 5 | 4% | 80% | 16% | 88% | 77% | 50 s | 0.68 | 4.0 |
 | 猎枪, 12 m off, practised | 1 | 100% | 0% | 0% | 0% | 0% | 4 s | 1.00 | 1.7 |
-| 猎枪, 12 m off, practised | 3 | 79% | 21% | 0% | 27% | 20% | 21 s | 0.96 | 3.9 |
-| 猎枪, 12 m off, practised | 5 | 6% | 76% | 18% | 89% | 82% | 34 s | 0.63 | 4.0 |
+| 猎枪, 12 m off, practised | 3 | 81% | 18% | 1% | 28% | 21% | 21 s | 0.96 | 3.9 |
+| 猎枪, 12 m off, practised | 5 | 6% | 73% | 21% | 91% | 86% | 34 s | 0.61 | 4.0 |
 
 One is no danger to whoever has a gun, three are one with a pistol or a shotgun and not with a revolver, and five are too many for any. At 20 m most rounds are wasted: it pays to let them come. A rifle is for far off, and slow close by.
 
@@ -436,6 +436,8 @@ One is no danger to whoever has a gun, three are one with a pistol or a shotgun 
 | marina-bay-sands | 6 | 1, 96, 310, 341 | 78, 191, 363, 383 | 420, 420, 420, 420 | 75 hunt, 345 come | 420, 420, 420, 420, 420, 420, 420 | 420, 414, 420, 420, 420, 420, 420 |
 
 **What was decided from it:** the reach stays at 250 m, as the design has it. Within three minutes everybody who stood in the streets around is at the spot, and hardly any of them saw who shot, so a shot is paid for unless one leaves at once. Shooting in one place every day for a week leaves two to three times as many there as without. In the first try each shot of a volley called those further off one street nearer, and six shots a day filled Harvard Yard with 258 in place of 31: nobody walks a street in two seconds, so another shot within 40 s (`CALLED_AGAIN`) now calls nobody further off again. Those who heard a shot find the way there from 130 m; from 70 m, as for other noises, the outer half only looked about.
+
+**A frame** (`node scripts/budget.ts shibuya-crossing,levittown high,medium … turned`): all inside the budget. A fight in Shibuya with sixty dead about takes 159,510 triangles and 92 calls at High from 14.5 m, 185,573 and 109 from 60 m, and 80,552 and 60 at Medium. Three more drawings of a fight in the person's sheet are about 0.7 MB.
 
 ### The tables of locks and guns
 
@@ -943,7 +945,7 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 
 ### Locks, clothes and guns (part 2, step 5)
 
-Look at `docs/look/locks.html` first. All of it is in every game once the outbreak has begun; buildings that you had been in before stay unlocked.
+Look at `docs/look/locks.html` first. All of it is in every game once the outbreak has begun; in buildings that you had been in before nothing is locked until you lock it.
 
 1. **Go into a house after it has begun.** Nearly every front door is locked. Is it clear from the menu what you can do, and does it take the right time? A shoulder needs about half a minute and all your breath, and everybody within 40 m hears it; a crowbar seven seconds.
 2. **Is too much locked, or too little?** Nearly every home, one shop in three, one office in three.

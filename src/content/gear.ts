@@ -36,13 +36,14 @@ export const GEAR: Readonly<Partial<Record<ThingId, Gear>>> = {
 };
 
 const cost = (pace: number, breath: number, hands = 1): Cost => ({ pace, breath, hands });
-/** What is heavy, stiff or close costs a little of everything. What is not here costs nothing. */
+/**
+ * What is heavy, stiff or close costs a little of everything. What is not here costs nothing, and nothing is here that
+ * somebody can set out in: whoever walked in that before clothes cost anything walks as they did.
+ */
 export const COSTS: Readonly<Partial<Record<ThingId, Cost>>> = {
-  'winter-coat': cost(0.985, 1.05),
   'leather-jacket': cost(0.99, 1.03),
   'police-vest': cost(0.97, 1.07),
   'firefighter-jacket': cost(0.95, 1.12, 1.05),
-  boots: cost(0.99, 1.02),
   'work-boots': cost(0.975, 1.04),
   'work-gloves': cost(1, 1, 1.12),
   'wool-gloves': cost(1, 1, 1.06),

@@ -2,9 +2,10 @@ import { expect, test } from 'vitest';
 import { GUARDS } from '../../../../src/content/guards.ts';
 import { BOTTOMS, SHOES, TOPS } from '../../../../src/content/looks.ts';
 import { type ThingId, THINGS } from '../../../../src/content/things.ts';
-import { defaultLook } from '../../../../src/sim/person/look.ts';
+import { createRng } from '../../../../src/core/rng.ts';
+import { defaultLook, randomLook } from '../../../../src/sim/person/look.ts';
 import { COSTS, GEAR } from '../../../../src/content/gear.ts';
-import { isWorn } from '../../../../src/sim/things/carry.ts';
+import { isWorn, startingCarry } from '../../../../src/sim/things/carry.ts';
 import { costOf, guardOf } from '../../../../src/sim/things/guard.ts';
 
 const look = { ...defaultLook(), top: TOPS.indexOf('tee'), shoes: SHOES.indexOf('trainers') };
@@ -47,4 +48,12 @@ test('gloves, a helmet and pads turn teeth where they are, and all of it togethe
 
 test('nothing of it is a garment to the rule for things, which would change what is in every cupboard', () => {
   expect((Object.keys(GEAR) as ThingId[]).filter((id) => THINGS[id].garment)).toEqual([]);
+});
+
+test('what somebody sets out in costs them nothing: every game walks as it did before clothes cost anything', () => {
+  for (let seed = 0; seed < 60; seed++) {
+    const look = randomLook(createRng(seed));
+    expect([look.top, look.shoes, costOf(look, {})]).toEqual([look.top, look.shoes, { pace: 1, breath: 1, hands: 1 }]);
+  }
+  expect(costOf(defaultLook(), startingCarry(defaultLook()).worn)).toEqual({ pace: 1, breath: 1, hands: 1 });
 });
