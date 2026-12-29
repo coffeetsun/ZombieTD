@@ -1,6 +1,6 @@
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { lifeIn } from '../tests/helpers/life.ts';
 import { type Landmark, RECORDED } from '../tests/helpers/landmarks.ts';
@@ -33,7 +33,7 @@ if (!isMainThread) {
     parentPort?.postMessage({ name, lived, took: performance.now() - began });
   });
 } else {
-  const words = process.argv.slice(2).filter((w) => w !== 'write' && w !== 'log');
+  const words = process.argv.slice(2).filter((w) => !['write', 'write-before', 'log'].includes(w));
   const [names = 'marina-bay-sands,shibuya-crossing,levittown,toa-payoh,lalibela', many = '12', days = '14', kinds = WHO.join()] = words;
   const places = (names === 'all' ? RECORDED.join() : names).split(',') as Landmark[];
   const who = kinds.split(',') as Who[];
@@ -85,5 +85,11 @@ function report(done: readonly { name: Landmark; lived: Lived }[], places: reado
     mean(list.map((l) => l.outings)), mean(list.filter((l) => l.outWet !== null).map((l) => l.outWet as number)), mean(list.map((l) => l.fought)), mean(list.map((l) => l.downed)), mean(list.map((l) => l.fled)), mean(list.map((l) => l.feet)), mean(list.map((l) => l.wheels)),
   ]));
   console.log(`\n**Who lives**\n\n${lives}\n\n**What they had, on average of a life**\n\n${found}`);
-  if (process.argv.includes('write')) writeFileSync('scripts/weeks-numbers.json', `${JSON.stringify(done.map(({ name, lived: { log: _, ...l } }) => ({ name, ...l })))}\n`);
+  // `write` keeps them as those of now for the page of part 2, `write-before` as those from before the tables were turned.
+  const key = process.argv.includes('write') ? 'now' : process.argv.includes('write-before') ? 'before' : null;
+  if (key) {
+    const kept = existsSync('scripts/weeks-numbers.json') ? (JSON.parse(readFileSync('scripts/weeks-numbers.json', 'utf8')) as object) : {};
+    const lines = done.map(({ name, lived: { log: _, ...l } }) => ({ name, ...l })).sort((a, b) => places.indexOf(a.name) - places.indexOf(b.name) || a.who.localeCompare(b.who) || a.seed - b.seed);
+    writeFileSync('scripts/weeks-numbers.json', `${JSON.stringify({ ...kept, [key]: lines }, (_, v: unknown) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v))}\n`);
+  }
 }

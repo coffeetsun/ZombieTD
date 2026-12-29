@@ -29,6 +29,9 @@ import { feeds, waterIn } from '../../src/sim/things/meal.ts';
 import type { Ref } from '../../src/sim/things/moves.ts';
 import type { Stack } from '../../src/sim/things/stack.ts';
 import { weightOf } from '../../src/sim/things/stack.ts';
+import { freshnessOf, keepsFor } from '../../src/sim/things/ageing.ts';
+import { coldOf } from '../../src/content/cold.ts';
+import { useOf } from '../../src/content/uses.ts';
 import { tapAt } from '../../src/sim/world/utilities.ts';
 import type { Body as Turned } from '../../src/sim/zombie/crowd.ts';
 import { Chauffeur, wayFor } from './chauffeur.ts';
@@ -133,6 +136,7 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
   const from = walk.at();
   const end = 480 + days * 1440;
   const hour = (): number => (life.minute() % 1440) / 60;
+  const night = (): boolean => hour() < 6 || hour() > 19;
   const say = (line: string): void => {
     const m = life.minute();
     const text = `day ${1 + Math.floor(m / 1440)} ${String(Math.floor((m % 1440) / 60)).padStart(2, '0')}:${String(Math.floor(m % 60)).padStart(2, '0')} ${line}`;
@@ -206,9 +210,13 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
     const held = life.gripped();
     return held !== null && (weaponOf(held.id).rank === 'proper' || (weaponOf(held.id).rank === 'grabbed' && who !== 'careful') || isLoaded(held));
   };
-  const stands = (list: readonly Turned[]): boolean => {
+  const stands = (list: readonly Turned[], isAt = false): boolean => {
     const { body } = living;
     const close = list.filter((b) => near(b) < 7).length;
+    // One alone, with something proper in their hand, is better met than run from with it at their back.
+    // Nor does anybody turn their back in the middle of it because another is on the way.
+    const at_ = list.filter((b) => near(b) < (isAt ? 3.2 : 7)).length;
+    if (at_ === 1 && (isAt || list.length === 1) && armed() && body.health > 0.3 && body.stamina > 0.12) return true;
     return close <= (armed() ? ways.fights.armed : ways.fights.bare) && body.health > ways.leaves.health && (body.stamina > ways.leaves.breath + 0.1 || ways.leaves.breath === 0) && (ways.fights.bare > 9 || !body.winded);
   };
   const deal = (): void => {
@@ -218,38 +226,49 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
     if (living.sleeping()) living.stop();
     things.stop();
     const begun = life.played;
-    let [fights, runs, cornered] = [false, false, 0];
+    let [fights, runs, cornered, fought, fled] = [false, false, 0, false, false];
     const downs = crowd?.dead.lying.length ?? 0;
     while (life.played - begun < 240) {
       if (crowd?.holding.length) {
         tick();
+        // Free again, they have a moment to get away in.
+        [cornered, fights] = [0, false];
         continue;
       }
       // Once it has come to that they go on until there is room.
       const list = threats(runs ? Math.max(ways.minds, 11) : fights ? Math.max(6, ways.close) : undefined);
       if (list.length === 0) break;
-      if (stands(list) || cornered >= 2) {
-        if (!fights) say(`fights ${list.length} with ${life.gripped()?.id ?? 'bare hands'}, health ${living.body.health.toFixed(2)}`);
-        if (!fights) out.fought++;
+      if (stands(list, fights) || cornered >= 2) {
+        if (!fights && !fought) say(`fights ${list.length} with ${life.gripped()?.id ?? 'bare hands'}, health ${living.body.health.toFixed(2)}`);
+        if (!fought) out.fought++;
+        fought = true;
         fights = true;
         const target = fighting.target();
         if (!target || !crowd?.bodies.includes(target) || near(target) > near(list[0] as Turned) + 1.5) fighting.send(list[0] ?? null, false);
         for (let i = 0; i < 6 && !crowd?.holding.length; i++) tick();
         // Room again: whoever had their back to a wall may try once more.
-        if (cornered >= 2 && near(list[0] as Turned) > 3) cornered = 0;
+        if (cornered >= 2 && near(list[0] as Turned) > 3) [cornered, fights] = [0, false];
+        // With bare hands it is only to have room to get away.
+        else if (cornered >= 2 && !armed() && list.every((b) => near(b) > 1.6 || b.act?.is.match(/staggers|falls|lies|rises/))) [cornered, fights] = [0, false];
       } else {
-        if (!runs) say(`runs from ${list.length}, ${near(list[0] as Turned).toFixed(1)} m off, ${walk.at().inside ? 'inside' : 'outside'}, health ${living.body.health.toFixed(2)}, breath ${living.body.stamina.toFixed(2)}`);
-        if (!runs) out.fled++;
+        if (!runs && !fled) say(`runs from ${list.length}, ${near(list[0] as Turned).toFixed(1)} m off, ${walk.at().inside ? 'inside' : 'outside'}, health ${living.body.health.toFixed(2)}, breath ${living.body.stamina.toFixed(2)}`);
+        if (!fled) out.fled++;
+        fled = true;
         runs = true;
-        if (near(list[0] as Turned) < 1.35) {
+        // Only where running has not made room before.
+        if (cornered > 0 && near(list[0] as Turned) < 1.35 && living.body.stamina > 0.12 && !(list[0] as Turned).act?.is.match(/staggers|falls|lies|rises/)) {
           // Too near to turn one's back on: a blow or a shove first, which makes room.
           fighting.send(list[0] as Turned, false);
           for (let i = 0; i < 40 && !crowd?.holding.length && !(list[0] as Turned).act?.is.match(/staggers|falls|lies/); i++) tick();
           if (crowd?.holding.length) continue;
         }
         fighting.send(null);
+        const [stood, since] = [walk.at(), life.played];
         flee(threats(12));
-        cornered = Math.min(99, ...threats(12).map(near)) < 2.2 ? cornered + 1 : 0;
+        const now = Math.min(99, ...threats(12).map(near));
+        // Where there is nowhere to go they turn round at once.
+        const moved = Math.hypot(walk.at().x - stood.x, walk.at().z - stood.z);
+        cornered = now < 2.2 ? cornered + (moved < 1.5 || life.played - since < 0.5 ? 2 : 1) : 0;
       }
     }
     fighting.send(null);
@@ -326,6 +345,13 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
     return true;
   };
 
+  interface Behind { door: HungDoor; until: number }
+  let behind: Behind | null = null;
+  const crosses = (a: Spot, b: Spot, d: HungDoor): boolean => {
+    const [dx, dz] = [b.x - a.x, b.z - a.z];
+    const t = Math.max(0, Math.min(1, ((d.x - a.x) * dx + (d.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(a.x + dx * t - d.x, a.z + dz * t - d.z) < 0.6;
+  };
   /** Away from them: behind a door that shuts, or as far as it takes until none is near. */
   const flee = (list: readonly Turned[]): void => {
     const here = walk.at();
@@ -348,6 +374,11 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
           const spot = map && middleOf(r, map);
           if (spot) goals.push({ spot: { ...spot, level: 0, inside: { building: live.building, floor: live.floor, stair: null } }, worth: clear(spot.x, spot.z) * 1.2 - Math.hypot(spot.x - here.x, spot.z - here.z) - 6 });
         }
+        // Or only out of their hands, to wherever there is room.
+        if (map && !here.inside.stair && Math.min(...list.map(near)) < 3) for (const far of [5, 9]) for (let i = 0; i < 12; i++) {
+          const [x, z] = [here.x + Math.cos((i * Math.PI) / 6) * far, here.z + Math.sin((i * Math.PI) / 6) * far];
+          if (isFree(map, x, z, 0.3)) goals.push({ spot: { x, z, level: 0, inside: { building: live.building, floor: live.floor, stair: null } }, worth: clear(x, z) * 1.3 - far * 0.6 });
+        }
       }
     } else {
       for (let i = 0; i < 16; i++) for (const far of [18, 32, 55]) {
@@ -360,12 +391,14 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
     }
     goals.sort((a, b) => b.worth - a.worth);
     let sent = false;
-    for (const { spot } of goals.slice(0, 5)) {
+    for (const { spot } of goals.slice(0, 9)) {
       const least = Math.min(...list.map(near));
       walk.send(spot, { run: least < 5 || ways.runs });
       walk.find();
       const path = walk.path();
       if (!path?.reached || path.points.length < 2) continue;
+      // Not back through the door that they just shut.
+      if (behind && life.played < behind.until && path.points.slice(1).some((p, i) => crosses(path.points[i] as Spot, p, (behind as Behind).door))) continue;
       // Not right through one of them.
       const first = path.points[1] as Spot;
       const long = Math.hypot(first.x - here.x, first.z - here.z) || 1;
@@ -375,15 +408,33 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
       sent = true;
       break;
     }
-    if (!sent && !walk.busy()) {
+    if (!sent) walk.put(walk.at());
+    if (!sent) {
       // Into a corner: they fight.
       fighting.send(list[0] ?? null, false);
       return wait(0.6);
     }
-    const until = life.played + 5;
+    let until = life.played + 5;
     const least = Math.min(...list.map(near));
+    /** The door that they came to last, and on which side of it they were: once through, they push it shut behind them. */
+    let last: { door: HungDoor; side: number } | null = null;
+    const shutsBehind = (): boolean => {
+      const here = walk.at();
+      const door = who === 'careless' ? undefined : outbreak.doorways.beside(here)?.door;
+      // Panes that slide open again by themselves.
+      if (!door || door.kind === 'slide') return false;
+      const off = (here.x - door.x) * door.nx + (here.z - door.z) * door.nz;
+      if (last?.door !== door) last = { door, side: Math.sign(off) };
+      if (Math.sign(off) === last.side || Math.abs(off) < 0.4 || !outbreak.doors.isOpen(door) || threats(9).some((b) => ((b.at.x - door.x) * door.nx + (b.at.z - door.z) * door.nz) * off > 0)) return false;
+      if (!life.turnDoor() || outbreak.doors.isOpen(door)) return false;
+      say('shuts the door behind them');
+      life.lockDoor();
+      behind = { door, until: life.played + 60 };
+      return true;
+    };
     while (walk.busy() && life.played < until && !crowd?.holding.length && !smith.before()) {
       tick();
+      if (shutsBehind()) until = 0;
       // One before them, too.
       if (Math.min(99, ...threats(9).map(near)) < Math.min(1.8, least * 0.7)) break;
     }
@@ -505,6 +556,8 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
     const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
     return Math.hypot(p.x - a.x - dx * t, p.z - a.z - dz * t);
   };
+  /** Times today that somebody stood in their way indoors. After some of them they go past. */
+  let backs = 0;
   const go = (spot: Spot, opts: { door?: Door; tries?: number } = {}): Gone => {
     const was = going;
     going = true;
@@ -568,6 +621,17 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
           turnedAway = true;
           break;
         }
+        // Indoors one sees who stands in the next room before one goes in.
+        const inside = walk.at().inside;
+        if (inside && who !== 'careless' && crowd) {
+          const ahead = crowd.bodies.filter((b) => b.at.inside?.building === inside.building && b.at.inside.floor === inside.floor && near(b) < 4.5 && (b.at.x - walk.at().x) * walk.heading().x + (b.at.z - walk.at().z) * walk.heading().z > 0.5 * near(b));
+          if (backs < 3 && ahead.length > (armed() ? ways.fights.armed : ways.fights.bare)) {
+            say(`goes back: ${ahead.length} stand there`);
+            backs++;
+            walk.put(walk.at());
+            return 'given-up';
+          }
+        }
         // Nobody walks up to one who comes for them, unless it is to fight.
         const [first] = ways.runs || walk.at().inside ? [] : threats(15).filter((b) => (b.at.x - walk.at().x) * walk.heading().x + (b.at.z - walk.at().z) * walk.heading().z > 0.5 * near(b));
         if (first && !stands([first])) {
@@ -575,7 +639,9 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
           break;
         }
         const after = ways.runs ? [] : threats(7);
-        const unseen = crowd?.bodies.some((b) => !b.at.inside && near(b) < 14 && near(b) > 3) ?? false;
+        // As far as somebody who walks is seen, and nearer in the dark: whoever they are walking toward.
+        const eyes = night() ? 14 : 27;
+        const unseen = crowd?.bodies.some((b) => !b.at.inside && near(b) < eyes && near(b) > 3 && (near(b) < 12 || (b.at.x - walk.at().x) * walk.heading().x + (b.at.z - walk.at().z) * walk.heading().z > 0) && crowd.isAtHand(b, eyes)) ?? false;
         if (ways.creeps) life.crouch(!walk.at().inside && unseen && !outbreak.isHunted());
         // Who has one close behind them goes faster.
         const run = ways.runs ? living.body.stamina > 0.3 : after.length > 0 && living.body.stamina > 0.3;
@@ -746,8 +812,9 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
   const stashed = (): readonly Pile[] => (base ? things.stuff.lying(base.place).filter((p) => Math.hypot(p.x - (base as Base).spot.x, p.z - (base as Base).spot.z) < 1.5) : []);
   const has = (test: (id: ThingId) => boolean): boolean => allOf(things.moves.carry).some((s) => test(s.id)) || stashed().some((s) => test(s.id));
   const cooks = (): boolean => living.power();
-  const stock = (list: readonly Stack[] = [...allOf(things.moves.carry), ...stashed()]): { food: number; water: number } => ({
-    food: list.filter((s) => isGoodFood(s) && (!COOKS[s.id] || s.c || cooks()) && !(THINGS[s.id].tags.includes('tin') && !opens())).reduce((n, s) => n + kcalOf(s), 0) / KCAL,
+  const isRotten = (s: Stack, cold: 'cold' | null = null): boolean => freshnessOf(s, cold, living.ages()) === 'spoiled';
+  const stock = (list: readonly Stack[] = [...allOf(things.moves.carry).filter((s) => !isRotten(s)), ...stashed().filter((s) => !isRotten(s)), ...chilled().filter((s) => !isRotten(s, 'cold'))]): { food: number; water: number } => ({
+    food: list.filter((s) => isGoodFood(s) && (!COOKS[s.id] || s.c || (cooks() && living.body.food > -300)) && !(THINGS[s.id].tags.includes('tin') && !opens())).reduce((n, s) => n + kcalOf(s), 0) / KCAL,
     water: list.filter((s) => !s.w).reduce((n, s) => n + mlOf(s), 0) / ML,
   });
   const opens = (): boolean => has((id) => id === 'tin-opener' || THINGS[id].tags.includes('cut') || THINGS[id].tags.includes('pry'));
@@ -769,7 +836,7 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
     if (limit !== undefined) return Math.max(0, limit - many(s.id));
     // Something to bind wounds with and to clean them, be it a towel.
     const of = (table: Readonly<Partial<Record<ThingId, unknown>>>): number => [...allOf(things.moves.carry), ...stashed()].reduce((n, o) => n + (table[o.id] ? o.n : 0), 0);
-    if (BINDS[s.id] && who !== 'careless') return Math.max(0, 4 - of(BINDS));
+    if (BINDS[s.id] && who !== 'careless') return Math.max(0, 7 - of(BINDS));
     if (CLEANS[s.id] && who !== 'careless') return of(CLEANS) === 0 ? 1 : 0;
     if (LAMPS[s.id] && !has((id) => LAMPS[id] !== undefined)) return 1;
     if (PICKS[s.id] && who !== 'careless' && !has((id) => PICKS[id] !== undefined)) return 1;
@@ -778,7 +845,8 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
     const grams = weightOf({ ...s, n: 1 });
     if (s.id === 'water-drum' || s.w) return 0;
     if (ml >= 200 && kcal < 400 && !THINGS[s.id].tags.includes('alcohol' as never)) return water < ways.stock.water * 1.4 ? Math.ceil(((ways.stock.water * 1.4 - water) * ML) / ml) : 0;
-    if (VESSELS[s.id] && ml < 1 && grams < 700) return Math.max(0, 2 - many(s.id));
+    // Whatever holds water: the taps will not run for ever.
+    if (VESSELS[s.id] && ml < 1 && grams < 1000) return who === 'careless' ? 0 : Math.max(0, (grams > 700 ? 1 : 4) - many(s.id));
     if (!isGoodFood(s) || isSpoiling(ref)) return 0;
     if (HARD.has(s.id) && (!cooks() || who === 'careless')) return 0;
     if (THINGS[s.id].tags.includes('tin') && !opens() && who === 'careless') return 0;
@@ -831,6 +899,13 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
   const isFull = (): boolean => felt(things.moves.carry) > ways.load * 0.93;
   /** Looks into one piece. False when they did not get to it. */
   const search = (x: number, z: number): boolean => {
+    if (!opened(x, z)) return false;
+    takes();
+    things.stop();
+    return true;
+  };
+  /** Before a piece that stands open. */
+  const opened = (x: number, z: number): boolean => {
     const piece = things.holderAt(x, z);
     if (!piece) return false;
     const seen = broke;
@@ -852,10 +927,7 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
         if (!things.open() && !things.search() && !walk.busy()) return false;
       }
     }
-    if (!things.open()) return false;
-    takes();
-    things.stop();
-    return true;
+    return things.open() !== null;
   };
   const looked = new Set<string>();
   /** Nothing was left to look into there. */
@@ -895,6 +967,43 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
     return n > (who === 'careful' ? 1 : who === 'plain' ? 3 : 99);
   };
 
+  // The fridge at home.
+  const cooled = new Map<string, readonly Stack[]>();
+  const chilled = (): readonly Stack[] => cooled.get(base?.place ?? '') ?? [];
+  const perishes = (s: Stack): boolean => isGoodFood(s) && (keepsFor(s) ?? 99) < 9;
+  const fridge = (): { x: number; z: number } | undefined => (isHome() && base ? things.holders().filter((p) => coldOf(p.piece) && (base as Base).rooms.includes(p.room)).sort((a, b) => Math.hypot(a.x - walk.at().x, a.z - walk.at().z) - Math.hypot(b.x - walk.at().x, b.z - walk.at().z))[0] : undefined);
+  /** Takes out what they eat today, or puts away what would not keep in the room. */
+  const chills = (puts: boolean): void => {
+    const { moves } = things;
+    if (who === 'careless') return;
+    if (puts) {
+      // What lies in the room is taken up first.
+      if (!living.power() || !isHome()) return;
+      moves.face([]);
+      const ground = moves.sources.length - 1;
+      for (let i = moves.inSource(ground).length - 1; i >= 0; i--) if (perishes(moves.inSource(ground)[i] as Stack)) moves.take(ground, i, 99);
+      if (!refs().some((o) => perishes(o.stack))) return;
+    } else if (chilled().length === 0 || living.body.food > 1500) return;
+    const at_ = fridge();
+    if (!at_ || !opened(at_.x, at_.z)) return;
+    if (puts) for (const hold of HOLDS) for (let i = listIn(moves.carry, hold).length - 1; i >= 0; i--) {
+      const s = listIn(moves.carry, hold)[i] as Stack;
+      if (hold !== 'held' && perishes(s) && !isSpoiling({ from: hold, at: i })) moves.give(hold, i, s.n, 0);
+    }
+    else {
+      let kcal = 0;
+      const [inIt] = moves.sources;
+      for (let i = 0; inIt && i < moves.inSource(0).length && kcal < 1800;) {
+        const s = moves.inSource(0)[i] as Stack;
+        const before = moves.inSource(0).length;
+        if (perishes(s)) kcal += moves.take(0, i, 1) * (kcalOf(s) / s.n);
+        if (moves.inSource(0).length === before) i++;
+      }
+    }
+    if (base) cooled.set(base.place, moves.inSource(0).filter(perishes).map((s) => ({ ...s })));
+    things.stop();
+  };
+
   // The body.
   const eats = (): void => {
     for (let n = 0; n < 14; n++) {
@@ -920,8 +1029,8 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
     }
   };
   /** To something in this home that can be used, near enough and with nobody in the way. */
-  const uses = (does: 'sleep' | 'sit' | 'water' | 'cook', clean = false): boolean => {
-    const found = things.nearestUse(14, does, true);
+  const uses = (does: 'sleep' | 'sit' | 'water' | 'cook', clean = false, within = 14): boolean => {
+    const found = things.nearestUse(within, does, true);
     if (!found || (clean && found.use?.use.does === 'water' && found.use.use.dirty)) return false;
     const seen = broke;
     things.go(found, false);
@@ -973,6 +1082,42 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
     living.stop();
     if (refs().some((o) => o.stack.w)) boils();
   };
+  /** Once the taps are dry: what stands in the boiler, and in the cistern behind the toilet, which is boiled or made safe first. */
+  const emptiedTanks = new Set<string>();
+  const tanks = (): void => {
+    const here = walk.at().inside;
+    const house = here && insides.house(here.building);
+    const map = here && house?.mapOf(here);
+    if (!base || !isHome() || !house || !map || !here) return;
+    const { rooms, floor } = base;
+    const all = house.things(floor).flatMap((p) => {
+      const use = useOf(p.piece);
+      return use?.does === 'water' && rooms.includes(p.room) && !emptiedTanks.has(`${here.building} ${p.x} ${p.z}`) ? [{ p, use }] : [];
+    }).sort((a, b) => Number(a.use.dirty) - Number(b.use.dirty));
+    for (const { p } of all) {
+      if (stock().water > ways.stock.water || (living.body.water > 1700 && refs().every((o) => mlOf(o.stack) >= 1 || !VESSELS[o.stack.id]))) return;
+      const beside = Array.from({ length: 24 }, (_, i) => ({ x: p.x + Math.cos((i * Math.PI) / 6) * (i < 12 ? 0.7 : 1), z: p.z + Math.sin((i * Math.PI) / 6) * (i < 12 ? 0.7 : 1) })).find((o) => isFree(map, o.x, o.z, 0.25));
+      if (!beside || !through({ ...beside, level: 0, inside: { building: here.building, floor, stair: null } }) || !uses('water', false, 1.3)) continue;
+      const u = living.using();
+      if (u?.kind !== 'water' || u.source.ml <= 0) {
+        emptiedTanks.add(`${here.building} ${p.x} ${p.z}`);
+        living.stop();
+        continue;
+      }
+      const { bad } = u.source;
+      const does = (act: () => void): boolean => {
+        const seen = broke;
+        act();
+        if (!living.doing()) return false;
+        while (living.doing() && broke === seen) tick();
+        return broke === seen;
+      };
+      if (!bad || living.body.water < -400) for (let n = 0; n < 4 && living.body.water < 1900 && does(() => living.drinkHere()); n++);
+      if (!bad || living.canPurify() || cooks()) does(() => living.fillHere());
+      living.stop();
+      if (bad) boils();
+    }
+  };
   const boils = (): void => {
     if (cooks() && uses('cook')) {
       const seen = broke;
@@ -990,12 +1135,24 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
     }
   };
   const cooksAll = (): void => {
-    if (who === 'careless' || !cooks() || !refs().some((o) => COOKS[o.stack.id] && !o.stack.c) || !uses('cook')) return;
+    if (who === 'careless' || !cooks()) return;
+    // What lies at home is taken to the stove.
+    const { moves } = things;
+    if (isHome() && living.body.food < 1500 && !refs().some((o) => COOKS[o.stack.id] && !o.stack.c)) {
+      moves.face([]);
+      const ground = moves.sources.length - 1;
+      let took = 0;
+      for (let i = moves.inSource(ground).length - 1; i >= 0 && took < 3; i--) {
+        const s = moves.inSource(ground)[i] as Stack;
+        if (COOKS[s.id] && !s.c && feeds(s.id) > 0) took += moves.take(ground, i, 1);
+      }
+    }
+    if (!refs().some((o) => COOKS[o.stack.id] && !o.stack.c) || !uses('cook')) return;
     for (let n = 0; n < 4; n++) {
       // As much as they eat today and tomorrow: it does not keep.
       const ready = refs().filter((o) => o.stack.c).reduce((k, o) => k + kcalOf(o.stack), 0);
       const next = living.cookable()[0];
-      if (!next || ready > KCAL * 1.2) break;
+      if (!next || ready > KCAL * 0.5) break;
       const seen = broke;
       living.cook(next.ref, 2);
       if (!living.doing()) break;
@@ -1072,8 +1229,14 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
       if (Math.hypot(spot.x - walk.at().x, spot.z - walk.at().z) < 5 && !outbreak.isHunted()) break;
       if (!shake()) return false;
     }
+    // They knock, or look through the glass: nobody opens a door on more than they can stand up to.
+    if (who !== 'careless' && awaits(door) > (armed() ? ways.fights.armed : 0)) {
+      say(`hears ${awaits(door)} behind the door`);
+      return false;
+    }
     return through({ ...behindDoor(door, 1.5), level: 0, inside }, { door });
   };
+  const awaits = (d: Door): number => (crowd && outbreak.begun() ? crowd.bodies.filter((b) => b.at.inside?.building === d.building && b.at.inside.floor === 0 && Math.hypot(b.at.x - d.x, b.at.z - d.z) < 9).length : 0);
   const failed = new Set<string>();
   /** Breaks into the nearest home that they can have, and looks through it. */
   const settle = (byDay = false): boolean => {
@@ -1277,14 +1440,48 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
     if (uses('sit') && living.posture()?.soft != null) return;
     living.lieDown();
   };
+  /** The nearest room of any building that shuts and that nobody is in, for whoever does not get home before the night. */
+  const shelters = (): boolean => {
+    at('looking for a door that shuts');
+    const here = walk.at();
+    const own = here.inside && main(here.inside.building);
+    const list = [...(own ? [own] : []), ...insides.doors.filter((d) => d.kind !== 'open' && d.kind !== 'ramp' && d.kind !== 'bay' && d.building !== here.inside?.building)
+      .map((d) => ({ d, far: Math.hypot(d.x - here.x, d.z - here.z) })).sort((a, b) => a.far - b.far).slice(0, 6).map((o) => o.d)];
+    for (const door of list) {
+      if (!enter(door)) continue;
+      const live = life.floorHere();
+      const map = live && insides.house(live.building)?.mapOf({ building: live.building, floor: live.floor, stair: null });
+      if (!live || !map) continue;
+      const at_ = walk.at();
+      const { plan } = live.mesh;
+      const rooms = plan.rooms.flatMap((r) => {
+        const ways_ = plan.doors.filter((d) => d.a === r.id || d.b === r.id);
+        const spot = middleOf(r, map);
+        const leaves = live.doors.filter((d) => ways_.includes(plan.doors[d.door] as (typeof plan.doors)[number])).length;
+        return spot && ways_.length > 0 && ways_.length <= 2 && leaves === ways_.length && within(live.building, live.floor, [r.id]) === 0 ? [{ r, spot, far: Math.hypot(spot.x - at_.x, spot.z - at_.z) }] : [];
+      }).sort((a, b) => a.far - b.far).slice(0, 4);
+      for (const { r, spot } of rooms) {
+        if (!through({ ...spot, level: 0, inside: { building: live.building, floor: live.floor, stair: null } })) continue;
+        shutTried.clear();
+        shutUp([r.id]);
+        if (living.closed() === false) continue;
+        say(`shuts themselves in: ${r.use}`);
+        return true;
+      }
+    }
+    return false;
+  };
   const sleeps = (): void => {
     at('going to bed');
     if (ways.shuts) {
       shutTried.clear();
-      if (goHome()) shutUp();
+      if (living.closed() === false || isHome()) {
+        if (goHome()) shutUp();
+        else shelters();
+      }
     }
     lies();
-    if (ways.shuts && living.closed() === false) {
+    if (ways.shuts && living.closed() === false && isHome()) {
       shutTried.clear();
       shutUp();
       lies();
@@ -1445,12 +1642,14 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
   const outing = (isTime = true): boolean => {
     const want = errand();
     const next = nextFor(want);
-    const isDue = isTime && next && next.far < 800;
+    // It may have taken them until now to get their breath back and have the door to themselves.
+    const isLate = who !== 'careless' && (hour() > ways.out[1] - 0.5 || hour() < ways.out[0] - 0.5);
+    const isDue = isTime && !isLate && next && next.far < 800;
     // Behind the doors of their own building it is quieter than in the street.
     const stays = who === 'careful' && want?.goods !== 'medicine' && (want?.goods === 'tools' || (next?.far ?? 999) > 90);
     if (!isDue || stays || (next.far > 250 && who !== 'careless' && want?.goods !== 'medicine')) if (homes(who === 'plain' || stock().food < 0.8 || (next?.far ?? 999) > 500)) return true;
     if (who === 'careful' && want?.goods === 'tools') return false;
-    if (!isDue) return isTime && who !== 'careless' && want !== null && want.goods !== 'tools' && want.goods !== 'medicine' ? elsewhere() : false;
+    if (!isDue) return isTime && !isLate && who !== 'careless' && want !== null && want.goods !== 'tools' && want.goods !== 'medicine' ? elsewhere() : false;
     out.outings++;
     if (tapAt(living.utilities, life.minute()) !== 'dry') wet++;
     emptied.add(next.door);
@@ -1477,6 +1676,7 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
   const day = (): void => {
     const day0 = Math.floor(life.minute() / 1440);
     let went = 0;
+    backs = 0;
     if (!base || base.lost) {
       if (!settle()) {
         say('finds no home');
@@ -1501,13 +1701,18 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
       wantsTreating = false;
       if (goHome()) {
         things.moves.face([]);
+        chills(false);
         eats();
         cooksAll();
+        eats();
         taps();
+        if (tapAt(living.utilities, life.minute()) !== 'clean' && who !== 'careless' && (living.body.water < 1200 || stock().water < 1)) tanks();
+        if (ways.treats !== 'hardly') treat();
         if (ways.shuts) stash();
         else goHome();
         things.moves.face([]);
         eats();
+        chills(true);
       } else eats();
     };
     chores();
@@ -1535,6 +1740,7 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
         if (!any) break;
       } else {
         chores();
+        if (ways.shuts && !isHome()) break;
         at('waiting at home');
         pass(Math.min(life.minute() + 120, day0 * 1440 + ways.out[1] * 60));
       }
@@ -1544,10 +1750,11 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
       }
     }
     chores();
+    if (ways.shuts && !isHome() && living.closed() === false) shelters();
     if (life.minute() - day0 * 1440 < 20.5 * 60) {
       at('waiting for the night');
       pass(day0 * 1440 + 20.5 * 60);
-      chores();
+      if (isHome() || !ways.shuts) chores();
     }
     if (living.body.rest > 12) pass(life.minute() + (living.body.rest - 12) * 60);
     sleeps();
