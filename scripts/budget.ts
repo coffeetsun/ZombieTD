@@ -16,8 +16,8 @@ import { trainsAt } from '../src/sim/city/trains.ts';
 /**
  * What the picture costs where a place is fullest, in the largest insides, and four hours after it began where the
  * turned stand closest, in a street and in a hall:
- * `node scripts/budget.ts [landmarks, by commas] [medium,low,high] [address of a preview] [turned|night|stations]`:
- * with `stations` only platforms with their trains; with the other two only the views with the turned, and with a fight among them, or only those at night without power and with a torch, on the sixth day.
+ * `node scripts/budget.ts [landmarks, by commas] [medium,low,high] [address of a preview] [turned|night|stations|driving]`:
+ * with `driving` only a car at speed through the street where the turned stand closest, with the time of single frames; with `stations` only platforms with their trains; with the other two only the views with the turned, and with a fight among them, or only those at night without power and with a torch, on the sixth day.
  * Start `npm run preview` first. The budget is 400,000 triangles, 150 calls, 4 ms of script and 64 MB of textures at
  * High, and half of the first two at Medium.
  */
@@ -71,6 +71,26 @@ function platforms(name: Landmark): { address: string; what: string }[] {
 }
 
 const AFTER = 4;
+const crowds = new Map<Landmark, ReturnType<typeof crowded>>();
+const full0 = (name: Landmark): ReturnType<typeof crowded> => {
+  const had = crowds.get(name) ?? crowded(name);
+  crowds.set(name, had);
+  return had;
+};
+/** The straight stretch of a road that goes past there, and which way it goes. */
+function roadBy(name: Landmark, { street }: { street: { x: number; z: number } }): { x: number; z: number; turn: number; long: number } | null {
+  let best: { x: number; z: number; turn: number; long: number; worth: number } | null = null;
+  for (const s of placeOf(name).streets) for (let i = 0; i + 3 < s.pts.length; i += 2) {
+    if (s.cls !== 'main' && s.cls !== 'street') continue;
+    const [ax, az, bx, bz] = s.pts.slice(i, i + 4) as [number, number, number, number];
+    const long = Math.hypot(bx - ax, bz - az);
+    const off = Math.hypot((ax + bx) / 2 - street.x, (az + bz) / 2 - street.z);
+    const worth = Math.min(long, 120) - off * 0.5;
+    if (long < 30 || (best && worth <= best.worth)) continue;
+    best = { x: ax + ((bx - ax) * 3) / long, z: az + ((bz - az) * 3) / long, turn: Math.atan2(bz - az, bx - ax), long, worth };
+  }
+  return best;
+}
 /** Where most of the turned are after some hours: the stretch of street with the most around it, and the floors of the building that holds the most. */
 function crowded(name: Landmark): { street: { x: number; z: number }; halls: { building: number; floor: number }[] } {
   const place = placeOf(name);
@@ -139,8 +159,9 @@ for (const name of wanted) {
     console.log(`| ${name} | cannot be made into a place | | | | | |`);
     continue;
   }
+  const drives = only === '' || only === 'driving' ? roadBy(name, full0(name)) : null;
   const insides = only !== '' ? [] : largest(name, 6);
-  const full = crowded(name);
+  const full = full0(name);
   const stations = only === '' || only === 'stations' ? platforms(name) : [];
   await Promise.all(levels.split(',').map(async (level) => {
     const quality = level as Quality;
@@ -174,7 +195,19 @@ for (const name of wanted) {
       await page.locator('body[data-ready="1"]').waitFor({ timeout: 300_000 });
       for (const [view, distance, pitch] of [['14.5 m', 14.5, rad(50)], ['60 m', 60, rad(50)], ['level', 30, rad(14)]] as const) say(at.what, view, await costAt(page, distance, pitch));
     }
-    if (only === 'stations') {
+    if (drives) {
+      await page.goto(`${server}/?shot=1&debug=1&ui=0&quality=${quality}&place=${name}&x=${drives.x}&z=${drives.z}&after=${AFTER}`);
+      await page.locator('body[data-ready="1"]').waitFor({ timeout: 300_000 });
+      const went = await page.evaluate(([turn, seconds]) => {
+        const debug = window.__debug;
+        debug?.boardHere('saloon', turn as number, true);
+        return debug?.driveOn(0, 1, seconds as number) ?? null;
+      }, [drives.turn, Math.min(6, 2 + drives.long / 20)]);
+      const cost = await costAt(page, 18, rad(40));
+      say(`a car at up to 70 km/h, from its start: mean ${went?.mean.toFixed(1)} ms, 99 of 100 frames under ${went?.late.toFixed(1)} ms, worst ${went?.worst.toFixed(1)} ms`, '18 m', cost);
+      say('the same', '45 m', await costAt(page, 45, rad(40)));
+    }
+    if (only === 'stations' || only === 'driving') {
       for (const line of lines) console.log(line);
       return void (await page.close());
     }

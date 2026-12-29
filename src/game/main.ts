@@ -416,6 +416,17 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
       }
       return { mean: sum / Math.max(1, frames), worst, stood };
     },
+    driveOn(wheel, pedal, seconds) {
+      const took: number[] = [];
+      for (let i = 0; i < seconds * 60 && world; i++) {
+        const began = performance.now();
+        world.frame(1 / 60, { dx: 0, dz: 0 }, false, { wheel, pedal });
+        took.push(performance.now() - began);
+      }
+      took.sort((a, b) => a - b);
+      stage.frame(0);
+      return { mean: took.reduce((a, b) => a + b, 0) / Math.max(1, took.length), late: took[Math.floor(took.length * 0.99)] ?? 0, worst: took.at(-1) ?? 0, speed: world?.motoring.motion()?.speed ?? 0 };
+    },
     measure(frames) {
       const began = performance.now();
       for (let i = 0; i < frames; i++) {
