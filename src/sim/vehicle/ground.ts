@@ -45,7 +45,7 @@ export class Ground {
       const was = bare.get(i);
       map.clear[i] = was ? was.clear : (base.clear[i] as number);
       map.blocked[i] = was ? was.blocked : (base.blocked[i] as number);
-      if (map.decks && base.decks) map.decks.clear[i] = was ? was.deck : (base.decks.clear[i] as number);
+      if (map.decks && base.decks) map.decks.clear[i] = map.decks.high[i] === base.decks.high[i] ? (was ? was.deck : (base.decks.clear[i] as number)) : (map.decks.clear[i] as number);
     });
     for (const o of this.stands.values()) if (Math.hypot(o.at.x - at.x, o.at.z - at.z) < NEAR) this.stamp(o.at, o.level, mine);
     map.version++;
@@ -68,6 +68,14 @@ export class Ground {
     do if (this.work.next().done) return (this.work = null), isCharted(this.map);
     while (now() < until);
     return false;
+  }
+
+  /** Whoever drives a train changes the decks as well: how high they are, and what it costs to walk there. */
+  openDecks(): WalkMap {
+    this.own();
+    const { map, base } = this;
+    if (map.decks && base.decks && map.decks.high === base.decks.high) map.decks = { high: base.decks.high.slice(), clear: map.decks.clear, cost: base.decks.cost.slice() };
+    return map;
   }
 
   /** Squares of its own, from the first change on. */

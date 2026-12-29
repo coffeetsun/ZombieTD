@@ -182,7 +182,10 @@ function berthed(place: PlaceFile, { platform: p, run, side, from, to, luck }: B
 }
 
 /** Cars one behind the other on a run, or null where the track bends or rises too much for one of them. */
-export function carsOn(run: Run, from: number, n: number, up: number): Car[] | null {
+export const carsOn = (run: Run, from: number, n: number, up: number): Car[] | null => carsAlong(run, from, n, up, true);
+/** The same wherever the track bends, for one that goes along it. */
+export const carsGoing = (run: Run, from: number, n: number, up: number): Car[] => carsAlong(run, from, n, up, false) as Car[];
+function carsAlong(run: Run, from: number, n: number, up: number, stands: boolean): Car[] | null {
   const out: Car[] = [];
   for (let k = 0; k < n; k++) {
     const middle = from + CAR.long / 2 + k * CAR.pitch;
@@ -190,7 +193,7 @@ export function carsOn(run: Run, from: number, n: number, up: number): Car[] | n
     const [a, b, m] = [spotOn(run, middle - BOGIE), spotOn(run, middle + BOGIE), spotOn(run, middle)];
     const long = Math.hypot(b.x - a.x, b.z - a.z) || 1;
     const [dx, dz] = [(b.x - a.x) / long, (b.z - a.z) / long];
-    if (Math.abs(m.y - (a.y + b.y) / 2) > HUMP || Math.abs((m.x - a.x) * dz - (m.z - a.z) * dx) > BEND) return null;
+    if (stands && (Math.abs(m.y - (a.y + b.y) / 2) > HUMP || Math.abs((m.x - a.x) * dz - (m.z - a.z) * dx) > BEND)) return null;
     out.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + up, z: (a.z + b.z) / 2, dx, dz, rise: (b.y - a.y) / long, cabs: [k === 0, k === n - 1] });
   }
   return out;
@@ -241,7 +244,7 @@ export function carAt(t: Train, x: number, z: number): number | null {
 
 /** What is free in a car, as boxes that lie over each other: along it from and to, and across it. */
 type Free = readonly [u0: number, u1: number, v0: number, v1: number];
-function freeIn({ cabs }: Car, side: 1 | -1): Free[] {
+function freeIn({ cabs }: Car, side: 1 | -1, shut = false): Free[] {
   const { within: w, seat, half, door, doors, cab, cabDoor, gangway, pitch, long } = CAR;
   const out: Free[] = [];
   const [from, to] = [cabs[0] ? -cab : -long / 2 + 0.1, cabs[1] ? cab : long / 2 - 0.1];
@@ -249,6 +252,7 @@ function freeIn({ cabs }: Car, side: 1 | -1): Free[] {
   out.push([from, to, -w + seat, w - seat]);
   for (const u of doors) {
     out.push([Math.max(from, u - door / 2 - CAR.beside), Math.min(to, u + door / 2 + CAR.beside), -w, w]);
+    if (shut) continue;
     // Through the door, and a step out onto the platform.
     const [a, b] = [0.2 * side, (half + 0.95) * side];
     out.push([u - door / 2 - SPARE, u + door / 2 + SPARE, Math.min(a, b), Math.max(a, b)]);
@@ -269,8 +273,8 @@ function freeIn({ cabs }: Car, side: 1 | -1): Free[] {
 /** Squares are half a metre: a way so narrow is reckoned this much wider at its sides, so that none is lost on the slant. The second is for those between two cars and into a cab. */
 const [SPARE, TIGHT] = [0.06, 0.2];
 
-/** Puts a train on a walk map: its floor can be walked on between its walls and seats, and through its doors onto the platform. `clear` is that of the level it stands on. */
-export function stampTrain(map: WalkMap, t: Train, clear: Int8Array): void {
+/** Puts a train on a walk map: its floor can be walked on between its walls and seats, and through its doors onto the platform. `clear` is that of the level it stands on. With `shut` nobody steps out of it: while it goes. */
+export function stampTrain(map: WalkMap, t: Train, clear: Int8Array, shut = false): void {
   const spot = (i: number): [number, number] => [map.originX + ((i % map.width) + 0.5) * map.cell, map.originZ + (Math.floor(i / map.width) + 0.5) * map.cell];
   for (const c of t.cars) {
     // First all of it is shut, then what is free is opened.
@@ -281,7 +285,7 @@ export function stampTrain(map: WalkMap, t: Train, clear: Int8Array): void {
     });
   }
   for (const c of t.cars) {
-    const free = freeIn(c, t.side);
+    const free = freeIn(c, t.side, shut);
     const reach = CAR.pitch / 2 + 0.6;
     const wide = CAR.half + 1;
     fill(map, [[...inCar(c, -reach, -wide), ...inCar(c, reach, -wide), ...inCar(c, reach, wide), ...inCar(c, -reach, wide)]], (i) => {
@@ -297,6 +301,41 @@ export function stampTrain(map: WalkMap, t: Train, clear: Int8Array): void {
     });
   }
 }
+/** The squares of the decks that a train changed by standing there, in order, and what each was before and after: for whoever drives it away. */
+export interface Stamped {
+  at: Int32Array;
+  high: readonly [was: Int16Array, is: Int16Array];
+  clear: readonly [was: Int8Array, is: Int8Array];
+  cost: Uint8Array;
+}
+/** Puts a train on the decks of a map, and says what that changed. */
+export function stampOnDecks(map: WalkMap, t: Train, shut = false): Stamped | null {
+  const { decks } = map;
+  if (!decks) return null;
+  const near = new Set<number>();
+  for (const c of t.cars) {
+    const [u, v] = [CAR.pitch / 2 + 0.6, CAR.half + 1];
+    fill(map, [[...inCar(c, -u, -v), ...inCar(c, u, -v), ...inCar(c, u, v), ...inCar(c, -u, v)]], (i) => near.add(i));
+  }
+  const at = Int32Array.from(near);
+  const high = Int16Array.from(at, (i) => decks.high[i] as number);
+  const clear = Int8Array.from(at, (i) => decks.clear[i] as number);
+  const cost = Uint8Array.from(at, (i) => decks.cost[i] as number);
+  stampTrain(map, t, decks.clear, shut);
+  return { at, high: [high, Int16Array.from(at, (i) => decks.high[i] as number)], clear: [clear, Int8Array.from(at, (i) => decks.clear[i] as number)], cost };
+}
+/** Takes it off again. What somebody else has put there since stays. */
+export function liftOffDecks(map: WalkMap, { at, high, clear, cost }: Stamped): void {
+  const { decks } = map;
+  if (!decks) return;
+  for (let n = 0; n < at.length; n++) {
+    const i = at[n] as number;
+    if (decks.high[i] === high[1][n]) decks.high[i] = high[0][n] as number;
+    decks.clear[i] = decks.clear[i] === clear[1][n] ? (clear[0][n] as number) : Math.min(decks.clear[i] as number, clear[0][n] as number);
+    decks.cost[i] = cost[n] as number;
+  }
+}
+
 /** What `clear` goes to, and what a square on a train costs to cross: people keep to the platform when both lead there. */
 const [SEES, COST] = [100, 16];
 

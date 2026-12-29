@@ -11,7 +11,7 @@ import { boxOf, nearestOn, type Run, runsOf } from './runs.ts';
 import { fill, indexAt, type WalkMap, write } from './walk.ts';
 import { columnsUnder, postsUnder } from './stationMesh.ts';
 import { platformThings, TAKES } from './stationThings.ts';
-import { carAt, stampTrain, trainsAt } from './trains.ts';
+import { carAt, stampOnDecks, type Stamped, trainsAt } from './trains.ts';
 import { type Well, wellSteps } from './wells.ts';
 
 /**
@@ -83,6 +83,10 @@ const ENOUGH = 2;
 const PERSON = 32;
 
 const known = new WeakMap<PlaceFile, Boarding>();
+const under = new WeakMap<PlaceFile, ReadonlyMap<string, Stamped>>();
+/** What the squares under each train of a place were without it, by its id. */
+export const underTrains = (place: PlaceFile): ReadonlyMap<string, Stamped> => under.get(place) ?? new Map();
+
 /** What `boardSteps` found out. Whoever asks before a walk map was made gets nothing. */
 export const boardingOf = (place: PlaceFile): Boarding => known.get(place) ?? NOTHING;
 
@@ -517,7 +521,12 @@ function* lay(map: WalkMap, place: PlaceFile, found: Boarding): Steps<void> {
     for (const { x, z, half } of columnsUnder(place, p, tops[p.id] as number[])) stop(map.clear, x, z, half);
   }
   yield STOP;
-  for (const t of trainsAt(place, found)) stampTrain(map, t, decks.clear);
+  const stamped = new Map<string, Stamped>();
+  for (const t of trainsAt(place, found)) {
+    const own = stampOnDecks(map, t);
+    if (own) stamped.set(t.id, own);
+  }
+  under.set(place, stamped);
   yield STOP;
   for (const o of platformThings(place, found)) stop(decks.clear, o.x, o.z, TAKES[o.kind as keyof typeof TAKES][0], TAKES[o.kind as keyof typeof TAKES][1], o.kind === 'vending' ? o.turn + Math.PI / 2 : o.turn);
   yield STOP;
