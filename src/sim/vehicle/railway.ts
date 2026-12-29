@@ -3,7 +3,7 @@ import { CAR } from '../../content/trains.ts';
 import { TRAIN } from '../../content/vehicles.ts';
 import { hash32 } from '../../core/rng.ts';
 import { boardingOf, underTrains } from '../city/boarding.ts';
-import type { WalkMap } from '../city/walk.ts';
+import { isFree, type WalkMap } from '../city/walk.ts';
 import { carAt, carsGoing, inCar, liftOffDecks, ofCar, type Stamped, stampOnDecks, type Train, trainsAt } from '../city/trains.ts';
 import { nearestOn, type Run, runsOf, spotOn } from '../city/runs.ts';
 import type { PlaceFile } from '../place/shape.ts';
@@ -31,6 +31,8 @@ export interface Went {
 const [NOWHERE, ON] = [6, 8];
 /** Metres that stay free before a car on the rails, from its middle, and how high rails are that a car can stand on. */
 const [CAR_LONG, LOW] = [5, 1];
+/** Metres from the middle of somebody to their side. */
+const ROOM = 0.3;
 
 /**
  * The trains of a place in the open, wherever they are by now. Somebody in a cab starts one; it goes along its run at a set
@@ -74,6 +76,26 @@ export class Railway {
   /** The one that a spot of the upper level is in. */
   at({ x, z }: { x: number; z: number }): Train | undefined {
     return this.list.find((t) => carAt(t, x, z) !== null);
+  }
+  /**
+   * Where somebody stands who was in a train when the game was kept: there, or as near to it in the same car as there is
+   * room. A train that stopped or went on between two platforms lies across the squares of the walk map in its own way, and
+   * the spot that somebody had in it may be in none that is free. Null for who was in no train.
+   */
+  within({ x, z }: { x: number; z: number }): { x: number; z: number; level: 1 } | null {
+    const t = this.at({ x, z });
+    const car = t?.cars[carAt(t, x, z) ?? -1];
+    if (!car) return null;
+    const { map } = this.ground;
+    if (isFree(map, x, z, ROOM, 1)) return { x, z, level: 1 };
+    let best: { x: number; z: number; level: 1 } = { x, z, level: 1 };
+    let least = Infinity;
+    for (let u = -CAR.long / 2; u <= CAR.long / 2; u += 0.2) for (let v = -CAR.half; v <= CAR.half; v += 0.2) {
+      const [px, pz] = inCar(car, u, v);
+      const far = Math.hypot(px - x, pz - z);
+      if (far < least && isFree(map, px, pz, ROOM, 1)) [best, least] = [{ x: px, z: pz, level: 1 }, far];
+    }
+    return best;
   }
   /** Whether it has an engine of its own: then it goes when the power is gone. */
   hasEngine(t: Train): boolean {

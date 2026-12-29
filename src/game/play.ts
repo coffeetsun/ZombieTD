@@ -129,7 +129,6 @@ import { shardsAt } from '../sim/outbreak/aftermath.ts';
 import { VehiclesView } from '../render/vehicles.ts';
 import { createChase } from '../render/chase.ts';
 import { driving, handsOf } from '../ui/driving.ts';
-import { isFree } from '../sim/city/walk.ts';
 import { createWalk, LONGEST, PERSON, type Walk } from './walker.ts';
 import { createWorldSound, type WorldSoundState } from './sound.ts';
 import { createWorldTime, type WorldTime } from './worldTime.ts';
@@ -293,7 +292,8 @@ export async function openWorld(
     return door ? 'shut' : isUnhung(from, to) ? 'wait' : null;
   }, (climb, up) => climber.pace(climb, up));
   // Whoever was in a train that stands between two platforms is there still, though no way leads there.
-  if (!start.inside && start.level === 1 && railway.at(start) && isFree(map, start.x, start.z, 0.1, 1)) walk.put(start);
+  const aboard = start.inside || start.air || start.level !== 1 ? null : railway.within(start);
+  if (aboard) walk.put(aboard);
   /** They stand before a door that does not open. Another time they take another one, where there is one. */
   const barred = (door: HungDoor): void => {
     const at = walk.at();

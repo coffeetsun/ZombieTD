@@ -12,6 +12,7 @@ import { Ground } from '../../../src/sim/vehicle/ground.ts';
 import { Railway } from '../../../src/sim/vehicle/railway.ts';
 import { offBox } from '../../../src/sim/zombie/crowd.ts';
 import { strayAt } from '../../helpers/crowd.ts';
+import { placeOf } from '../../helpers/places.ts';
 import { type Drive, driveIn } from '../../helpers/motoring.ts';
 
 /** What a second reading of driving found, each as somebody would come upon it (`docs/review/step7.md`). */
@@ -184,6 +185,28 @@ describe('a train that goes', () => {
     const again = driveIn('shibuya-crossing', { x: 0, z: 0 }, {}, kept);
     const same = again.fleet.get(v.id) as Vehicle;
     expect(carAt(again.rails.railway.train(t.id) as Train, same.at.x, same.at.z)).toBe(nth);
+  });
+
+  test('whoever was in it when the game was kept is in it when it is opened, wherever it was on its way', () => {
+    const { map } = cityOf('shibuya-crossing');
+    const place = placeOf('shibuya-crossing');
+    let asked = 0;
+    for (const t of new Railway(place, new Ground(map, new Map())).trains) for (const m of [3.31, 17.64, 28.27, 41.9, 63.58, 77.13]) {
+      const ground = new Ground(map, new Map());
+      const railway = new Railway(place, ground, { [t.id]: Math.round((t.from + m) * 100) / 100 });
+      const now = railway.train(t.id) as Train;
+      const nth = now.cars.length - 1;
+      for (const [u, v] of [[CAR.cab + 0.7, 0], [CAR.cab + 0.9, 0.4], [CAR.cab - 0.3, 0.1], [0, 0.6]] as const) {
+        const [x, z] = inCar(now.cars[nth] as Train['cars'][number], u, v);
+        // As a game is opened: the save has only the spot.
+        const at = railway.within({ x, z });
+        expect(at && carAt(now, at.x, at.z), `${t.id} ${m} ${u}`).toBe(nth);
+        expect(at && Math.hypot(at.x - x, at.z - z)).toBeLessThan(1.2);
+        expect(at && isFree(ground.map, at.x, at.z, 0.3, 1)).toBe(true);
+        asked++;
+      }
+    }
+    expect(asked).toBeGreaterThan(50);
   });
 
   test('whoever sits on a bicycle in its cab goes along on it', () => {
