@@ -579,7 +579,7 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
       if (turnedAway) {
         if (++evaded === 1) say('turns away from a pack');
         shake();
-        if (evaded >= 3 && !homeward) return 'given-up';
+        if (evaded >= (homeward ? 4 : 3)) return 'given-up';
         continue;
       }
       if (broke === seen) return life.played - began >= 900 ? 'given-up' : 'there';
@@ -1138,13 +1138,23 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
     const r = live.mesh.plan.rooms[room];
     return r !== undefined && contains([r.ring, ...r.holes], x, z);
   };
-  /** Nobody gives up the way home. */
+  let refuges = 0;
+  /** Home, or to another one when they do not get there. */
   const goHome = (): boolean => {
     const [was, does] = [homeward, doing];
     homeward = true;
     if (!isHome()) at('on the way home');
     try {
-      return goesHome();
+      if (goesHome()) return true;
+      // The way back is not to be had today: any other door that shuts, and what lay at home is lost to them.
+      if (!base || base.lost || who === 'careless' || isHome() || refuges >= 6) return false;
+      refuges++;
+      say('gives up the way home, and looks for another door that shuts');
+      const old = base;
+      base = null;
+      if (settle()) return true;
+      base = old;
+      return false;
     } finally {
       homeward = was;
       at(does);
@@ -1414,7 +1424,7 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
       go({ ...outsideOf(next.door), level: 0 });
       return true;
     }
-    const n = forage([...new Set([want?.goods ?? 'food', 'food', 'drink', 'medicine', 'tools'] as Goods[])], 26, undefined);
+    const n = forage([...new Set([want?.goods ?? 'food', 'food', 'drink', ...(has((id) => BINDS[id] !== undefined) && has((id) => CLEANS[id] !== undefined) ? [] : ['medicine']), ...(armed() ? [] : ['tools'])] as Goods[])], 26, undefined);
     if (!dug && n > 0) emptied.delete(next.door);
     say(`looked into ${n}, now food for ${stock().food.toFixed(1)} and water for ${stock().water.toFixed(1)} days`);
     return true;
