@@ -4,6 +4,7 @@ import { freshSkills } from '../fight/blow.ts';
 import { freshOutbreak } from '../outbreak/kept.ts';
 import { defaultLook, LookSchema } from '../person/look.ts';
 import { startingCarry } from '../things/carry.ts';
+import { freshVehicles } from '../vehicle/fleet.ts';
 import { freshLiving } from './living.ts';
 import { SAVE_VERSION, SaveSchema, type Save } from './shape.ts';
 
@@ -46,6 +47,8 @@ const MIGRATIONS: readonly Migration[] = [
   { from: 11, run: (old) => ({ ...old, version: 12, ...('living' in old ? { living: withWounds(old.living) } : {}), ...('carry' in old && isObject(old.carry) ? { carry: { held: null, ...old.carry } } : {}), ...('outbreak' in old ? { outbreak: withDead(old.outbreak) } : {}) }) },
   // No door had a lock before: buildings that somebody was in stay as they were found. Nobody had picked one or shot.
   { from: 12, run: (old) => ({ ...old, version: 13, unlocked: visitedIn(old), ...('living' in old ? { living: withSkills(old.living) } : {}) }) },
+  // Nothing was ridden or driven before: every vehicle stands where its rule has it, and nobody had wired one.
+  { from: 13, run: (old) => ({ ...old, version: 14, vehicles: freshVehicles(), ...('living' in old ? { living: withSkills(old.living) } : {}) }) },
 ];
 
 const seedOf = (old: object): number => ('seed' in old && typeof old.seed === 'number' ? old.seed : 0);

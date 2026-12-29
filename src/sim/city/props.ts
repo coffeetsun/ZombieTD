@@ -27,7 +27,7 @@ import { boardingOf } from './boarding.ts';
 import { platformThings } from './stationThings.ts';
 import { countryRoads, countrySteps } from './country.ts';
 import { openSteps } from '../building/ground.ts';
-import { type Block, block, isFree, type WalkMap, walkSteps } from './walk.ts';
+import { type Beside, besideOf, type Block, block, isFree, type WalkMap, walkSteps } from './walk.ts';
 
 export type { PropKind } from '../../content/props.ts';
 
@@ -99,7 +99,7 @@ export function footprintOf({ kind, x, z, turn, blocks }: Prop): [number, number
   return [[0, 0], [hl, hw], [hl, -hw], [-hl, hw], [-hl, -hw], [hl, 0], [-hl, 0]].map(([u, v]) => [x + (u as number) * c - (v as number) * s, z + (u as number) * s + (v as number) * c]);
 }
 
-const isCar = ({ kind }: { kind: PropKind }): boolean => kind === 'car' || kind === 'taxi';
+export const isCar = ({ kind }: { kind: PropKind }): boolean => kind === 'car' || kind === 'taxi';
 
 const halfOf = (kind: PropKind, blocks: number): readonly [number, number] => {
   const own = BOXES[kind];
@@ -112,7 +112,7 @@ const halfOf = (kind: PropKind, blocks: number): readonly [number, number] => {
   return [blocks * 0.7, blocks * 0.7];
 };
 
-const blockOf = (p: Prop): Block => {
+export const blockOf = (p: Prop): Block => {
   const { x, z, turn } = p;
   if (isCar(p) || p.kind === 'railing' || p.kind === 'busStop' || p.kind === 'vending' || BOXES[p.kind]) {
     const [halfLong, halfWide] = halfOf(p.kind, p.blocks);
@@ -131,6 +131,8 @@ export interface Furnished {
   doors: Door[];
   /** Where cars may stand, for whoever paints it. */
   cars: CarPlan;
+  /** What the ground beside each parked car would be without any of them: a car may leave. */
+  under: ReadonlyMap<Prop, Beside>;
 }
 
 /** `hour` is when the cars were left. */
@@ -148,10 +150,11 @@ export function* propSteps(place: PlaceFile, seed: number, rule: DoorsRule = DOO
     yield* make.call(maker);
     yield { done: total, total };
   }
-  const props = [...(yield* keepOpen(map, maker.props, doors, total)), ...platformThings(place, boardingOf(place))];
+  const under = new Map<Prop, Beside>();
+  const props = [...(yield* keepOpen(map, maker.props, doors, total, under)), ...platformThings(place, boardingOf(place))];
   // Whoever looks for a way needs it, and it takes too long to be made in the middle of play.
   yield* partOf(netSteps(map), { done: total, total });
-  return { props, map, doors, cars };
+  return { props, map, doors, cars, under };
 }
 
 export const propsAndMap = (place: PlaceFile, seed: number, rule: DoorsRule = DOORS_RULE, hour = BEGINS): Furnished => runAll(propSteps(place, seed, rule, hour));
@@ -951,7 +954,7 @@ function boxOf(ring: readonly number[]): [number, number, number, number] {
 }
 
 /** Puts the things on the map, and takes away those that shut off a piece of ground that was open before. */
-function* keepOpen(map: WalkMap, all: readonly Prop[], doors: readonly Door[], total: number): Steps<Prop[]> {
+function* keepOpen(map: WalkMap, all: readonly Prop[], doors: readonly Door[], total: number, under: Map<Prop, Beside>): Steps<Prop[]> {
   const now = { done: total, total };
   const size = map.clear.length;
   const bare = {
@@ -964,9 +967,23 @@ function* keepOpen(map: WalkMap, all: readonly Prop[], doors: readonly Door[], t
   const open = (i: number, level: 0 | 1 = 0): boolean => before.regionAt(i, level) === before.largest;
   let props = [...all];
   const putAll = function* (): Steps<void> {
-    for (const [n, p] of props.entries()) {
+    // Cars come last, and what was there before them is written down. The map is the same in any order.
+    const stands = props.filter((p) => p.blocks > 0 && p.y === 0);
+    const cars = stands.filter(isCar);
+    for (const [n, p] of stands.filter((o) => !isCar(o)).entries()) {
       if (n % 200 === 199) yield now;
-      if (p.blocks > 0 && p.y === 0) block(map, blockOf(p));
+      block(map, blockOf(p));
+    }
+    yield now;
+    under.clear();
+    for (const [n, p] of cars.entries()) {
+      if (n % 100 === 99) yield now;
+      under.set(p, besideOf(map, blockOf(p)));
+    }
+    yield now;
+    for (const [n, p] of cars.entries()) {
+      if (n % 200 === 199) yield now;
+      block(map, blockOf(p));
     }
     yield now;
   };

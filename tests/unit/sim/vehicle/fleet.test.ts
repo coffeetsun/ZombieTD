@@ -1,0 +1,148 @@
+import { expect, test } from 'vitest';
+import { VEHICLES } from '../../../../src/content/vehicles.ts';
+import { chartOf } from '../../../../src/sim/city/chart.ts';
+import { findPath } from '../../../../src/sim/city/path.ts';
+import { runAll } from '../../../../src/core/steps.ts';
+import { indexAt, isFree } from '../../../../src/sim/city/walk.ts';
+import { boxOfVehicle, freshVehicles, keyOfVehicle, type Vehicle } from '../../../../src/sim/vehicle/fleet.ts';
+import { foundLike } from '../../../../src/sim/vehicle/found.ts';
+import { homeKey } from '../../../../src/sim/things/keys.ts';
+import { cityOf } from '../../../helpers/city.ts';
+import { fleetOf } from '../../../helpers/fleet.ts';
+import { LANDMARKS, RECORDED } from '../../../helpers/landmarks.ts';
+import { placeOf } from '../../../helpers/places.ts';
+
+const cars = (all: readonly Vehicle[]): Vehicle[] => all.filter((v) => v.facts.is === 'car');
+
+test.each(RECORDED)('%s has every parked car once, and two wheels where people live', (name) => {
+  const fleet = fleetOf(name);
+  const { props, doors } = cityOf(name);
+  expect(cars(fleet.all)).toHaveLength(props.filter((p) => p.kind === 'car' || p.kind === 'taxi').length);
+  expect(new Set(fleet.all.map((v) => v.id)).size).toBe(fleet.all.length);
+  const two = fleet.all.filter((v) => v.facts.is !== 'car');
+  if (placeOf(name).buildings.length > 20) expect(two.length).toBeGreaterThan(5);
+  // None stands before a door or in something.
+  for (const v of two) {
+    expect(isFree(fleet.ground.map, v.at.x, v.at.z, 0.15)).toBe(true);
+    expect(doors.some((d) => {
+      const [ahead, aside] = [(v.at.x - d.x) * d.nx + (v.at.z - d.z) * d.nz, Math.abs((v.at.z - d.z) * d.nx - (v.at.x - d.x) * d.nz)];
+      return ahead > 0 && ahead < 1.5 && aside < d.width / 2 + 0.2;
+    })).toBe(false);
+  }
+  // The same ones each time.
+  expect(fleetOf(name).all.map((v) => v.id)).toEqual(fleet.all.map((v) => v.id));
+});
+
+test('while nothing moves the ground is that of the place, and nothing is copied', () => {
+  const { map } = cityOf('digbeth');
+  const { ground } = fleetOf('digbeth');
+  expect(ground.map).not.toBe(map);
+  expect(ground.map.clear).toBe(map.clear);
+  expect(chartOf(ground.map)).toBe(chartOf(map));
+});
+
+test('the ground under a car that left is free, and under one that was put down it is not', () => {
+  const { map } = cityOf('levittown');
+  const [clear, blocked, version] = [map.clear.slice(), map.blocked.slice(), map.version];
+  const fleet = fleetOf('levittown');
+  const own = fleet.ground.map;
+  // One that stands between others in a car park.
+  const v = cars(fleet.all).find((c) => fleet.around(c.at.x, c.at.z, 3.2).length >= 3) as Vehicle;
+  const beside = fleet.around(v.at.x, v.at.z, 3.2).filter((o) => o !== v && o.facts.is === 'car');
+  const { x, z } = v.home;
+  expect(isFree(own, x, z, 0.3)).toBe(false);
+  fleet.take(v);
+  expect(isFree(own, x, z, 0.4)).toBe(true);
+  expect(own.blocked[indexAt(own, x, z)]).toBe(0);
+  for (const o of beside) expect(isFree(own, o.at.x, o.at.z, 0)).toBe(false);
+  // Driven to the middle of the place's first long road and left there.
+  const road = placeOf('levittown').streets.find((s) => s.cls === 'street' && s.width >= 7) as { pts: number[] };
+  const there = { x: ((road.pts[0] as number) + (road.pts[2] as number)) / 2, z: ((road.pts[1] as number) + (road.pts[3] as number)) / 2, turn: 0.4, level: 0 as const };
+  expect(isFree(own, there.x, there.z, 0.3)).toBe(true);
+  fleet.put(v, there);
+  expect(isFree(own, there.x, there.z, 0)).toBe(false);
+  expect(fleet.around(there.x, there.z, 1)[0]).toBe(v);
+  // Taken from there again nothing of it is left.
+  fleet.take(v);
+  fleet.put(v, v.home);
+  expect(own.clear).toEqual(clear);
+  expect(own.blocked).toEqual(blocked);
+  // The place's own map has never changed.
+  expect(map.clear).toEqual(clear);
+  expect(map.blocked).toEqual(blocked);
+  expect(map.version).toBe(version);
+});
+
+test('whoever walks goes around a car that was put in their way, once it is worked out', () => {
+  const fleet = fleetOf('levittown');
+  const own = fleet.ground.map;
+  const v = cars(fleet.all)[0] as Vehicle;
+  const road = placeOf('levittown').streets.find((s) => s.cls === 'street' && s.width >= 7) as { pts: number[] };
+  const [ax, az, bx, bz] = road.pts as [number, number, number, number];
+  const long = Math.hypot(bx - ax, bz - az);
+  const at = (t: number) => ({ x: ax + ((bx - ax) * t) / long, z: az + ((bz - az) * t) / long, level: 0 as const });
+  const mid = long / 2;
+  fleet.take(v);
+  fleet.put(v, { ...at(mid), turn: Math.atan2(bz - az, bx - ax) + Math.PI / 2 });
+  for (let n = 0; n < 10_000 && !fleet.ground.settles(1000, () => 0); n++);
+  const way = runAll(findPath(own, at(mid - 6), at(mid + 6)));
+  expect(way.reached).toBe(true);
+  for (const p of way.points) expect(isFree(own, p.x, p.z, 0.28)).toBe(true);
+  expect(way.length).toBeGreaterThan(12.3);
+});
+
+test('what the save has of them comes back, and only of those that somebody was at', () => {
+  const fleet = fleetOf('digbeth');
+  const [a, b, c] = cars(fleet.all) as [Vehicle, Vehicle, Vehicle];
+  const bike = fleet.all.find((v) => v.kind === 'bicycle') as Vehicle;
+  expect(fleet.kept(null)).toEqual(freshVehicles());
+  fleet.stateOf(c);
+  fleet.take(a);
+  fleet.put(a, { x: a.home.x + 0.5, z: a.home.z, turn: a.home.turn, level: 0 });
+  fleet.change(b, { fuel: 3.25, engine: 0.5 });
+  fleet.take(bike);
+  fleet.put(bike, { x: 1, z: 2, turn: 0, level: 1 });
+  const kept = fleet.kept(a.id);
+  expect(Object.keys(kept.changed).sort()).toEqual([a.id, b.id, bike.id].sort());
+  expect(kept.changed[b.id]).not.toHaveProperty('at');
+  const back = fleetOf('digbeth', { kept: JSON.parse(JSON.stringify(kept)) });
+  expect(back.kept(a.id)).toEqual(kept);
+  expect(back.get(a.id)?.at).toMatchObject({ x: Math.round((a.home.x + 0.5) * 100) / 100 });
+  expect(back.stateOf(back.get(b.id) as Vehicle)).toEqual(fleet.stateOf(b));
+  expect(back.ground.map.clear).toEqual(fleet.ground.map.clear);
+  expect([...back.away]).toEqual([a.prop]);
+});
+
+test('a key is for one car, always the same, and one out of a car for that one', () => {
+  const fleet = fleetOf('levittown');
+  const place = placeOf('levittown');
+  const v = cars(fleet.all)[7] as Vehicle;
+  expect(fleet.ofKey(keyOfVehicle(v))).toBe(v);
+  expect(fleet.ofKey(undefined)).toBeNull();
+  const houses = place.buildings.filter((b) => b.kind === 'house');
+  const known = houses.map((b) => fleet.ofKey(homeKey(b.id, 0, 0)));
+  expect(known.filter((o) => o !== null).length / houses.length).toBeGreaterThan(0.8);
+  expect(houses.map((b) => fleet.ofKey(homeKey(b.id, 0, 0)))).toEqual(known);
+  // Whoever has a car on their own drive has the key for that one.
+  const theirs = houses.flatMap((b) => cars(fleet.all).filter((c) => fleet.ownerOf(c) === place.buildings.indexOf(b)).slice(0, 1).map((c) => ({ b, c })));
+  for (const { b, c } of theirs) expect(fleet.ownerOf(fleet.ofKey(homeKey(b.id, 0, 0)) as Vehicle)).toBe(fleet.ownerOf(c));
+});
+
+test('how they are found follows from what happened there', () => {
+  const share = (story: 'none' | 'hurry', test: (s: ReturnType<typeof foundLike>) => boolean): number => Array.from({ length: 4000 }, (_, n) => foundLike(3, `car@${n},0`, 'saloon', story, 0)).filter(test).length / 4000;
+  expect(share('none', (s) => !s.locked)).toBeLessThan(0.05);
+  expect(share('hurry', (s) => !s.locked)).toBeGreaterThan(0.45);
+  expect(share('none', (s) => s.key === 'in')).toBeLessThan(0.02);
+  expect(share('hurry', (s) => s.key === 'in')).toBeGreaterThan(0.2);
+  // What is open at all is what has its key in it.
+  expect(share('hurry', (s) => s.key === 'in' && s.locked)).toBe(0);
+  const tanks = Array.from({ length: 4000 }, (_, n) => foundLike(3, `car@${n},0`, 'saloon', 'none', 0).fuel);
+  expect(Math.max(...tanks)).toBeLessThanOrEqual(VEHICLES.saloon.tank);
+  expect(tanks.reduce((a, b) => a + b, 0) / 4000 / VEHICLES.saloon.tank).toBeGreaterThan(0.25);
+  // A battery that worked on the first day may be flat after two weeks, and never the other way round.
+  for (let n = 0; n < 500; n++) if (!foundLike(3, `car@${n},0`, 'saloon', 'none', 0).battery) expect(foundLike(3, `car@${n},0`, 'saloon', 'none', 14).battery).toBe(false);
+});
+
+test('a car knows its box', () => {
+  for (const name of LANDMARKS.slice(0, 2)) for (const v of fleetOf(name).all) expect(boxOfVehicle(v)).toMatchObject({ halfLong: v.facts.long / 2, halfWide: v.facts.wide / 2 });
+});

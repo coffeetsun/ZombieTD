@@ -377,9 +377,8 @@ export interface Block {
   round: number;
 }
 
-/** Puts one more thing in the way. */
-export function block(map: WalkMap, { x, z, turn, halfLong, halfWide, round }: Block): void {
-  map.version++;
+/** Every square that a thing has to do with, and how far its middle is from the thing's side: less than 0 under it. The squares come in order. */
+export function eachBeside(map: WalkMap, { x, z, turn, halfLong, halfWide, round }: Block, each: (index: number, off: number) => void): void {
   const [c, s] = [Math.cos(turn), Math.sin(turn)];
   const reach = SEES / 100 + Math.hypot(halfLong, halfWide) + round;
   const from = (v: number, origin: number): number => Math.max(0, Math.floor((v - reach - origin) / map.cell));
@@ -390,15 +389,34 @@ export function block(map: WalkMap, { x, z, turn, halfLong, halfWide, round }: B
       const dx = map.originX + (col + 0.5) * map.cell - x;
       const [u, v] = [Math.abs(dx * c + dz * s) - halfLong, Math.abs(dz * c - dx * s) - halfWide];
       const off = (u > 0 || v > 0 ? Math.hypot(Math.max(u, 0), Math.max(v, 0)) : Math.max(u, v)) - round;
-      if (off >= SEES / 100) continue;
-      const i = row * map.width + col;
-      const cm = Math.max(-SEES, Math.floor(off * 100));
-      if (cm < (map.clear[i] as number)) map.clear[i] = cm;
-      if (off < 0 && map.blocked[i] === 0) map.blocked[i] = THING;
-      const high = map.decks?.high[i] ?? -1;
-      if (map.decks && high >= 0 && high < 100 && cm < (map.decks.clear[i] as number)) map.decks.clear[i] = cm;
+      if (off < SEES / 100) each(row * map.width + col, off);
     }
   }
+}
+
+/** Puts one more thing in the way. */
+export function block(map: WalkMap, thing: Block): void {
+  map.version++;
+  eachBeside(map, thing, (i, off) => {
+    const cm = Math.max(-SEES, Math.floor(off * 100));
+    if (cm < (map.clear[i] as number)) map.clear[i] = cm;
+    if (off < 0 && map.blocked[i] === 0) map.blocked[i] = THING;
+    const high = map.decks?.high[i] ?? -1;
+    if (map.decks && high >= 0 && high < 100 && cm < (map.decks.clear[i] as number)) map.decks.clear[i] = cm;
+  });
+}
+
+/** What the squares beside some things were before those were put there, for whoever takes one away again: the squares in order, and what `clear`, `blocked` and `clear` of the decks said. */
+export interface Beside {
+  at: Int32Array;
+  clear: Int8Array;
+  blocked: Uint8Array;
+  deck: Int8Array;
+}
+export function besideOf(map: WalkMap, thing: Block): Beside {
+  const at: number[] = [];
+  eachBeside(map, thing, (i) => at.push(i));
+  return { at: Int32Array.from(at), clear: Int8Array.from(at, (i) => map.clear[i] as number), blocked: Uint8Array.from(at, (i) => map.blocked[i] as number), deck: Int8Array.from(map.decks ? at : [], (i) => map.decks?.clear[i] as number) };
 }
 
 /** Shuts the ground within an outline, as under any building. */

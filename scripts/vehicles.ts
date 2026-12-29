@@ -25,7 +25,7 @@ export function driven(map: WalkMap, pts: readonly number[], width: number): boo
     if (long < 1e-6) continue;
     const [dx, dz] = [(bx - ax) / long, (bz - az) / long];
     for (let at = 0; at < long; at += STEP) {
-      const before: boolean[] | null = open;
+      const before = open as boolean[] | null;
       const now: boolean[] = Array.from({ length: most * 2 + 1 }, (_, k) => {
         const off = (k - most) * 0.25;
         return isFree(map, ax + dx * at - dz * off, az + dz * at + dx * off, HALF);

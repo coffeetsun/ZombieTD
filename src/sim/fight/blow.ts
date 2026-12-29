@@ -9,9 +9,9 @@ import type { Stack } from '../things/stack.ts';
  */
 
 /** How practised somebody is, from 0 to 1, with each kind of weapon, at treating wounds and at picking locks. */
-export type Skill = (typeof SKILLS)[number] | 'treat' | 'pick';
+export type Skill = (typeof SKILLS)[number] | 'treat' | 'pick' | 'wire';
 export type Skills = Readonly<Record<Skill, number>>;
-export const freshSkills = (): Skills => ({ hands: 0, blunt: 0, blade: 0, long: 0, gun: 0, treat: 0, pick: 0 });
+export const freshSkills = (): Skills => ({ hands: 0, blunt: 0, blade: 0, long: 0, gun: 0, treat: 0, pick: 0, wire: 0 });
 
 /** What a blow depends on of the one who strikes. */
 export interface Striker {

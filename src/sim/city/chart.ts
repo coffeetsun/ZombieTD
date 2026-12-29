@@ -261,11 +261,21 @@ const known = new WeakMap<WalkMap, { version: number; chart: Chart }>();
 /** Worked out once for a map, and again after it was changed. */
 export function* chartSteps(map: WalkMap): Steps<Chart> {
   const found = known.get(map);
-  if (found?.version === map.version) return found.chart;
+  // A map may change while this is worked out: then it is known to be of before.
+  const { version } = map;
+  if (found?.version === version) return found.chart;
   const chart = new Chart(map);
   yield* chart.steps();
-  known.set(map, { version: map.version, chart });
+  known.set(map, { version, chart });
   return chart;
 }
 
 export const chartOf = (map: WalkMap): Chart => runAll(chartSteps(map));
+
+/** What is known of one map is so of another that is the same as yet: nobody has to work it out again. */
+export function alikeAs(map: WalkMap, other: WalkMap): void {
+  const found = known.get(other);
+  if (found && found.version === other.version && map.version === other.version) known.set(map, found);
+}
+/** Whether the chart of a map is as new as the map. */
+export const isCharted = (map: WalkMap): boolean => known.get(map)?.version === map.version;

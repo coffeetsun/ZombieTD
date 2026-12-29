@@ -505,7 +505,8 @@ function* pull(map: WalkMap, points: readonly Spot[], radius: number): Steps<Spo
  */
 export function* findPath(map: WalkMap, from: Spot, to: Spot, opts: { radius?: number; doorAt?: DoorAt } = {}): Steps<Path> {
   const { radius = PERSON, doorAt } = opts;
-  const chart = chartOf(map);
+  // It is there, but for a moment after a car was put down somewhere.
+  const chart = yield* chartSteps(map);
   const door = to.level === 0 && !isFree(map, to.x, to.z, 0) ? (doorAt?.(to.x, to.z) ?? null) : null;
   const wish: Spot = door ? { ...outsideOf(door), level: 0 } : to;
   const end = yield* nearestSteps(map, from, wish.x, wish.z, wish.level);
