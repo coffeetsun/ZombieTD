@@ -156,11 +156,15 @@ interface Way {
   over: readonly Over[];
   wells: readonly Core[];
   doors: number;
+  /** The open panes that it may lead to. */
+  sills: readonly Climb[];
   /** Which halls of stations were there. */
   halls: number;
   map: WalkMap;
   version: number;
 }
+
+const NO_SILLS: readonly Climb[] = [];
 
 /** The doors on one map that can be shut, and the squares on one of its levels that those close which are. */
 interface Hung {
@@ -740,7 +744,13 @@ export class Crowd {
   }
 
   private sillsOf(building: number): readonly Climb[] {
-    return this.world.sills?.(building) ?? [];
+    return this.world.sills?.(building) ?? NO_SILLS;
+  }
+  /** The open panes that the way to a goal over one map may lead to: one that was shut since makes it another way. */
+  private sillsFor({ spot }: Goal, where: Where): readonly Climb[] {
+    if (where === OUT) return spot.inside ? this.sillsOf(spot.inside.building) : NO_SILLS;
+    const held = this.floors.get(where)?.held;
+    return held && held.floor === 0 && spot.inside?.building !== held.building ? this.sillsOf(held.building) : NO_SILLS;
   }
   /** Whether one of the doors of a building to the street is shut, as far as that is known. */
   private isShutDoor(building: number, nth: number): boolean {
@@ -820,11 +830,12 @@ export class Crowd {
     if (!map) return null;
     let way = goal.ways.get(where);
     const { shut, level, version: doors } = this.hungOn(where);
-    const stale = !way || way.map !== map || way.version !== map.version || way.doors !== doors || (where === OUT && way.halls !== this.halls) || way.made.where !== whereOf(goal.spot) || Math.hypot(way.made.x - goal.spot.x, way.made.z - goal.spot.z) > STALE;
+    const sills = this.sillsFor(goal, where);
+    const stale = !way || way.sills.length !== sills.length || way.sills.some((c, i) => c !== sills[i]) || way.map !== map || way.version !== map.version || way.doors !== doors || (where === OUT && way.halls !== this.halls) || way.made.where !== whereOf(goal.spot) || Math.hypot(way.made.x - goal.spot.x, way.made.z - goal.spot.z) > STALE;
     if (stale && !way?.work) {
       const to = this.sourcesTo(goal, where);
       if (!to) return way?.field ?? null;
-      const own: Way = { field: way?.map === map ? (way.field ?? null) : null, growing: null, work: null, made: { x: goal.spot.x, z: goal.spot.z, where: whereOf(goal.spot) }, over: to.over ?? [], wells: to.wells ?? [], doors, halls: this.halls, map, version: map.version };
+      const own: Way = { field: way?.map === map ? (way.field ?? null) : null, growing: null, work: null, made: { x: goal.spot.x, z: goal.spot.z, where: whereOf(goal.spot) }, over: to.over ?? [], wells: to.wells ?? [], doors, sills, halls: this.halls, map, version: map.version };
       own.work = fieldSteps(map, shut, to.sources, to.middle, goal.reach, (f) => (own.growing = f), level);
       goal.ways.set(where, own);
       way = own;
@@ -1482,8 +1493,13 @@ export class Crowd {
   isAtHand(b: Body, within: number): boolean {
     const { at } = this.person;
     if (Math.hypot(at.x - b.at.x, at.z - b.at.z) > within) return false;
-    // Somebody in a pane is in reach from both sides of it.
-    if (b.climb?.sill) return !isAloft(at);
+    // One in a pane is in reach from the room behind it and from the street before it.
+    if (b.climb?.sill) {
+      const end = b.climb.sill.climb.ends[at.inside ? 1 : 0];
+      if (!end || isAloft(at) || whereOf(at) !== whereOf(end) || at.level !== end.level) return false;
+      const cover = this.coverOf(whereOf(at));
+      return cover !== null && isSeen(cover, end, at, false) && !this.isShutBetween(whereOf(at), end, at);
+    }
     if (b.climb) return this.isBesideOnStair(b);
     if (isAloft(at)) return false;
     if (whereOf(at) !== whereOf(b.at) || at.level !== b.at.level) return false;

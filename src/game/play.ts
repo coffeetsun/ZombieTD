@@ -107,6 +107,7 @@ import { createSqueezer } from './squeeze.ts';
 import { createKeeper } from './keeper.ts';
 import { type Climber, createClimber } from './climber.ts';
 import { onClimb, onRoof } from '../sim/climb/climb.ts';
+import { isOnRoof } from '../sim/climb/roofs.ts';
 import { noRigs, type Rigs } from '../sim/climb/rigs.ts';
 import { felt } from '../sim/things/carry.ts';
 import { createLocksmith, type Locked, type Locksmith } from './locksmith.ts';
@@ -461,8 +462,12 @@ export async function openWorld(
     load: () => felt(things.moves.carry),
     breath: () => living.effect().breath,
     minute: () => living.minute(),
-    stuck: () => riding !== null || living.sleeping() !== null || (outbreak.crowd?.holding.length ?? 0) > 0,
+    stuck: () => riding !== null || living.sleeping() !== null || mishaps.isDown() || (outbreak.crowd?.holding.length ?? 0) > 0,
     guard: (where) => guards(where),
+    begins() {
+      fighting.send(null);
+      things.stop();
+    },
     work: (what, seconds, done) => living.work(what, seconds * living.hindered(), done),
     noise: (kind, at) => outbreak.noise(kind, at),
     lays: (at) => things.stuff.lay(STREET, at, { id: 'ladder', n: 1 }),
@@ -1157,6 +1162,14 @@ export async function openWorld(
       if (opening && !behind && !(thing && 'containers' in thing) && (!along || along.meant.kind === 'floor' || opening.t < along.t)) return climber.go(opening.what, run);
       if (thing) return things.go(thing, run);
       if (house && floor !== null && along) return goTo(along.meant, house.frame.building, floor, run);
+      // Up on a roof a tap on it is a spot of it.
+      const top = here.air?.roof;
+      if (top && (hit.building === null || hit.building === top.building)) {
+        const t = (top.y - line.from.y) / (line.to.y - line.from.y);
+        const [x, z] = [line.from.x + (line.to.x - line.from.x) * t, line.from.z + (line.to.z - line.from.z) * t];
+        const on = insides.roof?.(top);
+        if (t > 0 && on && isOnRoof(on, x, z)) return walk.send(onRoof(top, x, z), { run, found });
+      }
       // With a ladder a tap on the upper half of a house means its wall.
       if (!here.inside && !here.air && hit.building !== null && goesToWall(line, hit, run)) return;
       const car = things.carAt(line, Math.hypot(hit.x - line.from.x, hit.z - line.from.z) / far);

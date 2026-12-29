@@ -297,6 +297,7 @@ export const S = {
   does_take_ladder: '收起梯子',
   does_take_rope: '解开绳子',
   does_push_ladder: '推倒梯子',
+  does_drop: '攀着边沿跳下去（脚下还有{m}米）',
   does_pick_ladder: '拿走一把梯子',
   cant_highWall: '太高了，梯子够不着。',
   cant_ground: '下面没有地方落脚。',

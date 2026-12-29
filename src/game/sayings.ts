@@ -140,6 +140,7 @@ export function climbMenu(climber: Climber, living: Living, doors: DoorStates, i
     if (o.how === 'down' && o.what) return o.short ? fill(S.does_downShort, { does: S[`does_down_${o.what}`], m: metres(o.short) }) : S[`does_down_${o.what}`];
     if (o.how === 'up' && o.what) return S[`does_up_${o.what}`];
     if (o.how === 'take' && o.what) return S[`does_take_${o.what}`];
+    if (o.how === 'drop') return fill(S.does_drop, { m: metres(o.short ?? 0) });
     if (o.how === 'push') return S.does_push_ladder;
     if (o.how === 'pick') return S.does_pick_ladder;
     return o.how === 'open' ? S.does_open : o.how === 'shut' ? S.does_shut : o.how === 'latch' ? S.does_latch : o.how === 'ladder' ? S.does_ladder : S.does_over;

@@ -142,14 +142,15 @@ describe('climbs', () => {
 
   test('balconies of real flats are found with their rails, and hold a rope', () => {
     let found = 0;
-    for (const [i, b] of placeOf('toa-payoh').buildings.entries()) {
-      if (b.kind !== 'flats' || found > 2) continue;
-      const frame = frameIn('toa-payoh', i);
+    for (const [i, b] of placeOf('bowdoin-square').buildings.entries()) {
+      if (found > 2) break;
+      if (b.kind !== 'flats') continue;
+      const frame = frameIn('bowdoin-square', i);
       const house = frame && new House(frame, 1);
       const plan = house?.floor(2);
       if (!house || !plan) continue;
       for (const g of balconiesOn(plan, house.frame).slice(0, 4)) {
-        const r = hangRope({ gap: g, house }, [g.x, g.sill, g.z], 2, cityOf('toa-payoh').map);
+        const r = hangRope({ gap: g, house }, [g.x, g.sill, g.z], 2, cityOf('bowdoin-square').map);
         if (typeof r === 'string') continue;
         found++;
         expect((r.climb.ends[1] as Spot).inside).toMatchObject({ floor: 2 });

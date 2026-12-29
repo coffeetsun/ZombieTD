@@ -80,6 +80,11 @@ export const BREAKS: readonly (readonly [metres: number, share: number])[] = [[3
 /** Somebody who hangs at the end of a rope lets go by themselves when it is no further down than this, and is never sent where it is. */
 export const DROPS = 1.6;
 
+/** Whoever lets themselves down from the edge of a roof hangs by their hands first: metres that it spares them. */
+export const HANGS = 1.9;
+/** Arms that are hurt more than this are sent up no ladder unasked. */
+export const LADDER_ARMS = 0.5;
+
 /** The edges of a broken pane, for whoever climbs through: how often they cut, and not at all with something laid over them. */
 export const EDGES = { cuts: 0.55, deep: 0.22 } as const;
 /** What is thick enough to be laid over a sill with glass in it. It stays there. */

@@ -111,6 +111,6 @@ describe('forcing', () => {
     expect(Object.keys(DOOR_BREAKS).sort()).toEqual(Object.keys(HOLDS).sort());
     // Whatever nobody opens by hand or with a pick has something that breaks it.
     for (const [kind, b] of Object.entries({ ...DOOR_BREAKS, ...BOX_BREAKS })) expect(b.pry ?? 0, kind).toBeGreaterThan(0);
-    expect(Object.values(LOCKS).filter((l) => l.pick === null).length).toBe(2);
+    expect(Object.entries(LOCKS).filter(([, l]) => l.pick === null).map(([kind]) => kind).sort()).toEqual(['card', 'fixed', 'grille', 'latch', 'safe']);
   });
 });

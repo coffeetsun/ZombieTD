@@ -1,4 +1,4 @@
-import { ANCHORS, EDGES, LADDER, LADDERS, PADS, ROPE } from '../content/climbing.ts';
+import { ANCHORS, EDGES, HANGS, LADDER, LADDER_ARMS, LADDERS, PADS, ROPE } from '../content/climbing.ts';
 import { pieceOf } from '../content/furniture.ts';
 import type { SoundId } from '../content/sounds.ts';
 import type { ThingId } from '../content/things.ts';
@@ -47,7 +47,7 @@ export type Before =
   /** Furniture with a ladder among it. */
   | { is: 'ladders'; name: string; placed: Placed };
 
-export const HOWS = ['open', 'shut', 'latch', 'force', 'pad', 'through', 'over', 'ladder', 'rope', 'up', 'down', 'take', 'push', 'pick'] as const;
+export const HOWS = ['open', 'shut', 'latch', 'force', 'pad', 'through', 'over', 'ladder', 'rope', 'up', 'down', 'take', 'push', 'pick', 'drop'] as const;
 export type How = (typeof HOWS)[number];
 /** One thing that can be done. */
 export interface Offer {
@@ -83,6 +83,8 @@ export interface ClimberOf {
   /** They cannot move: held, asleep, or down. */
   stuck(): boolean;
   guard(place: Place): number;
+  /** They begin with something of it: whatever else they were at is over, a fight above all. */
+  begins(): void;
   work(what: Work, seconds: number, done: () => void): void;
   noise(kind: NoiseKind, at: Spot): void;
   /** A ladder lies in the street from now on. */
@@ -146,7 +148,7 @@ const STRIDE = 0.5;
 const [PLANS, LARGEST] = [3, 4000];
 const NONE: readonly never[] = [];
 
-export function createClimber({ place, seed, insides, outside, props, start, doors, walk, moves, body, load, breath, minute, stuck, guard, work, noise, lays, locked, on }: ClimberOf): Climber {
+export function createClimber({ place, seed, insides, outside, props, start, doors, walk, moves, body, load, breath, minute, stuck, guard, begins, work, noise, lays, locked, on }: ClimberOf): Climber {
   let rigs: Rig[] = [...start.rigs];
   const [padded, taken] = [new Set(start.padded), new Set(start.taken)];
   let version = 0;
@@ -212,8 +214,8 @@ export function createClimber({ place, seed, insides, outside, props, start, doo
   insides.climbs = (houses: readonly House[]): OpenClimb[] => {
     const own = body();
     const who = { load: load(), arms: armsOf(own.wounds) };
-    /** Nobody is sent up a rope whom it would leave with nothing. */
-    const can = (c: Climb, up: boolean): boolean => c.kind !== 'rope' || (who.arms < 0.35 && !own.winded && longOf(c) * costOf('rope', up, who).takes * breath() < own.stamina - 0.12);
+    /** Nobody is sent up a rope whom it would leave with nothing, nor onto a ladder out of breath. */
+    const can = (c: Climb, up: boolean): boolean => (c.kind !== 'rope' ? !own.winded && who.arms < LADDER_ARMS : who.arms < 0.35 && !own.winded && longOf(c) * costOf('rope', up, who).takes * breath() < own.stamina - 0.12);
     return [
       ...rigs.flatMap(({ climb }): OpenClimb[] => {
         const gap = gapOfRig(climb.name);
@@ -435,8 +437,11 @@ export function createClimber({ place, seed, insides, outside, props, start, doo
   const rigOffers = (own: readonly Rig[]): Offer[] => own.flatMap((r): Offer[] => [
     { how: 'down', what: r.kind, ...(r.climb.ends[0] ? {} : { short: r.climb.line[0]?.y ?? 0 }) },
     { how: 'take', what: r.kind },
-    ...(r.kind === 'ladder' ? [{ how: 'push', what: r.kind } as const] : []),
+    // From a roof it is the way down.
+    ...(r.kind === 'ladder' && !r.climb.ends[1]?.air?.roof ? [{ how: 'push', what: r.kind } as const] : []),
   ]);
+  /** Whoever has no way down from a roof can always let go of its edge. */
+  const dropOffer = ({ roof }: Extract<Against, { map: WalkMap }>): Offer[] => (rigs.some(({ climb: { ends: [, top] } }) => top?.air?.roof?.building === roof.building && top.air.roof.solid === roof.solid) ? [] : [{ how: 'drop', short: Math.max(0, roof.y - HANGS) }]);
   const offers = (what: Before | null = faced?.what ?? null): Offer[] => {
     if (!what) return [];
     if (what.is === 'low') return [{ how: 'over' }];
@@ -446,7 +451,7 @@ export function createClimber({ place, seed, insides, outside, props, start, doo
       const rig = setLadder(what.against, outside);
       return [{ how: 'ladder', ...(typeof rig === 'string' ? { no: rig } : {}) }];
     }
-    if (what.is === 'edge') return [...(has('ladder') ? ladderOffer(what.against) : []), ...ropeOffer(what, what.against.roof.y)];
+    if (what.is === 'edge') return [...(has('ladder') ? ladderOffer(what.against) : []), ...ropeOffer(what, what.against.roof.y), ...dropOffer(what.against)];
     const gap = what.is === 'pane' ? gapOf(what.pane) : what.gap;
     const own = rigsAt(gap.name);
     const house = insides.house(gap.building);
@@ -457,8 +462,7 @@ export function createClimber({ place, seed, insides, outside, props, start, doo
       if (!open) {
         if (pane.opens && !pane.barred && (within || !doors().isLocked(pane))) out.push({ how: 'open' });
         else if (!pane.barred) out.push({ how: 'force' });
-        if (within && pane.opens && !doors().isLocked(pane)) out.push({ how: 'latch' });
-        if (within && pane.opens && !pane.barred) out.push({ how: 'force' });
+        if (within && pane.opens && !pane.barred && !doors().isLocked(pane) && !doors().isRuined(pane)) out.push({ how: 'latch' });
         return out;
       }
       if (walk().at().air) return [{ how: 'through', ...(cuts(pane.name) ? { no: 'cuts' as const } : {}) }, ...(broken && !padded.has(pane.name) && pads() ? [{ how: 'pad', with: pads() as ThingId } as const] : [])];
@@ -478,6 +482,7 @@ export function createClimber({ place, seed, insides, outside, props, start, doo
   };
 
   const starts = (climb: Climb, up: boolean): void => {
+    begins();
     faced = null;
     walk().climb(climb, up);
   };
@@ -512,12 +517,20 @@ export function createClimber({ place, seed, insides, outside, props, start, doo
     const offer = offers(what).find((o) => o.how === how && o.what === kind);
     if (!offer) return;
     if (offer.no && offer.no !== 'cuts') return on.tell({ say: offer.no === 'no-anchor' ? 'no-hold' : offer.no === 'too-high' || offer.no === 'no-ground' || offer.no === 'no-room' ? offer.no : 'hands-full' });
+    begins();
     const at = walk().at();
     const gap = what.is === 'pane' ? gapOf(what.pane) : what.is === 'balcony' ? what.gap : null;
     const own = what.is === 'rig' ? [what.rig] : gap ? rigsAt(gap.name) : [];
     const rig = own.find((r) => r.kind === kind);
     const house = gap && insides.house(gap.building);
     if (what.is === 'low') return starts(what.climb, true);
+    if (what.is === 'edge' && how === 'drop') {
+      const { x, z, nx, nz } = what.against;
+      const down = groundBefore(outside, { x, z, nx, nz }, 0.5, 2.5) ?? nearestFree(outside, x + nx * 0.5, z + nz * 0.5, 0.3);
+      faced = null;
+      walk().put(down);
+      return hits(offer.short ?? 0);
+    }
     if (what.is === 'ladders') {
       return work('set', LADDER.takes, () => {
         if (taken.has(what.name) || !gets('ladder')) return;
@@ -623,6 +636,10 @@ export function createClimber({ place, seed, insides, outside, props, start, doo
     if (high < 0.7 || at.inside) return;
     faced = null;
     on.tell({ say: 'slipped' });
+    hits(high);
+  };
+  /** They are on the ground now, from so high. */
+  const hits = (high: number): void => {
     const { takes, wounds } = fallFrom(high, luckOf('fall'));
     noise('fall', walk().at());
     for (const w of wounds) on.hurt(w, 'height');
@@ -649,7 +666,8 @@ export function createClimber({ place, seed, insides, outside, props, start, doo
     if ((at.inside != null) !== climbing.inside) {
       climbing.inside = at.inside != null;
       const name = own.kind === 'sill' ? own.name : gapOfRig(own.name);
-      if (isBroken({ name }) && !padded.has(name)) {
+      // By the same test as the menu and the ways: gloves that turn them keep the rest of somebody clear of them too.
+      if (cuts(name)) {
         const wound = edgesCut(luckOf('edges'), EDGES, guard);
         if (wound) on.hurt(wound, 'pane');
       }

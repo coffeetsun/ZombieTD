@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { LADDER, ROPE } from '../../../src/content/climbing.ts';
+import { HANGS, LADDER, ROPE } from '../../../src/content/climbing.ts';
 import type { ThingId } from '../../../src/content/things.ts';
 import { type Climber, createClimber, type How, type Said } from '../../../src/game/climber.ts';
 import { createInsides, type Insides } from '../../../src/game/insides.ts';
@@ -7,7 +7,7 @@ import { createWalk, type Walk } from '../../../src/game/walker.ts';
 import { freshBody } from '../../../src/sim/body/body.ts';
 import type { GivenWound } from '../../../src/sim/body/wounds.ts';
 import { DoorStates, QUIET } from '../../../src/sim/building/shutting.ts';
-import { airHeight, longOf, onClimb } from '../../../src/sim/climb/climb.ts';
+import { airHeight, longOf, onClimb, onRoof } from '../../../src/sim/climb/climb.ts';
 import { noRigs, type Rigs } from '../../../src/sim/climb/rigs.ts';
 import type { PaneDoor } from '../../../src/sim/climb/windows.ts';
 import type { Spot } from '../../../src/sim/city/levels.ts';
@@ -34,6 +34,11 @@ interface Scene {
   spent: number;
   lies: { x: number; z: number }[];
   body: ReturnType<typeof freshBody>;
+  /** What their clothes turn, and how often something was begun that breaks off all else. */
+  guards(place: string): number;
+  begun: number;
+  /** The minute, which their luck hangs on. */
+  minute: number;
   /** Seconds go by, with a thumb that points somewhere. */
   play(seconds: number, way?: { dx: number; dz: number }): void;
   /** One line of the menu, until it is done. */
@@ -47,11 +52,12 @@ function scene(at: Spot, things: readonly (readonly [ThingId, number])[] = [], s
   const moves = createMoves(createStuff(1), { carry: startingCarry(look), look }, () => ({ place: 'here', x: 0, z: 0 }));
   for (const [id, n] of things) moves.receive({ id, n });
   let work: { left: number; done(): void } | null = null;
-  const s: Partial<Scene> & Pick<Scene, 'said' | 'wounds' | 'fell' | 'spent' | 'lies' | 'body'> = { said: [], wounds: [], fell: [], spent: 0, lies: [], body: freshBody() };
+  const s: Partial<Scene> & Pick<Scene, 'said' | 'wounds' | 'fell' | 'spent' | 'lies' | 'body' | 'guards' | 'begun' | 'minute'> = { guards: () => 0, begun: 0, minute: 500, said: [], wounds: [], fell: [], spent: 0, lies: [], body: freshBody() };
   const walk: Walk = createWalk(CITY.map, at, undefined, insides, undefined, undefined, undefined, (c, up) => climber.pace(c, up));
   const climber: Climber = createClimber({
-    place: PLACE, seed: 1, insides, outside: CITY.map, props: CITY.props, start, doors: () => doors, walk: () => walk, moves: () => moves, body: () => s.body, load: () => 0, breath: () => 1, minute: () => 500,
-    stuck: () => false, guard: () => 0, work: (_, seconds, done) => void (work = { left: seconds, done }), noise: () => undefined, lays: (o) => void s.lies.push(o), locked: (p) => void doors.force(p, true),
+    place: PLACE, seed: 1, insides, outside: CITY.map, props: CITY.props, start, doors: () => doors, walk: () => walk, moves: () => moves, body: () => s.body, load: () => 0, breath: () => 1, minute: () => s.minute,
+    stuck: () => false, guard: (o) => s.guards(o), work: (_, seconds, done) => void (work = { left: seconds, done }), noise: () => undefined, lays: (o) => void s.lies.push(o), locked: (p) => void doors.force(p, true),
+    begins: () => void s.begun++,
     on: { tell: ({ say }) => void s.said.push(say), spends: (by) => void ((s.spent += by), (s.body = { ...s.body, stamina: Math.max(0, s.body.stamina - by) })), hurt: (w) => void s.wounds.push(w), fell: (by) => void s.fell.push(by), sounds: () => undefined },
   });
   const play = (seconds: number, way = { dx: 0, dz: 0 }): void => {
@@ -183,6 +189,97 @@ describe('a ladder', () => {
     expect([again.climber.rigs().length, again.lies.length]).toEqual([0, 1]);
     expect(again.said).toContain('ladder-gone');
   });
+});
+
+describe('up on a flat roof', () => {
+  /** On the shed, with the ladder that they came by. */
+  const up = (): Scene => {
+    const s = scene({ x: 24, z: -20.5, level: 0 }, [['ladder', 1]]);
+    s.climber.use();
+    s.does('ladder');
+    s.climber.use();
+    s.does('up', 'ladder');
+    s.play(15);
+    expect(s.walk.at().air?.roof).toBeDefined();
+    return s;
+  };
+
+  test('the ladder that is the way down is not pushed over', () => {
+    const s = up();
+    s.climber.use();
+    expect(s.climber.offers().map((o) => o.how)).toEqual(['down', 'take']);
+  });
+
+  test('whoever has no way down lets themselves down from the edge, and it hurts at most', () => {
+    const s = up();
+    const { roof } = s.walk.at().air ?? {};
+    if (!roof) throw new Error('no roof');
+    // As in a game where the ladder is gone.
+    const alone = scene(onRoof(roof, 24, -22.6));
+    expect(alone.climber.near()).toMatchObject({ is: 'edge' });
+    alone.climber.use();
+    const [only] = alone.climber.offers();
+    expect(only?.how).toBe('drop');
+    expect(only?.short).toBeCloseTo(3.2 - HANGS);
+    alone.does('drop');
+    expect([alone.walk.at().air, alone.walk.at().inside]).toEqual([undefined, undefined]);
+    expect(Math.hypot(alone.walk.at().x - 24, alone.walk.at().z + 22)).toBeLessThan(3);
+    expect(alone.fell.reduce((a, b) => a + b, 0)).toBeLessThan(0.05);
+  });
+});
+
+describe('what is done with a way', () => {
+  test('gloves alone do not turn all of its splinters, and a menu that warns of none keeps its word', () => {
+    let [warned, cut] = [0, 0];
+    for (let n = 0; n < 12; n++) {
+      const s = scene(inside(0, 0, -26));
+      s.minute = 500 + 7 * n;
+      s.guards = (o) => (o.startsWith('hand') ? 0.8 : 0);
+      const pane = before(s, 0, 'through');
+      s.doors.force(pane, true);
+      s.climber.face({ is: 'pane', pane, within: true });
+      if (s.climber.offers().some((o) => o.no === 'cuts')) warned++;
+      s.does('through');
+      s.play(12);
+      cut += s.wounds.length;
+      if (warned === 0) expect(cut).toBe(0);
+    }
+  });
+
+  test('from inside a pane that opens is not beaten in, and one whose latch was levered is not latched', () => {
+    const s = scene(inside(0, 0, -26));
+    const pane = panes(s, 0).find((p) => p.opens && !p.barred) as PaneDoor;
+    s.doors.set(pane, false);
+    s.doors.unlock(pane);
+    const how = (): How[] => s.climber.offers({ is: 'pane', pane, within: true }).map((o) => o.how);
+    expect(how()).toEqual(['open', 'latch']);
+    s.doors.force(pane, false);
+    s.doors.set(pane, false);
+    expect(how()).toEqual(['open']);
+  });
+
+  test('to climb breaks off whatever else they were at', () => {
+    const s = scene(inside(0, 0, -26));
+    before(s, 0, 'through');
+    expect(s.begun).toBe(0);
+    s.does('through');
+    expect(s.begun).toBeGreaterThan(0);
+  });
+
+  test('nobody who is out of breath is sent up a ladder unasked', () => {
+    const s = up2();
+    const [rig] = s.climber.rigs();
+    const open = (): { up: boolean; down: boolean }[] => (s.insides.climbs?.([]) ?? []).filter((c) => c.climb === rig?.climb);
+    expect(open()).toMatchObject([{ up: true, down: true }]);
+    s.body = { ...s.body, stamina: 0, winded: true };
+    expect(open()).toEqual([]);
+  });
+  const up2 = (): Scene => {
+    const s = scene({ x: 24, z: -20.5, level: 0 }, [['ladder', 1]]);
+    s.climber.use();
+    s.does('ladder');
+    return s;
+  };
 });
 
 describe('a rope', () => {

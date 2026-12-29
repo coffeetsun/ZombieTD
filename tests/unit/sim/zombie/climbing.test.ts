@@ -74,6 +74,39 @@ describe('a pane at street level', () => {
   });
 });
 
+describe('one in a pane', () => {
+  test('is at hand from the room and from the street before it, and not from the floor over it or through a wall', () => {
+    const own = coming(true);
+    const [b] = own.crowd.bodies;
+    if (!b) throw new Error('nobody');
+    for (let n = 0; n < 30 && !b.climb?.sill; n++) own.play(1);
+    const [out, within] = own.way.climb.ends as [Spot, Spot];
+    const at = (spot: Spot): boolean => {
+      own.stand(spot);
+      own.play(1 / 60);
+      return own.crowd.isAtHand(b, 40);
+    };
+    expect(at(within)).toBe(true);
+    expect(at(out)).toBe(true);
+    expect(at({ ...within, inside: { building: 0, floor: 1, stair: null } })).toBe(false);
+    // Behind the house.
+    expect(at({ x: 0, z: 2 * -25.5 - out.z + 1, level: 0 })).toBe(false);
+  });
+
+  test('those in the street turn away once it is shut', () => {
+    const own = coming(true);
+    const [b] = own.crowd.bodies;
+    if (!b) throw new Error('nobody');
+    own.stand(own.way.climb.ends[1] as Spot);
+    own.play(1);
+    own.world.sills = () => [];
+    own.play(8);
+    expect(b.climb).toBeNull();
+    const { x, z } = own.way.climb.ends[0] as Spot;
+    expect(Math.hypot(b.at.x - x, b.at.z - z)).toBeGreaterThan(1.5);
+  });
+});
+
 describe('somebody over their heads', () => {
   const ladder = (): Climb => {
     const { scene } = within();
