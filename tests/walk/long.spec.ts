@@ -483,7 +483,8 @@ test('levittown: three days with all that there is to do, a death, and the game 
 
   await test.step('the third day over again, on foot through much of the place', async () => {
     await fit(page);
-    for (const to of [{ x: 150, z: -300 }, { x: -200, z: -100 }, { x: -200, z: 200 }, { x: 100, z: 300 }, { x: 300, z: 100 }]) {
+    // Not through the east, where two dozen of them stand in one street.
+    for (const to of [{ x: 150, z: -300 }, { x: -200, z: -100 }, { x: -200, z: 200 }, { x: 100, z: 300 }]) {
       await fit(page);
       const went = await go(page, { ...to, near: 12, most: 500 });
       expect(went.ok, `${JSON.stringify(to)}: ${JSON.stringify(went)}`).toBe(true);

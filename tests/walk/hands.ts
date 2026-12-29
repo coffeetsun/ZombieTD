@@ -27,6 +27,9 @@ export interface Went {
   /** What stopped them: a lock before them, or nothing that is known. */
   lock: string | null;
   at: unknown;
+  /** How often they were taken hold of on the way, and who is near them now, by what they are about. */
+  fights: number;
+  near: object;
 }
 export interface Hands {
   /** Plays on until something is so, for so many seconds at most. Whether it came to be so. */
@@ -71,12 +74,15 @@ export async function withHands(page: Page): Promise<void> {
           return !!at && (building ? at.inside?.floor === floor && !at.inside.stair : !at.inside && at.level === level) && Math.hypot(at.x - x, at.z - z) < near;
         };
         send();
-        let [seconds, still, sent] = [0, 0, 1];
+        let [seconds, still, sent, fights] = [0, 0, 1, 0];
         for (; seconds < most && !there(); seconds += 0.5) {
           const { stood } = d.walkOn(0.5);
           if ((d.fight()?.held ?? 0) > 0) {
+            // It is about the way here: who comes out of such a fight is what `scripts/fights.ts` is for.
+            if (fights++ > 12 || d.days()?.body.health === 0) break;
+            d.setBody({ stamina: 1, winded: false, health: 1 });
             d.attack();
-            d.fightOut(20);
+            d.fightOut(15);
             send();
           }
           if (d.lock().lock) {
@@ -97,7 +103,7 @@ export async function withHands(page: Page): Promise<void> {
           still = 0;
           send();
         }
-        return { ok: there(), seconds, lock: d.lock().lock, at: d.person() };
+        return { ok: there(), seconds, lock: d.lock().lock, at: d.person(), fights, near: d.outbreak()?.near ?? {} };
       },
       drive(way, circle, pace) {
         const d = debug();
