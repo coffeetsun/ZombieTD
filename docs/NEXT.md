@@ -497,6 +497,28 @@ One is no danger to whoever has a gun, three are one with a pistol or a shotgun 
 | `GUNS`, `ROUNDS_IN`, `SHOTS`, `PRACTICE.shot` in `src/content/weapons.ts` | each gun: seconds, range, how sure, how often the head, harm, loading, how many it holds and has in it when found; what makes a shot less sure |
 | `NOISES.shot`, `COMES`, `CALLED_AGAIN` in `src/content/zombies.ts` | how far a shot is heard, and what share of those further off comes nearer |
 
+## Part 2 step 7, before anything was changed
+
+What stands in the landmarks, and which streets can be driven with it (`node scripts/vehicles.ts`). A road counts when a car of the widest kind, with a hand's width beside it, gets from one end of it to the other.
+
+| Landmark | Cars | in car parks | at kerbs | on drives | taxis | vans | Bicycles | cars with room to leave | Roads | driven end to end | metres of them |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| marina-bay-sands | 138 | 130 | 1 | 0 | 6 | 26 | 0 | 138 (100%) | 228 | 186 (82%) | 17924 (83%) |
+| shibuya-crossing | 15 | 0 | 15 | 0 | 0 | 0 | 0 | 15 (100%) | 185 | 153 (83%) | 6703 (79%) |
+| sapporo-station | 45 | 11 | 23 | 0 | 2 | 7 | 0 | 45 (100%) | 67 | 55 (82%) | 3776 (82%) |
+| levittown | 623 | 525 | 49 | 49 | 0 | 96 | 0 | 623 (100%) | 152 | 125 (82%) | 7731 (77%) |
+| bowdoin-square | 176 | 60 | 110 | 2 | 2 | 30 | 0 | 176 (100%) | 177 | 148 (84%) | 8685 (91%) |
+| harvard-yard | 92 | 27 | 60 | 1 | 0 | 17 | 0 | 91 (99%) | 89 | 72 (81%) | 4353 (84%) |
+| digbeth | 309 | 186 | 121 | 0 | 0 | 55 | 0 | 309 (100%) | 126 | 108 (86%) | 6554 (90%) |
+| lalibela | 14 | 0 | 12 | 2 | 0 | 2 | 0 | 14 (100%) | 18 | 14 (78%) | 1158 (62%) |
+| kansas-crossroads | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 (0%) | 13 | 11 (85%) | 2069 (62%) |
+| toa-payoh | 105 | 83 | 16 | 4 | 1 | 22 | 0 | 105 (100%) | 111 | 78 (70%) | 4978 (74%) |
+| jurong-east | 20 | 0 | 16 | 1 | 2 | 4 | 0 | 20 (100%) | 371 | 320 (86%) | 19187 (89%) |
+
+- **There was not one bicycle in any landmark.** `props.ts` puts them at right angles to the kerb, where their front wheel is always over the road, and nothing may stand there. There was no motorbike at all. The street things of a place are held to prints that saves have seen, so none can be added there: bicycles, scooters and motorbikes are a list of their own (`src/sim/vehicle/`), which stands on no walk map and so changes nothing that any game has kept. Old games and new ones have them alike.
+- Nearly every parked car has room to leave its place, and four roads in five can be driven from end to end. Those that cannot end at something the map puts there: a pier, rails, or the edge of the place.
+- The table of vehicles is in `src/content/vehicles.ts`: bicycle, scooter, motorbike, and the six bodies of cars that are parked already, of which one is a van. A taxi is a saloon.
+
 ## Part 2 step 4, before anything was changed
 
 `npm run check` passed; `npm test`: 3,532 tests in 201 files passed, 6 min 48 s here (commit 5d4aba8). Fourteen days of eight routines are recorded in `tests/unit/sim/body/fixtures/days-without-a-fight.json`: whoever is in no fight must still come out so.
