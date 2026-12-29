@@ -58,6 +58,8 @@ test('out of a flat, past a crowd that a noise has drawn away, into a shop, and 
       // Through the door, and a step on.
       const door = debug.doors().filter((d) => d.name.includes(':out:')).sort((p, q) => Math.hypot(p.x - before.x, p.z - before.z) - Math.hypot(q.x - before.x, q.z - before.z))[0];
       if (!door) throw new Error('no door');
+      // Nobody had opened that shop yet when it began. Somebody with its key would: how a lock is opened is in `locks.spec.ts`.
+      debug.unlock();
       debug.walkInto(shop, 0, door.x + (door.x - before.x) * 0.9, door.z + (door.z - before.z) * 0.9);
       debug.walkOn(1);
       way += go(30, () => debug.person()?.inside?.building === shop && debug.path() === null, watch);
