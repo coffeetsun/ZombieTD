@@ -157,7 +157,7 @@ export function lifeIn({ place, seed, look = defaultLook(), start = { x: 0, z: 0
     return (cars = fleet.all.filter((v) => v.facts.is === 'car' && !v.at.inside && v.at.level === 0 && v !== motoring.aboard()).map((v) => ({ id: v.id, x: v.at.x, z: v.at.z, turn: v.at.turn, variant: v.variant, home: v.home, seats: v.facts.seats })));
   };
   const things: Things = createThings({
-    place, seed, outside: map, props, insides, walk: () => walk, floorOf, parked: parkedNow,
+    place, seed, outside: map, props, insides, walk: () => walk, floorOf, parked: parkedNow, beside: () => motoring.door(),
     start: { carry: startingCarry(look), look },
     hindered: () => living.hindered(),
     dead: () => outbreak.crowd?.dead.lying ?? [],
@@ -387,10 +387,12 @@ export function lifeIn({ place, seed, look = defaultLook(), start = { x: 0, z: 0
       if (life.died) return;
       const speed = living.speed();
       const dt = speed === 0 ? 0 : real;
+      let hurried = 0;
       if (speed > 1) {
         for (let left = Math.min(real, LONGEST) * speed; left > 1e-6 && living.speed() > 1; left -= STRETCH) {
           time.step(Math.min(left, STRETCH));
           passes(Math.min(left, STRETCH));
+          hurried += Math.min(left, STRETCH);
         }
       } else time.step(dt);
       const rides = motoring.aboard();
@@ -399,7 +401,7 @@ export function lifeIn({ place, seed, look = defaultLook(), start = { x: 0, z: 0
       if (!rides) walk.step(dt, { dx: 0, dz: 0 });
       if (living.sleeping() && walk.at().air?.climb) climber.falls();
       climber.step(dt);
-      motoring.step(speed > 1 ? 0 : dt, hands);
+      motoring.step(dt, hands, hurried);
       let steps = 0;
       fleet.ground.settles(1.5, () => (steps += 1));
       mishaps.step(dt);
