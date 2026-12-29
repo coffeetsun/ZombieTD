@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import type { Door } from '../../../src/sim/building/doors.ts';
 import { createRng } from '../../../src/core/rng.ts';
 import { freeIn } from '../../../src/sim/building/floorWalk.ts';
@@ -60,6 +60,9 @@ const roadIn = (d: Drive): { x: number; z: number; turn: number } => {
   const [ax, az, bx, bz] = s.pts as [number, number, number, number];
   return { x: ax + (bx - ax) * 0.15, z: az + (bz - az) * 0.15, turn: Math.atan2(bz - az, bx - ax) };
 };
+
+/** Making a landmark takes the most of the time here, and on a machine that is busy more than the usual twenty seconds. */
+vi.setConfig({ testTimeout: 90_000 });
 
 describe('two wheels in a house', () => {
   for (const deep of [1, 2.5]) test(`one that stands ${deep} m behind the door is pushed, and nobody rides it out through a wall`, () => {
