@@ -959,9 +959,9 @@ export async function openWorld(
     else {
       if (inHand() !== holds) redraw(things.moves.look);
       const { climb, gone = 0 } = spot.air?.climb ? spot.air : {};
-      // On a sill and over a fence they are low; on a ladder and a rope one hand goes over the other.
+      // Over a sill and a fence they have a knee up; on a ladder and a rope one hand goes over the other.
       const isUp = climb !== undefined && (climb.kind === 'ladder' || climb.kind === 'rope') && !spot.inside;
-      person.place(at, walk.heading(), walk.speed(), dt, view.orbit(), crouched || mishaps.isDown() || (climb !== undefined && !isUp), fightPose(), isUp ? gone : null);
+      person.place(at, walk.heading(), walk.speed(), dt, view.orbit(), crouched || mishaps.isDown(), fightPose(), isUp ? gone : climb !== undefined ? 'over' : null);
     }
     const plateAt = plain ? null : living.lampSwitch();
     plate.update(plateAt, hand.y, dimmed(room, dark, isLit), living.power());

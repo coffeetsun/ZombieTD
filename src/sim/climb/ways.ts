@@ -40,6 +40,13 @@ export const gapOf = ({ name, building, floor, room, x, z, nx, nz, width, sill }
 
 /** Metres of a rail over its floor, and how far the ledges are drawn before the wall. */
 const [RAIL, LEDGE] = [1, 1.15];
+/** Whether the ledges of balconies come out of the wall there, one over the other from the first floor up. */
+const hasLedges = ({ balconies }: Pick<Frame, 'balconies'>, { x, z }: { x: number; z: number }): boolean => balconies.some((b) => {
+  const l = Math.hypot(b.bx - b.ax, b.bz - b.az) || 1;
+  const [ux, uz] = [(b.bx - b.ax) / l, (b.bz - b.az) / l];
+  const along = (x - b.ax) * ux + (z - b.az) * uz;
+  return along > -0.2 && along < l + 0.2 && Math.abs((x - b.ax) * uz - (z - b.az) * ux) < 0.35;
+});
 /** The balconies of a floor. They are open to the air, and nobody shuts them. */
 export function balconiesOn(plan: FloorPlan, frame: Frame): Gap[] {
   const storey = storeyAt(frame.storeys, plan.floor);
@@ -50,12 +57,7 @@ export function balconiesOn(plan: FloorPlan, frame: Frame): Gap[] {
     if (!w.outer || plan.rooms[room]?.use !== 'balcony' || long < 0.9) return [];
     const out = w.rooms[0] < 0 ? 1 : -1;
     const [x, z] = [w.ax + (dx * long) / 2, w.az + (dz * long) / 2];
-    const isLedge = plan.floor > 0 && frame.balconies.some((b) => {
-      const l = Math.hypot(b.bx - b.ax, b.bz - b.az) || 1;
-      const [ux, uz] = [(b.bx - b.ax) / l, (b.bz - b.az) / l];
-      const along = (x - b.ax) * ux + (z - b.az) * uz;
-      return along > -0.2 && along < l + 0.2 && Math.abs((x - b.ax) * uz - (z - b.az) * ux) < 0.35;
-    });
+    const isLedge = plan.floor > 0 && hasLedges(frame, { x, z });
     return [{ name: `${frame.id}:${plan.floor}:b${Math.round(x * 100)},${Math.round(z * 100)}`, building: frame.building, floor: plan.floor, room, x, z, nx: lx * out, nz: lz * out, width: Math.min(long - 0.4, 1.2), sill: storey.base + FLOOR + RAIL, out: isLedge ? LEDGE : 0, balcony: true }];
   });
 }
@@ -169,7 +171,9 @@ export function hangRope(a: Against, tied: Point, ropes: number, outside: WalkMa
   const upper = 'roof' in a ? roofSpot(a) : innerSpot(a.house, a.gap);
   if (!upper) return 'no-room';
   const low = high - ropeLong(ropes, Math.hypot(tied[0] - wall.x, tied[2] - wall.z));
-  const off = ledge + 0.35;
+  // It hangs clear of the balconies that it passes on its way down.
+  const passes = !('roof' in a) && a.gap.floor > 1 && hasLedges(a.house.frame, a.gap) ? LEDGE : 0;
+  const off = Math.max(ledge, passes) + 0.35;
   const reaches = low <= DROPS;
   const before = groundBefore(outside, wall, off, 1.6);
   if (reaches && !before) return 'no-ground';

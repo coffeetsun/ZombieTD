@@ -80,10 +80,12 @@ function ridingCell(person: Person, row: number, col: number, joints?: Joints): 
 }
 /** Every drawing of one person on two wheels, in palette slots. Nothing is in their hands but the bars. */
 export const drawRidingSlots = (look: Look): SlotSheet => laySlots(look, RIDING.still + RIDING.round + 1, ridingCell);
-/** The columns of somebody on a ladder or a rope: one hand over the other, and one foot. */
+/** The columns of somebody on a ladder or a rope: one hand over the other, and one foot. After them one who goes over a sill or a fence. */
 export const CLIMBS = 2;
+export const OVER = CLIMBS;
 /** One drawing of somebody who climbs. The arm that reaches up is on the side of the leg that hangs down. */
 function climbingCell(person: Person, row: number, col: number, joints?: Joints): Uint8Array {
+  if (col === OVER) return overCell(person, row, joints);
   const cell = new Pixels(W, H);
   const [high, low] = [[2.55, 2.95], [1.75, 2.75]] as const;
   const strikes: Strikes = col === 0 ? { right: high, left: low } : { right: low, left: high };
@@ -95,8 +97,21 @@ function climbingCell(person: Person, row: number, col: number, joints?: Joints)
   cell.outline(NOSE);
   return cell.slots;
 }
+/** Both hands on the sill before them, one knee over it, and low, because of what is over their head. */
+function overCell(person: Person, row: number, joints?: Joints): Uint8Array {
+  const cell = new Pixels(W, H);
+  const strikes: Strikes = { right: [0.85, 0.55], left: [0.62, 0.35], kick: [1.3, 0.1] };
+  const pose: Pose = { stride: 0, moving: false, running: false, crouched: row < 2, bob: row < 2 ? LOWERED - 4 : 4, breath: 0, strikes, ...(joints ? { joints } : {}) };
+  const one: Person = { ...person, weapon: null };
+  if (row === 2) fromSide(cell, one, pose);
+  else if (row > 2) fromCorner(cell, one, pose, row === 4);
+  else fromFront(cell, one, pose, row === 1);
+  if (row > 1) lean(cell, row === 2 ? 0.26 : 0.16, joints, 52);
+  cell.outline(NOSE);
+  return cell.slots;
+}
 /** Every drawing of one person who climbs, in palette slots. */
-export const drawClimbingSlots = (look: Look): SlotSheet => laySlots(look, CLIMBS, climbingCell);
+export const drawClimbingSlots = (look: Look): SlotSheet => laySlots(look, CLIMBS + 1, climbingCell);
 
 /** Every drawing of one person who crouches, in palette slots (1 byte per pixel). */
 export function drawCrouchedSlots(look: Look, weapon: WeaponShape | null = null): SlotSheet {

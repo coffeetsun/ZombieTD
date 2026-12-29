@@ -115,6 +115,23 @@ describe('climbs', () => {
     expect(airHeight(walk.at())).toBeCloseTo(3.2);
   });
 
+  test('a rope hangs clear of the balconies that it passes, and close to a wall that has none', () => {
+    const [p] = panesOn(1);
+    const high = { ...gapOf(p as PaneDoor), floor: 2, sill: 6.9 };
+    // The same wall with balconies along it on every floor over the ground.
+    const [ux, uz] = [-high.nz, high.nx];
+    const like = (balconies: House['frame']['balconies']): House => ({ frame: { ...HOUSE.frame, balconies }, known: () => HOUSE.known(1), mapOf: () => HOUSE.mapOf({ building: 0, floor: 1, stair: null }) }) as unknown as House;
+    const [bare, house] = [like([]), like([{ ax: high.x - ux * 2, az: high.z - uz * 2, bx: high.x + ux * 2, bz: high.z + uz * 2 }])];
+    const away = (h: House, gap: typeof high): number => {
+      const { foot } = place(hangRope({ gap, house: h }, [gap.x - gap.nx, 7, gap.z - gap.nz], 1, CITY.map));
+      return (foot[0] - gap.x) * gap.nx + (foot[2] - gap.z) * gap.nz;
+    };
+    expect(away(bare, high)).toBeCloseTo(0.35, 6);
+    expect(away(house, high)).toBeGreaterThan(1.4);
+    // From the first floor there is none below it.
+    expect(away(house, { ...high, floor: 1, sill: 3.9 })).toBeCloseTo(0.35, 6);
+  });
+
   test('a rope ends in the air where it is too short, and more of them reach', () => {
     const free = panesOn(1).find((p) => typeof setLadder({ gap: gapOf(p), house: HOUSE }, CITY.map) !== 'string') as PaneDoor;
     const gap = { ...gapOf(free), sill: 14 };

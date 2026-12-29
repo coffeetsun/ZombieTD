@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { drawFightSlots, FIGHT, FIGHT_COLUMNS, fightCell, type FightPose, type FightSlotSheet, fightColumn } from '../art/person/fight.ts';
 import { drawHurts, isCovered, type WoundMark } from '../art/person/hurt.ts';
-import { CLIMBS, CROUCHED, drawClimbingSlots, drawCrouchedSlots, drawRidingSlots, drawSheetSlots, jointsOf, paletteInks, PERSON_INKS, RIDING, type Sheet, type SlotSheet } from '../art/person/sheet.ts';
+import { CLIMBS, CROUCHED, OVER, drawClimbingSlots, drawCrouchedSlots, drawRidingSlots, drawSheetSlots, jointsOf, paletteInks, PERSON_INKS, RIDING, type Sheet, type SlotSheet } from '../art/person/sheet.ts';
 import { type Joints, personOf } from '../art/person/slots.ts';
 import type { Weapon } from '../content/weapons.ts';
 import { PLACES } from '../content/wounds.ts';
@@ -68,7 +68,7 @@ const showsAs = ({ kind, bound, sewn }: Shown): 0 | 1 | 2 => {
 
 export interface PersonView {
   /** Puts them there, `y` metres above the ground. `dt` is in seconds. */
-  place(at: Way & { y?: number }, heading: Way, speed: number, dt: number, camera: { yaw: number; pitch: number }, crouched?: boolean, fight?: FightPose | null, /** Metres along a ladder or a rope that they are on. */ climbs?: number | null): void;
+  place(at: Way & { y?: number }, heading: Way, speed: number, dt: number, camera: { yaw: number; pitch: number }, crouched?: boolean, fight?: FightPose | null, /** Metres along a ladder or a rope that they are on. */ climbs?: number | 'over' | null): void;
   /** They sit on two wheels there, `up` metres over the ground with their feet, which go round once in so many metres or stay where they are. `gone` are the metres that they have come. */
   ride(at: Way & { y: number }, heading: Way, on: { up: number; round: number | null; gone: number; moves: boolean }, camera: { yaw: number; pitch: number }): void;
   /** They lie there until the next `place`. */
@@ -231,7 +231,7 @@ export function createPerson(scene: THREE.Scene, look: Look, held: Pick<Weapon, 
       seconds = walks === moving ? seconds + dt : 0;
       moving = walks;
       struggled += dt;
-      [quad.visible, striking.visible, shadow.visible, down.visible] = [!fight, fight !== null, climbs === null, false];
+      [quad.visible, striking.visible, shadow.visible, down.visible] = [!fight, fight !== null, climbs === null || climbs === 'over', false];
       group.position.set(x, y, z);
       // On a ramp the shade would sink into it.
       shadow.position.set(0, y > 0.02 ? 0.08 : 0.03, 0);
@@ -264,7 +264,7 @@ export function createPerson(scene: THREE.Scene, look: Look, held: Pick<Weapon, 
           const drawn = drawClimbingSlots(look);
           high = { sheet: drawn, texture: slotsTextureOf(drawn) };
         }
-        const [nth, col] = [sheet.rows.indexOf(row), Math.floor(climbs / HAND_OVER_HAND) % CLIMBS];
+        const [nth, col] = [sheet.rows.indexOf(row), climbs === 'over' ? OVER : Math.floor(climbs / HAND_OVER_HAND) % CLIMBS];
         const name = `${row} ${col} ${flip} climbs`;
         if (name !== shown) {
           quad.material.map = high.texture;
