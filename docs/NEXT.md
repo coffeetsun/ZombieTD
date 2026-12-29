@@ -1240,6 +1240,21 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 
 ## For the owner to try on the iPad, the most important first
 
+### Part 2 as a whole: ten things to try first
+
+One new game, in this order. Look at `docs/look/part2.html` first. It is about two hours of play; the first five take forty minutes. After each stands what to say when it feels wrong, and which table turns it. The long lists below stay for whoever wants more of one thing.
+
+1. **The first half hour.** The game begins at eight, and it breaks out at half past nine. Find a home, get in, shut and lock the door (关门, 上锁), look through the kitchen, take a bag. *Say: too little time, too much, no home to be had.* (`LOCKS`, `SHOVES` in `src/content/locks.ts`)
+2. **Go out for food on the second or third day**, crouched past those who stand about. A tap further off than 40 m always runs, which costs breath and is heard: for a quiet way tap nearer or use the thumb. *Say: they see me too early, they follow too long; or, that a far tap should walk.* (`SIGHT`, `SEEN`, `LOOKS`, `MIND` in `src/content/zombies.ts`; `FAR` in `src/game/walker.ts`)
+3. **Fight one with a kitchen knife or better.** Then get away from two: turn, and keep walking. They are slower than a walk. *Say: too easy, too hard, too slow.* (`WEAPONS_BY_ID` in `src/content/weapons.ts`, `LURCH` and `HOLD` in `zombies.ts`)
+4. **Be grabbed on purpose, by one, with full breath**, and once out of breath. *Say: I could do nothing, it was over too fast, it cost nothing.* (`HOLD`)
+5. **Treat a bite** within the hour (清洗, 包扎), and in another game do not. *Say: a bite does not frighten me, or a bite is the end.* (`INFECTION`, `FEVER`, `WOUNDS` in `src/content/wounds.ts`)
+6. **Sleep, and hurry time** while nothing is near. *Say: the days are too long, too short, I eat too often.* (`FOOD`, `WATER`, `REST` in `src/content/body.ts`)
+7. **Ride a bicycle to a shop 200 m off, then drive a car there.** The car carries more and brings the street with it. *Say: the wheel turns too fast, too slow; the car is not worth it; the bicycle does everything.* (`src/content/vehicles.ts`)
+8. **Take the other way in and out:** a window, a ladder to a first floor, a rope down from a second. *Say: too slow, I fell for no reason, the menu offers the wrong thing.* (`src/content/climbing.ts`)
+9. **The week without power and water.** Fill what holds water before day 7. The boiler and the cistern hold more once the taps are dry. *Say: I died of thirst and did not see it coming.* (`WATER` in `body.ts`; the days of failing are fixed for kept games)
+10. **Listen with the sound on**, through one evening: steps, groans behind a wall, a door that is beaten on, a car. *Say: too loud, too quiet, that is not what it sounds like.* (`src/content/sounds.ts`)
+
 ### Driving (part 2, step 7)
 
 Look at `docs/look/driving.html` first. All of it is in the game you have.

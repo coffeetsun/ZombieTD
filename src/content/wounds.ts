@@ -40,7 +40,7 @@ export const WOUNDS: Readonly<Record<WoundKind, WoundFacts>> = {
   cut: facts([0.03, 0.07], 0.035, 3, [4, 7], 0.55, ['clean', 'bind'], 0.28),
   /** It does not stop by itself for most of a day. */
   deep: facts([0.08, 0.16], 0.11, 20, [9, 15], 1, ['clean', 'sew', 'bind'], 0.5),
-  bite: facts([0.05, 0.11], 0.05, 5, [5, 10], 0.75, ['clean', 'bind'], 0.38),
+  bite: facts([0.03, 0.07], 0.04, 5, [5, 10], 0.75, ['clean', 'bind'], 0.38),
   sprain: facts([0.01, 0.02], 0, 0, [3, 6], 0.7, ['splint'], 0),
   /** Nothing gives one yet: a fall on stairs sprains, and falls from high up come later. */
   break: facts([0.08, 0.14], 0, 0, [28, 42], 1.3, ['splint'], 0),
@@ -68,8 +68,8 @@ export const TAKES_FROM: Readonly<Record<PartOf, Takes>> = {
   head: takes(0.94, Infinity, 1.2, 1.25, 0.85),
   chest: takes(0.96, Infinity, 1.9, 1.05, 0.88),
   belly: takes(0.9, 0.9, 1.5, 1.05, 0.88),
-  arm: takes(1, Infinity, 1, 1.45, 0.62),
-  hand: takes(1, Infinity, 1, 1.5, 0.74),
+  arm: takes(1, Infinity, 1, 1.45, 0.71),
+  hand: takes(1, Infinity, 1, 1.5, 0.82),
   leg: takes(0.66, 0.6, 1.25, 1, 0.92),
   foot: takes(0.74, 0.7, 1.15, 1, 0.95),
 };
@@ -89,13 +89,13 @@ export const HEALS = { bandage: 1.4, rag: 1.15, sewn: 1.7, splint: 1.6, asleep: 
 /** So many wounds are kept. One more makes the nearest worse. */
 export const MOST_WOUNDS = 6;
 /** Health comes back only at this share of the usual while a wound is open, and not at all while one bleeds. */
-export const OPEN_HEALS = 0.5;
+export const OPEN_HEALS = 0.7;
 
 /** A bandage or a rag is soaked after so many days, and then does nothing more. */
 export const SOAKED = 2;
 
 /** Hours after which a wound that nobody cleaned or bound may fester, what it does then, and what it takes of the health an hour. */
-export const FESTER = { after: [20, 44], lasts: [48, 84], takes: 0.0035, worse: 1.5, /** Cleaned and bound it is over within so many hours, and with the right medicine sooner. */ treated: 26, medicine: 10, /** How often it still does that when it was cleaned, and when it was bound. */ cleaned: 0.2, bound: 0.6, /** What it does to all of them, beside what the wound takes. */ does: { pace: 0.94, runs: true, breath: 1.2, hands: 1.1, blows: 0.94 } } as const;
+export const FESTER = { after: [20, 44], lasts: [48, 84], takes: 0.002, worse: 1.5, /** Cleaned and bound it is over within so many hours, and with the right medicine sooner. */ treated: 26, medicine: 10, /** How often it still does that when it was cleaned, and when it was bound. */ cleaned: 0.2, bound: 0.6, /** What it does to all of them, beside what the wound takes. */ does: { pace: 0.94, runs: true, breath: 1.2, hands: 1.1, blows: 0.94 } } as const;
 
 /**
  * Infection by a bite: how often, from the shallowest to the deepest. Cleaned within the hour it falls to a small part,
@@ -114,7 +114,7 @@ export const INFECTION = {
 } as const;
 
 /** What fever does: slow, weak, out of breath, thirsty, in need of rest; and how dim the edges of what they see are. It comes and goes over its first and last hours. */
-export const FEVER = { pace: 0.72, runs: false, breath: 2.1, hands: 1.5, blows: 0.62, water: 1.7, rest: 1.35, dims: 0.75, /** How far on it is when they cannot run any more, and hours that they sleep longer with it. */ noRun: 0.4, sleeps: 4, rises: 6, falls: 14, /** Pills against it take so much of that away. */ eased: 0.5 } as const;
+export const FEVER = { pace: 0.8, runs: false, breath: 2.1, hands: 1.5, blows: 0.62, water: 1.7, rest: 1.35, dims: 0.75, /** How far on it is when they cannot run any more, and hours that they sleep longer with it. */ noRun: 0.6, sleeps: 4, rises: 6, falls: 14, /** Pills against it take so much of that away. */ eased: 0.5 } as const;
 
 /** Pain: how much of the good of sleep a wound takes at its worst, and how much of all that wounds take a pill leaves, for so many hours. */
 export const PAIN = { sleep: 0.35, eased: 0.55, hours: 6 } as const;

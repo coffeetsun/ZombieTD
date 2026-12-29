@@ -43,9 +43,9 @@ export const MUFFLED = { wall: 0.5, floor: 0.5, rain: 0.4 } as const;
 /** How far they see somebody who walks: by day in the open, and at night. Rain takes as much as the night. In a room it is never as light as outside. */
 export const SIGHT = { day: 25, night: 8, rain: 8, room: 15, roomAtNight: 9 } as const;
 /** What is left of that for somebody who stands still, who crouches, who runs; and behind their back, where they notice only what is close. */
-export const SEEN = { still: 0.7, crouched: 0.42, running: 1.25, behind: 0.2 } as const;
+export const SEEN = { still: 0.7, crouched: 0.37, running: 1.25, behind: 0.2 } as const;
 /** They see this far to both sides of where they look: the cosine of the angle. */
-export const LOOKS = -0.05;
+export const LOOKS = 0.2;
 /** Metres from which a lamp behind a window or a torch draws them at night. */
 export const LIGHTS = 30;
 /** Metres over the floor that the eyes of somebody are who stands, and all of somebody who crouches. */
@@ -65,14 +65,14 @@ export const MIND = {
   /** They notice at once, or after so long at most. */
   wakes: 0.9,
   /** After losing sight of somebody they still know where they went. */
-  knows: 3,
+  knows: 2,
   /** Nearer than this to a noise that a person made, they know that somebody is there and not only something. */
   close: 8,
   /** They beat on a door for so long after they last knew of somebody behind it, and those beside them for a part of that. */
   beats: 75,
   joins: 0.6,
   /** They look about where a noise was, or where they lost somebody, before they stand still again. */
-  searches: 24,
+  searches: 16,
   /** One that wanders walks for so long and stands for so long. */
   walks: [4, 13],
   stands: [5, 30],
@@ -114,7 +114,7 @@ export const HOLD = {
   near: 0.52,
   /** Seconds until somebody with all their breath is free of one, what is left of their strength without any, and how much longer each further one makes it. */
   free: 1.9,
-  weak: 0.24,
+  weak: 0.4,
   each: 0.7,
   /** From behind they are harder to get rid of. */
   behind: 1.45,
@@ -123,8 +123,8 @@ export const HOLD = {
   /** For so many seconds nothing happens. Then each of them bites or scratches so often in so many seconds. */
   first: 0.6,
   draws: 0.5,
-  bites: 0.085,
-  scratches: 0.09,
+  bites: 0.075,
+  scratches: 0.085,
   /** How deep the bruise of one is that clothes turned, from least to most. */
   turned: [0.2, 0.6],
   /** What is left of their strength when nothing is left of their blows. */
@@ -134,7 +134,7 @@ export const HOLD = {
   /** The share of them that fall when they are thrown off. The others stagger. */
   falls: 0.28,
   /** Held by so many with no breath left, somebody goes down under them: health a second, for each of them. */
-  overrun: { by: 3, takes: 0.03 },
+  overrun: { by: 3, takes: 0.004 },
 } as const;
 /** Metres within which others that are up count as beside somebody who fights. */
 export const BESIDE = 1.5;

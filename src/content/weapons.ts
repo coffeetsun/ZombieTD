@@ -139,7 +139,7 @@ export const BLOWS = {
   /** A two-handed one with a bag in one hand. */
   handFull: 0.8,
   /** Hurt so that nothing is left of their blows (`blows` of the body): what is left of how sure and how hard one is, and the share of its pace below which it never falls. */
-  hurt: { sure: 0.5, harm: 0.6, pace: 0.3 },
+  hurt: { sure: 0.65, harm: 0.7, pace: 0.65 },
   /** Metres that one still reaches further than it is begun from, and seconds of the way of one that comes that are counted as near already. */
   leans: 0.16,
   comes: 0.4,

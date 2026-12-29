@@ -10,9 +10,9 @@ export interface Hold {
   glass?: true;
 }
 export const HOLDS = {
-  /** Between two rooms: gives after a minute or so. */
-  inner: { blows: 46 },
-  'inner-glass': { blows: 34, glass: true },
+  /** Between two rooms: gives after two minutes or so. */
+  inner: { blows: 80 },
+  'inner-glass': { blows: 50, glass: true },
   steel: { blows: 620 },
   bars: { blows: 4000, glass: true },
   /** The front door of a flat, of a house, and of a stair from the street: hours, against a few. */
@@ -20,8 +20,8 @@ export const HOLDS = {
   house: { blows: 1000 },
   street: { blows: 560 },
   /** The glass door of a shop, and panes that slide. */
-  shop: { blows: 52, glass: true },
-  slide: { blows: 95, glass: true },
+  shop: { blows: 90, glass: true },
+  slide: { blows: 130, glass: true },
   /** The two leaves of a train's door, which nothing moves any more. */
   carriage: { blows: 160, glass: true },
   /** Rolled down before a bay or a shop. */

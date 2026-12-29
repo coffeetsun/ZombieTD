@@ -35,13 +35,13 @@ export const WATER: Need = { most: 2100, awake: 100, asleep: 45, running: 2.2, b
 export const REST = { most: 16, awake: 1, sitting: 0.6, below: [2, -4, -14], /** Here they fall asleep on the spot. */ least: -27, /** What an hour of sleep in a good bed gives. */ sleep: 2.1 } as const;
 
 /** Health, from 0 to 1. Hunger and thirst take of it: so much an hour in the stage of dying, by need. What wounds take is in `wounds.ts`. */
-export const HEALTH = { starving: 0.0058, parching: 0.03, /** What comes back in an hour while nothing is worse than low. */ heals: 0.012, asleep: 1.8, /** From here down it is said. */ low: 0.6, bad: 0.3 } as const;
+export const HEALTH = { starving: 0.0058, parching: 0.03, /** What comes back in an hour while nothing is worse than low. */ heals: 0.018, asleep: 1.8, /** From here down it is said. */ low: 0.6, bad: 0.3 } as const;
 
 /** Breath, from 0 to 1, by the hour of the game: a run from full lasts some hundred seconds of play, and it is back within a minute. */
 export const STAMINA = {
   takes: { run: 1, walk: 0, /** On a bicycle that goes faster than anybody runs. */ ride: 0.4 },
   /** In a fight nobody gets any back: each blow says itself what it costs. */
-  gives: { stand: 2, walk: 1.2, ride: 0, sit: 3.2, lie: 3.6, sleep: 4, fight: 0 },
+  gives: { stand: 2.6, walk: 1.7, ride: 0, sit: 3.2, lie: 3.6, sleep: 4, fight: 0 },
   /** Out of breath they only walk, until it is back so far. */
   again: 0.35,
   /** Running with a weight that slows them takes so much more at the most that lets them run. */
