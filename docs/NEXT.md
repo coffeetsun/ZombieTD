@@ -567,6 +567,8 @@ Low enough to be climbed over (railings, hedges, garden walls, in pieces of 2 m)
 
 A rope lets somebody down who has a third of their breath left, from two floors up. Up it, one storey is easy, two take nearly all, and three with a full bag end in a fall: that is meant, and the way by itself never leads up one that their breath does not last for.
 
+**What it costs to draw** (`node scripts/budget.ts shibuya-crossing high <preview> turned`, this build and the one before it, twice each): one call and 54 triangles more, and script the same within its noise (3.7 and 3.8 ms on average over the seven views, 3.6 and 4.2 before). All views of Shibuya at Medium and High are inside the budget in triangles, calls and textures.
+
 ### The tables of climbing
 
 All in `src/content/climbing.ts`.
