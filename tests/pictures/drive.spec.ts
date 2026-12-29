@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { keptIn } from '../walk/stored.ts';
 import { fakeMap, newGame } from './map.ts';
 
 /** Driving as it is played: a finger on a pedal, another at the wheel, out again, and the same car after the game was opened anew. */
@@ -33,7 +34,12 @@ test('a finger on the pedal drives off, the other pedal stops, and one gets out 
   expect(left).toBeDefined();
   // Out to the title, and in again.
   await page.evaluate(() => void window.dispatchEvent(new Event('pagehide')));
-  await page.waitForTimeout(1000);
+  // Once it is written, however long this machine takes for that.
+  const written = async (): Promise<number> => {
+    const at = (await keptIn(page))[0]?.save.vehicles.changed[id as string]?.at;
+    return at ? Math.hypot(at.x - (left?.x ?? 0), at.z - (left?.z ?? 0)) : 1e9;
+  };
+  await expect.poll(written, { timeout: 30_000 }).toBeLessThan(0.05);
   await page.reload();
   await page.getByRole('button', { name: '继续' }).first().click();
   await expect.poll(() => page.evaluate(() => (window.__debug?.person() ?? null) !== null), { timeout: 40_000 }).toBe(true);
