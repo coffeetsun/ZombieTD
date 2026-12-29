@@ -478,7 +478,7 @@ One is no danger to whoever has a gun, three are one with a pistol or a shotgun 
 
 **What was decided from it:** the reach stays at 250 m, as the design has it. Within three minutes everybody who stood in the streets around is at the spot, and hardly any of them saw who shot, so a shot is paid for unless one leaves at once. Shooting in one place every day for a week leaves two to three times as many there as without. In the first try each shot of a volley called those further off one street nearer, and six shots a day filled Harvard Yard with 258 in place of 31: nobody walks a street in two seconds, so another shot within 40 s (`CALLED_AGAIN`) now calls nobody further off again. Those who heard a shot find the way there from 130 m; from 70 m, as for other noises, the outer half only looked about.
 
-**A frame** (`node scripts/budget.ts shibuya-crossing,levittown high,medium … turned`): all inside the budget. A fight in Shibuya with sixty dead about takes 159,510 triangles and 92 calls at High from 14.5 m, 185,573 and 109 from 60 m, and 80,552 and 60 at Medium. Three more drawings of a fight in the person's sheet are about 0.7 MB.
+**A frame** (`node scripts/budget.ts shibuya-crossing high,medium … turned`, with sound and part A merged): all inside the budget. A fight in Shibuya with sixty dead about takes 160,370 triangles and 93 calls at High from 14.5 m, 186,433 and 110 from 60 m, and 81,412 and 61 at Medium; 57 and 31 MB of textures.
 
 ### The tables of locks and guns
 
