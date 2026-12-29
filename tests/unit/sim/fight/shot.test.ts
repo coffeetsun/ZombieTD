@@ -103,6 +103,25 @@ describe('loading', () => {
     expect(moves.carry.pockets.filter((s) => s.id === 'pistol-ammo').length).toBe(1);
   });
 
+  test('rounds come out of a gun again, into the box that is begun, so that two pistols make one full one', () => {
+    const other = withRounds({ id: 'pistol', n: 1 }, 9);
+    const moves = movesWith([other, withRounds({ id: 'pistol-ammo', n: 1 }, 20)], withRounds({ id: 'pistol', n: 1 }, 5));
+    const total = (): number => [...moves.carry.pockets, moves.carry.held as Stack].reduce((n, s) => n + roundsIn(s) * s.n, 0);
+    expect(total()).toBe(34);
+    expect(moves.unload({ from: 'pockets', at: 0 })).toBe(9);
+    expect(total()).toBe(34);
+    expect(moves.carry.pockets.filter((s) => s.id === 'pistol-ammo').map((s) => roundsIn(s)).sort((a, b) => a - b)).toEqual([5, 24]);
+    // Nothing is left in it to take out.
+    expect(moves.unload({ from: 'pockets', at: moves.carry.pockets.findIndex((s) => s.id === 'pistol') })).toBe(0);
+    while (moves.load());
+    expect(moves.rounds()).toEqual({ in: 12, holds: 12, more: 22 });
+    expect(total()).toBe(34);
+    // The one in their hand as well, and what is no gun has none.
+    expect(moves.unload({ from: 'held', at: 0 })).toBe(12);
+    expect(total()).toBe(34);
+    expect(movesWith([], { id: 'hammer', n: 1 }).unload({ from: 'held', at: 0 })).toBe(0);
+  });
+
   test('other rounds do not fit, and somebody with none loads nothing', () => {
     const moves = movesWith([{ id: 'rifle-ammo', n: 1 }], withRounds({ id: 'shotgun', n: 1 }, 0));
     expect(moves.rounds()?.more).toBe(0);

@@ -2,7 +2,7 @@ import { pieceOf } from '../../src/content/furniture.ts';
 import { COOKS, HARD, LAMPS, VESSELS, WETS } from '../../src/content/keeping.ts';
 import { PICKS } from '../../src/content/locks.ts';
 import { type ThingId, THINGS } from '../../src/content/things.ts';
-import { BINDS, CLEANS, PILLS, SEWS } from '../../src/content/treating.ts';
+import { BINDS, CLEANS, PILLS } from '../../src/content/treating.ts';
 import { TRADE_FACTS, type Trade } from '../../src/content/trades.ts';
 import { contains } from '../../src/core/poly.ts';
 import { runAll } from '../../src/core/steps.ts';
@@ -683,6 +683,10 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
     const limit = WANTS[s.id];
     const many = (id: ThingId): number => [...allOf(things.moves.carry), ...stashed()].reduce((n, o) => n + (o.id === id ? o.n : 0), 0);
     if (limit !== undefined) return Math.max(0, limit - many(s.id));
+    // Something to bind wounds with and to clean them, be it a towel.
+    const of = (table: Readonly<Partial<Record<ThingId, unknown>>>): number => [...allOf(things.moves.carry), ...stashed()].reduce((n, o) => n + (table[o.id] ? o.n : 0), 0);
+    if (BINDS[s.id] && who !== 'careless') return Math.max(0, 4 - of(BINDS));
+    if (CLEANS[s.id] && who !== 'careless') return of(CLEANS) === 0 ? 1 : 0;
     if (LAMPS[s.id] && !has((id) => LAMPS[id] !== undefined)) return 1;
     if (PICKS[s.id] && who !== 'careless' && !has((id) => PICKS[id] !== undefined)) return 1;
     const ml = mlOf(s) / s.n;
@@ -1011,12 +1015,13 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
       for (const floor of floors) {
         const plan = planOf(house, floor);
         if (!plan || !hasHomes(plan, house.frame)) continue;
+        if (house.frame.rule !== 'house' && (!toFloor(floor) || tooMany())) continue;
         for (const home of homesOf(plan, house.frame)) {
           const name = `${id} ${floor} ${home.id}`;
           const map = house.mapOf({ building, floor, stair: null });
           const room = plan.rooms[home.entry];
           const spot = map && room && middleOf(room, map);
-          if (!spot || failed.has(name) || tried >= 5) continue;
+          if (!spot || failed.has(name) || tried >= 5 || within(building, floor, home.rooms) > dares()) continue;
           tried++;
           failed.add(name);
           if (tooMany()) break;
@@ -1038,6 +1043,28 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
       failed.add(id);
     }
     return false;
+  };
+  /** How many of them stand in these rooms: whoever is on a floor sees all of it from above. */
+  const within = (building: number, floor: number, rooms: readonly number[]): number => {
+    const plan = insides.house(building)?.known(floor);
+    if (!plan || !crowd || !outbreak.begun()) return 0;
+    return crowd.bodies.filter((b) => b.at.inside?.building === building && b.at.inside.floor === floor && rooms.some((n) => {
+      const r = plan.rooms[n];
+      return r !== undefined && contains([r.ring, ...r.holes], b.at.x, b.at.z);
+    })).length;
+  };
+  /** So many in a home they would still go in to. */
+  const dares = (): number => (armed() ? (who === 'careless' ? 9 : 1) : who === 'careless' ? 2 : 0);
+  /** Up or down to a floor of the building that they are in. */
+  const toFloor = (floor: number): boolean => {
+    const here = walk.at().inside;
+    const house = here && insides.house(here.building);
+    if (!here || !house) return false;
+    if (here.floor === floor && !here.stair) return true;
+    const c = house.frame.cores.find((o) => o.from <= Math.min(floor, here.floor) && o.to >= Math.max(floor, here.floor)) ?? house.frame.cores.find((o) => o.from <= floor && o.to >= floor);
+    if (!c) return false;
+    const [x, z] = floor > here.floor ? headOf(c) : footOf(c);
+    return go({ x, z, level: 0, inside: { building: here.building, floor, stair: null } }) === 'there';
   };
   const inRoom = (live: LiveFloor, room: number, { x, z }: { x: number; z: number }): boolean => {
     const r = live.mesh.plan.rooms[room];
@@ -1080,7 +1107,7 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
     const ground = moves.sources.length - 1;
     for (const hold of HOLDS) for (let i = listIn(moves.carry, hold).length - 1; i >= 0; i--) {
       const s = listIn(moves.carry, hold)[i] as Stack;
-      if (hold === 'held' || (!isGoodFood(s) && mlOf(s) < 100)) continue;
+      if (hold === 'held' || (!isGoodFood(s) && mlOf(s) < 100) || BINDS[s.id]) continue;
       moves.give(hold, i, s.n, ground);
     }
   };
@@ -1218,7 +1245,7 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
     const dry = tapAt(living.utilities, life.minute()) !== 'clean';
     if (water < (dry ? ways.stock.water * 0.5 : who === 'careful' && life.minute() > 4 * 1440 ? 1.5 : 0)) return { goods: 'drink', trades: ['convenience', 'grocery', 'cafe', 'fast_food', 'restaurant', 'noodles', 'bar', 'bakery'] };
     if (food < ways.stock.food * 0.6) return { goods: 'food', trades: ['convenience', 'grocery', 'bakery', 'fast_food', 'restaurant', 'noodles', 'cafe'] };
-    if (who !== 'careless' && (who === 'plain' || body.wounds.length > 0) && !has((id) => BINDS[id] !== undefined && (BINDS[id]?.good ?? 0) >= 0.6)) return { goods: 'medicine', trades: ['pharmacy', 'clinic', 'hospital'] };
+    if (who !== 'careless' && (who === 'plain' || body.wounds.length > 0) && !has((id) => BINDS[id] !== undefined)) return { goods: 'medicine', trades: ['pharmacy', 'clinic', 'hospital'] };
     if (!armed()) return { goods: 'tools', trades: ['hardware', 'sports', 'homeware'] };
     return null;
   };
@@ -1242,10 +1269,15 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
     for (const forces of force ? [false, true] : [false]) for (const s of house.frame.storeys.filter((o) => o.floor >= 0 && Math.abs(o.floor - here.floor) <= 4).sort((a, b) => Math.abs(a.floor - here.floor) - Math.abs(b.floor - here.floor))) {
       const plan = planOf(house, s.floor);
       if (!plan || !hasHomes(plan, house.frame)) continue;
+      const open_ = homesOf(plan, house.frame).filter((h) => !failed.has(`${house.frame.id} ${s.floor} ${h.id}`) && (forces || !tried.has(`${house.frame.id} ${s.floor} ${h.id}`)));
+      if (open_.length === 0) continue;
+      if (!toFloor(s.floor)) return true;
+      if (tooMany()) continue;
       for (const home of homesOf(plan, house.frame)) {
         const name = `${house.frame.id} ${s.floor} ${home.id}`;
         if (failed.has(name) || (!forces && tried.has(name)) || (s.floor === here.floor && home.rooms.some((r) => here.rooms.includes(r)))) continue;
         tried.add(name);
+        if (within(here.building, s.floor, home.rooms) > dares()) continue;
         if (forces) failed.add(name);
         const map = house.mapOf({ building: here.building, floor: s.floor, stair: null });
         const room = plan.rooms[home.entry];
@@ -1404,7 +1436,5 @@ export function survive(life: Life, who: Who, days: number, tells?: (line: strin
   out.wheels = life.wheels / 1000;
   out.left = stock();
   out.outWet = tapAt(living.utilities, life.minute()) === 'dry' ? wet : null;
-  void CLEANS;
-  void SEWS;
   return out;
 }

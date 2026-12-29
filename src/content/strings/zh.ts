@@ -171,6 +171,7 @@ export const S = {
   holdIt: '拿在手里',
   putAway: '收起来',
   loadGun: '装弹',
+  unloadGun: '退出子弹',
   loadShown: '装弹 {n}/{of}',
   roundsShown: '子弹 {n}/{of}',
   roundsIn: '里面有 {n} 发，最多装 {of} 发',

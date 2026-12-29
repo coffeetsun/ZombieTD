@@ -2,6 +2,7 @@ import { coldOf } from '../../content/cold.ts';
 import { VESSELS } from '../../content/keeping.ts';
 import type { WornSlot } from '../../content/gear.ts';
 import { THINGS } from '../../content/things.ts';
+import { ROUNDS_IN } from '../../content/weapons.ts';
 import { isWeapon } from '../fight/blow.ts';
 import { gunOf, roundsIn, withRounds } from '../fight/shot.ts';
 import type { Look } from '../person/look.ts';
@@ -67,6 +68,8 @@ export interface Moves {
   rounds(): { in: number; holds: number; more: number } | null;
   /** One round out of what they carry into the gun in their hand. False when there is none, or no room for it. */
   load(): boolean;
+  /** Every round out of a gun, into a box that is begun or one of its own. How many came out. */
+  unload(ref: Ref): number;
   /** Puts away what they hold. */
   unhold(): boolean;
   /** Takes a cap, glasses or a mask off. */
@@ -304,6 +307,25 @@ export function createMoves(stuff: Stuff, start: { carry: Carry; look: Look }, g
       moves.turn({ from: 'held', at: 0 }, 1, [withRounds(held, roundsIn(held) + 1)]);
       moves.turn({ from: box.from, at: box.at }, 1, left > 0 ? [withRounds({ ...box.s, n: 1 }, left)] : []);
       return true;
+    },
+    unload(ref) {
+      const s = stackAt(ref);
+      const gun = s && gunOf(s.id);
+      const n = gun ? roundsIn(s) : 0;
+      if (!gun || n === 0) return 0;
+      moves.turn(ref, 1, [withRounds({ ...bare(s), n: 1 }, 0)]);
+      let left = n;
+      for (const from of HOLDS) for (let at = 0; at < listIn(carry, from).length && left > 0; at++) {
+        const box = listIn(carry, from)[at] as Stack;
+        const goes = box.id === gun.takes && box.n === 1 ? Math.min(left, (ROUNDS_IN[box.id] ?? 0) - roundsIn(box)) : 0;
+        if (goes <= 0) continue;
+        const now = roundsIn(box) + goes;
+        // A full one is again what it was in the shop, and goes on the pile.
+        moves.turn({ from, at }, 1, [now === ROUNDS_IN[box.id] ? { id: box.id, n: 1 } : withRounds(box, now)]);
+        left -= goes;
+      }
+      if (left > 0) moves.receive(withRounds({ id: gun.takes, n: 1 }, left));
+      return n;
     },
     unhold() {
       const was = carry.held;

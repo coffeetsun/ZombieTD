@@ -300,6 +300,7 @@ export function knowsOf(living: Living, moves: Moves, found: Found | null, close
       if (isWeapon(s.id)) {
         const has = ref.from === 'held' ? moves.rounds() : null;
         if (has && loads) out.push({ label: S.loadGun, primary: true, can: has.in < has.holds && has.more > 0 && living.doing() === null, does: loads });
+        if (ref.from !== 'source' && gunOf(s.id) && roundsIn(s) > 0) out.push({ label: S.unloadGun, does: () => (moves.unload(ref), refresh()) });
         if (ref.from === 'held') out.push({ label: S.putAway, primary: !has, does: () => (moves.unhold(), refresh()) });
         else out.push({ label: S.holdIt, primary: !does, can: canHold(living.body, weaponOf(s.id)), does: () => (moves.hold(ref), refresh()) });
       }
