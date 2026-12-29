@@ -76,7 +76,7 @@ interface Ways {
 }
 export const WAYS: Readonly<Record<Who, Ways>> = {
   careful: { runs: false, creeps: true, keeps: 9, minds: 12, close: 4, pack: 2, fights: { armed: 1, bare: 0 }, leaves: { health: 0.75, breath: 0.35 }, shuts: true, treats: 'at once', stock: { food: 5, water: 5 }, load: 15000, out: [7.5, 17.5], wheels: { car: Infinity, bicycle: 110, bold: 0.75 }, roams: 0 },
-  plain: { runs: false, creeps: false, keeps: 5, minds: 9, close: 3, pack: 4, fights: { armed: 2, bare: 1 }, leaves: { health: 0.55, breath: 0.2 }, shuts: true, treats: 'later', stock: { food: 3, water: 2 }, load: 20000, out: [7, 19.5], wheels: { car: 300, bicycle: 140, bold: 0.6 }, roams: 1 },
+  plain: { runs: false, creeps: false, keeps: 6, minds: 9, close: 3, pack: 3, fights: { armed: 1, bare: 1 }, leaves: { health: 0.55, breath: 0.2 }, shuts: true, treats: 'later', stock: { food: 3, water: 2 }, load: 20000, out: [7, 19.5], wheels: { car: 300, bicycle: 140, bold: 0.6 }, roams: 1 },
   careless: { runs: true, creeps: false, keeps: 0, minds: 8, close: 6, pack: 99, fights: { armed: 99, bare: 99 }, leaves: { health: 0.25, breath: 0 }, shuts: false, treats: 'hardly', stock: { food: 1.5, water: 1 }, load: 25000, out: [6, 24], wheels: { car: 60, bicycle: Infinity, bold: 1 }, roams: 6 },
 };
 

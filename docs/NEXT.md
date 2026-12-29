@@ -44,6 +44,8 @@
 
 - **Part 2, step 6: sound, and part A of the mending.** Branch `claude/bring-in-sound-mending-a`, built by the owner's Antigravity, brought in and reviewed here. **The game is heard**, all of it made by code: steps by the floor that is drawn, doors by what they are, the turned to the left and right and through walls, beating, blows, hands, breath and heart, rain, wind, and the hum of power that one day stops. 声音 has a switch and a volume, kept on the device. **Part A:** one of the turned that is struck reels for a moment and is marked at once; blood and bandages show on the person, on the arm or leg where they are; what takes both hands is held in both; trains have benches to sit on and, where people ran, their bags. No rule, no table that saves depend on and no shape of the save has changed. What the review found and put right is in `docs/handoff/review-sound-mending-a.md`.
 
+- **Part 2, step 8: the finish.** Branch `claude/part2-step8-finish`. **Part 2 is built.** A program lives two weeks by the whole game with no screen (`scripts/weeks.ts`), careful, plain or careless, and the numbers were turned by what it says: being held, being hurt and being followed kill less often, while a fight of somebody unhurt comes out as before. Step 7 was read a second time by one who did not write it: 16 faults, all mended, each with a test (`docs/review/step7.md`). Whoever drives is seen in the seat, and a car that crashed looks it. Going through a window has a drawing, ropes hang clear of balconies, rounds come out of a gun again (退出子弹 in the bag), and the foot of an escalator does not flicker any more. A long game and every old save are played in the browser by a test. `docs/look/part2.html` shows part 2 on one page. Saves stay version 16.
+
 - **Part 2, step 7b: windows, ladders and ropes.** Branch `claude/part2-step7b-ropes`. Every window that opens is a second way into and out of a building. Some stand open, most are latched, some have bars, by region; whole fronts of glass only break. A button (V on a keyboard) says what is near, 窗户 or 梯子 or 绳子, and its menu what can be done: open, shut, latch, break in, lay a blanket over the splinters, climb through, set a ladder, tie a rope. A ladder of 5 m goes up to a first floor, a balcony or a low flat roof, and can be pulled up or pushed over. A rope is tied to something heavy in the room; as many as it takes are knotted together, and the menu says how far the end is from the ground. It is slow and hard to go up and quick to go down; load, hurt arms and breath count, and whoever has no breath left falls, is hurt by how high it was, and may break something. Low walls, hedges and railings are climbed over. Whoever is sent somewhere takes these ways by themselves when they are shorter, and never one that would hurt. The turned come in by a window on the ground floor that is open or broken, seven seconds each, and climb nothing else: they stand below and beat. An open window on the ground floor makes a room not closed for sleep. A game that is left half way down a rope opens there. `docs/look/climbing.html` shows it. Saves were version 15 with it. **Every save has all of it, and nothing is for new games only**; in buildings that an older save had visited before there were locks no window is latched or stands open until somebody changes it.
 
 - **Part 2, step 7: things ridden and driven.** Branch `claude/part2-step7-driven`. Every car in the street can be got into: open by what happened there, or with its key, a pick, or an elbow through the window, which is loud and may cut. It starts with its key or by its wires, which is learned by doing. The left thumb steers, the right one has the pedals, and the camera comes round behind. A tank is finite; cans fill it, a hose draws from others, a battery and a tyre can be changed or pumped. Whoever drives into something loses engine, glass and tyres, and is hurt by how hard it was. The turned hear an engine for a hundred metres and come, are run down, and beat on a car with somebody in it until its window gives. Cars go down the ramps into car parks. Bicycles, scooters and motorbikes stand beside doors: a bicycle is hardly heard and goes by breath. Boot, glove box and seats hold things and go along. One can sleep on the seats, with everybody around looking in. In the cab of a train that stands in the open one lever starts it: it goes along its track to the next platform, or to the end of it, with everybody aboard. **All of it is in every game**, older ones too; trains only where a place has them (those made since stations can be boarded). Saves are version 16. `docs/look/driving.html` shows it.
@@ -53,7 +55,8 @@
 - **The owner tries driving** (the first list below) and says what to turn: "The tables of driving" names them.
 - **The owner tries windows, ladders and ropes** (its list is the one after that).
 - **Steps 5, 7 and 7b are on `main` (`583fcec`, save version 16) and were not deployed on 29 Dec 2026** (the day's Vercel limit was spent by another project): the main session deploys once on the next day.
-- **Step 8, the finish of part 2, is being built** (`docs/superpowers/plans/2026-12-29-part2-step8-finish.md`, branch `claude/part2-step8-finish`): somebody who lives two weeks with no screen, balance by that table, a second reading of step 7, budgets, a long played test, the roughest edges, `docs/look/part2.html`.
+- **The owner plays part 2 as a whole**: ten things in one new game, the first list below, with `docs/look/part2.html` before it.
+- **The owner decides about the middle of large cities** ("What only the fixed tables could mend" under the numbers of step 8): in Shibuya and at Marina Bay hardly anybody lives a week, and nothing that may be turned changes that.
 - **Until Tuesday 29 Dec 2026, 4:00 in Singapore, easy work goes to the owner's Antigravity** (the owner, 27 Dec 2026: usage here is low). Its prompts are in `docs/handoff/antigravity-prompts.md`; it works on branches `antigravity/…` and writes a report into `docs/handoff/`. The main session checks and merges.
 - **The owner listens** (the first list below). How loud and how far each sound is stands in `src/content/sounds.ts`, how it is made in `src/render/sound/synth.ts`: nobody has heard any of it on a real speaker yet, only measured it.
 - **Left of the mending** (`docs/superpowers/plans/2026-12-27-mending-after-step4.md`): task 6 of part A, escalators in hotels and towers that stand open. Their walls are walls of the plan: shelves and pictures are set against them, and the turned do not see through them. Glass there is a new kind of wall for the plans of new games, with a rule's version for floors that were visited, and not a change of drawing.
@@ -207,6 +210,69 @@ So a home feeds one person for four or five days and has one day of drink in it:
 **The kept morning** is 0.8 KB beside a fresh game. Beside one with 5,000 opened containers and 2,000 piles it is 281 KB in storage and 53 KB in an exported file, as much as those are themselves (`saveSize.test.ts`).
 
 **What it costs to draw**: nothing that can be measured in the fullest street and hall with the turned (Shibuya: 106 calls and 177,672 triangles at High, 67 and 88,089 at Medium, as before). By night with a torch and no power Medium is at 96,045 triangles, 69 calls and 30 MB at most. A night of eight hours is some 8,000 stretches of the rules, 0.1 ms each here.
+
+## Numbers from part 2, step 8
+
+@@TABLES@@
+
+**What was turned**, and by which table. Nothing that a save has seen: no contents, no spread, no doors, no vehicles, no day on which something fails.
+
+| Table | Number | Before | Now | Because |
+|---|---|---|---|---|
+| `HOLD` in `zombies.ts` | `weak`, strength without breath | 0.24 | 0.4 | the commonest death in the lives: held by two with no breath left, from full health to nothing in half a minute with no way out |
+| | `bites`, `scratches` each half second | 0.085, 0.09 | 0.075, 0.085 | the same |
+| | `overrun`, health a second for each of three | 0.03 | 0.004 | held by four somebody whole was dead in 17 s |
+| `SEEN`, `LOOKS` there | crouched; how wide they look | 0.42; 93° to each side | 0.37; 78° | keeping low and going round behind them did not help enough in the street |
+| `MIND` there | `knows`, `searches` | 3 s, 24 s | 2 s, 16 s | whoever got out of sight was found again |
+| `HOLDS` in `holds.ts` | blows for a door between rooms, with glass, of a shop, that slides | 46, 34, 52, 95 | 80, 50, 90, 130 | a door shut behind one gave no time to do anything in |
+| `WOUNDS` in `wounds.ts` | a bite: health at once, an hour | 0.05 to 0.11, 0.05 | 0.03 to 0.07, 0.04 | "frightening and not a sentence" |
+| `TAKES_FROM` there | what a hurt arm and hand leave of blows | 0.62, 0.74 | 0.71, 0.82 | below |
+| `BLOWS.hurt` in `weapons.ts` | how sure, hard and quick blows are with nothing left | 0.5, 0.6, 0.3 | 0.65, 0.7, 0.65 | with four wounds and a cleaver, 25 of 100 died against a single one and 69 had a new wound; now 0 to 2 and about 50 |
+| `OPEN_HEALS`, `FESTER.takes`, `FEVER.pace` there | | 0.5, 0.0035, 0.72 | 0.7, 0.002, 0.8 | a fever that made somebody slower than those who follow ended lives on the way to water |
+| `HEALTH.heals` in `body.ts` | an hour | 0.012 | 0.018 | nobody was well again before the next trip out |
+| `STAMINA.gives` there | standing, walking | 2, 1.2 | 2.6, 1.7 | breath was gone for good after the first of two |
+
+**What did not change**: fights of somebody unhurt (`node scripts/fights.ts`, 200 to 300 of each). The odds that the owner knows are the same; what is lost in them is less.
+
+| With | Against | Won, before | now | Died, before | now | Has a wound, before | now | Health left, before | now |
+|---|---|---|---|---|---|---|---|---|---|
+| bare hands | 1 | 35% | 37% | 0% | 0% | 34% | 26% | 0.97 | 0.99 |
+| bare hands | 2 | 0% | 0% | 0% | 0% | 97% | 96% | 0.73 | 0.88 |
+| bare hands | 3 | 0% | 0% | 31% | 1% | 99% | 99% | 0.49 | 0.73 |
+| cleaver | 1 | 99% | 100% | 0% | 0% | 13% | 13% | 0.99 | 0.99 |
+| cleaver | 2 | 69% | 74% | 0% | 0% | 67% | 63% | 0.91 | 0.94 |
+| cleaver | 3 | 15% | 21% | 7% | 0% | 94% | 92% | 0.72 | 0.85 |
+| bat | 1 | 100% | 100% | 0% | 0% | 2% | 3% | 1.00 | 1.00 |
+| bat | 2 | 82% | 85% | 0% | 0% | 52% | 50% | 0.94 | 0.96 |
+| bat | 3 | 17% | 21% | 8% | 0% | 91% | 90% | 0.74 | 0.86 |
+
+A wound heals in as many days as before (`node scripts/days.ts`).
+
+**What the plan asked besides who lives:**
+
+- **Food and water.** A home feeds one person for some days and never for two weeks: 6.9 days in Toa Payoh, 7.2 in Levittown, 4.8 in Shibuya, about half of it wanting a pot, with 1 to 2 days of drink. Shops hold plenty: a restaurant in Levittown 80 days of food and 17 l of water. Nobody starved in week one with a shop in reach.
+- **A bite** brings a fever in 30 to 75 of 100 by how deep it is, in a fifth of that when it is cleaned within the hour, and never with medicine within a day. That was right and stayed.
+- **A car** is heard by all within a hundred metres and a bicycle by hardly anybody: along the same 60 to 90 m, 24 to 75 come for a car, 28 to 52 for a scooter, 7 or 8 for a bicycle, one for somebody on foot (`node scripts/drives.ts street`). A car carries what nobody can.
+- **A gun** (a pistol from 12 m, 60 fights): one of them is down in 7 s with no scratch; three in 23 s, and 28% have a wound; five are won by 18%. And the shot is heard over 250 m.
+
+### What only the fixed tables could mend
+
+**The middle of a large city kills careful people too.** How many of them stand in streets is the spread's, and saves have it. Around the pin of a new game, out of doors, on the sixth day at ten: none within 60 m in Levittown and Lalibela, 2 in Toa Payoh, 9 in Jurong East, 14 in Shibuya, 46 at Marina Bay; within 120 m 1, 1, 18, 94, 48 and 317 (420 is the most there can be). Whoever forces a door there is heard over 40 m, and no number that may be turned makes up for that without making a suburb harmless.
+
+Three ways, for new games only, the first being our pick:
+
+1. **Begin at home.** A new game in a place that is this full starts in a home of the building nearest to the pin, with the door shut, in place of the street. No rule for saves changes. The first errand is then the player's own choice.
+2. **A third spread rule** that lets fewer walk the streets where many lived: at most some 60 within 120 m, the others behind doors. The second rule stays for games that have it.
+3. **Say it before.** The screen that warns of a place with hardly any map also says 这里人太多 for one like this, and starts all the same.
+
+### What step 8 left
+
+- **Things in the street that give way to a car** (bins, cones, signs) were not made. A tree, a post and a parked car stopping it is right, a cone is not. How: what the squares beside each light thing were before anything was put there is kept, as it is for cars (`beside` in `walk.ts`); a square then is that, and the nearest of all that still stands. Which ones lie there is a new field of the save (version 17), and they are drawn turned on their side. A day's work with its tests; it was not worth the risk to the walk map at the end of a part.
+- **Escalators that stand open in hotels and towers** were not begun: their walls are walls of the plan, and want a new kind of wall with a rule's version for floors that were visited.
+- **Ladders under a roof over a door or an awning** still go through it: standing clear they would lean too flat to climb.
+- **Climbing down a ladder may end in the side of a car** that was parked beside its foot, and at the low end of a platform a car that leaves may change up to six squares.
+- **Which side a train's doors open to** is not in the save, and a vehicle in a hall right below rails would stop a train. Neither was ever seen.
+- **A tap further off than 40 m always runs**, which is heard and costs breath. Whoever wants to be quiet has to tap nearer. The owner should say whether a far tap ought to walk.
 
 ## What the map holds (step 10)
 
