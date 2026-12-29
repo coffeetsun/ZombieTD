@@ -1439,6 +1439,9 @@ progress::-webkit-progress-value {
   margin-top: 6px;
   font-size: 15px;
 }
+.bodily .hurts:not(:empty) + p {
+  margin-top: 12px;
+}
 
 /* What can be done at a bed, a tap or a stove. What is said meanwhile stands over it. */
 body:has(.using:not([hidden])) .notices {
@@ -1562,6 +1565,7 @@ body:has(.using:not([hidden])) .notices {
   }
   .bodily {
     top: calc(max(16px, env(safe-area-inset-top)) + 120px);
+    max-height: calc(100dvh - 160px);
   }
 }
 @media (max-width: 760px) {

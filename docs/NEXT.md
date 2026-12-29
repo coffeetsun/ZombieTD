@@ -56,7 +56,7 @@
 - **The owner tries windows, ladders and ropes** (its list is the one after that).
 - **Steps 5, 7 and 7b are on `main` (`583fcec`, save version 16) and were not deployed on 29 Dec 2026** (the day's Vercel limit was spent by another project): the main session deploys once on the next day.
 - **The owner plays part 2 as a whole**: ten things in one new game, the first list below, with `docs/look/part2.html` before it.
-- **The owner decides about the middle of large cities** ("What only the fixed tables could mend" under the numbers of step 8): in Shibuya and at Marina Bay hardly anybody lives a week, and nothing that was turned changed that.
+- **The owner decides about the middle of large cities** ("The middle of a large city" under the numbers of step 8: say it before the start, or a third spread rule): in Shibuya and at Marina Bay hardly anybody lives a week, and neither the tables nor beginning at home nor thinner streets mended that.
 - **Until Tuesday 29 Dec 2026, 4:00 in Singapore, easy work goes to the owner's Antigravity** (the owner, 27 Dec 2026: usage here is low). Its prompts are in `docs/handoff/antigravity-prompts.md`; it works on branches `antigravity/…` and writes a report into `docs/handoff/`. The main session checks and merges.
 - **The owner listens** (the first list below). How loud and how far each sound is stands in `src/content/sounds.ts`, how it is made in `src/render/sound/synth.ts`: nobody has heard any of it on a real speaker yet, only measured it.
 - **Left of the mending** (`docs/superpowers/plans/2026-12-27-mending-after-step4.md`): task 6 of part A, escalators in hotels and towers that stand open. Their walls are walls of the plan: shelves and pictures are set against them, and the turned do not see through them. Glass there is a new kind of wall for the plans of new games, with a rule's version for floors that were visited, and not a change of drawing.
@@ -291,15 +291,26 @@ A wound heals in as many days as before (`node scripts/days.ts`).
 - **A car** is heard by all within a hundred metres and a bicycle by hardly anybody: along the same 60 to 90 m, 24 to 75 come for a car, 28 to 52 for a scooter, 7 or 8 for a bicycle, one for somebody on foot (`node scripts/drives.ts street`). A car carries what nobody can.
 - **A gun** (a pistol from 12 m, 60 fights): one of them is down in 7 s with no scratch; three in 23 s, and 28% have a wound; five are won by 18%. And the shot is heard over 250 m.
 
-### What only the fixed tables could mend
+### The middle of a large city
 
-**The middle of a large city kills careful people too.** How many of them stand in streets is the spread's, and saves have it. Around the pin of a new game, out of doors, on the sixth day at ten: none within 60 m in Levittown and Lalibela, 2 in Toa Payoh, 9 in Jurong East, 14 in Shibuya, 46 at Marina Bay; within 120 m 1, 1, 18, 94, 48 and 317 (420 is the most there can be). Whoever forces a door there is heard over 40 m, and no number that may be turned makes up for that without making a suburb harmless.
+**It kills careful people too, and nothing that was turned or tried mends that.** How many of them there are is the spread's, and saves have it. Around the pin of a new game, out of doors, on the sixth day at ten: none within 60 m in Levittown and Lalibela, 2 in Toa Payoh, 9 in Jurong East, 14 in Shibuya, 46 at Marina Bay; within 120 m 1, 1, 18, 94, 48 and 317 (420 is the most there can be).
 
-Three ways, for new games only, the first being our pick:
+Two cures were tried in a copy, ten lives a place and kind, against the ten of the table above:
 
-1. **Begin at home.** A new game in a place that is this full starts in a home of the building nearest to the pin, with the door shut, in place of the street. No rule for saves changes. The first errand is then the player's own choice.
-2. **A third spread rule** that lets fewer walk the streets where many lived: at most some 60 within 120 m, the others behind doors. The second rule stays for games that have it.
-3. **Say it before.** The screen that warns of a place with hardly any map also says 这里人太多 for one like this, and starts all the same.
+| | Alive after 7 days | after 14 | Days lived, the middle one |
+|---|---|---|---|
+| Shibuya, careful: as it is | 0 of 10 | 0 | 2.6 |
+| beginning in a home that is empty | 3 | 0 | 2.6 |
+| as many in the streets as in Toa Payoh (0.4 of them) | 7 | 2 | 10.8 |
+| Shibuya, plain: as it is, from a home, thinner streets | 0, 2, 3 | 0, 0, 1 | 2.2, 1.4, 2.5 |
+| Marina Bay, careful: as it is, from a home, thinner streets (0.06 of them) | 1, 0, 2 | 1, 0, 1 | 1.0, 0.9, 2.4 |
+| Marina Bay, plain: the same | 3, 2, 1 | 3, 1, 0 | 0.8, 1.2, 1.1 |
+| Toa Payoh, careful: as it is, from a home | 6, 5 | 4, 5 | 8.8, 9.7 |
+
+So **beginning at home changes nothing**, and thinner streets help only somebody careful in Shibuya. Those behind the doors of flats and shops are as much of it as those in the street. For the owner to decide, for new games only:
+
+1. **Say it before** (our pick): the screen that warns of a place with hardly any map also says 这里人太多 for one like this, and starts all the same. The place that is picked is then how hard the game is. Half a day's work, and no rule changes.
+2. **A third spread rule** with fewer of them in such places, in the streets and behind doors both. That has to be tuned by `weeks.ts` first; thinning the streets alone is not enough. The second rule stays for games that have it.
 
 ### What step 8 left
 

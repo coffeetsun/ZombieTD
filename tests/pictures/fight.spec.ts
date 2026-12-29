@@ -133,3 +133,16 @@ test('whoever is held cannot take the lift, and whoever fights and takes it leav
   });
   expect(told).toMatchObject({ held: 1, stayed: 0, target: null, then: 1 });
 });
+
+test('all that can be done for many wounds can be reached, also on a tablet held upright', async ({ page }) => {
+  await page.setViewportSize({ width: 834, height: 700 });
+  await page.goto('/?shot=1&place=levittown&building=0&floor=0&hud=body&ui=1&wounds=bite:arm-left:0.6,scratch:hand-right:0.4,cut:foot-left:0.5,scratch:head:0.3&carry=disinfectant:1,bandage-roll:1');
+  await page.locator('body[data-ready="1"]').waitFor();
+  const [low, gap] = await page.locator('.bodily').evaluate((panel) => {
+    panel.scrollTop = panel.scrollHeight;
+    const [last, town] = [[...panel.querySelectorAll('.choices button')].at(-1), panel.querySelector(':scope > p.quiet')];
+    return [panel.getBoundingClientRect().bottom - window.innerHeight, (town?.getBoundingClientRect().top ?? 0) - (last?.getBoundingClientRect().bottom ?? 0)];
+  });
+  expect(low).toBeLessThanOrEqual(0);
+  expect(gap).toBeGreaterThanOrEqual(8);
+});

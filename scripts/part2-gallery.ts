@@ -34,13 +34,13 @@ const STILLS: readonly Still[] = [
   ['A platform between two trains. One that has an engine of its own still goes when the power is gone.', 'place=jurong-east&deck=1&x=100&z=140&distance=26&pitch=34&yaw=50&after=30&hour=10'],
   ['Day 6. The power is gone.', `${CROSSING}&hour=22&after=130&carry=torch:1&torch=1&distance=17`],
   ['The same evening in a block of flats, with a torch.', 'place=toa-payoh&building=0&floor=2&distance=14&yaw=20&pitch=52&after=130&hour=21&carry=torch:1&torch=1'],
-  ['A pistol ends one bad moment, and calls everybody within 250 m to the next.', `place=shibuya-crossing&x=20&z=10&after=100&hour=10&pitch=38&${PLAY}&distance=14&yaw=250&hold=pistol&foes=3&far=7&fight=shoots`],
-  ['Day 14. By now the taps are dry as well, and what is left to eat is in tins, or in somebody else’s cupboard.', `place=levittown&x=-120&z=-150&after=310&hour=11&distance=34&pitch=36&yaw=30&${PLAY}`],
+  ['A pistol ends one bad moment, and calls everybody within 250 m to the next.', `place=shibuya-crossing&x=20&z=10&after=100&hour=13&pitch=38&${PLAY}&distance=14&yaw=250&hold=pistol&foes=3&far=7&fight=shoots`],
+  ['Day 14. By now the taps are dry as well, and what is left to eat is in tins, or in somebody else’s cupboard.', `place=levittown&x=-120&z=-150&after=314&hour=11&distance=34&pitch=36&yaw=30&${PLAY}`],
 ];
 
 interface Life { name: string; who: string; days: number; died: string | null; bites: number; fevers: number; outWet: number | null; feet: number; wheels: number }
 const { before = [], now = [] } = JSON.parse(readFileSync(new URL('./weeks-numbers.json', import.meta.url), 'utf8')) as { before?: Life[]; now?: Life[] };
-const share = (list: readonly Life[], day: number): string => (list.length === 0 ? '–' : `${Math.round((100 * list.filter((l) => l.died === null || l.days >= day).length) / list.length)}%`);
+const share = (list: readonly Life[], day: number): string => (list.length === 0 ? '–' : `${list.filter((l) => l.died === null || l.days >= day).length} of ${list.length}`);
 const WHO = { careful: 'Careful: crouches, keeps away, shuts doors, treats at once', plain: 'Plain: walks, fights one or two, runs from three', careless: 'Careless: runs, fights all, sleeps anywhere' };
 const PLACES: Readonly<Record<string, string>> = { 'toa-payoh': 'Toa Payoh', 'marina-bay-sands': 'Marina Bay', 'shibuya-crossing': 'Shibuya', 'jurong-east': 'Jurong East', levittown: 'Levittown', lalibela: 'Lalibela, hardly any map' };
 const table = Object.entries(WHO).map(([who, words]) => `<h3>${words}</h3><table><tr><th></th><th>lives</th><th>alive after 3 days, before</th><th>now</th><th>after 7, before</th><th>now</th><th>after 14, before</th><th>now</th></tr>${[...new Set(now.map((l) => l.name))].map((name) => {
@@ -54,5 +54,5 @@ await makePage('part2', {
   intro: 'Stills from the game itself at High, from the recorded public landmarks: a first fortnight, in the order in which somebody lives it. Below them stands who lives through it.',
   stills: STILLS,
   most: 330_000,
-  after: `<h2>Who lives two weeks</h2><p>Lives played by a program with the real rules and no screen, the same ones before the numbers were turned in step 8 and since. It plays by plain habits and makes mistakes that nobody would make twice, so a person who plays with care does better than these.</p>${table}`,
+  after: `<h2>Who lives two weeks</h2><p>Lives played by a program with the real rules and no screen, the same ones before the numbers were turned in step 8 and since. It plays by plain habits: a person sees more than it does, and makes other mistakes. In quiet places nearly everybody lives who is careful or plain. In the middle of a large city hardly anybody does, before and now: there are too many of them, in the streets and behind the doors.</p>${table}`,
 });
