@@ -1,7 +1,7 @@
 import { CRASH, RUNS_DOWN, THROWN, type VehicleFacts, WINDOWS } from '../../content/vehicles.ts';
 import type { Place } from '../../content/wounds.ts';
 import { TAKES_SO_MUCH } from '../../content/zombies.ts';
-import type { Rng } from '../../core/rng.ts';
+import { hash32, type Rng } from '../../core/rng.ts';
 import type { GivenWound } from '../body/wounds.ts';
 import type { Condition } from './found.ts';
 
@@ -22,6 +22,16 @@ export function battered(facts: VehicleFacts, was: Condition, speed: number, ahe
 
 /** Whether a tyre gives as it goes over a kerb. */
 export const burstsAt = (speed: number, luck: number): boolean => luck < CRASH.kerb.each * Math.max(0, speed - CRASH.kerb.from);
+
+/** How a car looks after what it went through: whole, with a corner pushed in, with its front crushed, or a wreck. */
+export type Dents = 0 | 1 | 2 | 3;
+/** What of an engine is gone when each of them shows. */
+const SHOWS = [0.05, 0.3, 0.75] as const;
+export const dentsOf = ({ engine }: Pick<Condition, 'engine'>): Dents => SHOWS.filter((least) => 1 - engine >= least - 1e-9).length as Dents;
+/** Whether one looks another than it did: dented, or with a pane gone. */
+export const isMarred = (state: Pick<Condition, 'engine' | 'glass'>): boolean => state.glass > 0 || dentsOf(state) > 0;
+/** On which side of its front it was hit: nobody keeps that, so it follows from its name. */
+export const isHitLeft = (id: string): boolean => (hash32('dents', id) & 1) === 1;
 
 /** Whoever is in it when it stops from so many metres a second: the wounds, the health that it takes at once, and whether they are thrown off. */
 export function thrown(facts: Pick<VehicleFacts, 'is'>, speed: number, luck: Rng, guard: (place: Place) => number = () => 0): { wounds: GivenWound[]; health: number; off: boolean } {

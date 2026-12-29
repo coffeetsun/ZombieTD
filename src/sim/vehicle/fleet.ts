@@ -11,6 +11,7 @@ import type { Beside, Block, WalkMap } from '../city/walk.ts';
 import type { PlaceFile } from '../place/shape.ts';
 import { spotOf } from '../things/contents.ts';
 import { readKey } from '../things/keys.ts';
+import { isMarred } from './crash.ts';
 import { type Condition, foundLike } from './found.ts';
 import { Ground } from './ground.ts';
 import type { TwoWheels } from './wheels.ts';
@@ -60,6 +61,12 @@ export const VehiclesSchema = z.object({ rule: z.literal(1), changed: z.record(z
 export type KeptVehicles = z.infer<typeof VehiclesSchema>;
 export const freshVehicles = (): KeptVehicles => ({ rule: VEHICLES_RULE, changed: {}, aboard: null, trains: {} });
 
+/** What can be seen of how one is. */
+type Shows = Pick<Condition, 'engine' | 'glass'>;
+const WHOLE: Shows = { engine: 1, glass: 0 };
+/** Metres: from further than the first nobody sees a dent, and from nearer than the second they would see one come. */
+const [SHOWN, NOTICED] = [140, 45];
+
 const cm = (v: number): number => Math.round(v * 100) / 100;
 /** Whose car somebody has a key for, of so many that stand nearest to where they live, and how far away it may stand. */
 const [OF_THE_NEAREST, NOT_FAR] = [3, 160];
@@ -74,6 +81,14 @@ export class Fleet {
   changes = 0;
   /** Those that are not where the street has them, for whoever draws it. */
   readonly away = new Set<Prop>();
+  /** Those, and those that stand in their place and look another than the street has them: dented, or with a pane gone. */
+  readonly apart = new Set<Prop>();
+  /** What shows of cars that nobody has touched, by what their rule says of them: `notices` finds it out. */
+  private readonly found = new Map<string, Shows>();
+  private readonly cars: readonly Vehicle[];
+  private next = -1;
+  /** Goes up when `apart` has others in it. */
+  apartAt = 0;
   private readonly byId: ReadonlyMap<string, Vehicle>;
   private readonly states = new Map<string, Condition>();
   private readonly place: PlaceFile;
@@ -102,6 +117,7 @@ export class Fleet {
       this.owners.set(id, w.building);
       return { id, kind: w.kind, facts: VEHICLES[w.kind], taxi: false, variant: w.variant, home, prop: null, at: home, touched: false };
     });
+    this.cars = cars;
     this.all = [...cars, ...two];
     this.byId = new Map(this.all.map((v) => [v.id, v]));
     this.ground = new Ground(map, new Map(cars.flatMap((v) => {
@@ -114,6 +130,7 @@ export class Fleet {
       const { at, ...state } = k;
       this.states.set(id, state);
       v.touched = true;
+      this.sorts(v);
       if (!at) continue;
       const building = at.building === undefined ? -1 : place.buildings.findIndex((b) => b.id === at.building);
       this.stands(v, { x: at.x, z: at.z, turn: at.turn, level: at.level, ...(building >= 0 ? { inside: { building, floor: at.floor ?? 0, stair: null } } : {}) });
@@ -146,11 +163,40 @@ export class Fleet {
     return own;
   }
 
+  /** What shows of what it went through. Asking settles nothing: whoever only sees a car has not been at it. */
+  shows(v: Vehicle): Shows {
+    return (v.touched ? this.states.get(v.id) : this.found.get(v.id)) ?? WHOLE;
+  }
+
+  /**
+   * Looks at so many cars, one after the other, for whether they look another than the street has them: some ran into
+   * something while people fled. What happens to one later shows when nobody stands near it, or is looking from a room.
+   */
+  notices(at: { x: number; z: number }, isIndoors: boolean, most = Infinity): void {
+    const isFirst = this.next < 0;
+    const many = isFirst ? this.cars.length : Math.min(most, this.cars.length);
+    this.next = Math.max(0, this.next);
+    for (let n = 0; n < many; n++) {
+      const v = this.cars[(this.next + n) % this.cars.length] as Vehicle;
+      if (v.at !== v.home) continue;
+      const far = Math.hypot(v.home.x - at.x, v.home.z - at.z);
+      // The place opens with those that can be seen, and comes to the others in time.
+      if (isFirst && far > SHOWN) continue;
+      if (!v.touched && (isIndoors || far > NOTICED || !this.found.has(v.id))) {
+        const { engine, glass } = foundLike(this.seed, v.id, v.kind, this.told.story(this.ownerOf(v), v.home), 0);
+        this.found.set(v.id, { engine, glass });
+      }
+      this.sorts(v, far < SHOWN);
+    }
+    if (many > 0) this.next = (this.next + many) % this.cars.length;
+  }
+
   /** Something about it is another from now on. */
   change(v: Vehicle, to: Partial<Condition>): void {
     this.states.set(v.id, { ...this.stateOf(v), ...to });
     v.touched = true;
     this.changes++;
+    this.sorts(v);
   }
 
   /** It leaves its place: the ground under it is free. */
@@ -161,6 +207,7 @@ export class Fleet {
     this.moved(v);
     // Whoever is in it draws it, from the first moment on.
     if (v.prop) this.away.add(v.prop);
+    this.sorts(v);
   }
 
   /** It is somewhere on its way: nothing else of it changes. */
@@ -199,8 +246,20 @@ export class Fleet {
   private moved(v: Vehicle): void {
     if (v.prop && v.at === v.home) this.away.delete(v.prop);
     else if (v.prop) this.away.add(v.prop);
+    this.sorts(v);
     this.grid = null;
     this.version++;
+  }
+
+  /** Who draws it: the street, or whoever draws those that are not as the street has them. */
+  private sorts(v: Vehicle, isNear = true): void {
+    const { prop } = v;
+    if (!prop) return;
+    const is = this.away.has(prop) || (isNear && isMarred(this.shows(v)));
+    if (is === this.apart.has(prop)) return;
+    if (is) this.apart.add(prop);
+    else this.apart.delete(prop);
+    this.apartAt++;
   }
 
   /** The building that one belongs to: the nearest that anybody would drive to. */

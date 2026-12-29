@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { VEHICLES } from '../../../../src/content/vehicles.ts';
 import { createRng } from '../../../../src/core/rng.ts';
-import { battered, burstsAt, dented, killsFrom, runsInto, thrown, topples } from '../../../../src/sim/vehicle/crash.ts';
+import { battered, burstsAt, dented, dentsOf, isHitLeft, isMarred, killsFrom, runsInto, thrown, topples } from '../../../../src/sim/vehicle/crash.ts';
 import type { Condition } from '../../../../src/sim/vehicle/found.ts';
 
 const WHOLE: Condition = { locked: false, key: 'in', wired: false, fuel: 20, battery: true, flat: 0, engine: 1, glass: 0 };
@@ -51,4 +51,14 @@ test('what is heavy puts them down where what is light only throws them over, an
 test('a kerb at a crawl does nothing to a tyre', () => {
   expect(burstsAt(6, 0)).toBe(false);
   expect(burstsAt(20, 0.01)).toBe(true);
+});
+
+test('how a car looks follows from what is left of it, and on which side from its name', () => {
+  expect([1, 0.96, 0.94, 0.71, 0.7, 0.35, 0.26, 0.25, 0].map((engine) => dentsOf({ engine }))).toEqual([0, 0, 1, 1, 2, 2, 2, 3, 3]);
+  expect(isMarred({ engine: 1, glass: 0 })).toBe(false);
+  expect(isMarred({ engine: 1, glass: 2 })).toBe(true);
+  expect(isMarred({ engine: 0.5, glass: 0 })).toBe(true);
+  const sides = Array.from({ length: 40 }, (_, n) => isHitLeft(`car@${n},3`));
+  expect(sides).toEqual(Array.from({ length: 40 }, (_, n) => isHitLeft(`car@${n},3`)));
+  expect(new Set(sides).size).toBe(2);
 });

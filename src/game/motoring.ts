@@ -1,4 +1,4 @@
-import { CAR_COLOURS } from '../content/props.ts';
+import { CAR_COLOURS, hasLights } from '../content/props.ts';
 import type { SoundId } from '../content/sounds.ts';
 import { THING_WORDS } from '../content/strings/things.ts';
 import { V } from '../content/strings/vehicles.ts';
@@ -24,7 +24,7 @@ import { HOLDS, listIn } from '../sim/things/carry.ts';
 import type { Moves, Ref } from '../sim/things/moves.ts';
 import { intoBox, type Line } from '../sim/things/point.ts';
 import { vehicleWays } from '../sim/vehicle/about.ts';
-import { battered, burstsAt, dented, runsInto, thrown, topples, WINDOW_GIVES } from '../sim/vehicle/crash.ts';
+import { battered, burstsAt, dented, type Dents, dentsOf, isHitLeft, runsInto, thrown, topples, WINDOW_GIVES } from '../sim/vehicle/crash.ts';
 import { able, drive, type Hands, isFast, type Motion, NO_HANDS, standingAt, STEP, type Ways } from '../sim/vehicle/drive.ts';
 import { type Fleet, keyOfVehicle, type KeptVehicles, type Pose, type Vehicle } from '../sim/vehicle/fleet.ts';
 import type { GoesAlong } from '../sim/vehicle/railway.ts';
@@ -53,6 +53,12 @@ export interface Seen {
   climbs: number;
   leans: number;
   lit: boolean;
+  /** What is left of its looks: how it is dented, whether on its left, and which panes are gone, as `Condition` says. */
+  dents: Dents;
+  hitLeft: boolean;
+  glass: number;
+  /** Somebody sits in it, and is seen. */
+  aboard: boolean;
 }
 /** How whoever rides two wheels sits there. */
 export interface Rides {
@@ -817,6 +823,12 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
     return (floor ?? 0) >= 0;
   };
 
+  /** What shows of what a car went through. Two wheels show nothing. */
+  const marks = (v: Vehicle): Pick<Seen, 'dents' | 'hitLeft' | 'glass'> => {
+    const { engine, glass } = fleet.shows(v);
+    return v.facts.is === 'car' ? { dents: dentsOf({ engine }), hitLeft: isHitLeft(v.id), glass } : { dents: 0, hitLeft: false, glass: 0 };
+  };
+
   const first = fleet.get(aboard);
   const self: Motoring = {
     fleet,
@@ -921,13 +933,14 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
       const out: Seen[] = [];
       const building = at.inside?.building ?? null;
       for (const v of fleet.around(at.x, at.z, 300)) {
-        // Cars that stand where they stood on the first morning are things of the street.
-        if (v === seat?.v || (v.prop && !fleet.away.has(v.prop)) || !isSeen(v, floor, building)) continue;
-        out.push({ v, at: v.at, high: highAt(v.at), climbs: 0, leans: v.facts.is === 'car' || v === pushing ? 0 : -0.1, lit: false });
+        // Somebody left the lights of a few of them on, and they burn as they do in the street.
+        // Cars that stand as and where they stood on the first morning are things of the street.
+        if (v === seat?.v || (v.prop && !fleet.apart.has(v.prop)) || !isSeen(v, floor, building)) continue;
+        out.push({ v, at: v.at, high: highAt(v.at), climbs: 0, leans: v.facts.is === 'car' || v === pushing ? 0 : -0.1, lit: v.at === v.home && v.prop !== null && living().power() && hasLights(v.prop), ...marks(v), aboard: false });
       }
       if (seat) {
         const m = between(seat);
-        out.push({ v: seat.v, at: m.at, high: m.high, climbs: m.climbs, leans: seat.leans, lit: seat.engine });
+        out.push({ v: seat.v, at: m.at, high: m.high, climbs: m.climbs, leans: seat.leans, lit: seat.engine, ...marks(seat.v), aboard: seat.v.facts.is === 'car' });
       }
       return out;
     },

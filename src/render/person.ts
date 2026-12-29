@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { drawFightSlots, FIGHT, FIGHT_COLUMNS, fightCell, type FightPose, type FightSlotSheet, fightColumn } from '../art/person/fight.ts';
+import { drawFightSlots, FIGHT, FIGHT_COLUMNS, fightCell, type FightPose, type FightSlotSheet, fightColumn, LEFT, TOP_ } from '../art/person/fight.ts';
 import { drawHurts, isCovered, type WoundMark } from '../art/person/hurt.ts';
-import { CLIMBS, CROUCHED, OVER, drawClimbingSlots, drawCrouchedSlots, drawRidingSlots, drawSheetSlots, jointsOf, paletteInks, PERSON_INKS, RIDING, type Sheet, type SlotSheet } from '../art/person/sheet.ts';
+import { CLIMBS, CROUCHED, OVER, drawClimbingSlots, drawCrouchedSlots, drawRidingSlots, drawSeatedSlots, drawSheetSlots, jointsOf, paletteInks, PERSON_INKS, RIDING, SEATED, type Sheet, type SlotSheet } from '../art/person/sheet.ts';
 import { type Joints, personOf } from '../art/person/slots.ts';
 import type { Weapon } from '../content/weapons.ts';
 import { PLACES } from '../content/wounds.ts';
@@ -71,6 +71,10 @@ export interface PersonView {
   place(at: Way & { y?: number }, heading: Way, speed: number, dt: number, camera: { yaw: number; pitch: number }, crouched?: boolean, fight?: FightPose | null, /** Metres along a ladder or a rope that they are on. */ climbs?: number | 'over' | null): void;
   /** They sit on two wheels there, `up` metres over the ground with their feet, which go round once in so many metres or stay where they are. `gone` are the metres that they have come. */
   ride(at: Way & { y: number }, heading: Way, on: { up: number; round: number | null; gone: number; moves: boolean }, camera: { yaw: number; pitch: number }): void;
+  /** They sit on a chair whose feet are there, with their hands before them. */
+  sit(at: Way & { y: number }, heading: Way, camera: { yaw: number; pitch: number }): void;
+  /** Them in the seat of a car that looks that way, as a picture for its panes: `SEATED.w` by `SEATED.h` pixels, drawn anew when they turn to the camera or are hurt. It is theirs, and goes with them. */
+  seated(heading: Way, camera: { yaw: number }): THREE.Texture;
   /** They lie there until the next `place`. */
   lay(at: LiesAt): void;
   /** Whether they hang their head and drag their feet from now on. */
@@ -85,6 +89,8 @@ export interface PersonView {
 
 /** Metres toward the camera at which somebody is drawn who rides. */
 const BEFORE = 0.42;
+/** And metres before the middle of a chair that somebody is drawn who sits on it. */
+const FORWARD = 0.16;
 /** A hair in from the edges of a drawing, in pixels: or what is next to it on the sheet would show at its edge. */
 const IN = 0.02;
 /** Where one drawing is on the sheet, as shares of it. The sheet's first row of pixels is at the bottom of the texture's space. */
@@ -221,6 +227,9 @@ export function createPerson(scene: THREE.Scene, look: Look, held: Pick<Weapon, 
     uv.needsUpdate = true;
   };
 
+  /** Made when they sit in a car for the first time. */
+  let card: { texture: THREE.DataTexture; shown: string } | null = null;
+
   let seconds = 0;
   let struggled = 0;
   let moving = false;
@@ -308,6 +317,22 @@ export function createPerson(scene: THREE.Scene, look: Look, held: Pick<Weapon, 
       shown = next;
       paint(next, rides.sheet, nth, col, flip, () => jointsOf(look, nth, col, 'rides'));
     },
+    sit(at, heading, camera) {
+      this.ride(at, heading, { up: 0, round: null, gone: 0, moves: false }, camera);
+      // On the front edge of the chair, whose back is behind them from wherever one looks. It has their shade.
+      group.position.set(at.x + heading.x * FORWARD, at.y, at.z + heading.z * FORWARD);
+      shadow.visible = false;
+    },
+    seated(heading, camera) {
+      card ??= { texture: textureOf(new Uint8Array(SEATED.w * SEATED.h * 4), SEATED.w, SEATED.h), shown: '' };
+      const { row, flip } = rowFor(heading, camera.yaw);
+      const now = `${row} ${flip} ${marked}`;
+      if (card.shown === now) return card.texture;
+      card.shown = now;
+      paintSeated(card.texture.image.data as Uint8Array, look, sheet.rows.indexOf(row), flip, marks);
+      card.texture.needsUpdate = true;
+      return card.texture;
+    },
     lay({ x, y, z, wx, wz, tucked }) {
       [quad.visible, overlay.visible, striking.visible, shadow.visible, down.visible] = [false, false, false, false, true];
       group.position.set(x, y, z);
@@ -357,8 +382,31 @@ export function createPerson(scene: THREE.Scene, look: Look, held: Pick<Weapon, 
       high?.texture.dispose();
       tired?.texture.dispose();
       rides?.texture.dispose();
+      card?.texture.dispose();
     },
   };
+}
+
+/** Somebody in the seat of a car in their own colours, with what shows of their wounds, `flip` for one who looks to the left. */
+export function paintSeated(into: Uint8Array, look: Look, row: number, flip: boolean, marks: readonly WoundMark[]): void {
+  const { slots, joints } = drawSeatedSlots(look, row);
+  const inks = paletteInks(look);
+  const { w, h } = SEATED;
+  const over = new Uint8Array(FIGHT.w * FIGHT.h * 4);
+  if (marks.length > 0) {
+    // Marks ask for the row, so the drawing stands where it would on a sheet.
+    const rows = new Uint8Array(w * h * (row + 1));
+    rows.set(slots, w * h * row);
+    drawHurts(over, marks, joints, { slots: rows, width: w, cell: SEATED, row, col: 0 }, flip);
+  }
+  into.fill(0);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const slot = slots[y * w + x] as number;
+    if (slot === 0) continue;
+    const on = ((TOP_ + y) * FIGHT.w + LEFT + x) * 4;
+    const [from, at] = over[on + 3] ? [over, on] : [inks, slot * 4];
+    into.set(from.subarray(at, at + 4), (y * w + (flip ? w - 1 - x : x)) * 4);
+  }
 }
 
 /**

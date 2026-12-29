@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import { expect, test } from 'vitest';
 import { drawFightSlots, FIGHT, FIGHT_COLUMNS, fightCell, type FightPose } from '../../../src/art/person/fight.ts';
 import { type CellIn, drawHurts, type WoundMark } from '../../../src/art/person/hurt.ts';
-import { drawCrouchedSlots, drawSheetSlots, jointsOf } from '../../../src/art/person/sheet.ts';
+import { drawCrouchedSlots, drawSheetSlots, jointsOf, SEATED } from '../../../src/art/person/sheet.ts';
 import { type Joints, personOf } from '../../../src/art/person/slots.ts';
 import { type Weather, WEATHERS } from '../../../src/content/sky.ts';
 import { PLACES } from '../../../src/content/wounds.ts';
 import { skyAt } from '../../../src/sim/world/sun.ts';
-import { cellBox, cellFor, personLight, createPerson, rowFor } from '../../../src/render/person.ts';
+import { cellBox, cellFor, personLight, createPerson, paintSeated, rowFor } from '../../../src/render/person.ts';
 import { defaultLook } from '../../../src/sim/person/look.ts';
 
 const NORTH = { x: 0, z: -1 };
@@ -135,5 +135,38 @@ test('blood and bandages show, a bruise does not, and what is healed is gone', (
   expect(shown([{ ...one, kind: 'bruise' }])).toBe(0);
   expect(shown([{ ...one, kind: 'break', sewn: true }])).toBeGreaterThan(0);
   expect(shown([])).toBe(0);
+  person.dispose();
+});
+
+test('whoever sits in a car is a small picture of their own, turned to the camera, drawn again only when it changes', () => {
+  const look = defaultLook();
+  const blank = (): Uint8Array => new Uint8Array(SEATED.w * SEATED.h * 4);
+  const [right, left, hurt] = [blank(), blank(), blank()];
+  paintSeated(right, look, 2, false, []);
+  paintSeated(left, look, 2, true, []);
+  paintSeated(hurt, look, 2, false, [{ place: 'arm-right', bound: false }]);
+  const at = (p: Uint8Array, x: number, y: number): number[] => [...p.subarray((y * SEATED.w + x) * 4, (y * SEATED.w + x) * 4 + 4)];
+  let [drawn, other] = [0, 0];
+  for (let y = 0; y < SEATED.h; y++) for (let x = 0; x < SEATED.w; x++) {
+    expect(at(left, SEATED.w - 1 - x, y)).toEqual(at(right, x, y));
+    if (at(right, x, y)[3] === 255) drawn++;
+    if (`${at(hurt, x, y)}` !== `${at(right, x, y)}`) other++;
+    // A wound lies on them and nowhere else.
+    expect(at(hurt, x, y)[3]).toBe(at(right, x, y)[3]);
+  }
+  expect(drawn).toBeGreaterThan(500);
+  expect(other).toBeGreaterThan(2);
+  expect(other).toBeLessThan(12);
+
+  const person = createPerson(new THREE.Scene(), look);
+  const card = person.seated(EAST, { yaw: 0 });
+  const version = card.version;
+  expect(person.seated(EAST, { yaw: 0.1 })).toBe(card);
+  expect(card.version).toBe(version);
+  person.seated(EAST, { yaw: 1.5 });
+  expect(card.version).toBe(version + 1);
+  person.setWounds([{ kind: 'cut', place: 'arm-right', sewn: false, bound: null }]);
+  person.seated(EAST, { yaw: 1.5 });
+  expect(card.version).toBe(version + 2);
   person.dispose();
 });

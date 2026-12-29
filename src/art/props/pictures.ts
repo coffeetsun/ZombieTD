@@ -17,6 +17,9 @@ export const CAR_AT = {
   dark: [74, 24, 16, 12],
 } as const satisfies Record<string, Region>;
 
+/** Where the lamps at a car's front are: on its nose, the right one first, and round the corner on its sides. */
+export const CAR_LAMPS_AT = { right: [2, 43, 11, 5], left: [45, 43, 11, 5], side: [0, 4, 6, 4] } as const satisfies Record<string, Region>;
+
 /** Where the small pictures of street things are. */
 export const THING_AT = {
   vending: [0, 0, 32, 58],

@@ -1,5 +1,8 @@
 import { POOL_CELL } from '../../sim/building/pools.ts';
 import * as THREE from 'three';
+import { SEATED } from '../../art/person/sheet.ts';
+import { CABIN } from '../../art/props/cabin.ts';
+import { CAR_AT } from '../../art/props/pictures.ts';
 import { FACE, PAINTED, PART, READ, SLIDES } from '../../art/trains/car.ts';
 import { DOOR_BOX, type DoorId, FRONTS, HALL_GLASS, hasWideDoor, insideIndex, STYLES, tileIndex } from '../../content/surfaces.ts';
 import { CUT, FLOOR, MOVES, SURFACE, TINTED } from '../../sim/city/mesh.ts';
@@ -571,23 +574,140 @@ export function propMaterial(radius: number, light: Light, levels: THREE.DataTex
   return material;
 }
 
+/** What the panes of a car show of its inside, for the one that somebody sits in and for those whose glass is gone. */
+export interface Seat {
+  /** Whoever sits there, as they are seen from the camera: `SEATED.w` by `SEATED.h` pixels, their head at the top. */
+  card: { value: THREE.Texture };
+  /** The light on them. */
+  light: { value: THREE.Color };
+  /** 1 where the wheel is on the right of a car, -1 on the left. */
+  hand: { value: number };
+}
+/** In `cab` of an instance: the windscreen is gone, the window beside the driver is, somebody sits in it, and the model is turned over from left to right. */
+export const CAB = { screen: 1, window: 2, aboard: 4, over: 8 } as const;
+
+/** How wide and high the drawing of whoever sits there is, in metres: a little smaller than in the street, because the heads of drawn people are large and would fill a window. */
+const [CARD_WIDE, CARD_HIGH] = [1.52 * (SEATED.w / 72), 1.52 * (SEATED.h / 72)];
+/**
+ * How much of its way down a line of sight keeps inside a car. The camera looks at the street from above, and by all of it
+ * one would see laps and seats, and never a face: people are drawn upright and turned to the camera everywhere else as well.
+ */
+const LEVELS_OUT = 0.16;
+/** What is behind the glass: the nearest of whoever sits there, the seats and the wheel, along the line of sight. The panes are where they are, so nothing shows beside them or through the roof. */
+const BEHIND_GLASS = `
+  if (vCab > 0.5 && vTiles.x == ${tileIndex('car')} && surface.a > 0.15) {
+    vec2 px = vUvs * 96.0;
+    bool aside = px.y > ${glsl(CAR_AT.windows[1])};
+    bool end = !aside && px.x > ${glsl(CAR_AT.pane[0])} && px.y > ${glsl(CAR_AT.pane[1])} && px.y < ${glsl(CAR_AT.pane[1] + CAR_AT.pane[3])};
+    int has = int(vCab + 0.5);
+    if (aside || end) {
+      float high = floor(vFacts.w / 1000.0) / 100.0;
+      float waist = mod(vFacts.w, 1000.0) / 100.0;
+      vec3 seat = vec3(vFacts.x - ${glsl(CABIN.behind)}, min(high - ${glsl(CABIN.under)}, waist + ${glsl(CABIN.overSill)}), uHand * vFacts.z * ${glsl(CABIN.aside)});
+      bool aboard = (has & ${CAB.aboard}) != 0;
+      // The windscreen, or the window at the wheel, between the post before it and the one behind.
+      bool gone = end ? (has & ${CAB.screen}) != 0 && vLocal.x > 0.0 : (has & ${CAB.window}) != 0 && vLocal.z * uHand > 0.0 && px.x > 48.0 && px.x < 92.0;
+      // Splinters stand in the frame.
+      if (gone) {
+        vec2 grid = floor(px);
+        float up = end ? (${glsl(CAR_AT.pane[1] + CAR_AT.pane[3])} - grid.y) : (92.0 - grid.y);
+        float from = end ? min(grid.x - ${glsl(CAR_AT.pane[0])}, ${glsl(CAR_AT.pane[0] + CAR_AT.pane[2] - 1)} - grid.x) : min(grid.x - 48.0, 91.0 - grid.x);
+        float tooth = luck(ivec3(int(grid.x * 0.5), end ? 3 : 5, 1)) * 5.0;
+        gone = up > tooth && from > luck(ivec3(int(grid.y * 0.5), end ? 7 : 9, 2)) * 3.0;
+      }
+      if (aboard || gone) {
+        vec3 sight = vLocal - vEye;
+        float flatly = max(length(sight.xz), 1e-3);
+        vec2 way = sight.xz / flatly;
+        float drop = clamp(sight.y / flatly, -2.0, 2.0) * ${glsl(LEVELS_OUT)};
+        vec3 ray = vec3(way.x, drop, way.y);
+        ray += vec3(lessThan(abs(ray), vec3(1e-4))) * 1e-4;
+        float most = 99.0;
+        vec3 ink = vec3(0.012, 0.013, 0.018);
+        float own = 0.0;
+        // Backs of seats with their head rests, two and two, and the wheel.
+        for (int k = 0; k < 8; k++) {
+          bool rest = (k & 1) != 0;
+          float z = (k & 2) != 0 ? seat.z : -seat.z;
+          float x = seat.x - 0.3 - ((k & 4) != 0 ? 0.95 : 0.0);
+          if (x - 0.1 < vFacts.y) continue;
+          vec3 low = vec3(x - (rest ? 0.02 : 0.05), rest ? waist + 0.05 : 0.3, z - (rest ? 0.09 : 0.23));
+          vec3 top = vec3(x + (rest ? 0.05 : 0.07), rest ? waist + 0.2 : waist + 0.03, z + (rest ? 0.09 : 0.23));
+          vec3 a = (low - vLocal) / ray;
+          vec3 b = (top - vLocal) / ray;
+          vec3 near = min(a, b);
+          vec3 far = max(a, b);
+          float t = max(max(near.x, near.y), near.z);
+          if (t < 0.0 || t > min(min(far.x, far.y), far.z) || t >= most) continue;
+          most = t;
+          ink = (t == near.x ? vec3(0.05, 0.052, 0.062) : vec3(0.032, 0.033, 0.042)) * (rest ? 1.2 : 1.0);
+        }
+        float at = (seat.x + 0.44 - vLocal.x) / ray.x;
+        if (at > 0.0 && at < most) {
+          vec3 rim = vLocal + ray * at - vec3(0.0, waist - 0.15, seat.z);
+          float off = length(vec2(rim.y, rim.z));
+          if (off > 0.155 && off < 0.195) { most = at; ink = vec3(0.01, 0.01, 0.012); }
+        }
+        if (aboard) {
+          // Upright on their seat, turned to the camera.
+          vec2 facing = normalize(vEye.xz - seat.xz + vec2(1e-4, 0.0));
+          float to = dot(seat.xz - vLocal.xz, facing) / min(dot(way, facing), -1e-3);
+          vec3 there = vLocal + ray * to;
+          vec2 spot = vec2(dot(there.xz - seat.xz, vec2(facing.y, -facing.x)) / ${glsl(CARD_WIDE)} + 0.5, (seat.y - there.y) / ${glsl(CARD_HIGH)} + ${glsl(SEATED.head / SEATED.h)});
+          if (to > 0.0 && to < most && spot.x > 0.0 && spot.x < 1.0 && spot.y > 0.0 && spot.y < 1.0) {
+            vec4 card = texelFetch(uCard, ivec2(spot * vec2(${glsl(SEATED.w)}, ${glsl(SEATED.h)})), 0);
+            if (card.a > 0.5) { most = to; ink = card.rgb; own = 1.0; }
+          }
+        }
+        if (most > 98.0) {
+          // Nothing in the way: out at the other side, or what is dark under the sills.
+          float reach = min((sign(way.x) > 0.0 ? vFacts.x - vLocal.x : vFacts.y - vLocal.x) / ray.x, (sign(way.y) * vFacts.z - vLocal.z) / ray.z);
+          own = vLocal.y + drop * max(reach, 0.0) > waist ? -1.0 : 0.0;
+        }
+        // What glances off the glass lies over it all.
+        float glance = gone ? 0.0 : own < -0.5 ? 1.0 : smoothstep(0.06, 0.2, dot(surface.rgb, vec3(0.3, 0.59, 0.11))) * 0.32 + 0.2;
+        if (own < -0.5 && gone) { ink = surface.rgb * 0.5; own = 0.0; }
+        if (own > 0.5) {
+          // A face is told from what glances off the glass before it.
+          glance *= 0.7;
+          shine += ink * uSeatLight * (1.0 - glance) * 0.95;
+          surface.rgb *= glance;
+        } else if (own > -0.5) surface.rgb = mix(ink, surface.rgb, glance);
+      }
+    }
+  }`;
+
 /**
  * What is ridden and driven: as the things of the street, but its lamps have a battery of their own, and on a floor below
- * ground (`standsOn` of -1.3) it has the light of that floor in place of the sky's.
+ * ground (`standsOn` of -1.3) it has the light of that floor in place of the sky's. The panes of one that somebody sits in
+ * can be looked through.
  */
-export function vehicleMaterial(radius: number, light: Light, levels: THREE.DataTexture, below: { value: THREE.Color }): THREE.MeshLambertMaterial {
+export function vehicleMaterial(radius: number, light: Light, levels: THREE.DataTexture, below: { value: THREE.Color }, seat: Seat): THREE.MeshLambertMaterial {
   const material = propMaterial(radius, light, levels);
   const compile = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     compile.call(material, shader, renderer);
-    shader.uniforms.uBelow = below;
-    shader.vertexShader = shader.vertexShader.replace('flat varying float vLamps;', 'flat varying float vLamps;\nflat varying float vBelow;').replace('vLamps = paint.a / 255.0;', 'vLamps = paint.a / 255.0;\nvBelow = standsOn < -1.2 && standsOn > -1.5 ? 1.0 : 0.0;');
+    Object.assign(shader.uniforms, { uBelow: below, uCard: seat.card, uSeatLight: seat.light, uHand: seat.hand });
+    const varying = 'flat varying float vLamps;\nflat varying float vBelow;\nflat varying float vCab;\nflat varying vec3 vEye;\nvarying vec3 vLocal;';
+    shader.vertexShader = shader.vertexShader.replace('flat varying float vLamps;', `attribute float cab;\n${varying}`).replace(
+      'vLamps = paint.a / 255.0;',
+      `vLamps = paint.a / 255.0;
+        vBelow = standsOn < -1.2 && standsOn > -1.5 ? 1.0 : 0.0;
+        vCab = cab;
+        // One that is turned over has its left and right as they are in the street.
+        float over = cab > ${glsl(CAB.over - 0.5)} ? -1.0 : 1.0;
+        vLocal = vec3(transformed.xy, transformed.z * over);
+        vec3 eye = cameraPosition - instanceMatrix[3].xyz;
+        vEye = vec3(dot(eye, instanceMatrix[0].xyz), dot(eye, instanceMatrix[1].xyz), dot(eye, instanceMatrix[2].xyz) * over);`,
+    );
     shader.fragmentShader = shader.fragmentShader
-      .replace('flat varying float vLamps;', 'flat varying float vLamps;\nflat varying float vBelow;\nuniform vec3 uBelow;')
+      .replace('flat varying float vLamps;', `${varying}\nuniform vec3 uBelow;\nuniform sampler2D uCard;\nuniform vec3 uSeatLight;\nuniform float uHand;`)
       .replace('surface.a) * uNight * uPower * 2.2;', 'surface.a) * max(uNight, vBelow) * 2.2;')
+      .replace('float faceDirection = gl_FrontFacing', `float faceDirection = gl_FrontFacing != (vCab > ${glsl(CAB.over - 0.5)})`)
       .replace(
         'if (uTorch.w > 0.0) shine',
-        `if (vBelow > 0.5) {
+        `${BEHIND_GLASS}
+        if (vBelow > 0.5) {
           vec3 way = abs(normalize(cross(dFdx(vAt), dFdy(vAt))));
           shine += surface.rgb * vTint * uBelow * (way.y > 0.6 ? 1.0 : mix(0.72, 0.86, way.x * way.x));
         }
@@ -658,7 +778,7 @@ export function trainMaterial(radius: number, light: Light, person: THREE.Vector
         int has = int(car.x + 0.5);
         bool front = (has & 1) != 0;
         bool rear = (has & 2) != 0;
-        bool gone = (what == ${PART.frontCab} && !front) || (what == ${PART.frontWay} && front) || (what == ${PART.rearCab} && !rear) || (what == ${PART.rearWay} && rear) || (what == ${PART.wheels} && (has & 4) == 0);
+        bool gone = (what == ${PART.frontCab} && !front) || (what == ${PART.frontWay} && front) || (what == ${PART.rearCab} && !rear) || (what == ${PART.rearWay} && rear) || (what == ${PART.wheels} && (has & 4) == 0) || (what == ${PART.frontChair} && (has & 16) == 0) || (what == ${PART.rearChair} && (has & 32) == 0);
         if (what == ${PART.leafLeft}) transformed.x -= car.z * ${glsl(SLIDES)};
         if (what == ${PART.leafRight}) transformed.x += car.z * ${glsl(SLIDES)};
         vLocal = transformed;

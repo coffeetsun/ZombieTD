@@ -8,7 +8,7 @@ import { type Brush, MeshBuilder, type MeshData, type Point } from '../../sim/ci
  * What only some cars have is in the model as well and folds away in the others: a cab at the end of the train, the way
  * into the next car elsewhere, and wheels where one can see them.
  */
-export const PART = { all: 0, frontCab: 1, frontWay: 2, rearCab: 3, rearWay: 4, wheels: 5, leafLeft: 6, leafRight: 7 } as const;
+export const PART = { all: 0, frontCab: 1, frontWay: 2, rearCab: 3, rearWay: 4, wheels: 5, leafLeft: 6, leafRight: 7, frontChair: 8, rearChair: 9 } as const;
 /** Which of the four colours of a livery a face takes. */
 export const PAINTED = { body: 0, band: 1, doors: 2, seats: 3 } as const;
 /** How a picture is read: as those of trains are (`TRAIN_MARK`), or as it is in the colour of the brush. */
@@ -187,6 +187,14 @@ function endOf(c: Car, end: 1 | -1): void {
   c.mesh.face([[d0, 0.86, -1.05], [d0, 0.86, 1.05], [d1, 1.02, 1.05], [d1, 1.02, -1.05]], [-end * 0.3, 1, 0], (_, k) => [k === 0 || k === 3 ? 64.5 / 96 : 95.5 / 96, k < 2 ? row(95.8) : row(80.2)]);
   c.wear('wall-steel', { read: READ.plain, face: FACE.inside, tint: [92, 98, 108], part: cab });
   c.across(d0, -1.05, 1.05, 0, 0.86, -end, 1);
+  // A chair on a post, there while somebody drives.
+  const chair = end > 0 ? PART.frontChair : PART.rearChair;
+  const from = (a: number, b: number): readonly [number, number] => (end > 0 ? [a, b] : [-b, -a]);
+  c.wear('wall-steel', { read: READ.plain, face: FACE.inside, tint: [70, 74, 84], part: chair });
+  c.box(from(CAR.chair - 0.04, CAR.chair + 0.04), [0, 0.42], [-0.04, 0.04], 0, 0.1);
+  c.wear('wall-steel', { read: READ.plain, face: FACE.inside, tint: [58, 66, 82], part: chair });
+  c.box(from(CAR.chair - 0.24, CAR.chair + 0.14), [0.42, 0.5], [-0.23, 0.23], 0, 0.1);
+  c.box(from(CAR.chair - 0.28, CAR.chair - 0.22), [0.5, 0.98], [-0.21, 0.21], 0, 0.1);
 
   // Where a car follows: the wall between the two, and half of the way through.
   c.wear('train-end', { part: way });

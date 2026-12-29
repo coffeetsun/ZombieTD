@@ -16,7 +16,7 @@ const OPENS = 0.7;
 
 const packed = ([r, g, b]: Colour): number => Math.round(r) * 65_536 + Math.round(g) * 256 + Math.round(b);
 
-/** What `car.x` of an instance says of it, in bits: a cab at its front, one at its rear, wheels, and whether it is below ground. */
+/** What `car.x` of an instance says of it, in bits: a cab at its front, one at its rear, wheels, and whether it is below ground. Then the chair in each of its cabs, while somebody sits on it. */
 const flagsOf = (c: Car, t: Train): number => (c.cabs[1] ? 1 : 0) + (c.cabs[0] ? 2 : 0) + (t.up > 0.5 ? 4 : 0) + (t.building !== null ? 8 : 0);
 
 /** The trains that stand at platforms: one mesh for all cars and one for all their doors. It is apart from the city, because those below ground are seen when the city is not. */
@@ -63,7 +63,7 @@ export class TrainsView {
   }
 
   /** Draws those that are given, as far as they are in sight. `isOpen` says how a door toward the platform stands; the others are always shut. */
-  update(trains: readonly { train: Train; doors: readonly TrainDoor[] }[], at: { x: number; y: number; z: number }, camera: THREE.Camera, isOpen: (door: TrainDoor) => boolean, dt: number): void {
+  update(trains: readonly { train: Train; doors: readonly TrainDoor[] }[], at: { x: number; y: number; z: number }, camera: THREE.Camera, isOpen: (door: TrainDoor) => boolean, dt: number, /** The train that somebody drives, and in which of its cabs they sit. */ driven: { train: string; way: 1 | -1 } | null = null): void {
     this.person.set(at.x, at.y + 1.2, at.z);
     this.aboard.value = trains.findIndex(({ train }) => Math.abs(at.y - (train.cars[0]?.y ?? 0)) < 2.5 && carAt(train, at.x, at.z) !== null);
     camera.updateMatrixWorld();
@@ -82,7 +82,8 @@ export class TrainsView {
         if (cars >= CARS || Math.hypot(c.x - at.x, c.z - at.z) > far || !this.frustum.intersectsSphere(this.ball)) continue;
         // Along it, up, and to its right.
         m.set(c.dx, 0, -c.dz, c.x, c.rise, 1, 0, c.y, c.dz, 0, c.dx, c.z, 0, 0, 0, 1);
-        this.put(this.cars, cars++, m, colours, flagsOf(c, train), n, 0);
+        const chair = driven?.train !== train.id ? 0 : driven.way > 0 && c.cabs[1] ? 16 : driven.way < 0 && c.cabs[0] ? 32 : 0;
+        this.put(this.cars, cars++, m, colours, flagsOf(c, train) + chair, n, 0);
         for (const [nth, u] of CAR.doors.entries()) for (const side of [1, -1] as const) {
           const door = side === train.side ? doors[k * CAR.doors.length + nth] : undefined;
           const [x, z] = inCar(c, u, 0);
