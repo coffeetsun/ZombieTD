@@ -7,7 +7,7 @@ import type { Colour } from '../core/colour.ts';
 import type { MeshData } from '../sim/city/mesh.ts';
 import type { Pose, Vehicle } from '../sim/vehicle/fleet.ts';
 import { geometryOf } from './city/build.ts';
-import { type Light, poolMaterial, propMaterial } from './city/material.ts';
+import { type Light, poolMaterial, vehicleMaterial } from './city/material.ts';
 import { paintOf } from './city/props.ts';
 import type { Quality } from './quality.ts';
 
@@ -27,6 +27,8 @@ export interface DrawnVehicle {
 const [MOST, SMALL, FAR] = [48, 95, 300];
 const SHARE: Readonly<Record<Quality, number>> = { high: 1, medium: 0.7, low: 0.45 };
 const BIKES: readonly Colour[] = [[200, 80, 72], [96, 130, 170], [230, 226, 214], [90, 92, 98], [120, 156, 128], [206, 168, 92]];
+/** What says of one that it stands on a floor below ground. */
+const BELOW = -1.3;
 /** Light of head lamps on the ground. */
 const LAMPS = 6;
 
@@ -46,16 +48,17 @@ export class VehiclesView {
   private readonly scene: THREE.Scene;
   private readonly material: THREE.Material;
   private readonly levels: THREE.DataTexture;
-  private readonly models = new Map<string, { mesh: THREE.InstancedMesh; paint: THREE.InstancedBufferAttribute }>();
+  private readonly models = new Map<string, { mesh: THREE.InstancedMesh; paint: THREE.InstancedBufferAttribute; stands: THREE.InstancedBufferAttribute }>();
   private readonly pools: THREE.InstancedMesh;
   private quality: Quality;
   private night = 0;
+  private readonly below = { value: new THREE.Color(1, 1, 1) };
 
   constructor(scene: THREE.Scene, radius: number, light: Light, quality: Quality) {
     [this.scene, this.quality] = [scene, quality];
     this.levels = new THREE.DataTexture(new Float32Array([1e6]), 1, 1, THREE.RedFormat, THREE.FloatType);
     this.levels.needsUpdate = true;
-    this.material = propMaterial(radius, light, this.levels);
+    this.material = vehicleMaterial(radius, light, this.levels, this.below);
     this.pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(13, 13).rotateX(-Math.PI / 2), poolMaterial(light), LAMPS);
     this.pools.frustumCulled = false;
     this.pools.renderOrder = 1;
@@ -66,18 +69,21 @@ export class VehiclesView {
   setQuality(quality: Quality): void {
     this.quality = quality;
   }
-  setNight(night: number): void {
+  /** How dark the street is, and the light of the floor that somebody is on, for what stands there. */
+  setLight(night: number, [r, g, b]: Colour): void {
     this.night = night;
+    this.below.value.setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
   }
 
-  private meshOf(v: Vehicle): { mesh: THREE.InstancedMesh; paint: THREE.InstancedBufferAttribute } {
+  private meshOf(v: Vehicle): { mesh: THREE.InstancedMesh; paint: THREE.InstancedBufferAttribute; stands: THREE.InstancedBufferAttribute } {
     const name = v.taxi ? 'taxi' : v.kind;
     const had = this.models.get(name);
     if (had) return had;
     const geometry = geometryOf(modelOf(v.kind, v.taxi));
     const paint = new THREE.InstancedBufferAttribute(new Uint8Array(MOST * 4), 4).setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute('paint', paint);
-    geometry.setAttribute('standsOn', new THREE.InstancedBufferAttribute(new Float32Array(MOST).fill(-1), 1));
+    const stands = new THREE.InstancedBufferAttribute(new Float32Array(MOST).fill(-1), 1).setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute('standsOn', stands);
     const mesh = new THREE.InstancedMesh(geometry, this.material, MOST);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.name = `vehicles ${name}`;
@@ -85,7 +91,7 @@ export class VehiclesView {
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.count = 0;
     this.scene.add(mesh);
-    const own = { mesh, paint };
+    const own = { mesh, paint, stands };
     this.models.set(name, own);
     return own;
   }
@@ -105,12 +111,13 @@ export class VehiclesView {
     const m = new THREE.Matrix4();
     let lamps = 0;
     for (const { d } of near) {
-      const { mesh, paint } = this.meshOf(d.v);
+      const { mesh, paint, stands } = this.meshOf(d.v);
       if (mesh.count >= MOST * share) continue;
       const i = mesh.count++;
       place(m, d);
       mesh.setMatrixAt(i, m);
       const colour = d.v.facts.is === 'car' ? paintOf({ kind: d.v.taxi ? 'taxi' : 'car', variant: d.v.variant, x: 0, z: 0 }) : (BIKES[d.v.variant % BIKES.length] as Colour);
+      stands.setX(i, d.at.inside ? BELOW : -1);
       paint.setXYZW(i, ...colour, d.lit ? 255 : 0);
       if (d.lit && lamps < LAMPS && this.night > 0.02) {
         const [c, s] = [Math.cos(d.at.turn), Math.sin(d.at.turn)];
@@ -119,11 +126,11 @@ export class VehiclesView {
         this.pools.setMatrixAt(lamps++, m.set(c * 0.95, 0, -s * wide, d.at.x + c * ahead, 0, 1, 0, d.high + 0.07, s * 0.95, 0, c * wide, d.at.z + s * ahead, 0, 0, 0, 1));
       }
     }
-    for (const { mesh, paint } of this.models.values()) {
+    for (const { mesh, paint, stands } of this.models.values()) {
       mesh.visible = mesh.count > 0;
       if (mesh.count === 0) continue;
       mesh.instanceMatrix.needsUpdate = true;
-      paint.needsUpdate = true;
+      paint.needsUpdate = stands.needsUpdate = true;
     }
     this.pools.count = lamps;
     this.pools.visible = lamps > 0;

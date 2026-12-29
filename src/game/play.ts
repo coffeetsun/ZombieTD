@@ -872,7 +872,7 @@ export async function openWorld(
     city.setOnPlatform(!spot.inside && spot.level === 1 && isOnPlatform(place, spot.x, spot.z));
     city.setAway(fleet.away, fleet.away.size);
     city.update(stage.camera, at, settle ? Infinity : dt);
-    vehiclesView.setNight(night);
+    vehiclesView.setLight(night, within);
     vehiclesView.update(motoring.seen(spot, floor), at);
     carriages.update(trains.seen(spot, floor), at, stage.camera, trains.isOpen, settle ? Infinity : dt);
     litter.update((floor ?? 0) < 0 ? null : withShards(outbreak.lying(at, litter.within)), at);

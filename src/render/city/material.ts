@@ -571,6 +571,34 @@ export function propMaterial(radius: number, light: Light, levels: THREE.DataTex
   return material;
 }
 
+/**
+ * What is ridden and driven: as the things of the street, but its lamps have a battery of their own, and on a floor below
+ * ground (`standsOn` of -1.3) it has the light of that floor in place of the sky's.
+ */
+export function vehicleMaterial(radius: number, light: Light, levels: THREE.DataTexture, below: { value: THREE.Color }): THREE.MeshLambertMaterial {
+  const material = propMaterial(radius, light, levels);
+  const compile = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    compile.call(material, shader, renderer);
+    shader.uniforms.uBelow = below;
+    shader.vertexShader = shader.vertexShader.replace('flat varying float vLamps;', 'flat varying float vLamps;\nflat varying float vBelow;').replace('vLamps = paint.a / 255.0;', 'vLamps = paint.a / 255.0;\nvBelow = standsOn < -1.2 && standsOn > -1.5 ? 1.0 : 0.0;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('flat varying float vLamps;', 'flat varying float vLamps;\nflat varying float vBelow;\nuniform vec3 uBelow;')
+      .replace('surface.a) * uNight * uPower * 2.2;', 'surface.a) * max(uNight, vBelow) * 2.2;')
+      .replace(
+        'if (uTorch.w > 0.0) shine',
+        `if (vBelow > 0.5) {
+          vec3 way = abs(normalize(cross(dFdx(vAt), dFdy(vAt))));
+          shine += surface.rgb * vTint * uBelow * (way.y > 0.6 ? 1.0 : mix(0.72, 0.86, way.x * way.x));
+        }
+        if (uTorch.w > 0.0) shine`,
+      )
+      .replace('diffuseColor.rgb = surface.rgb * vTint;', 'diffuseColor.rgb = surface.rgb * vTint * (1.0 - vBelow);');
+  };
+  material.customProgramCacheKey = () => 'city vehicles';
+  return material;
+}
+
 /** Metres over its floor at which the train is cut that somebody is in. */
 const TRAIN_CUT = 1.02;
 /**
