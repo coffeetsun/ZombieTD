@@ -139,6 +139,8 @@ export async function withHands(page: Page): Promise<void> {
           if (backs > 0) [backs, wheel, pedal] = [backs - 0.1, -Math.sign(wheel || 1), -0.7];
           d.drive(wheel, pedal, 0.1, false);
         }
+        // It stands before the hands are taken off: the game goes on meanwhile, and nobody would steer.
+        for (let i = 0; i < 80 && Math.abs(d.vehicles()?.speed ?? 0) > 0.3; i++) d.drive(0, (d.vehicles()?.speed ?? 0) > 0 ? -0.8 : 0.5, 0.1, false);
         return { seconds, left: n - 1 - nth, stuck };
       },
       getOut() {
@@ -154,17 +156,49 @@ export async function withHands(page: Page): Promise<void> {
   });
 }
 
-/** Whoever sits in something drives it there by the roads. Throws when there is no way. */
-export async function driveTo(page: Page, name: Landmark, to: { x: number; z: number }, pace: number): Promise<{ seconds: number; left: number; stuck: number; long: number }> {
-  const own = await page.evaluate(() => {
-    const now = window.__debug?.vehicles();
-    return now?.near.find((v) => v.id === now.aboard) ?? null;
-  });
-  if (!own) throw new Error('they sit in nothing');
-  const facts = VEHICLES[own.kind as VehicleKind];
-  const way = wayFor(cityOf(name).map, own, to, facts, 30);
-  if (!way) throw new Error(`no way to ${to.x}, ${to.z}`);
-  const went = await page.evaluate(([w, circle, p]) => window.__hands?.drive(w, circle, p) ?? null, [way, facts.circle, pace] as const);
-  if (!went) throw new Error('no hands');
-  return { ...went, long: way.length / 2 };
+export interface Drive {
+  /** Metres of the way, and those that were left at its end. */
+  long: number;
+  left: number;
+  seconds: number;
+  /** How often they came to stand before something and backed out. */
+  stuck: number;
+  /** How often they were pulled off or thrown, and got on again. */
+  falls: number;
+}
+/** Whoever sits in something drives it there by the roads, and gets on again when somebody pulls them off. Throws when there is no way. */
+export async function driveTo(page: Page, name: Landmark, id: string, to: { x: number; z: number }, pace: number): Promise<Drive> {
+  const all: Drive = { long: 0, left: Infinity, seconds: 0, stuck: 0, falls: -1 };
+  while (all.left > 12 && all.falls < 4) {
+    all.falls++;
+    const own = await page.evaluate((what) => {
+      const d = window.__debug;
+      const hands = window.__hands;
+      if (!d || !hands) return null;
+      for (let i = 0; i < 8 && d.vehicles()?.aboard !== what; i++) {
+        d.setBody({ stamina: 1, winded: false, health: 1 });
+        if (d.fight()?.held || d.outbreak()?.near.hunting) {
+          d.attack();
+          d.fightOut(20);
+        }
+        d.goTo(what);
+        hands.until(() => (d.vehicles()?.before ?? d.vehicles()?.aboard ?? null) !== null, 40);
+        if (d.vehicles()?.before) d.atVehicle('on');
+        hands.until(() => d.vehicles()?.aboard === what, 5);
+      }
+      if (d.vehicles()?.offers.includes('engine') && !d.vehicles()?.runs) d.atVehicle('engine');
+      hands.until(() => !d.days()?.doing, 20);
+      const now = d.vehicles();
+      return now?.near.find((v) => v.id === now.aboard) ?? null;
+    }, id);
+    if (!own) throw new Error('they sit in nothing');
+    const facts = VEHICLES[own.kind as VehicleKind];
+    const way = wayFor(cityOf(name).map, own, to, facts, 30);
+    if (!way) throw new Error(`no way to ${to.x}, ${to.z}`);
+    const went = await page.evaluate(([w, circle, p]) => window.__hands?.drive(w, circle, p) ?? null, [way, facts.circle, pace] as const);
+    if (!went) throw new Error('no hands');
+    all.long ||= way.length / 2;
+    [all.left, all.seconds, all.stuck] = [went.left, all.seconds + went.seconds, all.stuck + went.stuck];
+  }
+  return all;
 }

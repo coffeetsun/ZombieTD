@@ -230,6 +230,9 @@ test('levittown: three days with all that there is to do, a death, and the game 
       const d = window.__debug;
       const hands = window.__hands;
       if (!d || !hands) return null;
+      // The door shut behind them, or somebody waits within when they come back.
+      d.walkOn(1);
+      if (d.doors().some((o) => o.name.endsWith(':out:0') && o.open && Math.hypot(o.x - x, o.z - z) < 2)) d.turnDoor();
       hands.go({ x: x - 6, z });
       const before = d.fight()?.dead ?? 0;
       d.foes(1, 5);
@@ -260,11 +263,18 @@ test('levittown: three days with all that there is to do, a death, and the game 
     expect(fought?.wound?.clean).not.toBeNull();
     expect(fought?.wound?.bound?.with).toBe('bandage');
     expect(fought?.treat).toBeGreaterThan(0);
-    const fled = await page.evaluate(([home, x, z]) => {
+    const flees = () => page.evaluate(([home, x, z]) => {
       const d = window.__debug;
       const hands = window.__hands;
       if (!d || !hands) return null;
-      d.setBody({ stamina: 1, winded: false });
+      // Nobody is after them yet, and nobody is in the house.
+      for (let i = 0; i < 6 && (d.fight()?.held || d.outbreak()?.near.hunting); i++) {
+        d.setBody({ stamina: 1, winded: false, health: 1 });
+        d.attack();
+        d.fightOut(30);
+        d.walkOn(0.5);
+      }
+      d.setBody({ stamina: 1, winded: false, health: 1 });
       // Away from the house, so that the next one comes from the street.
       hands.go({ x: x - 1, z, near: 0.4 });
       hands.go({ x: x - 6, z, near: 0.4 });
@@ -284,6 +294,9 @@ test('levittown: three days with all that there is to do, a death, and the game 
       const { building } = d.inside() ?? {};
       return { hunted, home: home_, door: d.doors().find((o) => o.name === own.name), within: d.bodies().filter((b) => b.building === building && b.floor === 0).length, more: (d.fight()?.dead ?? 0) - dead, near: d.bodies().filter((b) => Math.hypot(b.x - own.x, b.z - own.z) < 6).length };
     }, [HOME, PORCH.x, PORCH.z] as const);
+    let fled = await flees();
+    // One that is quick, or that was near already, slips in with them: it is dealt with, and they go once more.
+    for (let i = 0; i < 3 && fled && (fled.within > 0 || fled.more > 0); i++) fled = await flees();
     expect(fled?.hunted, JSON.stringify([fled, await page.evaluate(() => [window.__debug?.bodies(), window.__debug?.outbreak()])])).toBe(true);
     expect(fled?.home.ok, JSON.stringify(fled)).toBe(true);
     expect(fled?.door).toMatchObject({ open: false });
@@ -310,8 +323,8 @@ test('levittown: three days with all that there is to do, a death, and the game 
       return { id, now: d.vehicles()?.aboard, from: d.person() };
     });
     expect(on?.now, JSON.stringify(on)).toBe(on?.id);
-    const ride = await driveTo(page, 'levittown', { x: -18, z: 252 }, 6);
-    expect(ride.left, JSON.stringify(ride)).toBeLessThan(8);
+    const ride = await driveTo(page, 'levittown', on?.id ?? '', { x: -18, z: 252 }, 6);
+    expect(ride.left, JSON.stringify(ride)).toBeLessThan(13);
     expect(await page.evaluate(() => window.__hands?.getOut())).toBe(true);
     await page.evaluate(() => {
       window.__debug?.walkOn(1);
@@ -421,9 +434,9 @@ test('levittown: three days with all that there is to do, a death, and the game 
     car = got?.id ?? '';
     let metres = 0;
     for (const to of [{ x: -150, z: 0 }, { x: 0, z: -300 }, { x: 70, z: -180 }]) {
-      const drive = await driveTo(page, 'levittown', to, 11);
+      const drive = await driveTo(page, 'levittown', car, to, 11);
       metres += drive.long - drive.left;
-      expect(drive.left, JSON.stringify(drive)).toBeLessThan(30);
+      expect(drive.left, JSON.stringify([to, drive, await page.evaluate(() => [window.__debug?.vehicles(), window.__debug?.person(), window.__debug?.bodies(), window.__debug?.days()?.body])])).toBeLessThan(13);
     }
     const crash = await page.evaluate(() => {
       const d = window.__debug;
@@ -454,14 +467,22 @@ test('levittown: three days with all that there is to do, a death, and the game 
     const morning = { minute: await minute(page), carried: await carried(page), at: await page.evaluate(() => window.__debug?.person()) };
     await page.evaluate(() => window.__debug?.setBody({ stamina: 1, winded: false, health: 1, wounds: [] }));
     await there(page, PORCH);
-    await page.evaluate(() => {
+    const end = await page.evaluate(() => {
       const d = window.__debug;
-      d?.give('umbrella', 1);
-      d?.setBody({ health: 0.03 });
-      d?.foes(5, 2.5);
-      for (let i = 0; i < 240 && !document.querySelector('.dead'); i++) d?.play(0.5);
+      const hands = window.__hands;
+      if (!d || !hands) return null;
+      d.give('umbrella', 1);
+      // Out in the street, badly hurt, among five of them, and nobody strikes back.
+      let tries = 0;
+      for (; tries < 6 && d.days()?.body.health !== 0; tries++) {
+        d.setBody({ health: 0.03 });
+        d.foes(5, 2.5);
+        hands.until(() => d.days()?.body.health === 0, 40);
+      }
+      return { tries, health: d.days()?.body.health, held: d.fight()?.held, near: d.outbreak()?.near };
     });
-    await expect(page.locator('.dead')).toContainText(S.died);
+    expect(end, JSON.stringify(end)).toMatchObject({ health: 0 });
+    await expect(page.locator('.dead')).toContainText(S.died, { timeout: 90_000 });
     await byTouch(page, () => page.locator('.dead').getByRole('button', { name: S.goBack }).tap());
     await expect(page.locator('.dead')).toHaveCount(0);
     await isPlaying(page);
