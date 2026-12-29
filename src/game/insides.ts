@@ -129,7 +129,7 @@ interface Held {
 }
 
 /** Keeps the insides that are near, and only those. */
-export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonly Door[], seed: number, before: Visited = { floors: {}, stairs: {} }, now: () => number = () => performance.now(), meanwhile: Meanwhile = NOTHING, trains?: () => readonly Train[]): Insides {
+export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonly Door[], seed: number, before: Visited = { floors: {}, stairs: {} }, now: () => number = () => performance.now(), meanwhile: Meanwhile = NOTHING, trains?: () => readonly Train[], /** Keeps every building that was made, for as long as this goes on: for whoever lives weeks with no screen, where the time to make them again counts and their room does not. */ made?: Map<number, House>): Insides {
   const held = new Map<number, Held | null>();
   const visited: Visited = { floors: { ...before.floors }, stairs: { ...before.stairs } };
   let steppedOn = Object.keys(visited.floors).length;
@@ -184,11 +184,13 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
   function* houseSteps(building: number): Steps<House | null> {
     const known = held.get(building);
     if (known !== undefined) return known?.house ?? null;
-    const frame = yield* frameSteps(place, building, seed, doors, visited.stairs[place.buildings[building]?.id ?? '']);
+    const frame = made?.get(building)?.frame ?? (yield* frameSteps(place, building, seed, doors, visited.stairs[place.buildings[building]?.id ?? '']));
     // Somebody else may have made it meanwhile.
     const by = held.get(building);
     if (by !== undefined) return by?.house ?? null;
-    held.set(building, frame && { house: new House(frame, seed, seenOf(building)), live: new Map() });
+    const house = frame && (made?.get(building) ?? new House(frame, seed, seenOf(building)));
+    if (house) made?.set(building, house);
+    held.set(building, house && { house, live: new Map() });
     return held.get(building)?.house ?? null;
   }
 
