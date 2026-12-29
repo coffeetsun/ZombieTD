@@ -80,6 +80,8 @@ export const floorsAround = (frame: Frame, floor: number): number[] => [floor, f
 
 export interface Insides extends Ways {
   readonly tried: Set<string>;
+  /** Somebody stands before a wall of this building, far from its doors: its ground floor is wanted as well. Null for none. */
+  ask(building: number | null): void;
   /** One frame: makes what is needed soon, a little at a time, and lets go of what is far. */
   update(at: Spot): void;
   /** Makes everything that is needed here at once: for stills, and when a save is opened. */
@@ -246,7 +248,13 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     return onFoot(at);
   };
   const leadsTo = ({ air }: Spot): { building: number; floor: number } | undefined => air?.climb?.ends.flatMap((e) => (e?.inside ? [{ building: e.inside.building, floor: e.inside.floor }] : []))[0];
+  let asked: number | null = null;
   const onFoot = (at: Spot): Need[] => {
+    if (asked === null || at.inside || at.level !== 0) return usual(at);
+    const own: Need = { building: asked, floor: 0 };
+    return [own, { ...own, within: BEHIND_DOORS }, ...usual(at).filter((n) => n.building !== asked)];
+  };
+  const usual = (at: Spot): Need[] => {
     if (at.inside) {
       const { building } = at.inside;
       const house = held.get(building)?.house;
@@ -287,6 +295,10 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
       // The hall that somebody came up from stays while they are on its platform: whoever is after them comes the same way.
       close.add(h.building);
       for (const floor of hallFloors(h)) halls.add(`${h.building}/${floor}`);
+    }
+    if (asked !== null && !at.inside) {
+      about.add(asked);
+      close.add(asked);
     }
     const over = leadsTo(at);
     if (over) {
@@ -359,6 +371,7 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
   };
 
   return {
+    ask: (building) => void (asked = building),
     outside,
     doors,
     tried: new Set<string>(),

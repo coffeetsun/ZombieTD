@@ -28,8 +28,9 @@ import { searchRing } from '../ui/searchRing.ts';
 import type { Offer } from './locksmith.ts';
 import { putFoes, putInHand, putRounds, showFight } from './fightStill.ts';
 import { putOnAll, showLocks } from './lockStill.ts';
+import { climbDoes, panesNear, setPane, showClimb } from './climbStill.ts';
 import { actions } from '../ui/actions.ts';
-import { inSay, knowsOf, lockMenu, menuOf, pillsFor, woundLines } from './sayings.ts';
+import { climbMenu, inSay, knowsOf, lockMenu, menuOf, pillsFor, woundLines } from './sayings.ts';
 import type { Save } from '../sim/save/shape.ts';
 import type { Hold } from '../sim/save/store.ts';
 import { showNewGame } from '../ui/newGame.ts';
@@ -96,6 +97,7 @@ function showThings(world: World, shot: Shot, ui: HTMLElement): void {
   }
   world.frame(0, { dx: 0, dz: 0 }, true);
   showLocks(world, shot);
+  showClimb(world, shot);
   showFight(world, shot);
   if (shot.hud) showDays(world, shot.hud, ui);
   if (!shot.open) return;
@@ -121,7 +123,7 @@ function showDays(world: World, hud: NonNullable<Shot['hud']>, ui: HTMLElement):
   const hidden = hud === 'asleep' || hud === 'dead';
   hours.show({ clock: now, paused: false, rate: 1, hidden });
   words.show(living.body, living.minute(), hidden);
-  menu.show(hidden ? null : (lockMenu(world.smith, living, (l) => world.lockedBy(l)) ?? menuOf(living)));
+  menu.show(hidden ? null : (lockMenu(world.smith, living, (l) => world.lockedBy(l)) ?? climbMenu(world.climber, living, world.outbreak().doors, false) ?? menuOf(living)));
   const thumb = actions({ door: nothing, crouch: nothing });
   const door = world.door();
   thumb.show({ door: door && { open: door.open, free: door.free, locked: door.locked }, lock: world.canLock() !== null, gun: world.things.moves.rounds(), crouched: false, loud: world.outbreak().loud() });
@@ -211,6 +213,19 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
     lock() {
       const own = world?.smith.before() ?? null;
       return { lock: own && (world?.lockedBy(own) ?? null), offers: world?.smith.offers().map((o) => ({ ...o })) ?? [] };
+    },
+    climb() {
+      if (!world) return null;
+      const { climber } = world;
+      const { air } = world.walk.at();
+      return { near: climber.near()?.is ?? null, before: climber.before()?.is ?? null, offers: climber.offers().map((o) => ({ ...o })), on: air?.climb ? { kind: air.climb.kind, gone: air.gone } : air?.roof ? { kind: 'roof', gone: 0 } : null, height: world.over().y - 2, rigs: climber.rigs().map((r) => ({ kind: r.kind, foot: r.foot, top: r.top })) };
+    },
+    climbUse: () => world?.climber.use(),
+    climbDoes: (how, what) => world && climbDoes(world, how as Parameters<typeof climbDoes>[1], what),
+    panes: () => (world ? panesNear(world).map((p) => ({ name: p.name, x: p.x, z: p.z, sill: p.sill, room: p.room, opens: p.opens, barred: p.barred, open: world?.outbreak().doors.isOpen(p) ?? false, broken: world?.outbreak().doors.isBroken(p) ?? false, locked: world?.outbreak().doors.isLocked(p) ?? false })) : []),
+    setPane(name, to) {
+      const pane = world?.insides.floors().flatMap((f) => [...f.panes]).find((p) => p.name === name);
+      if (world && pane) setPane(world, pane, to);
     },
     atLock: (how) => world?.smith.does(how as Offer['how']),
     lockDoor: () => world?.lockDoor(),

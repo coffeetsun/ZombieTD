@@ -47,6 +47,14 @@ export interface Debug {
   /** What is locked before them, with what kind of lock, and what can be done about it; and doing it. */
   lock(): { lock: string | null; offers: { how: string; with: string | null; seconds: number; chance?: number }[] };
   atLock(how: string): void;
+  /** What of climbing is near, what the menu is about and offers, what they are on and how high, and what is set. */
+  climb(): { near: string | null; before: string | null; offers: { how: string; what?: string; no?: string }[]; on: { kind: string; gone: number } | null; height: number; rigs: { kind: string; foot: readonly number[]; top: readonly number[] }[] } | null;
+  /** The button of it, and one line of its menu, until it is done. */
+  climbUse(): void;
+  climbDoes(how: string, what?: 'ladder' | 'rope'): void;
+  /** The panes of the floor they are on, or of the ground floors around, the nearest first; and how one stands from now on. */
+  panes(): { name: string; x: number; z: number; sill: number; room: number; opens: boolean; barred: boolean; open: boolean; broken: boolean; locked: boolean }[];
+  setPane(name: string, to: 'open' | 'broken' | 'padded' | 'shut' | 'latched'): void;
   /** Locks the door beside them, by its bolt or its key. */
   lockDoor(): void;
   /** Unlocks every door that is there, or with a name only that one: for walking through a place. `locked` locks it instead. */

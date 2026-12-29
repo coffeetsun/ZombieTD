@@ -109,7 +109,7 @@ export type Stop = 'shut' | 'wait' | null;
 /** The person on their feet, with no screen. They start at the free ground nearest to `start`, or right there in a building. */
 export function createWalk(map: WalkMap, start: Spot, now: () => number = () => performance.now(), ways?: Ways, burden: () => Burden = () => FREE, carried: (at: Spot) => { dx: number; dz: number } | null = () => null, stops: (from: Spot, to: Spot) => Stop = () => null, paceOn: (climb: Climb, up: boolean) => number = ({ kind }, up) => CLIMBING[kind][up ? 'up' : 'down']): Walk {
   let at = start.inside || start.air ? start : nearestFree(map, start.x, start.z, PERSON, start.level);
-  let heading: Way = { x: 0, z: 1 };
+  let heading: Way = start.air?.climb ? { x: -start.air.climb.nx, z: -start.air.climb.nz } : { x: 0, z: 1 };
   let speed = 0;
   let looking: { steps: Steps<Path>; opts: SendOptions } | null = null;
   let path: Path | null = null;
@@ -212,6 +212,7 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
         const up = to.air?.climb ? to.air.gone >= at.air.gone : at.air.gone > longOf(at.air.climb) / 2;
         const was = at.air.climb.name;
         left = goAlong(up, left / fast) * fast;
+        if (!path) return;
         if (at.air?.climb?.name !== was) {
           while (next < path.points.length && path.points[next]?.air?.climb?.name === was) next++;
         } else if (to.air?.climb && Math.abs((at.air?.climb ? at.air.gone : 0) - to.air.gone) < 1e-6) next++;
@@ -293,6 +294,7 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
       drop();
       climbs = 0;
       at = spot;
+      if (spot.air?.climb) heading = { x: -spot.air.climb.nx, z: -spot.air.climb.nz };
     },
     climb(climb, up) {
       const from = at;

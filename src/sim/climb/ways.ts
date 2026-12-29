@@ -178,7 +178,7 @@ export function hangRope(a: Against, tied: Point, ropes: number, outside: WalkMa
   const over = 'roof' in a ? [out(wall, 0, high), at(upper, high)] : [...inwards(a.gap, upper), at(upper, (storeyAt(a.house.frame.storeys, a.gap.floor)?.base ?? 0) + FLOOR, upper.inside ?? null)];
   return {
     kind: 'rope', foot: point(wall.x + wall.nx * off, end, wall.z + wall.nz * off), top: point(wall.x + wall.nx * ledge, high, wall.z + wall.nz * ledge), tied, ropes,
-    climb: tidy({ kind: 'rope', name, line: [...(reaches && before ? [at(before, 0)] : []), out(wall, off, reaches ? 0.1 : end), out(wall, off, Math.max(end + 0.05, high - 0.5)), ...over], ends: [reaches ? before : null, upper], nx: wall.nx, nz: wall.nz }),
+    climb: tidy({ kind: 'rope', name, line: [...(reaches && before ? [at(before, 0)] : []), out(wall, off + 0.15, reaches ? 0.1 : end), out(wall, off + 0.15, Math.max(end + 0.05, high - 0.5)), ...over], ends: [reaches ? before : null, upper], nx: wall.nx, nz: wall.nz }),
   };
 }
 

@@ -67,6 +67,10 @@ export interface Shot {
   dead: number;
   /** The moment of the fight that is shown: a lurch being drawn back for, a blow that lands, a shove, a kick, one that falls, and being held by all of them. */
   fight: Moment | null;
+  /** What of climbing is shown, how far along it they are (less than 0 before anything is set), and how panes stand. */
+  climb: 'pane' | 'ladder' | 'rope' | 'over' | 'roof' | null;
+  share: number;
+  glass: 'open' | 'broken' | 'padded' | null;
   /** They are at treating their first wound just now, half done. */
   treats: 'clean' | 'bind' | 'sew' | null;
 }
@@ -86,7 +90,7 @@ const things = (text: string | null): Shot['carry'] => (text ?? '').split(',').f
 
 const NOON = 12;
 
-/** Reads `?shot=1&yaw=&pitch=&distance=&quality=&ui=&place=&x=&z=&deck=1&hour=&weather=&building=&floor=&doors=&after=&open=&carry=&lay=&choose=&torch=1&lamp=0|1&pose=sit|lie|worn&hud=play|body|asleep|dead&needs=<stage>&use=water|cook&hold=<id>&wounds=<kind>:<place>:<deep>,…&treated=1&fever=&foes=&dead=&fight=<moment>&treats=clean|bind|sew&rounds=&far=&worn=<id>,…&lock=<lock or piece>&pick=1&force=1&key=1`. Angles in the address are in degrees. */
+/** Reads `?shot=1&yaw=&pitch=&distance=&quality=&ui=&place=&x=&z=&deck=1&hour=&weather=&building=&floor=&doors=&after=&open=&carry=&lay=&choose=&torch=1&lamp=0|1&pose=sit|lie|worn&hud=play|body|asleep|dead&needs=<stage>&use=water|cook&hold=<id>&wounds=<kind>:<place>:<deep>,…&treated=1&fever=&foes=&dead=&fight=<moment>&treats=clean|bind|sew&rounds=&far=&worn=<id>,…&lock=<lock or piece>&pick=1&force=1&key=1&climb=pane|ladder|rope|over|roof&share=<-1 to 1>&glass=open|broken|padded`. Angles in the address are in degrees. */
 export function parseShot(search: string): Shot | null {
   const query = new URLSearchParams(search);
   if (query.get('shot') !== '1') return null;
@@ -112,5 +116,6 @@ export function parseShot(search: string): Shot | null {
   const at = query.has('x') || query.has('z');
   return { yaw, pitch, distance, quality, ui: query.get('ui') !== '0', place, x: number('x', 1, 0), z: number('z', 1, 0), at, deck: query.get('deck') === '1', building, floor: Math.round(number('floor', 1, 0)), doors: ([1, 2, 3, 4] as const).find((v) => v === number('doors', 1, 0)) ?? DOORS_RULE, hour, weather, after: query.has('after') ? Math.max(0, number('after', 1, 0)) : null, open: /^[a-z-]+$/.exec(query.get('open') ?? '')?.[0] ?? null, carry: things(query.get('carry')), lay: things(query.get('lay')), choose: query.has('choose') ? number('choose', 1, 0) : null, torch: query.get('torch') === '1', lamp: query.has('lamp') ? query.get('lamp') === '1' : null, pose: (['sit', 'lie', 'worn'] as const).find((p) => p === query.get('pose')) ?? null, hud: (['play', 'body', 'asleep', 'dead'] as const).find((p) => p === query.get('hud')) ?? null, needs: STAGES.find((s) => s === query.get('needs')) ?? null, uses: (['water', 'cook'] as const).find((p) => p === query.get('use')) ?? null,
     hold: /^[a-z-]+$/.exec(query.get('hold') ?? '')?.[0] ?? null, wounds: woundsIn(query.get('wounds')), treated: query.get('treated') === '1', fever: Math.max(0, Math.min(1, number('fever', 1, 0))), foes: Math.max(0, Math.min(40, Math.round(number('foes', 1, 0)))), dead: Math.max(0, Math.min(60, Math.round(number('dead', 1, 0)))), fight: MOMENTS.find((m) => m === query.get('fight')) ?? null, treats: (['clean', 'bind', 'sew'] as const).find((t) => t === query.get('treats')) ?? null,
+    climb: (['pane', 'ladder', 'rope', 'over', 'roof'] as const).find((c) => c === query.get('climb')) ?? null, share: Math.max(-1, Math.min(1, number('share', 1, 0))), glass: (['open', 'broken', 'padded'] as const).find((g) => g === query.get('glass')) ?? null,
     rounds: query.has('rounds') ? Math.max(0, Math.round(number('rounds', 1, 0))) : null, worn: things(query.get('worn')).map(([id]) => id), lock: /^[a-z-]+$/.exec(query.get('lock') ?? '')?.[0] ?? null, does: (['pick', 'force', 'key'] as const).find((d) => query.get(d) === '1') ?? null, far: query.has('far') ? Math.max(0.6, Math.min(80, number('far', 1, 3))) : null };
 }

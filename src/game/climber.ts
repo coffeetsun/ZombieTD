@@ -4,7 +4,7 @@ import type { SoundId } from '../content/sounds.ts';
 import type { ThingId } from '../content/things.ts';
 import type { Place } from '../content/wounds.ts';
 import type { NoiseKind } from '../content/zombies.ts';
-import { contains } from '../core/poly.ts';
+import { contains, distanceToStretch } from '../core/poly.ts';
 import { createRng } from '../core/rng.ts';
 import type { Steps } from '../core/steps.ts';
 import type { Body } from '../sim/body/body.ts';
@@ -301,7 +301,7 @@ export function createClimber({ place, seed, insides, outside, props, start, doo
   /** What a ladder could be set against from a spot of the street. */
   const wallAt = ({ x, z }: { x: number; z: number }): Before | null => {
     let [best, least]: [Before | null, number] = [null, Infinity];
-    for (const building of new Set(insides.doorsNear(x, z, 30).map((d) => d.building))) {
+    for (const building of nearBuildings(x, z)) {
       const over = upstairs(building);
       for (const gap of over?.gaps ?? []) {
         const [ahead, aside] = [(x - gap.x) * gap.nx + (z - gap.z) * gap.nz, Math.abs((x - gap.x) * gap.nz - (z - gap.z) * gap.nx)];
@@ -335,8 +335,8 @@ export function createClimber({ place, seed, insides, outside, props, start, doo
       if (far <= within && far < least) [best, least] = [what, far];
     };
     if (at.air?.climb) {
-      // They hang before a pane that is shut.
-      const pane = at.air.climb.kind === 'ladder' && isBlocked(at.air.climb) && at.air.gone >= limitOf(at.air.climb) - 0.08 ? paneNamed(gapOfRig(at.air.climb.name)) : undefined;
+      // They hang before a pane that was shut when they came.
+      const pane = (at.air.climb.kind === 'ladder' || at.air.climb.kind === 'rope') && !at.inside && at.air.gone >= limitOf(at.air.climb) - 0.08 && at.air.gone < limitOf(at.air.climb) + 0.1 ? paneNamed(gapOfRig(at.air.climb.name)) : undefined;
       return pane ? { is: 'pane', pane, within: false } : null;
     }
     const roof = at.air?.roof;
@@ -387,7 +387,7 @@ export function createClimber({ place, seed, insides, outside, props, start, doo
     const at = walk().at();
     if (walk().busy() || stuck()) return null;
     // Asked in every frame, and worked out again only after a step or a change.
-    const name = `${at.x.toFixed(1)} ${at.z.toFixed(1)} ${airHeight(at)?.toFixed(1)} ${at.inside?.building} ${at.inside?.floor} ${at.inside?.stair?.core} ${insides.floors().length} ${doors().version} ${version} ${has('ladder')} ${planning === null}`;
+    const name = `${at.x.toFixed(1)} ${at.z.toFixed(1)} ${airHeight(at)?.toFixed(1)} ${at.inside?.building} ${at.inside?.floor} ${at.inside?.stair?.core} ${insides.floors().length} ${doors().version} ${version} ${has('ladder')}`;
     if (name !== known.name) [known.name, known.what] = [name, look(at)];
     return known.what;
   };
@@ -462,7 +462,7 @@ export function createClimber({ place, seed, insides, outside, props, start, doo
         return out;
       }
       if (walk().at().air) return [{ how: 'through', ...(cuts(pane.name) ? { no: 'cuts' as const } : {}) }, ...(broken && !padded.has(pane.name) && pads() ? [{ how: 'pad', with: pads() as ThingId } as const] : [])];
-      if (pane.floor === 0 && through(pane)) out.push({ how: 'through', ...(cuts(pane.name) ? { no: 'cuts' as const } : {}) });
+      if (pane.floor === 0) out.push({ how: 'through', ...(!through(pane) ? { no: 'no-room' as const } : cuts(pane.name) ? { no: 'cuts' as const } : {}) });
       if (broken && !padded.has(pane.name) && pads()) out.push({ how: 'pad', with: pads() as ThingId });
       if (!broken && own.length === 0) out.push({ how: 'shut' });
       if (!within) return out;
@@ -549,7 +549,10 @@ export function createClimber({ place, seed, insides, outside, props, start, doo
       if (how === 'open') doors().unlock(pane);
       if (!doors().set(pane, how === 'open')) return;
       on.sounds(how === 'open' ? 'pane-open' : 'pane-shut');
-      return noise('search', at);
+      noise('search', at);
+      // Whoever opens it from a ladder goes in.
+      if (how === 'open' && at.air?.climb) starts(at.air.climb, true);
+      return;
     }
     if (how === 'through') {
       if (at.air?.climb) return starts(at.air.climb, true);
@@ -595,6 +598,19 @@ export function createClimber({ place, seed, insides, outside, props, start, doo
   };
   // On the way.
 
+  let stood = { x: Infinity, z: Infinity };
+  /** The building whose wall is nearest to a spot of the street, when it is in reach. */
+  const wallNear = (x: number, z: number): number | null => {
+    let [best, least]: [number | null, number] = [null, 2.4];
+    for (const b of nearBuildings(x, z)) {
+      const [ring = []] = place.buildings[b]?.rings ?? [];
+      for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+        const far = distanceToStretch(x, z, ring[j] as number, ring[j + 1] as number, ring[i] as number, ring[i + 1] as number);
+        if (far < least) [best, least] = [b, far];
+      }
+    }
+    return best;
+  };
   let asked = '';
   const climbing = { name: '', gone: 0, stride: 0, inside: false };
   const falls = (): void => {
@@ -683,9 +699,18 @@ export function createClimber({ place, seed, insides, outside, props, start, doo
     },
     step() {
       climbs();
+      // Whoever stands before a wall far from any door wants to know its panes, and whoever has a ladder what is over them.
+      const { x: ax, z: az, inside: within, level, air } = walk().at();
+      if (within || level !== 0 || air?.climb) insides.ask(null);
+      else if (!walk().busy() && walk().speed() < 0.1 && Math.hypot(ax - stood.x, az - stood.z) > 0.3) {
+        stood = { x: ax, z: az };
+        insides.ask(wallNear(ax, az));
+      } else if (Math.hypot(ax - stood.x, az - stood.z) > 6) insides.ask(null);
+      // With a ladder the floor over the wall is wanted: looking is what asks for it.
+      if (!within && has('ladder')) near();
       if (planning) {
         const until = performance.now() + PLANS;
-        do if (planning.steps.next().done) planning = null;
+        do if (planning.steps.next().done) [planning, known.name] = [null, ''];
         while (planning && performance.now() < until);
       }
       const at = walk().at();

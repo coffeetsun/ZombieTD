@@ -69,7 +69,7 @@ function climbingCell(person: Person, row: number, col: number, joints?: Joints)
   const cell = new Pixels(W, H);
   const [high, low] = [[2.55, 2.95], [1.75, 2.75]] as const;
   const strikes: Strikes = col === 0 ? { right: high, left: low } : { right: low, left: high };
-  const pose: Pose = { stride: col === 0 ? Math.PI / 2 : (Math.PI * 3) / 2, moving: true, running: true, bob: 3, breath: 0, strikes, ...(joints ? { joints } : {}) };
+  const pose: Pose = { stride: col === 0 ? Math.PI / 2 : (Math.PI * 3) / 2, moving: true, running: row < 2, bob: 3, breath: 0, strikes, ...(joints ? { joints } : {}) };
   const one: Person = { ...person, weapon: null };
   if (row === 2) fromSide(cell, one, pose);
   else if (row > 2) fromCorner(cell, one, pose, row === 4);
