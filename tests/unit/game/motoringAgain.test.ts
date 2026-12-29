@@ -174,6 +174,24 @@ test('after a frame that took two seconds a car goes on from where it is, and do
   }
 });
 
+test('in a gap as narrow as a bicycle one gets off it all the same', () => {
+  const d = driveIn('shibuya-crossing', { x: 0, z: 0 });
+  const { map } = d.fleet.ground;
+  let gap: { x: number; z: number } | null = null;
+  for (let x = -262; x < -254 && !gap; x += 0.2) for (let z = -160; z < -60 && !gap; z += 0.2) {
+    if (![-0.6, 0, 0.6].every((u) => isFree(map, x + u, z, 0.31)) || isFree(map, x, z, 0.6)) continue;
+    const v = bicycleOf(d);
+    d.fleet.moves(v, { x, z, turn: 0, level: 0 });
+    if (!d.motoring.standFor(v, { x, z })) gap = { x, z };
+  }
+  if (!gap) throw new Error('no such gap');
+  d.sit('bicycle', { ...gap, turn: 0 });
+  d.play(0.2);
+  expect(d.motoring.getOut()).toBe(true);
+  expect(d.told).toEqual([]);
+  expect(isFree(map, d.walk.at().x, d.walk.at().z, 0.2)).toBe(true);
+});
+
 describe('a train that goes', () => {
   test('a bicycle that was pushed into it goes along, and is in it still when the game is opened again', () => {
     const d = driveIn('shibuya-crossing', { x: 0, z: 0 });

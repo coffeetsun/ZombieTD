@@ -284,7 +284,8 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
     if (!forced && Math.abs(now.speed) > STANDS) return say(V.sayMoving), false;
     parks(v, now.at);
     const spot = standBy(v, now.at, true) ?? standBy(v, now.at);
-    if (!spot && !forced) {
+    // On two wheels one only has to stand up.
+    if (!spot && !forced && v.facts.is === 'car') {
       // Nothing opens there: they stay in it, and it stays where it is.
       fleet.take(v);
       fleet.moves(v, now.at);
