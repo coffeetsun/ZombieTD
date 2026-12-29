@@ -410,3 +410,23 @@ test('3,000 moves by chance between hands, boot, seats and road, driving in betw
   }
   expect(count()).toBe(before);
 });
+
+test('whoever dies in a car far down the road is in it again where it stood that morning, and nothing is left of where it went', () => {
+  const d = driveIn('levittown', { x: 0, z: 0 });
+  const v = d.sit('saloon', roadIn(d));
+  d.play(1);
+  const stood = { ...v.at };
+  // As `keepMorning` does it: what is kept of the game at that moment, held on to while play goes on.
+  const morning = d.motoring.kept(d.rails.railway.kept());
+  const was = JSON.stringify(morning);
+  d.play(6, { wheel: 0, pedal: 1 });
+  const died = { ...v.at };
+  expect(Math.hypot(died.x - stood.x, died.z - stood.z)).toBeGreaterThan(15);
+  expect(JSON.stringify(morning)).toBe(was);
+  const again = driveIn('levittown', { x: 0, z: 0 }, {}, JSON.parse(was));
+  expect(again.motoring.aboard()?.id).toBe(v.id);
+  expect(again.walk.at()).toMatchObject({ x: expect.closeTo(stood.x, 1), z: expect.closeTo(stood.z, 1) });
+  expect(isFree(again.fleet.ground.map, died.x, died.z, 0.9)).toBe(true);
+  expect(again.motoring.getOut()).toBe(true);
+  expect(isFree(again.fleet.ground.map, stood.x, stood.z, 0)).toBe(false);
+});
