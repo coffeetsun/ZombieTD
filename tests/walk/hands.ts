@@ -30,6 +30,9 @@ export interface Went {
   /** How often they were taken hold of on the way, and who is near them now, by what they are about. */
   fights: number;
   near: object;
+  /** Milliseconds of script in a frame on the way, with nothing painted: the mean, and the worst. */
+  mean: number;
+  worst: number;
 }
 export interface Hands {
   /** Plays on until something is so, for so many seconds at most. Whether it came to be so. */
@@ -74,9 +77,10 @@ export async function withHands(page: Page): Promise<void> {
           return !!at && (building ? at.inside?.floor === floor && !at.inside.stair : !at.inside && at.level === level) && Math.hypot(at.x - x, at.z - z) < near;
         };
         send();
-        let [seconds, still, sent, fights] = [0, 0, 1, 0];
+        let [seconds, still, sent, fights, sum, worst] = [0, 0, 1, 0, 0, 0];
         for (; seconds < most && !there(); seconds += 0.5) {
-          const { stood } = d.walkOn(0.5);
+          const { stood, ...took } = d.walkOn(0.5);
+          [sum, worst] = [sum + took.mean, Math.max(worst, took.worst)];
           if ((d.fight()?.held ?? 0) > 0) {
             // It is about the way here: who comes out of such a fight is what `scripts/fights.ts` is for.
             if (fights++ > 12 || d.days()?.body.health === 0) break;
@@ -103,7 +107,7 @@ export async function withHands(page: Page): Promise<void> {
           still = 0;
           send();
         }
-        return { ok: there(), seconds, lock: d.lock().lock, at: d.person(), fights, near: d.outbreak()?.near ?? {} };
+        return { ok: there(), seconds, lock: d.lock().lock, at: d.person(), fights, near: d.outbreak()?.near ?? {}, mean: sum / Math.max(1, seconds * 2), worst };
       },
       drive(way, circle, pace) {
         const d = debug();

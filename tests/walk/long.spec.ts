@@ -347,11 +347,9 @@ test('levittown: three days with all that there is to do, a death, and the game 
       // Their hands are full with a ladder later.
       d.hold();
       d.give('rope', 1);
-      const seen: unknown[] = [];
       const panes = ['w-2689,24535', 'w-2988,24503'].map((w) => `${other}:1:${w}`);
       const opened = panes.map((name) => {
         const isThere = d.goPane(name) && hands.until(() => d.climb()?.before === 'pane', 30);
-        seen.push([name.slice(-13), isThere, d.climb()?.offers, d.panes().find((p) => p.name === name), d.person(), d.outbreak()?.near, d.fight()?.held]);
         if (d.climb()?.offers.some((o) => o.how === 'open')) d.climbDoes('open');
         return isThere && d.panes().find((p) => p.name === name)?.open;
       });
@@ -361,9 +359,9 @@ test('levittown: three days with all that there is to do, a death, and the game 
       const on = hands.until(() => d.climb()?.on?.kind === 'rope', 20);
       const high = d.climb()?.height ?? 0;
       const down = hands.until(() => !d.climb()?.on && !d.person()?.inside, 60);
-      return { opened, tied, on, high, down, seen };
+      return { opened, tied, on, high, down };
     }, OTHER);
-    expect(rope, JSON.stringify(rope?.seen)).toMatchObject({ opened: [true, true], tied: ['rope'], on: true, down: true });
+    expect(rope).toMatchObject({ opened: [true, true], tied: ['rope'], on: true, down: true });
     expect(rope?.high).toBeGreaterThan(1);
     const ladder = await page.evaluate(() => {
       const d = window.__debug;
@@ -452,12 +450,6 @@ test('levittown: three days with all that there is to do, a death, and the game 
   expect(await boltDoor(page)).toMatchObject({ open: false, locked: true });
   await sleepsWell(page);
   expect(1 + Math.floor((await minute(page)) / 1440)).toBe(3);
-  const carAt = () => page.evaluate(async (id) => {
-    const d = window.__debug;
-    const v = d?.vehicles()?.near.find((o) => o.id === id);
-    return v ? [Math.round(v.x * 100), Math.round(v.z * 100)] : null;
-  }, car);
-
   await test.step('the third day: a death in the street, and the morning again', async () => {
     const morning = { minute: await minute(page), carried: await carried(page), at: await page.evaluate(() => window.__debug?.person()) };
     await page.evaluate(() => window.__debug?.setBody({ stamina: 1, winded: false, health: 1, wounds: [] }));
@@ -481,24 +473,36 @@ test('levittown: three days with all that there is to do, a death, and the game 
     expect((await days(page))?.body.health).toBe(1);
   });
 
-  await test.step('the third day over again, on foot through much of the place', async () => {
-    await fit(page);
-    // Not through the east, where two dozen of them stand in one street.
-    for (const to of [{ x: 150, z: -300 }, { x: -200, z: -100 }, { x: -200, z: 200 }, { x: 100, z: 300 }]) {
+  const rounds: Awaited<ReturnType<typeof memoryOf>>[] = [];
+  await test.step('the third day over again, on foot through much of the place, two times round', async () => {
+    for (const nth of [1, 2]) {
+      let [ways, mean, worst] = [0, 0, 0];
+      // Not through the east, where two dozen of them stand in one street.
+      for (const to of [{ x: 150, z: -300 }, { x: -200, z: -100 }, { x: -200, z: 200 }, { x: 100, z: 300 }]) {
+        await fit(page);
+        const went = await go(page, { ...to, near: 12, most: 500 });
+        expect(went.ok, `${JSON.stringify(to)}: ${JSON.stringify(went)}`).toBe(true);
+        [ways, mean, worst] = [ways + 1, mean + went.mean, Math.max(worst, went.worst)];
+      }
       await fit(page);
-      const went = await go(page, { ...to, near: 12, most: 500 });
-      expect(went.ok, `${JSON.stringify(to)}: ${JSON.stringify(went)}`).toBe(true);
-      console.log(`at ${to.x}, ${to.z}: ${JSON.stringify(await page.evaluate(() => ({ s: window.__debug?.stats(), o: window.__debug?.outbreak()?.near })))}`);
+      await there(page, HALL);
+      rounds.push(await memoryOf(page));
+      console.log(`round ${nth}: a frame ${(mean / ways).toFixed(1)} ms without the picture, the worst ${worst.toFixed(0)} ms; ${JSON.stringify(rounds.at(-1))}`);
+      expect(mean / ways).toBeLessThan(FRAME);
     }
-    await fit(page);
-    await there(page, HALL);
   });
-  const last = { ...(await memoryOf(page)), frame: await frameOf(page) };
-  console.log(`after the first hour ${JSON.stringify(first)}; after three days, a death and the whole place ${JSON.stringify(last)}`);
-  expect(last.geometries).toBeLessThan(first.geometries * 1.5 + 20);
-  expect(last.textures).toBeLessThan(first.textures * 1.5 + 10);
-  expect(last.heap).toBeLessThan(first.heap * 1.5 + 30);
-  expect(Math.max(first.frame, last.frame)).toBeLessThan(FRAME);
+  const frame = await frameOf(page);
+  const [once, twice] = rounds as [(typeof rounds)[number], (typeof rounds)[number]];
+  console.log(`after the first hour ${JSON.stringify(first)}; after three days, a death and twice round the place ${JSON.stringify({ ...twice, frame })}`);
+  // More of the place has been seen than in the first hour, so there is more to remember, within limits.
+  expect(twice.geometries).toBeLessThan(first.geometries * 1.5 + 20);
+  expect(twice.textures).toBeLessThan(first.textures * 1.5 + 10);
+  expect(twice.heap).toBeLessThan(first.heap * 1.4 + 20);
+  // What was seen before costs nothing more.
+  expect(twice.geometries - once.geometries).toBeLessThan(15);
+  expect(twice.textures - once.textures).toBeLessThan(5);
+  expect(twice.heap - once.heap).toBeLessThan(6);
+  expect(Math.max(first.frame, frame)).toBeLessThan(FRAME);
 
   expect(await boltDoor(page)).toMatchObject({ open: false, locked: true });
   await sleepsWell(page);
@@ -552,7 +556,6 @@ test('levittown: three days with all that there is to do, a death, and the game 
     expect(wrongThere).toEqual([]);
     await context.close();
   });
-  void carAt;
   expect(wrong).toEqual([]);
 });
 
