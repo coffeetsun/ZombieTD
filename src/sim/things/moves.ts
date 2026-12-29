@@ -8,7 +8,7 @@ import type { Look } from '../person/look.ts';
 import { type Ages, type Freshness, freshnessOf, hoursLeft, moved, NO_AGES } from './ageing.ts';
 import { canTake, type Carry, type Hold, HOLDS, isWorn, listIn, lookWith, type Place, put, stow, strap, swap, takeOff, takeOut, unstrap, wear } from './carry.ts';
 import type { Container } from './contents.ts';
-import { lockOfKey } from './keys.ts';
+import { isKey, lockOfKey, NONE } from './keys.ts';
 import { added, bare, bulkOf, bulkOfAll, type Stack, swapped, without } from './stack.ts';
 import type { Pile, Stuff } from './stuff.ts';
 
@@ -178,6 +178,8 @@ export function createMoves(stuff: Stuff, start: { carry: Carry; look: Look }, g
     const k = c && s.k === undefined ? lockOfKey(s.id, c) : undefined;
     return k ? { ...s, k } : s;
   };
+  /** One that nobody knows stays so, also when it lies in a cupboard for a while. */
+  const unknown = (s: Stack): Stack => (isKey(s.id) && s.k === undefined ? { ...s, k: NONE } : s);
   const stackAt = (ref: Ref): Stack | undefined => (ref.from === 'source' ? listOf(ref.source)[ref.at] : listIn(carry, ref.from)[ref.at]);
   /** How many of these somebody could carry, wherever they go. */
   const carried = (s: Stack): number => s.n - (stow(carry, look, bare(s)).left?.n ?? 0);
@@ -237,7 +239,7 @@ export function createMoves(stuff: Stuff, start: { carry: Carry; look: Look }, g
       const fits = roomIn(source, { ...s, n: Math.min(n, s.n) });
       if (fits < 1) return 0;
       const got = lift({ from: hold, at }, fits) as Stack;
-      if (containers[source]) write(source, added(listOf(source), moved(got, null, coldIn(source), ages())));
+      if (containers[source]) write(source, added(listOf(source), moved(unknown(got), null, coldIn(source), ages())));
       else drop(got);
       done();
       return got.n;

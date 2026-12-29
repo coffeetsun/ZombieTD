@@ -461,8 +461,10 @@ export async function openWorld(
     const [has, held] = [things.moves.rounds(), gripped()];
     const gun = held && gunOf(held.id);
     if (!has || !gun || has.in >= has.holds) return;
+    // Whoever aims or strikes has no hand free for it.
+    if (fighting.isBusy()) return;
     if (has.more === 0) return void (going || onNews({ say: 'no-rounds' }));
-    if (!going && (riding || living.sleeping() || fighting.isBusy() || living.doing())) return;
+    if (!going && (riding || living.sleeping() || living.doing())) return;
     if (!going && walk.busy()) walk.put(walk.at());
     living.work('load', (gun.loads + (going ? 0 : gun.opens)) * living.hindered(), () => {
       if (things.moves.load()) loadGun(true);
@@ -862,6 +864,7 @@ export async function openWorld(
     },
     useIt() {
       if (riding || walk.busy()) return;
+      smith.leave();
       if (waterHere()) return living.usePond();
       const found = things.nearestUse(1.7);
       if (found) things.go(found, false);
@@ -883,6 +886,7 @@ export async function openWorld(
     },
     reach() {
       if (riding) return;
+      smith.leave();
       fighting.send(null);
       const next = things.nearest();
       if (next) things.go(next, false);
@@ -940,6 +944,8 @@ export async function openWorld(
       if (riding) return;
       things.stop();
       outbreak.doorways.want(null);
+      // They let go of the lock that they stood before.
+      smith.leave();
       const line = lineAt(right, up);
       const here = walk.at();
       toSwitch = false;
@@ -977,6 +983,8 @@ export async function openWorld(
       if (pile) return things.go(pile, run);
       const door = hit.building === null ? null : doorFor(doors, hit.building, hit, here);
       if (!door) return walk.send(hit, { run, found });
+      // Whoever points at a door means that one, also when they found it locked before.
+      insides.tried.delete(`${place.buildings[door.building]?.id}:out:${doors.filter((d) => d.building === door.building).indexOf(door)}`);
       const own = house?.frame.building === door.building;
       // Below the floor they are on there is the rest of the same building: nothing to walk to.
       if (own) return;

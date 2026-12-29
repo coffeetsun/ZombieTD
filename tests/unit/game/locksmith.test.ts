@@ -203,3 +203,46 @@ test('a safe is locked, has its key in the home it stands in, and takes a crowba
   own.go();
   expect(own.opened).toEqual([safe]);
 });
+
+test('what breaks in a lock is what was in it, wherever it lies by then, and nothing else', () => {
+  let broke = 0;
+  for (let n = 0; n < 24; n++) {
+    seed = 100 + n;
+    const r = rig({ id: 'wire-coil', n: 1 }, { id: 'antibiotics', n: 1 });
+    r.smith.face({ door: front() });
+    r.smith.does('pick');
+    // They look into the bag meanwhile and sort it.
+    r.moves.shift('pockets', 0, 1, 'hands');
+    r.go();
+    const has = [...r.moves.carry.pockets, ...r.moves.carry.hands].map((s) => s.id);
+    expect(has).toContain('antibiotics');
+    if (r.told.includes('pick-broke')) broke++;
+    expect(has.includes('wire-coil')).toBe(!r.told.includes('pick-broke'));
+  }
+  seed = 3;
+  expect(broke).toBeGreaterThan(0);
+});
+
+test('whoever puts the pick down while they work has nothing to work with', () => {
+  const r = rig({ id: 'wire-coil', n: 1 });
+  r.smith.face({ door: front() });
+  r.smith.does('pick');
+  r.moves.give('pockets', 0, 1, 0);
+  r.go(5);
+  expect(r.told).toEqual(['locked']);
+  expect(r.skills().pick).toBe(0);
+});
+
+test('a door that others broke while somebody was forcing it stays broken', () => {
+  const r = rig({ id: 'crowbar', n: 1 });
+  const d = front();
+  r.smith.face({ door: d });
+  r.smith.does('pry');
+  r.states.force(d, true);
+  r.go(20);
+  expect(r.states.isBroken(d)).toBe(true);
+  expect(r.told).not.toContain('forced');
+  expect(r.smith.before()).toBeNull();
+  r.states.force(d, false);
+  expect(r.states.isBroken(d)).toBe(true);
+});

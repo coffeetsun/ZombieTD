@@ -99,8 +99,8 @@ export interface Insides extends Ways {
 export interface Meanwhile {
   stories(plan: FloorPlan, frame: Frame): Stories;
   power(): boolean;
-  /** The minute of the first day by which its doors were locked or not. Null where none is: nothing happens there, or somebody was in it before there were locks. */
-  locks?(frame: Frame): number | null;
+  /** The minute of the first day by which its doors were locked or not, and whether all of them are found open, because somebody was in it before there were locks. Null where nothing happens. */
+  locks?(frame: Frame): { minute: number; none: boolean } | null;
   /** What lies on a floor because of it. */
   left(plan: FloorPlan, frame: Frame, map: WalkMap, stories: Stories): readonly Placed[];
 }
@@ -204,7 +204,7 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     const stories = meanwhile.stories(plan, h.house.frame);
     const hung = [...doorsOf(plan, h.house.frame, seed, mesh.hung, stories, meanwhile.power()), ...h.house.trainsOn(floor).flatMap((t) => hungOn(t, stories.building))];
     const locks = meanwhile.locks?.(h.house.frame) ?? null;
-    if (locks !== null) lockUp(hung, plan, h.house.frame, seed, stories, locks);
+    if (locks) lockUp(hung, plan, h.house.frame, seed, stories, locks.minute, locks.none);
     const map = h.house.mapOf({ building, floor, stair: null });
     const left = map ? meanwhile.left(plan, h.house.frame, map, stories) : [];
     // While this waited somebody went away, and the plan was let go of. It begins again.

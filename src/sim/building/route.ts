@@ -186,6 +186,12 @@ const lengthOf = (points: readonly Spot[]): number => points.slice(1).reduce((su
  * then each stretch between them on its own map.
  */
 export function* findRoute(ways: Ways, from: Spot, to: Spot): Steps<Path> {
+  const path = yield* routeBy(ways, from, to, ways.tried);
+  // Without the doors that they found locked there is no way: then one of those will have to do.
+  return path.reached || !ways.tried || ways.tried.size === 0 ? path : yield* routeBy(ways, from, to, undefined);
+}
+
+function* routeBy(ways: Ways, from: Spot, to: Spot, tried: ReadonlySet<string> | undefined): Steps<Path> {
   const stations = yield* stationsAt(ways, from.level === 1 || to.level === 1 ? [from, to] : []);
   if (!from.inside && !to.inside) {
     const direct = yield* underBlocks(ways, yield* findPath(ways.outside, from, to));
@@ -211,7 +217,6 @@ export function* findRoute(ways: Ways, from: Spot, to: Spot): Steps<Path> {
     { sides: [end], core: null, floor: 0 },
   ];
   for (const house of houses) {
-    const { tried } = ways;
     const isTried = (nth: number): boolean => tried?.has(`${house.frame.id}:out:${nth}`) ?? false;
     // From inside a lock is turned by hand. When all are locked one of them will have to do.
     const some = tried && tried.size > 0 && from.inside?.building !== house.frame.building && !house.frame.doors.every((_, nth) => isTried(nth));

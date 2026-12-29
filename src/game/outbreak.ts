@@ -41,7 +41,7 @@ export function* outbreakSteps(place: PlaceFile, seed: number, clock: Clock, beg
 }
 
 /** What doors and rooms are told, before anybody is near them. */
-export const meanwhileOf = (spread: () => Spread | null, { homes, power = () => true, minute, unlocked }: { homes?: () => KnownHomes; power?: () => boolean; /** The minute that it is, for what opens in the morning. Without it no door has a lock. */ minute?: () => number; /** Buildings that somebody was in before there were locks. */ unlocked?: () => ReadonlySet<string> } = {}): Meanwhile => ({
+export const meanwhileOf = (spread: () => Spread | null, { homes, power = () => true, minute, unlocked }: { homes?: () => KnownHomes; power?: () => boolean; /** The minute that it is, for what opens in the morning. Without it no door has a lock. */ minute?: () => number; /** Buildings that somebody was in before there were locks: nothing is found locked there, and it can be. */ unlocked?: () => ReadonlySet<string> } = {}): Meanwhile => ({
   stories(plan, frame) {
     const now = spread();
     return now ? storiesOf(now, plan, frame, homes?.()) : QUIET;
@@ -49,7 +49,7 @@ export const meanwhileOf = (spread: () => Spread | null, { homes, power = () => 
   power,
   locks(frame) {
     const now = spread();
-    return !now || !minute || unlocked?.().has(frame.id) ? null : Math.min(minute(), now.began);
+    return !now || !minute ? null : { minute: Math.min(minute(), now.began), none: unlocked?.().has(frame.id) ?? false };
   },
   left(plan, frame, map, stories) {
     const now = spread();

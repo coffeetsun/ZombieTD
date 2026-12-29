@@ -177,6 +177,24 @@ describe('sent at one of them with a round in the gun', () => {
     expect(close.told.find((o) => o.what === 'swings')).toMatchObject({ how: 'blow' });
   });
 
+  test('what they take in hand while they aim is not shot with, and a round that went in meanwhile stays in', () => {
+    const one = range([strayAt(0, at(9, 60), -1, 0)], withRounds({ id: 'pistol', n: 1 }, 8));
+    one.play(0.1);
+    one.fight.send(one.scene.crowd.bodies[0] ?? null);
+    one.play(3, () => kinds(one.told).includes('swings'));
+    one.me.striker = { ...one.me.striker, held: { id: 'crowbar', n: 1 } };
+    one.play(1.2);
+    expect(kinds(one.told)).not.toContain('fires');
+    const other = range([strayAt(0, at(9, 60), -1, 0)], withRounds({ id: 'pistol', n: 1 }, 8));
+    other.play(0.1);
+    other.fight.send(other.scene.crowd.bodies[0] ?? null);
+    other.play(3, () => kinds(other.told).includes('swings'));
+    other.me.striker = { ...other.me.striker, held: withRounds({ id: 'pistol', n: 1 }, 10) };
+    other.play(2, () => kinds(other.told).includes('fires'));
+    const fired = other.told.find((o) => o.what === 'fires');
+    expect(fired?.what === 'fires' && roundsIn(fired.held)).toBe(9);
+  });
+
   test('who stands in the line is hit in place of the one behind', () => {
     let hit = 0;
     for (let seed = 0; seed < 12; seed++) {

@@ -32,9 +32,10 @@ function opensAt(frame: Frame, shop: Shop | undefined, luck: { next(): number })
 /**
  * Hangs the locks into the doors of a floor. `minute` is that of the first day at which people stopped doing what they
  * do every day, or now when that is still to come. Changes the doors that it is given: what has not opened yet does not
- * stand open.
+ * stand open. With `none` they all have their locks and stand as they were found, and none is locked.
  */
-export function lockUp(doors: readonly HungDoor[], plan: FloorPlan, frame: Frame, seed: number, stories: Stories, minute: number): void {
+export function lockUp(doors: readonly HungDoor[], plan: FloorPlan, frame: Frame, seed: number, stories: Stories, minute: number, none = false): void {
+  const found = doors.map((d) => d.found);
   const luck = createRng(seed).fork('locks', frame.id);
   const own = luck.fork(plan.floor);
   const homes = hasHomes(plan, frame) ? homesOf(plan, frame) : [];
@@ -102,7 +103,8 @@ export function lockUp(doors: readonly HungDoor[], plan: FloorPlan, frame: Frame
     const story = home === undefined ? stories.building : stories.home(home);
     d.locked = !d.found && often(kind === 'privacy' ? (home === undefined ? 0 : (BOLTED[story] ?? 0)) : share * LOCKED.room[story], l);
   }
-  spare(doors, plan, frame);
+  if (none) for (const [i, d] of doors.entries()) [d.locked, d.found] = [false, found[i] as boolean];
+  else spare(doors, plan, frame);
 }
 
 /** Every stair of a floor can be got to by hand, from the street and from every other: what is too strong for hands and stands between them is not locked. */

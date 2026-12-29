@@ -212,6 +212,8 @@ export class DoorStates {
 
   /** It was forced from outside: broken for good, or open with its lock ruined. */
   force(door: Named & Pick<HungDoor, 'kind'>, ruins: boolean): void {
+    // What is gone does not come back.
+    if (this.isBroken(door)) return;
     if (ruins) this.put(door.name, 2, holdOf(door.kind).blows);
     else this.put(door.name, 1, undefined, true);
   }

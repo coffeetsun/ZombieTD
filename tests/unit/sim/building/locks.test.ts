@@ -1,8 +1,12 @@
 import { describe, expect, test } from 'vitest';
 import { LOCKED_HOLDS } from '../../../../src/content/locks.ts';
 import { holdOf } from '../../../../src/content/holds.ts';
-import { isForcedByHand, isInside, opensByHand } from '../../../../src/sim/building/locks.ts';
-import { DoorStates, type HungDoor } from '../../../../src/sim/building/shutting.ts';
+import { isForcedByHand, isInside, lockUp, opensByHand } from '../../../../src/sim/building/locks.ts';
+import { leavesIn } from '../../../../src/sim/building/leaves.ts';
+import { DoorStates, doorsOf, type HungDoor } from '../../../../src/sim/building/shutting.ts';
+import { runAll } from '../../../../src/core/steps.ts';
+import { meanwhileOf } from '../../../../src/game/outbreak.ts';
+import { beginSteps } from '../../../../src/sim/outbreak/spread.ts';
 import { planFloor } from '../../../../src/sim/building/rules/index.ts';
 import type { FloorPlan } from '../../../../src/sim/building/plan.ts';
 import { frameIn } from '../../../helpers/city.ts';
@@ -112,4 +116,24 @@ describe('by what happened there', () => {
     const all = [...floorsOf('shibuya-crossing', 'office', 0, 12), ...floorsOf('bowdoin-square', 'hospital', 0, 4)].flatMap(({ plan, frame }) => lockedDoors(plan, frame, 'none', 485));
     expect(all.filter((d) => !isForcedByHand(d) && d.locked).length).toBeGreaterThan(3);
   });
+});
+
+test('in a building that somebody was in before there were locks none is locked, and every one can be', () => {
+  const spread = runAll(beginSteps(placeOf('toa-payoh'), 1));
+  const [flat] = floorsOf('toa-payoh', 'flats', 2, 1);
+  if (!flat) throw new Error('no flat');
+  const locksOf = (visited: boolean): HungDoor[] => {
+    const now = meanwhileOf(() => spread, { minute: () => 600, unlocked: () => new Set(visited ? [flat.frame.id] : []) });
+    const locks = now.locks?.(flat.frame);
+    const stories = now.stories(flat.plan, flat.frame);
+    const doors = doorsOf(flat.plan, flat.frame, 1, leavesIn(flat.plan, flat.frame, 1, []), stories, true);
+    const found = doors.map((d) => d.found);
+    if (locks) lockUp(doors, flat.plan, flat.frame, 1, stories, locks.minute, locks.none);
+    if (visited) expect(doors.map((d) => d.found)).toEqual(found);
+    return doors;
+  };
+  const [before, since] = [locksOf(true), locksOf(false)];
+  expect(before.some((d) => d.locked)).toBe(false);
+  expect(since.some((d) => d.locked)).toBe(true);
+  expect(before.map((d) => d.lock)).toEqual(since.map((d) => d.lock));
 });

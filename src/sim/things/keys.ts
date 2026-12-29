@@ -3,9 +3,9 @@ import type { ThingId } from '../../content/things.ts';
 /**
  * Which locks a key is for. A key says it by the name of whoever has that lock: a home, a shop or a firm, or a whole
  * building. It follows from where the key was found, and goes with the key from then on (`k` of a stack). Nobody knows
- * what a key is for that lay in the street: then it has none.
+ * what a key is for that lay in the street: then it has none, or `NONE` once somebody has put it anywhere.
  */
-const NONE = '';
+export const NONE = '';
 export const homeKey = (building: string, floor: number, home: number): string => `h/${building}/${floor}/${home}`;
 export const unitKey = (building: string, floor: number, unit: number): string => `u/${building}/${floor}/${unit}`;
 export const buildingKey = (building: string): string => `b/${building}`;

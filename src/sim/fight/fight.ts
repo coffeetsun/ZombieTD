@@ -182,9 +182,12 @@ export class Fight {
     return shotOf(held, { ...me.striker, beside: this.beside(at) }, { far: Math.hypot(at.at.x - me.at.x, at.at.z - me.at.z), walks: at.speed > 0.1, lies: isDown(at.act) });
   }
 
-  /** The shot falls, at where they are by then. It is heard whatever it hits. */
-  private goesOff(held: Stack, { gun }: Shot, at: Body, me: Me): void {
+  /** The shot falls, with what is in their hand and at where they are by then. It is heard whatever it hits. */
+  private goesOff(aimed: Stack, { gun }: Shot, at: Body, me: Me): void {
     const { crowd } = this;
+    const { held } = me.striker;
+    // What is in their hand by now: they may have put it away meanwhile, or taken something else, or loaded one more.
+    if (!held || held.id !== aimed.id || !isLoaded(held)) return void (this.blow = null);
     const [left, luck] = [withRounds(held, roundsIn(held) - 1), this.draw()];
     this.tell({ what: 'fires', held: left });
     this.tell({ what: 'noise', kind: 'shot' });

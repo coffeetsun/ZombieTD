@@ -10,7 +10,7 @@ import type { Spot } from '../sim/city/levels.ts';
 import { boxLock } from '../sim/things/boxes.ts';
 import { type Force, type Go, goesAt, keyFor, pickChance, pickFrom, pickPractice, pickSeconds, secondsFor, tryPick, wornBy } from '../sim/things/breaking.ts';
 import { listIn, HOLDS } from '../sim/things/carry.ts';
-import { bare, type Stack } from '../sim/things/stack.ts';
+import { bare, same, type Stack } from '../sim/things/stack.ts';
 import type { Moves, Ref } from '../sim/things/moves.ts';
 import type { Living } from './living.ts';
 import type { Found } from './things.ts';
@@ -118,6 +118,17 @@ export function createLocksmith({ seed, doors, at, moves, living, hasLocks, isOp
     }
     return { refs, list, held };
   };
+  /** Where a thing is by now that they had with them: the bag can be open while hands work. Null when they have it no more. */
+  const again = (was: Stack): Ref | null => {
+    const { refs, list } = carried();
+    return refs[list.findIndex((s) => same(bare(s), bare(was)))] ?? null;
+  };
+  /** Somebody else has opened or broken it meanwhile. */
+  const isOver = (l: Locked): boolean => {
+    if (lockOf(l)) return false;
+    now = null;
+    return true;
+  };
   const arms = (): number => living().effect().blows;
   const goes = (l: Locked, lock: LockKind): Go[] => {
     const breaks = breaksOf(l);
@@ -146,15 +157,17 @@ export function createLocksmith({ seed, doors, at, moves, living, hasLocks, isOp
     const { body, winded } = { body: living().body, winded: living().body.winded };
     if (how !== 'cut' && (winded || body.stamina < SHOVES.stops)) return on.tell({ say: 'breathless' });
     const before = doneOf(l);
+    const tool = go.at >= 0 ? carried().list[go.at] : undefined;
     living().work(how === 'cut' ? 'cut' : 'force', go.seconds, () => {
+      if (isOver(l)) return;
+      const ref = tool && again(tool);
+      if (tool && !ref) return;
       const luck = luckOf(`${nameOf(l)} ${how}`);
       living().spends(go.breath * living().effect().breath);
-      if (go.at >= 0) {
-        const { refs, list } = carried();
-        const [ref, s] = [refs[go.at], list[go.at]];
-        const left = s && wornBy(bare(s), go.lasts);
-        if (ref && s && go.lasts !== Infinity) moves().turn(ref, 1, left ? [left] : []);
-        if (s && !left) on.tell({ say: 'tool-broke', id: s.id });
+      if (tool && ref) {
+        const left = wornBy(bare({ ...tool, n: 1 }), go.lasts);
+        if (go.lasts !== Infinity) moves().turn(ref, 1, left ? [left] : []);
+        if (!left) on.tell({ say: 'tool-broke', id: tool.id });
       }
       if (how === 'body') hurts(l, luck);
       const glass = breaksOf(l)?.glass === true && how !== 'cut';
@@ -187,16 +200,18 @@ export function createLocksmith({ seed, doors, at, moves, living, hasLocks, isOp
   const pick = (l: Locked): void => {
     const lock = lockOf(l);
     if (!lock) return;
-    const { refs, list } = carried();
+    const { list } = carried();
     const tool = pickFrom(list, lock);
     if (!tool) return on.tell({ say: 'no-pick' });
     living().work('pick', pickSeconds(lock, living().skills.pick) * living().hindered(), () => {
+      if (isOver(l)) return;
+      const s = tool.at >= 0 ? list[tool.at] : undefined;
+      const ref = s && again(s);
+      if (s && !ref) return;
       const own = facts(l);
       const { opens, breaks } = tryPick(lock, tool, living().skills.pick, own.failed, luckOf(nameOf(l)));
       living().practises('pick', pickPractice(living().skills.pick, opens));
       noise('creep', at());
-      const s = tool.at >= 0 ? list[tool.at] : undefined;
-      const ref = refs[tool.at];
       if (breaks && s && ref) {
         moves().turn(ref, 1, []);
         on.tell({ say: 'pick-broke', id: s.id });
@@ -215,6 +230,7 @@ export function createLocksmith({ seed, doors, at, moves, living, hasLocks, isOp
     const lock = lockOf(l);
     if (!lock || keyFor(carried().list, lock, ownerOf(l), 'door' in l && isSharedWay(l.door), living().power()) < 0) return on.tell({ say: 'no-key' });
     living().work('unlock', 0.9, () => {
+      if (isOver(l)) return;
       on.tell({ say: 'unlocked' });
       free(l, true);
     });
