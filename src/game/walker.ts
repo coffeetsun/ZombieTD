@@ -4,7 +4,9 @@ import type { Spot } from '../sim/city/levels.ts';
 import { type DoorAt, findPath, type Path } from '../sim/city/path.ts';
 import { RAMP_FLOOR } from '../sim/building/ramp.ts';
 import { behindDoor, moveAbout, type Ways } from '../sim/building/house.ts';
-import { findRoute, underBlocks } from '../sim/building/route.ts';
+import { findRoute, overLow, underBlocks } from '../sim/building/route.ts';
+import { CLIMBING } from '../content/climbing.ts';
+import { type Climb, longOf, onClimb, wayAlong } from '../sim/climb/climb.ts';
 import { isFree, move, nearestFree, type WalkMap } from '../sim/city/walk.ts';
 
 /** Metres from the person's middle to their side. */
@@ -86,11 +88,11 @@ function* search(map: WalkMap, ways: Ways | undefined, from: Spot, target: Spot,
   // From inside, a spot in another building means its door, as it does from the street.
   const there = !door && from.inside && !target.inside && target.level === 0 && !isFree(map, target.x, target.z, 0) ? (doorAt?.(target.x, target.z) ?? null) : door;
   const to: Spot = there && !enter ? { ...outsideOf(there), level: 0 } : target;
-  if (ways && (from.inside || to.inside)) return yield* findRoute(ways, from, to);
+  if (ways && (from.inside || to.inside || from.air || to.air)) return yield* findRoute(ways, from, to);
   const path = yield* findPath(map, from, to, doorAt ? { doorAt } : {});
   // Onto a platform and away from it the way may lead through a station.
   if (ways && !path.reached && (from.level === 1 || to.level === 1)) return yield* findRoute(ways, from, to);
-  return ways ? yield* underBlocks(ways, path) : path;
+  return ways ? yield* overLow(ways, from, to, yield* underBlocks(ways, path)) : path;
 }
 
 /** How what they carry slows them: the share of their usual pace that is left, and whether they can run. */
@@ -103,8 +105,8 @@ const FREE: Burden = { share: 1, runs: true };
 export type Stop = 'shut' | 'wait' | null;
 
 /** The person on their feet, with no screen. They start at the free ground nearest to `start`, or right there in a building. */
-export function createWalk(map: WalkMap, start: Spot, now: () => number = () => performance.now(), ways?: Ways, burden: () => Burden = () => FREE, carried: (at: Spot) => { dx: number; dz: number } | null = () => null, stops: (from: Spot, to: Spot) => Stop = () => null): Walk {
-  let at = start.inside ? start : nearestFree(map, start.x, start.z, PERSON, start.level);
+export function createWalk(map: WalkMap, start: Spot, now: () => number = () => performance.now(), ways?: Ways, burden: () => Burden = () => FREE, carried: (at: Spot) => { dx: number; dz: number } | null = () => null, stops: (from: Spot, to: Spot) => Stop = () => null, paceOn: (climb: Climb, up: boolean) => number = ({ kind }, up) => CLIMBING[kind][up ? 'up' : 'down']): Walk {
+  let at = start.inside || start.air ? start : nearestFree(map, start.x, start.z, PERSON, start.level);
   let heading: Way = { x: 0, z: 1 };
   let speed = 0;
   let looking: { steps: Steps<Path>; opts: SendOptions } | null = null;
@@ -144,7 +146,7 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
     let gone = 0;
     let from = at;
     for (const to of path?.points.slice(next) ?? []) {
-      if (to.inside?.floor !== at.inside?.floor || (to.inside?.stair ?? null) !== null) break;
+      if (to.inside?.floor !== at.inside?.floor || (to.inside?.stair ?? null) !== null || to.air) break;
       const far = Math.hypot(to.x - from.x, to.z - from.z);
       for (let t = 0; t < far; t += 0.2) if (!isFree(own, from.x + ((to.x - from.x) * t) / far, from.z + ((to.z - from.z) * t) / far, CLOSE)) return gone + t;
       gone += far;
@@ -155,13 +157,37 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
   /** Whether they can go on this frame. When something was put in their way since the last one, they look for another way around it. */
   const goesOn = (): boolean => {
     const own = at.inside && !at.inside.stair ? ways?.house(at.inside.building)?.mapOf(at.inside) : null;
-    if (!own || !path || !told) return true;
+    if (!own || !path || !told || at.air) return true;
     if (seen?.map === own && seen.version === own.version && !looking) return true;
     seen = { map: own, version: own.version };
     const far = clearFor(own);
     if (far === Infinity) return true;
     looking ??= { steps: search(map, ways, at, told.target, told.opts), opts: { ...told.opts, found: () => undefined } };
     return far > STOPS;
+  };
+
+  /** Which way they go on a climb while nobody says: over a sill or a fence nobody stays, and on a ladder or a rope they hold on. */
+  let climbs: 1 | 0 | -1 = 0;
+  /** So many seconds along the climb that they are on, up or down. Gives back the seconds that are left once they are off it. */
+  const goAlong = (up: boolean, time: number): number => {
+    const own = at.air?.climb;
+    if (!own || !at.air?.climb) return time;
+    const [pace, long, { gone }] = [Math.max(0, paceOn(own, up)), longOf(own), at.air];
+    const left = up ? long - gone : gone;
+    const by = Math.min(left, pace * time);
+    const was = at;
+    at = onClimb(own, up ? gone + by : gone - by);
+    climbs = own.kind === 'sill' || own.kind === 'over' ? (up ? 1 : -1) : 0;
+    speed = time > 0 ? by / time : 0;
+    // Whoever climbs looks at the wall, and over a sill or a fence they look where they go.
+    const [mx, mz] = [at.x - was.x, at.z - was.z];
+    const moved = Math.hypot(mx, mz);
+    heading = own.kind === 'ladder' || own.kind === 'rope' ? { x: -own.nx, z: -own.nz } : moved > 1e-6 ? { x: mx / moved, z: mz / moved } : heading;
+    if (by < left - 1e-9) return 0;
+    const end = own.ends[up ? 1 : 0];
+    if (!end) return 0;
+    [at, climbs] = [end, 0];
+    return pace > 0 ? time - by / pace : 0;
   };
 
   const follow = (time: number): void => {
@@ -171,6 +197,26 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
     let left = fast * time;
     while (left > 0 && next < path.points.length) {
       const to = path.points[next] as Spot;
+      if (to.air?.climb && at.air?.climb?.name !== to.air.climb.name) {
+        // They step onto it.
+        at = to;
+        next++;
+        continue;
+      }
+      if (at.air?.climb) {
+        // To the next point of it, or off it at the end that is meant.
+        const up = to.air?.climb ? to.air.gone >= at.air.gone : at.air.gone > longOf(at.air.climb) / 2;
+        const was = at.air.climb.name;
+        left = goAlong(up, left / fast) * fast;
+        if (at.air?.climb?.name !== was) {
+          while (next < path.points.length && path.points[next]?.air?.climb?.name === was) next++;
+        } else if (to.air?.climb && Math.abs((at.air?.climb ? at.air.gone : 0) - to.air.gone) < 1e-6) next++;
+        if (left <= 0) {
+          if (next >= path.points.length) path = null;
+          return;
+        }
+        continue;
+      }
       const [dx, dz] = [to.x - at.x, to.z - at.z];
       const far = Math.hypot(dx, dz);
       const met = stops(at, far > left ? { ...to, x: at.x + (dx / far) * left, z: at.z + (dz / far) * left } : to);
@@ -186,7 +232,7 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
       }
       if (far > 1e-9) heading = turned(heading, { x: dx / far, z: dz / far }, (TURN * time * Math.min(left, far)) / (fast * time));
       if (far > left) {
-        at = { x: at.x + (dx / far) * left, z: at.z + (dz / far) * left, level: to.level, ...(to.inside ? { inside: to.inside } : {}) };
+        at = { x: at.x + (dx / far) * left, z: at.z + (dz / far) * left, level: to.level, ...(to.inside ? { inside: to.inside } : {}), ...(to.air ? { air: to.air } : {}) };
         left = 0;
       } else {
         at = to;
@@ -210,6 +256,13 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
       const [dx, dz] = [way.dx * slowed * time, way.dz * slowed * time];
       const wanted = Math.hypot(dx, dz);
       speed = 0;
+      if (at.air?.climb && (wanted > 0 || (!path && !looking))) {
+        if (wanted > 0) drop();
+        const asked_ = wanted > 0 ? wayAlong(at.air.climb, dx, dz) : 0;
+        const go = asked_ !== 0 ? asked_ : climbs;
+        if (go !== 0 && time > 0) goAlong(go > 0, time);
+        return;
+      }
       if (wanted > 0) {
         drop();
         const go = (x: number, z: number): Spot => (ways ? moveAbout(ways, at, x, z, PERSON) : move(map, at, x, z, PERSON));
@@ -228,11 +281,13 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
     },
     send(target, opts = {}) {
       drop();
+      climbs = at.air?.climb && (at.air.climb.kind === 'sill' || at.air.climb.kind === 'over') ? climbs : 0;
       told = { target, opts };
       looking = { steps: search(map, ways, at, target, opts), opts };
     },
     put(spot) {
       drop();
+      climbs = 0;
       at = spot;
     },
     find: () => look(Infinity),

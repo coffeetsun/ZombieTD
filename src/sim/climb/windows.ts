@@ -16,12 +16,12 @@ import { type Line, lineOf, windowsOn } from '../building/windows.ts';
 /**
  * Which panes of a floor are windows that somebody fits through, which of them open, and how each is found: latched,
  * ajar, or behind bars. Like the locks of doors it follows from the story of the home and the seed and is never kept; how
- * one stands that somebody touched is in `DoorStates` with the doors. A window is no door of the doors' rule. The rule
+ * one stands that somebody touched is in `DoorStates` with the doors. It is no door of the doors' rule. The rule
  * has a version, because games know windows by it.
  */
 export const WINDOWS_RULE = 1;
 
-/** A window as a wall has it, whether anybody planned the floor behind it or not. */
+/** A pane as a wall has it, whether anybody planned the floor behind it or not. */
 export interface Opening {
   /** The middle of the wing that opens, on the outline, and the way out. */
   x: number;
@@ -39,9 +39,9 @@ export interface Opening {
   opens: boolean;
 }
 
-/** One that belongs to a room. As a door knows how it stands, a window does, by the same names. */
+/** One that belongs to a room. As a door knows how it stands, a pane does, by the same names. */
 export interface PaneDoor extends HungDoor, Opening {
-  kind: 'window';
+  kind: 'pane';
   building: number;
   floor: number;
   room: number;
@@ -111,7 +111,7 @@ export function windowsFound(plan: FloorPlan, frame: Frame, seed: number, storie
     // From the street nobody reaches an upper one, so more are open there.
     const low = o.sill - base < PANE.byHand && plan.floor === 0;
     const found = !none && o.opens && !bars && ajar < (low ? AJAR.ground : AJAR.above)[story];
-    return { ...o, name, door: -1, outer: null, kind: 'window', building: frame.building, floor: plan.floor, barred: bars, found, lock: bars ? 'grille' : o.opens ? 'latch' : 'fixed', locked: !found && (bars || !o.opens || (!none && latched < LATCHED[story])), inside: -1 };
+    return { ...o, name, door: -1, outer: null, kind: 'pane', building: frame.building, floor: plan.floor, barred: bars, found, lock: bars ? 'grille' : o.opens ? 'latch' : 'fixed', locked: !found && (bars || !o.opens || (!none && latched < LATCHED[story])), inside: -1 };
   });
 }
 

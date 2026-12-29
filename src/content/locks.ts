@@ -124,7 +124,7 @@ export const DOOR_BREAKS: Readonly<Record<HoldKind, Breaks>> = {
   slide: breaks(6, 3, 2, glass),
   carriage: breaks(null, 6, 3, glass),
   shutter: breaks(null, 45, 10),
-  window: breaks(2, 1, 2, glass),
+  pane: breaks(2, 1, 2, glass),
 };
 export const BOX_BREAKS: Readonly<Record<'small' | 'cabinet' | 'glass' | 'machine' | 'guns' | 'safe', Breaks>> = {
   small: breaks(7, 4, 1),

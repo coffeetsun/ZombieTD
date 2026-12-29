@@ -10,6 +10,8 @@ import type { Placed } from '../building/furnish.ts';
 import { footOf, headOf, heightIn, type House, wellAt, type Ways } from '../building/house.ts';
 import type { FloorPlan } from '../building/plan.ts';
 import { climb } from '../building/route.ts';
+import { TURNED_CLIMB } from '../../content/climbing.ts';
+import { type Climb, isAloft, longOf, onClimb } from '../climb/climb.ts';
 import { closedBy, type DoorStates, type HungDoor, shutOn, type Stories } from '../building/shutting.ts';
 import { heightAt, type Spot } from '../city/levels.ts';
 import { carAt, type Train } from '../city/trains.ts';
@@ -58,6 +60,8 @@ export interface Surroundings {
   trainDoors?(): readonly HungDoor[];
   /** Whether a spot on the upper level out of doors is in a train. Left out where there are none. */
   inTrain?(at: { x: number; z: number }): boolean;
+  /** The panes of a building at street level that are open or broken, each as the way through it: its lower end is in the street. Left out where nobody knows of any. */
+  sills?(building: number): readonly Climb[];
   floors(): readonly HeldFloor[];
   air(): Air;
   /** Nobody gets this look. */
@@ -210,6 +214,10 @@ const [FLOOR_OF_STAIRS, WINDS] = [14, 1.2];
 const [AT_DOOR, AT_HEAD, ABOUT_AS_LONG] = [1.25, 0.8, 1.5];
 /** Metres a second along a stair up to a platform: they are as long as they are, and not one floor. */
 const ALONG = 0.4;
+/** Metres that a sill counts for on their way, that a shut door does beside an open pane, and from its end within which one gets hold of it. */
+const [SILL, SHUT_BESIDE, AT_SILL] = [9, 25, 0.75];
+/** Metres around somebody up a wall within which they stand below and beat on it. */
+const BELOW = 1.7;
 /** From so many metres over the street nobody is seen through the doors of a house. */
 const OVER_DOORS = 1.5;
 /** Metres from the line of a train's door to its side, at most. */
@@ -703,7 +711,12 @@ export class Crowd {
     if (where === OUT) {
       const over = this.oversTo(goal);
       if (!spot.inside) return { sources: [{ x: spot.x, z: spot.z, level: spot.level, cost: 0 }, ...over], middle: spot, over };
-      const own = list(this.doorsTo(spot.inside.building).map((d) => ({ ...outsideOf(d), cost: off(d) + Math.abs(spot.inside?.floor ?? 0) * FLOOR_OF_STAIRS })));
+      const deep = Math.abs(spot.inside.floor) * FLOOR_OF_STAIRS;
+      const sills = this.sillsOf(spot.inside.building);
+      const own = list([
+        ...this.doorsTo(spot.inside.building).map((d, nth) => ({ ...outsideOf(d), cost: off(d) + deep + (sills.length > 0 && this.isShutDoor(spot.inside?.building ?? -1, nth) ? SHUT_BESIDE : 0) })),
+        ...sills.flatMap(({ ends: [foot] }) => (foot ? [{ x: foot.x, z: foot.z, cost: off(foot) + deep + SILL }] : [])),
+      ]);
       return own && { ...own, sources: [...own.sources, ...over], over };
     }
     const known = this.floors.get(where);
@@ -716,7 +729,7 @@ export class Crowd {
       const own = list(wells.filter((c) => c.from === floor).map((c) => ({ ...spotAt(footOf(c)), cost: off(spotAt(headOf(c))) + FLOOR_OF_STAIRS })));
       return own && { ...own, wells };
     }
-    if (!same && floor === 0 && wells.length === 0) return list(frame.doors.map((d) => ({ ...outsideOf(d), cost: off(d) })));
+    if (!same && floor === 0 && wells.length === 0) return list([...frame.doors.map((d) => ({ ...outsideOf(d), cost: off(d) })), ...this.sillsOf(building).flatMap(({ ends: [, within] }) => (within ? [{ x: within.x, z: within.z, cost: off(within) + SILL }] : []))]);
     const goes = this.nextFloor(spot, building, floor, wells);
     const cores = frame.cores.filter((c) => !isWell(c) && c.from <= Math.min(floor, goes) && c.to >= Math.max(floor, goes) && (wells.length > 0 || !spot.inside?.stair || !same || spot.inside.stair.core === c.id));
     const own = list(cores.map((c) => {
@@ -724,6 +737,15 @@ export class Crowd {
       return { x, z, cost: (same ? off({ x, z }) : 0) + 10 };
     }));
     return own && { ...own, wells };
+  }
+
+  private sillsOf(building: number): readonly Climb[] {
+    return this.world.sills?.(building) ?? [];
+  }
+  /** Whether one of the doors of a building to the street is shut, as far as that is known. */
+  private isShutDoor(building: number, nth: number): boolean {
+    const hung = this.floors.get(whereIs(building, 0))?.held.doors.find((d) => d.outer === nth);
+    return hung !== undefined && !this.world.doors.isOpen(hung);
   }
 
   private doorsTo(building: number): readonly Door[] {
@@ -1080,7 +1102,7 @@ export class Crowd {
         if (far < BODY.apart && far < Math.hypot(o.at.x - b.at.x, o.at.z - b.at.z)) return 'body';
       }
     }
-    if (whereOf(this.person.at) === where && !this.person.at.inside?.stair) {
+    if (whereOf(this.person.at) === where && !this.person.at.inside?.stair && !isAloft(this.person.at)) {
       const far = Math.hypot(this.person.at.x - x, this.person.at.z - z);
       if (far < BODY.apart + 0.1 && far < Math.hypot(this.person.at.x - b.at.x, this.person.at.z - b.at.z)) return 'body';
     }
@@ -1158,6 +1180,7 @@ export class Crowd {
     const cover = same ? this.coverOf(where) : null;
     const reached = b.reaches;
     b.reaches = false;
+    if (hunts && same && goal.kind === 'person' && far <= BELOW && isAloft(goal.spot)) return this.below(b, where, map, dx, dz, dt);
     if (hunts && same && far <= LURCH.from && cover && isSeen(cover, b.at, goal.spot, false) && !this.isShutBetween(where, b.at, goal.spot)) {
       // At arm's length: they reach, and then they lurch.
       if (this.luck.next() < 0.08) this.tell('reach', b);
@@ -1196,6 +1219,18 @@ export class Crowd {
     const met = this.stepTo(b, where, map, vx, vz, pace * dt, to.level);
     if (met === 'door' || (met === 'wall' && where === OUT && this.isBesideTrain(b, goal.spot))) return this.atDoor(b, where);
     this.changesMap(b, where, goal);
+  }
+
+  /** Somebody is up a wall, a ladder or a rope over them: they stand there with their arms up and beat on what is before them. */
+  private below(b: Body, where: Where, map: WalkMap, dx: number, dz: number, dt: number): void {
+    this.turn(b, dx, dz, 1);
+    b.reaches = true;
+    [b.gained, b.left] = [this.time, Infinity];
+    this.spread(b, where, map, dt * 0.3);
+    if (this.time < b.strikes) return;
+    b.strikes = this.time + this.between(BEATS.every);
+    this.tell('beat', b);
+    this.noise('beat', { ...b.at }, false);
   }
 
   /** Before a door that is shut: whoever knows that somebody is behind it beats on it, the others stand about. */
@@ -1285,6 +1320,10 @@ export class Crowd {
       const under = ways.under(b.at.x, b.at.z);
       const into = under ?? over?.building ?? goal?.spot.inside?.building;
       if (into === undefined) return;
+      if (under === null && !over && this.floors.has(whereIs(into, 0))) for (const sill of this.sillsOf(into)) {
+        const [foot] = sill.ends;
+        if (foot && Math.hypot(foot.x - b.at.x, foot.z - b.at.z) < AT_SILL && !this.isByDoor(b, into)) return this.overSill(b, sill, true);
+      }
       const inside = whereIs(into, 0);
       const map = this.floors.get(inside)?.map;
       if (!map || !isFree(map, b.at.x, b.at.z, BODY.round)) return;
@@ -1297,6 +1336,10 @@ export class Crowd {
     if (!known || !b.at.inside) return;
     const { frame, building, floor, plan } = known.held;
     const wells = goal?.ways.get(where)?.wells ?? [];
+    if (floor === 0 && goal && goal.spot.inside?.building !== building && wells.length === 0) for (const sill of this.sillsOf(building)) {
+      const [, within] = sill.ends;
+      if (within && Math.hypot(within.x - b.at.x, within.z - b.at.z) < AT_SILL) return this.overSill(b, sill, false);
+    }
     if (floor === 0 && goal?.spot.inside?.building !== building && wells.length === 0) {
       const out = plan.doors.some((d) => d.outer !== null && Math.hypot(b.at.x - d.x, b.at.z - d.z) < d.width / 2 + 1 && (b.at.x - d.x) * d.nx + (b.at.z - d.z) * d.nz > THRESHOLD);
       if (out && isFree(ways.outside, b.at.x, b.at.z, BODY.round)) {
@@ -1323,6 +1366,20 @@ export class Crowd {
     if (house && core && this.floors.has(whereIs(over.building, core.from))) this.takes(b, house, core, core.from + 1, core.from);
   }
 
+  /** Whether an open door is as near as a sill: nobody climbs then. */
+  private isByDoor(b: Body, building: number): boolean {
+    return this.world.ways.doorsNear(b.at.x, b.at.z, 1.25).some((d) => d.building === building) && !this.doorBefore(b, whereIs(building, 0));
+  }
+
+  /** Through a pane that is open or broken, one after the other, and slowly. */
+  private overSill(b: Body, sill: Climb, up: boolean): void {
+    if (this.bodies.some((o) => o.climb?.sill?.climb.name === sill.name)) return void (b.speed = 0);
+    const [foot, within] = sill.ends;
+    if (!foot || !within) return;
+    b.climb = { core: null, sill: { climb: sill, up }, way: up ? [foot, within] : [within, foot], gone: 0, long: longOf(sill), to: 0 };
+    this.tell('beat', b);
+  }
+
   /** Onto a stair, one after the other. */
   private takes(b: Body, house: House, core: Core, from: number, to: number): void {
     if (this.bodies.some((o) => o.climb && o.climb.core === core && Math.min(o.climb.gone, o.climb.long - o.climb.gone) < ON_STAIR)) return;
@@ -1342,6 +1399,16 @@ export class Crowd {
     // A stair takes longer than anybody's goal is kept: they still know at its end where they wanted to go.
     const goal = b.goal === null ? undefined : this.goals.get(b.goal);
     if (goal) goal.used = time;
+    if (c.sill) {
+      const { climb: own, up } = c.sill;
+      b.reaches = false;
+      c.gone = Math.min(c.long, c.gone + (c.long / TURNED_CLIMB) * b.pace * MOVES);
+      b.speed = (c.long / TURNED_CLIMB) * b.pace;
+      b.at = onClimb(own, up ? c.gone : c.long - c.gone);
+      this.turn(b, up ? -own.nx : own.nx, up ? -own.nz : own.nz, 1);
+      if (c.gone >= c.long) this.offSill(b);
+      return;
+    }
     const { at } = this.person;
     const before = Math.hypot(at.x - b.at.x, at.z - b.at.z) < PRESS.reach && this.isBesideOnStair(b);
     const behind = this.bodies.some((o) => o !== b && o.climb?.core === c.core && o.climb.to === c.to && o.climb.gone > c.gone && o.climb.gone - c.gone < ON_STAIR);
@@ -1349,6 +1416,7 @@ export class Crowd {
     b.reaches = before;
     if (before) this.atArm(b, reached);
     if (before || behind) return void (b.speed = 0);
+    if (!c.core) return;
     const pace = (isWell(c.core) ? ALONG : c.long / CLIMBS) * b.pace;
     c.gone = Math.min(c.long, c.gone + pace * MOVES);
     b.speed = pace;
@@ -1373,7 +1441,17 @@ export class Crowd {
     [b.gained, b.left] = [time, Infinity];
     if (b.at.inside && !this.floors.has(whereOf(b.at))) return this.fold(b);
     // Whoever only came for something on this stair has been past it.
-    if (goal && goal.kind !== 'person' && goal.spot.inside?.stair?.core === c.core.id && goal.spot.inside.building === building) this.search(b);
+    if (goal && goal.kind !== 'person' && goal.spot.inside?.stair?.core === c.core?.id && goal.spot.inside.building === building) this.search(b);
+  }
+
+  /** They come off a sill at the end that they were going to, when it is there, or back where they began. */
+  private offSill(b: Body, back = false): void {
+    const way = b.climb?.way ?? [];
+    const end = (back ? way[0] : way.at(-1)) as Spot;
+    b.climb = null;
+    b.at = { x: end.x, z: end.z, level: end.level, ...(end.inside ? { inside: { ...end.inside } } : {}) };
+    [b.gained, b.left] = [this.time, Infinity];
+    if (b.at.inside && !this.floors.has(whereOf(b.at))) this.fold(b);
   }
 
   // In a fight.
@@ -1404,7 +1482,10 @@ export class Crowd {
   isAtHand(b: Body, within: number): boolean {
     const { at } = this.person;
     if (Math.hypot(at.x - b.at.x, at.z - b.at.z) > within) return false;
+    // Somebody in a pane is in reach from both sides of it.
+    if (b.climb?.sill) return !isAloft(at);
     if (b.climb) return this.isBesideOnStair(b);
+    if (isAloft(at)) return false;
     if (whereOf(at) !== whereOf(b.at) || at.level !== b.at.level) return false;
     const cover = this.coverOf(whereOf(at));
     return cover !== null && isSeen(cover, b.at, at, false) && !this.isShutBetween(whereOf(at), b.at, at);
@@ -1412,7 +1493,7 @@ export class Crowd {
   /** Whether the person is on the same stair as one that climbs, and not on the flight over or under it. */
   private isBesideOnStair(b: Body): boolean {
     const { at } = this.person;
-    if (!b.climb || at.inside?.stair?.core !== b.climb.core.id || at.inside.building !== b.at.inside?.building) return false;
+    if (!b.climb || !b.climb.core || at.inside?.stair?.core !== b.climb.core.id || at.inside.building !== b.at.inside?.building) return false;
     const { ways } = this.world;
     return Math.abs(heightIn(ways, at) - heightIn(ways, b.at)) < LURCH.over;
   }
@@ -1486,6 +1567,12 @@ export class Crowd {
   private shove(b: Body, ux: number, uz: number, by: number, seconds: number): void {
     const { time } = this;
     const from = shownAt(b, time);
+    if (b.climb?.sill) {
+      // Whoever is struck in a pane goes back the way they came.
+      b.climb.gone -= by * 2;
+      if (b.climb.gone <= 0) this.offSill(b, true);
+      return;
+    }
     if (b.climb) {
       // On a stair there is only up and down.
       b.climb.gone = Math.max(0, b.climb.gone - by);
@@ -1579,6 +1666,7 @@ export class Crowd {
   slows(dx: number, dz: number): number {
     const long = Math.hypot(dx, dz);
     if (this.holding.length > 0) return 0;
+    if (isAloft(this.person.at)) return 1;
     if (long < 1e-9 || this.pressing === 0) return 1;
     const { at } = this.person;
     const where = whereOf(at);

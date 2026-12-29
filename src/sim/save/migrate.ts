@@ -1,6 +1,7 @@
 import { err, ok, type Result } from '../../core/result.ts';
 import { NO_PILLS } from '../body/wounds.ts';
 import { freshSkills } from '../fight/blow.ts';
+import { noRigs } from '../climb/rigs.ts';
 import { freshOutbreak } from '../outbreak/kept.ts';
 import { defaultLook, LookSchema } from '../person/look.ts';
 import { startingCarry } from '../things/carry.ts';
@@ -46,6 +47,10 @@ const MIGRATIONS: readonly Migration[] = [
   { from: 11, run: (old) => ({ ...old, version: 12, ...('living' in old ? { living: withWounds(old.living) } : {}), ...('carry' in old && isObject(old.carry) ? { carry: { held: null, ...old.carry } } : {}), ...('outbreak' in old ? { outbreak: withDead(old.outbreak) } : {}) }) },
   // No door had a lock before: buildings that somebody was in stay as they were found. Nobody had picked one or shot.
   { from: 12, run: (old) => ({ ...old, version: 13, unlocked: visitedIn(old), ...('living' in old ? { living: withSkills(old.living) } : {}) }) },
+  // 14 belongs to what is ridden and driven, which is built beside this. Until that is here nothing changes.
+  { from: 13, run: (old) => ({ ...old, version: 14 }) },
+  // Everybody had a floor or the ground under them before there was climbing, and nobody had left a ladder or a rope anywhere.
+  { from: 14, run: (old) => ({ ...old, version: 15, climbing: noRigs() }) },
 ];
 
 const seedOf = (old: object): number => ('seed' in old && typeof old.seed === 'number' ? old.seed : 0);

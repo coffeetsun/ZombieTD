@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { DOORS_RULE } from '../building/doors.ts';
 import { defaultLook, type Look, LookSchema } from '../person/look.ts';
 import { StoredCoreSchema, StoredFloorSchema } from '../building/stored.ts';
+import { noRigs, RigsSchema } from '../climb/rigs.ts';
 import { DoorsSchema, freshOutbreak, OutbreakSchema } from '../outbreak/kept.ts';
 import { freshLiving, LivingSchema } from './living.ts';
 import { PlaceSchema } from '../place/shape.ts';
@@ -10,7 +11,7 @@ import { THINGS_RULE } from '../things/contents.ts';
 import { LyingSchema, OpenedSchema } from '../things/stuff.ts';
 
 /** Raise this with every change of shape, and add a migration in migrate.ts. */
-export const SAVE_VERSION = 13;
+export const SAVE_VERSION = 15;
 
 export const SaveSchema = z.object({
   version: z.literal(SAVE_VERSION),
@@ -57,6 +58,8 @@ export const SaveSchema = z.object({
   unlocked: z.array(z.string()),
   /** The person's body, their lamp, and what they did to lamps and cisterns. */
   living: LivingSchema,
+  /** The climb or the roof that they are on, ladders and ropes that they set, what they laid over broken panes, and where they took a ladder from. */
+  climbing: RigsSchema,
   /** What the player changed in the world. Later parts. */
   changes: z.record(z.string(), z.unknown()),
   playedSeconds: z.number().min(0),
@@ -88,6 +91,7 @@ export function newSave(id: string, name: string, seed: number, person: Look = d
     doors: {},
     unlocked: [],
     living: freshLiving(),
+    climbing: noRigs(),
     changes: {},
     playedSeconds: 0,
     backup: { at: 0, remind: true },

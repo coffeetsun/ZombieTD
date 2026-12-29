@@ -1,3 +1,4 @@
+import type { Air } from '../climb/climb.ts';
 import type { WalkMap } from './walk.ts';
 
 /** Where in a building somebody is: on a floor, or on the stair that leads up from it. */
@@ -16,6 +17,8 @@ export interface Spot {
   level: 0 | 1;
   /** Left out or null outside. */
   inside?: Inside | null;
+  /** On no floor at all: on a wall, a ladder, a rope, or a roof (`src/sim/climb/climb.ts`). Left out for whoever has the ground or a floor under them. */
+  air?: Air | null;
 }
 
 /**

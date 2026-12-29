@@ -26,8 +26,8 @@ export const HOLDS = {
   carriage: { blows: 160, glass: true },
   /** Rolled down before a bay or a shop. */
   shutter: { blows: 1800 },
-  /** A window. None of those who turned beats on one: `src/sim/climb/windows.ts`. */
-  window: { blows: 30, glass: true },
+  /** A pane that is climbed through. None of those who turned beats on one: `src/sim/climb/windows.ts`. */
+  pane: { blows: 30, glass: true },
 } as const satisfies Record<string, Hold>;
 export type HoldKind = keyof typeof HOLDS;
 export const holdOf = (kind: HoldKind): Hold => HOLDS[kind];

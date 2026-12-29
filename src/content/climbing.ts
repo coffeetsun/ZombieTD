@@ -46,13 +46,17 @@ export interface Pace {
 }
 const pace = (up: number, down: number, upTakes: number, downTakes: number): Pace => ({ up, down, upTakes, downTakes });
 export const CLIMBING = {
-  window: pace(0.75, 0.75, 0.018, 0.018),
+  sill: pace(0.75, 0.75, 0.018, 0.018),
   ladder: pace(0.55, 0.7, 0.011, 0.006),
   rope: pace(0.28, 0.85, 0.062, 0.012),
   over: pace(1, 1, 0.014, 0.014),
 } as const satisfies Record<string, Pace>;
 export type ClimbKind = keyof typeof CLIMBING;
 
+/** What a way by one counts for beside its seconds, in metres of walking: nobody goes by a sill to spare three steps, and up a rope only where it is far around. */
+export const DETOUR: Readonly<Record<ClimbKind, readonly [up: number, down: number]>> = { sill: [7, 7], ladder: [10, 10], rope: [60, 22], over: [5, 5] };
+/** A way around what stands low is this many times as long as straight over it before somebody climbs. */
+export const AROUND = 1.35;
 /** Of what they carry: with all that they can carry at their usual pace a metre costs so many times as much, and more beyond. */
 export const LADEN = 1.8;
 /** What a wound of an arm or a hand does to it at its worst: pace that is left, and how many times the breath. */
