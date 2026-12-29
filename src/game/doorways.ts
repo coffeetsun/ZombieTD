@@ -1,5 +1,6 @@
 import { PANES } from '../content/utilities.ts';
 import type { NoiseKind } from '../content/zombies.ts';
+import type { Door } from '../sim/building/doors.ts';
 import { opensByHand } from '../sim/building/locks.ts';
 import { besideDoor, inDoorway, isPushed, runsInto } from '../sim/building/passing.ts';
 import type { DoorStates, HungDoor } from '../sim/building/shutting.ts';
@@ -53,6 +54,24 @@ export interface DoorwaysOf {
   opened?(door: HungDoor): void;
   /** Told when a door is opened or pushed shut, for sound. */
   onDoor?(door: HungDoor, open: boolean, at: Spot): void;
+}
+
+/** What `isUnhung` asks of the insides that are there. */
+export interface Hangs {
+  doorsNear(x: number, z: number, within: number): readonly Door[];
+  house(building: number): { known(floor: number): unknown } | undefined;
+  floors(): readonly { building: number; floor: number }[];
+}
+/**
+ * Whether a step goes in by a door whose leaf is not hung yet: the floor behind it is not made. On a slow machine that
+ * takes a while, and whoever does not wait goes through a locked door. The step before a door belongs to the floor
+ * behind it as well, so they may be said to be inside already; and the plan that their way was found by may have been let
+ * go of since, while they were far off.
+ */
+export function isUnhung(insides: Hangs, from: Spot, to: Spot): boolean {
+  const { inside } = from;
+  if (inside && (inside.floor !== 0 || inside.stair)) return false;
+  return insides.doorsNear(to.x, to.z, 1).some((d) => d.kind !== 'open' && d.kind !== 'ramp' && (!inside || inside.building === d.building) && runsInto(d, from, to) && (to.inside?.building === d.building || insides.house(d.building)?.known(0) !== undefined) && !insides.floors().some((f) => f.building === d.building && f.floor === 0));
 }
 
 /** Metres in a frame from which on somebody has moved, and those that nobody walks in one. */

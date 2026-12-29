@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { createDoorways, type DoorFloor } from '../../../src/game/doorways.ts';
+import { createDoorways, type DoorFloor, isUnhung } from '../../../src/game/doorways.ts';
+import type { Door } from '../../../src/sim/building/doors.ts';
 import { DoorStates, type HungDoor } from '../../../src/sim/building/shutting.ts';
 import type { Spot } from '../../../src/sim/city/levels.ts';
 
@@ -53,6 +54,23 @@ test('whoever has shut a door and walks off does not push it open again while th
   // Who goes at it opens it.
   for (let z = 1.2; z > 0.3; z -= 0.05) ways.step(at(0, z), { x: 0, z: -1 }, 1.4);
   expect(states.isOpen(door)).toBe(true);
+});
+
+test('whoever goes in waits until the door is hung, also on the step before it, which belongs to the floor behind it', () => {
+  const door = { building: 0, x: 0, z: 0, nx: 0, nz: -1, width: 0.9, kind: 'house', shop: null } as unknown as Door;
+  const made: { building: number; floor: number }[] = [];
+  const insides = { doorsNear: () => [door], house: () => ({ known: () => ({}) }), floors: () => made };
+  const [street, step, within]: Spot[] = [{ x: 0, z: -0.8, level: 0 }, at(0, -0.6, 0), at(0, 0.4, 0)];
+  expect(isUnhung(insides, street as Spot, within as Spot)).toBe(true);
+  expect(isUnhung(insides, step as Spot, within as Spot)).toBe(true);
+  // The plan was let go of while they were far off, but their way leads in there.
+  expect(isUnhung({ ...insides, house: () => undefined }, step as Spot, within as Spot)).toBe(true);
+  // Past it, on another floor and in another building nobody waits.
+  expect(isUnhung(insides, step as Spot, at(0.6, -0.6, 0))).toBe(false);
+  expect(isUnhung(insides, at(0, -0.6, 1), at(0, 0.4, 1))).toBe(false);
+  expect(isUnhung(insides, { ...at(0, -0.6), inside: { building: 3, floor: 0, stair: null } }, within as Spot)).toBe(false);
+  made.push({ building: 0, floor: 0 });
+  expect(isUnhung(insides, step as Spot, within as Spot)).toBe(false);
 });
 
 test('one of them in a doorway keeps it open', () => {
