@@ -1,3 +1,4 @@
+import { STRETCH } from '../../src/content/time.ts';
 import type { Story } from '../../src/content/outbreak.ts';
 import { runAll } from '../../src/core/steps.ts';
 import { createLiving, type Living, type News } from '../../src/game/living.ts';
@@ -106,20 +107,33 @@ export function driveIn(name: Landmark, at: { x: number; z: number }, { kept, st
     play(seconds: number, hands: Hands | (() => Hands) = STILL, each?: () => void) {
       for (let i = 0; i < Math.round(seconds * 30); i++) {
         const dt = 1 / 30;
-        clock.minute += dt * 0.6;
-        if (clock.minute >= 1440) [clock.day, clock.minute] = [clock.day + 1, clock.minute - 1440];
+        const rate = living.speed();
+        const goes = (by: number): void => {
+          clock.minute += by * 0.6;
+          if (clock.minute >= 1440) [clock.day, clock.minute] = [clock.day + 1, clock.minute - 1440];
+        };
+        let hurried = 0;
+        if (rate > 1) for (let left = dt * rate; left > 1e-6 && living.speed() > 1; left -= STRETCH) {
+          const by = Math.min(left, STRETCH);
+          goes(by);
+          crowd.step(by, scene.person);
+          living.pass(by);
+          hurried += by;
+        } else goes(dt);
         if (!motoring.aboard()) {
           walk.step(dt, { dx: 0, dz: 0 });
           walk.find();
         }
-        motoring.step(dt, typeof hands === 'function' ? hands() : hands);
+        motoring.step(dt, typeof hands === 'function' ? hands() : hands, hurried);
         rails.step(dt);
         living.step(dt, false);
         things.step(dt);
         insides.settle(walk.at());
         scene.person = { at: walk.at(), speed: walk.speed(), crouched: false, hx: walk.heading().x, hz: walk.heading().z, cabin: motoring.cabin() };
-        crowd.step(dt, scene.person);
-        living.pass(dt);
+        if (rate <= 1) {
+          crowd.step(dt, scene.person);
+          living.pass(dt);
+        }
         each?.();
       }
     },

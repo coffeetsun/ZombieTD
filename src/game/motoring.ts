@@ -122,8 +122,11 @@ export interface Motoring {
   leave(): void;
   /** What they are in goes, and all that stands there: for a train. */
   carry(by: GoesAlong): void;
-  /** One frame, in place of walking for whoever is aboard. */
-  step(dt: number, hands: Hands): void;
+  /**
+   * One frame, in place of walking for whoever is aboard. Of time that is hurried `hurried` seconds of play went by in it:
+   * an engine that is on goes on for as long, and what still rolls comes to rest at its own pace.
+   */
+  step(dt: number, hands: Hands, hurried?: number): void;
   /** What can be done just now, and what one sees. Null when they are at none. */
   menu(all: boolean): { title: string; lines: string[]; ways: Way[] } | null;
   getOut(): boolean;
@@ -658,7 +661,18 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
   };
 
   let real = 0;
-  const step = (dt: number, given: Hands): void => {
+  /** So much of what is in the tank goes. Without any the engine is off. */
+  const burns = (s: Seat, litres: number): boolean => {
+    const fuel = Math.max(0, fleet.stateOf(s.v).fuel - litres);
+    fleet.change(s.v, { fuel });
+    if (fuel > 0) return true;
+    s.engine = false;
+    on.sounds('engine-off');
+    say(V.sayDry);
+    return false;
+  };
+  const idling = (s: Seat, seconds: number): number => ((seconds * 0.6) / 60) * s.v.facts.idles;
+  const step = (dt: number, given: Hands, hurried = 0): void => {
     real += dt;
     const at = walk().at();
     // Nobody takes a bicycle along up a ladder.
@@ -683,6 +697,16 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
     }
     const s = seat;
     if (!s || dt <= 0) return;
+    if (hurried > 0) {
+      // Whoever takes the wheel has time go at its own pace again.
+      if (given.pedal !== 0 || given.wheel !== 0) living().hurry(1);
+      if (s.engine && burns(s, idling(s, hurried)) && (s.heard -= hurried) <= 0) {
+        s.heard = HEARD;
+        noise('idles', spotOf(s.now.at));
+      }
+      // Somebody who fell asleep at the wheel rolls on until the car stands.
+      if (Math.abs(s.now.speed) < 0.05) return;
+    }
     const { v } = s;
     const { facts } = v;
     const held = (crowd()?.holding.length ?? 0) > 0;
@@ -738,15 +762,8 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
     const wants = facts.is === 'car' ? -Math.max(-0.05, Math.min(0.05, turned * s.now.speed * 0.007)) : Math.max(-0.5, Math.min(0.5, (turned * s.now.speed) / 9.8));
     s.leans += (wants - s.leans) * Math.min(1, dt * 7);
     if (s.engine) {
-      const burns = (metres / 1000) * facts.each + ((dt * 0.6) / 60) * facts.idles;
       const now = fleet.stateOf(v);
-      const fuel = Math.max(0, now.fuel - burns);
-      fleet.change(v, { fuel });
-      if (fuel <= 0) {
-        s.engine = false;
-        on.sounds('engine-off');
-        say(V.sayDry);
-      } else if (now.engine < CRASH.hurt && luckOf('stalls', v).next() < dt * 0.02 * (1 + (CRASH.hurt - now.engine) * 6)) {
+      if (burns(s, (metres / 1000) * facts.each + idling(s, dt)) && now.engine < CRASH.hurt && luckOf('stalls', v).next() < dt * 0.02 * (1 + (CRASH.hurt - now.engine) * 6)) {
         s.engine = false;
         on.sounds('engine-off');
         say(V.sayStalls);

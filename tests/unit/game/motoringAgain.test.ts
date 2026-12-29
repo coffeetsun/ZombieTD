@@ -3,6 +3,7 @@ import type { Door } from '../../../src/sim/building/doors.ts';
 import { freeIn } from '../../../src/sim/building/floorWalk.ts';
 import { behindDoor, heightIn } from '../../../src/sim/building/house.ts';
 import { isFree } from '../../../src/sim/city/walk.ts';
+import { REST } from '../../../src/content/body.ts';
 import { CAR } from '../../../src/content/trains.ts';
 import { heightAt } from '../../../src/sim/city/levels.ts';
 import { carAt, inCar, type Train } from '../../../src/sim/city/trains.ts';
@@ -257,5 +258,50 @@ describe('a train that goes', () => {
     expect(off(v.at)).toBeLessThan(0.1);
     expect(off(d.things.stuff.lying('deck')[0] as { x: number; z: number })).toBeLessThan(0.5);
     expect(body && off(body.at)).toBeLessThan(6);
+  });
+});
+
+describe('time that is hurried in a car', () => {
+  test('whoever falls asleep at the wheel rolls on until the car stands, and does not hang in the road at full pace', () => {
+    const d = driveIn('levittown', { x: 0, z: 0 });
+    d.sit('saloon', roadIn(d));
+    d.play(4, { wheel: 0, pedal: 0.7 });
+    expect(d.motoring.motion()?.speed ?? 0).toBeGreaterThan(5);
+    const from = d.walk.at();
+    d.living.setBody({ rest: REST.least });
+    d.play(0.1);
+    expect(d.living.sleeping()?.fell).toBe(true);
+    d.play(3);
+    // Asleep still, and half of its pace is gone.
+    expect(d.living.sleeping()).not.toBeNull();
+    expect(d.motoring.motion()?.speed ?? 9).toBeLessThan(6);
+    d.play(20);
+    expect(Math.abs(d.motoring.motion()?.speed ?? 9)).toBeLessThan(0.1);
+    expect(Math.hypot(d.walk.at().x - from.x, d.walk.at().z - from.z)).toBeGreaterThan(5);
+  });
+
+  test('an engine that is on burns what it burns in as many hours, and is heard', () => {
+    const d = driveIn('levittown', { x: 0, z: 0 });
+    const v = d.sit('saloon', roadIn(d));
+    d.play(0.5);
+    const [fuel, heard, minute] = [d.fleet.stateOf(v).fuel, d.noises.length, d.living.minute()];
+    d.living.hurry(60);
+    d.play(10);
+    const hours = (d.living.minute() - minute) / 60;
+    expect(hours).toBeGreaterThan(5);
+    expect(fuel - d.fleet.stateOf(v).fuel).toBeCloseTo(Math.min(fuel, hours * v.facts.idles), 1);
+    expect(d.noises.length).toBeGreaterThan(heard + 5);
+  });
+
+  test('a pedal ends the hurry, and the car goes', () => {
+    const d = driveIn('levittown', { x: 0, z: 0 });
+    d.sit('saloon', roadIn(d));
+    d.play(0.5);
+    d.living.hurry(20);
+    d.play(0.5);
+    expect(d.living.rate()).toBe(20);
+    d.play(2, { wheel: 0, pedal: 1 });
+    expect(d.living.rate()).toBe(1);
+    expect(d.motoring.motion()?.speed ?? 0).toBeGreaterThan(2);
   });
 });
