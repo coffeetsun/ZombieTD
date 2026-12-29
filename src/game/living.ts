@@ -93,6 +93,8 @@ export interface LivingOf {
     died(of: Death): void;
     /** The mains failed for good, or are back in an older game. */
     power?(on: boolean): void;
+    /** They turned a switch, on or off. */
+    clicked?(on: boolean): void;
   };
 }
 
@@ -623,6 +625,7 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
       if (!powered()) return refuse('no-power');
       const [name, was] = [floorName(own.live.frame.id, own.live.floor), lightIn_(own.live)[own.room]?.on ?? false];
       switched = { ...switched, [name]: { ...switched[name], [own.room]: was ? 0 : 1 } };
+      on.clicked?.(!was);
     },
     torch() {
       const [best] = lamps();
@@ -630,7 +633,9 @@ export function createLiving({ seed, start, clock, walk, things, insides, floorO
     },
     turnTorch() {
       const [best] = lamps();
+      const was = torchOn;
       torchOn = !torchOn && best !== undefined;
+      if (torchOn !== was) on.clicked?.(torchOn);
       if (torchOn && best && lightIn(best.stack) <= 0) drain(0);
     },
     posture: () => posture,

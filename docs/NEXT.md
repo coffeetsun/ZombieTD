@@ -59,6 +59,46 @@
 - **Portraits.** All raw pictures are on the branch `portraits/full` (386 by the owner's image agent). The tool in `scripts/portraits/` cuts, stacks and repaints them, living and dead; `docs/look/portraits.html` is for the owner to judge. Nothing of it is in the game yet.
 - **Part 2, survival.** The owner answered the questions (`docs/superpowers/specs/2026-12-26-part2-questions.md`); the design is `docs/superpowers/specs/2026-12-26-part2-survival-design.md` and is approved (26 Dec 2026). Its section 15 is the order of steps; each needs a plan.
 
+## Part 2, step 6: event to sound
+
+Audit of every event emitted today across `Crowd.happened` (`src/sim/zombie/crowd.ts`), `Fight` `Told` (`src/sim/fight/fight.ts`), `Living` `News` / `Doing` (`src/game/living.ts`), and doors (`src/sim/building/passing.ts`, `src/game/doorways.ts`, `src/game/lift.ts`), mapped to synthesized Web Audio sounds:
+
+| Source | Event / state | Sound id | How it sounds & notes |
+|---|---|---|---|
+| `walk` + `person` walk cells | Player footstep (`speed`, `crouched`, surface underfoot) | `step-road`, `step-pavement`, `step-grass`, `step-tile`, `step-wood`, `step-carpet`, `step-metal`, `step-platform` | Filtered noise tap timed to walk/run/creep cells; crouching nearly silent |
+| `doorways.ts` / `passing.ts` | Door opened or pushed shut (`HungDoor.kind`) | `door-wood-open`, `door-wood-shut`, `door-metal-open`, `door-metal-shut`, `door-glass-open`, `door-glass-shut`, `door-slide`, `door-carriage`, `door-shutter` | Short creak, latch click, slide whoosh, or thud by `HoldKind` |
+| `lift.ts` (`createRide`, `Cars`) | Lift doors close/open, ride hum | `lift-door`, `lift-chime` | Soft mechanical slide + gentle arrival tone |
+| `Crowd.happened` | `groan`, `noticed`, `woken`, `reach` | `turned-groan`, `turned-hunt` | Low formant groan (wandering) or sharper raspy groan (hunting), distance <= 40 m, `MUFFLED` wall/floor attenuation, stereo pan |
+| `Crowd.happened` / `Crowd.bodies` | `step` / moving nearby bodies | `turned-step` | Soft dragging shuffle timed per nearby moving body, distance + wall/floor + pan |
+| `Crowd.happened` | `beat` | `door-beat` | Heavy dull thump at door spot, distance + wall/floor + pan |
+| `Crowd.happened` | `beat`, `gave` with `holds` of glass (shops, panes, trains) | `door-beat-glass`, `glass-break` | A pane that rattles, and one that falls |
+| `Crowd.happened` | `gave` (noise `crash`) | `door-crash` | Loud splintering burst at door spot, distance + wall/floor + pan |
+| `Crowd.happened` | `lurch`, `grabbed` | `turned-lurch` | Quick raspy exhale / grab rustle |
+| `Crowd.happened` | `struck`, `fell`, `died` | `body-fall` | Dull thud when one falls or dies (`struck` covered by `Fight` `lands`) |
+| `Crowd.happened` | `lost` | *(silent)* | State transition only |
+| `Fight` `Told` | `swings` (`blow`, `shove`, `kick`) | `swing-light`, `swing-heavy`, `shove`, `kick` | Short air whoosh or cloth/foot sweep |
+| `Fight` `Told` | `lands` (`how`, `blow.weapon.skill`, `blow.weapon.loud`) | `hit-blunt`, `hit-blade`, `hit-clang`, `hit-shove`, `hit-kick` | Short impact thud, crisp slice, or metallic ring; nothing gory |
+| `Fight` `Told` | `misses` | *(covered by `swings`)* | Swing already sounded |
+| `Fight` `Told` | `held` | `held-grab` | Close cloth grab + heartbeat bed starts |
+| `Fight` `Told` | `freed` | `held-free` | Shove-off burst + exhale |
+| `Fight` `Told` | `wound` (`bite`, `scratch`, `bruise`, `turned`) | `wound-bite`, `wound-hit` | Sharp crunch/snap for bite, dull thud for bruise/scratch |
+| `Fight` `Told` | `noise` (`struggle`) | `struggle` | Short muffled scuffle while held |
+| `Fight` `Told` | `breath`, `hurt`, `worn`, `learns`, `done`, `gone` | *(silent / `News` handles `broke`)* | Continuous stats or UI only |
+| `Living` `News` | `woke` | `ui-wake` | Soft low rising tone on waking |
+| `Living` `News` | `power-off`, `power-cut` | `power-down` | Pitch-dropping electrical whine as power dies; stops power hum beds |
+| `Living` `News` | `power-back` | `power-up` | Short hum swell |
+| `Living` `News` | `winded` | `breath-pant` | Out-of-breath exhale (also driven by low stamina after running) |
+| `Living` `News` | `broke` | `weapon-break` | Short wood/glass snap |
+| `Living` `News` | `fell`, `hunted`, `moving`, `power-warns`, `water-brown`, `water-off`, `ill`, `batteries`, `torch-out`, `not-tired`, `kept`, `bleeds`, `fever`, `fester`, `sewn-badly`, `hurt`, `dull`, `held`, `freed`, `behind-door`, `no-way`, `cannot-hold`, `refused` | *(notice only; `hurt`/`held`/`freed` sounded via `Fight`)* | Visual notification or already sounded |
+| `Living` `on.died` | Player death | `ui-death` | Low descending tone on death |
+| `Living` `Doing` | `eat`, `drink`, `fill`, `cook`, `boil`, `pill`, `clean`, `bind`, `sew`, `splint` | `hand-eat`, `hand-drink`, `hand-pour`, `hand-stove`, `hand-bandage` | Quiet, close hand sounds while doing |
+| `Mishaps` | `fell`; cut by glass underfoot or in a frame; a step on glass | `body-fall`, `wound-hit`, `step-glass` | A thud of their own; crunching under each step |
+| `Living` `clicked` | `turnLamp`, `turnTorch` | `switch-click` | Crisp plastic click |
+| `Things` / `play.ts` | Searching (`RUMMAGES`), opening/closing bag (`toggleBag`) | `hand-rummage`, `bag-zip` | Soft rummaging rustle; short zipper sweep |
+| `Body` state | Low stamina after running; held or badly hurt (`health < 0.45`) | `bed-breath`, `bed-heartbeat` | Low rhythmic breath / heartbeat bed |
+| World state | Rain strength, wind, indoor power hum & fridges, powered escalators, running tap | `bed-rain`, `bed-wind`, `bed-hum`, `bed-escalator`, `bed-tap` | Smoothly fading looping beds |
+| UI (`ui/`) | Button press | `ui-tick` | Soft short tick on button click |
+
 ## Numbers from part 2, step 1
 
 **What holds things** (`node scripts/containers.ts <landmark> [one building of so many]`): pieces of furniture that something is in, by its `goods`. One building of six was furnished on its lowest floors, in the middle and at the top, and stands for the others, so these are good to a fifth or so. Beds are not counted: nothing is in them.

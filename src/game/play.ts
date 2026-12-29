@@ -74,6 +74,8 @@ import { makePerson } from '../ui/makePerson.ts';
 import { liftPanel } from '../ui/liftPanel.ts';
 import { lookPanel } from '../ui/lookPanel.ts';
 import { qualityButton } from '../ui/quality.ts';
+import { soundPanel, type SoundSetting } from '../ui/soundPanel.ts';
+import type { SoundEngine } from '../render/sound/index.ts';
 import { attachStick, steer, type Stick } from '../ui/stick.ts';
 import { attachTaps } from '../ui/tap.ts';
 import { searchRing } from '../ui/searchRing.ts';
@@ -100,6 +102,7 @@ import { createMishaps, type Mishaps } from './mishaps.ts';
 import { createThings, DECK, type Things } from './things.ts';
 import { createTrains, type Pointed, type Trains } from './trains.ts';
 import { createWalk, LONGEST, PERSON, type Walk } from './walker.ts';
+import { createWorldSound, type WorldSoundState } from './sound.ts';
 import { createWorldTime, type WorldTime } from './worldTime.ts';
 
 /** The camera as the rest of the game holds it. */
@@ -204,7 +207,7 @@ export interface World {
 export async function openWorld(
   stage: Stage,
   view: View,
-  { place, look, start, quality, seed, clock, visited, doorsRule, carry, kept, outbreak: own = {}, plain = false, living: days = freshLiving(), onNews = () => undefined, onSafe = () => undefined, onDied = () => undefined, onShort = () => undefined, onPicked = () => undefined, onOpened = () => undefined, onLooks = () => undefined }: { place: PlaceFile; carry?: Carry; kept?: Kept; doorsRule?: DoorsRule; outbreak?: { began?: number; kept?: Remembered } | null; look: Look; start: Spot; visited?: Visited; quality: Quality; seed: number; clock: Clock; /** A still that shows nothing which only somebody who plays needs. */ plain?: boolean; living?: KeptLiving; onNews?: (news: News) => void; onSafe?: () => void; onDied?: (of: Death) => void; onShort?: () => void; onPicked?: (pile: Pile, taken: number) => void; onOpened?: (found: ReturnType<Things['open']>) => void; onLooks?: (look: Look) => void },
+  { place, look, start, quality, seed, clock, visited, doorsRule, carry, kept, outbreak: own = {}, plain = false, living: days = freshLiving(), audio, onNews = () => undefined, onSafe = () => undefined, onDied = () => undefined, onShort = () => undefined, onPicked = () => undefined, onOpened = () => undefined, onLooks = () => undefined }: { place: PlaceFile; carry?: Carry; kept?: Kept; doorsRule?: DoorsRule; outbreak?: { began?: number; kept?: Remembered } | null; look: Look; start: Spot; visited?: Visited; quality: Quality; seed: number; clock: Clock; /** A still that shows nothing which only somebody who plays needs. */ plain?: boolean; living?: KeptLiving; audio?: SoundEngine; onNews?: (news: News) => void; onSafe?: () => void; onDied?: (of: Death) => void; onShort?: () => void; onPicked?: (pile: Pile, taken: number) => void; onOpened?: (found: ReturnType<Things['open']>) => void; onLooks?: (look: Look) => void },
   onProgress: (share: number) => void,
 ): Promise<World> {
   const { props, map, doors, cars: bays } = await spread(propSteps(place, seed, doorsRule), (done, total) => onProgress((0.42 * done) / Math.max(1, total)));
@@ -215,6 +218,7 @@ export async function openWorld(
   const powered = (): boolean => hasPower(utilitiesOf(seed), minutesOf(time.clock()));
   const insides = createInsides(place, map, doors, seed, visited, undefined, meanwhileOf(() => counts, { homes: () => homes, power: powered }));
   if (start.inside) insides.settle(start);
+  const worldSound = createWorldSound({ audio, place, map, insides, seed, glass: (at) => outbreak.isOnGlass(at), inTrain: (at) => trains.holds(at) });
   let crouched = false;
   /** Where they want to go just now: whoever stands there holds them up. */
   let toward = { x: 0, z: 1 };
@@ -224,7 +228,7 @@ export async function openWorld(
     return { share: (mishaps.isDown() ? 0 : 1) * carried.share * slows * able.pace * outbreak.doorways.slows() * (crouched ? CROUCHES : 1), runs: carried.runs && able.runs && !crouched && slows > 0.5 };
     // Escalators run as long as there is power, and are stairs after that.
   }, (at) => (at.inside?.stair && powered() ? (insides.house(at.inside.building)?.carries(at) ?? null) : null));
-  const startOutbreak = (kept?: Remembered): Outbreak => createOutbreak({ spread: counts, homes, insides, outside: map, props, seed, kept, air: () => ({ night: city.night(), rain: time.shown().sky.rain }), look: () => things.moves.look, power: powered, platform: (at) => trains.near(at), trainDoors: () => trains.all(), inTrain: (at) => trains.holds(at) });
+  const startOutbreak = (kept?: Remembered): Outbreak => createOutbreak({ spread: counts, homes, insides, outside: map, props, seed, kept, air: () => ({ night: city.night(), rain: time.shown().sky.rain }), look: () => things.moves.look, power: powered, platform: (at) => trains.near(at), trainDoors: () => trains.all(), inTrain: (at) => trains.holds(at), onDoor: (door, open, at) => worldSound.onDoor(door, open, at) });
   const city = await buildCity(stage.scene, place, quality, (done, total) => onProgress(0.5 + (0.5 * done) / total), { seed, props, doors, cars: bays });
   /** What is drawn in their hand. */
   const inHand = (): WeaponShape | null => {
@@ -324,6 +328,7 @@ export async function openWorld(
       died: onDied,
       // Panes that nobody touched stand shut from now on, also on the floors that are there already.
       power: (on) => outbreak.doors.slides(insides.floors().flatMap((f) => f.doors), on),
+      clicked: (on) => worldSound.onHand('switch-click', on ? 1.08 : 0.93),
     },
   });
   /** Whether the next two steps of their way go through a door that is shut. */
@@ -351,6 +356,8 @@ export async function openWorld(
   };
   /** What a fight does to them, to what they hold, and to who hears it. */
   const suffers = (one: Told): void => {
+    const w = weaponOf(gripped()?.id ?? null);
+    worldSound.onFight(one, w.skill, w.loud);
     if (one.what === 'breath') living.spends(one.by * living.effect().breath);
     else if (one.what === 'hurt') living.hurts(one.by);
     else if (one.what === 'learns') living.learn(one.skill, one.finishes);
@@ -402,6 +409,7 @@ export async function openWorld(
     on: {
       wound(one, by) {
         living.wound(one);
+        if (by !== 'stairs') worldSound.onHand('wound-hit');
         onNews({ say: 'hurt', kind: one.kind, place: one.place, turned: false, by });
       },
       fell(breath) {
@@ -410,6 +418,7 @@ export async function openWorld(
         living.startled();
         living.spends(breath);
         outbreak.noise('fall', walk.at());
+        worldSound.onHand('body-fall');
       },
     },
   });
@@ -533,7 +542,10 @@ export async function openWorld(
     if (!inside && on !== 1) return void (riding = null);
     if (!living.power()) ride.halt();
     const isOut = isOutside(ride.core, ride.to);
-    if (ride.step(dt)) walk.put(isOut ? outOfLift(insides, ride.core, { x, z }, PERSON) : { x, z, level: 0, inside: { building: ride.building, floor: ride.to, stair: null } });
+    if (ride.step(dt)) {
+      walk.put(isOut ? outOfLift(insides, ride.core, { x, z }, PERSON) : { x, z, level: 0, inside: { building: ride.building, floor: ride.to, stair: null } });
+      worldSound.onLift('arrive', walk.at());
+    }
     // The doors stay shut until there is something behind them.
     else if (ride.done() && (isOut || insides.floors().some((f) => f.building === ride.building && f.floor === ride.to))) riding = null;
   };
@@ -548,6 +560,8 @@ export async function openWorld(
     feelsGrip();
     living.pass(Math.min(dt, 0.5));
   };
+  /** What is told to whoever makes the sounds: one thing for all frames, so that none is made in each. */
+  const heard: WorldSoundState = { spot: walk.at(), speed: 0, crouched: false, yaw: 0, still: false, seated: false, riding: false };
   const frame = (real: number, wanted: { dx: number; dz: number }, settle = false, sure = settle): void => {
     // Whoever fell down for want of sleep is steered by nobody.
     const way = living.sleeping()?.fell ? { dx: 0, dz: 0 } : wanted;
@@ -603,6 +617,7 @@ export async function openWorld(
     if (things.search() && rummage <= 0) {
       rummage = RUMMAGES;
       outbreak.noise('search', walk.at());
+      worldSound.onHand('hand-rummage');
     }
     // Whoever steers has changed their mind.
     if (way.dx !== 0 || way.dz !== 0) outbreak.doorways.want(null);
@@ -610,7 +625,10 @@ export async function openWorld(
     if (sure) insides.settle(walk.at());
     else insides.update(walk.at());
     if (settle) outbreak.settle(time.clock(), someone());
-    else if (speed === 1) passes(dt);
+    else if (speed === 1) {
+      passes(dt);
+      worldSound.onHappened(outbreak.happened(), walk.at());
+    }
     shine(dt);
     zoom(Math.min(dt, LONGEST));
     const [spot, at, floor] = [walk.at(), standing(), floorOf(walk.at())];
@@ -641,6 +659,29 @@ export async function openWorld(
     pools.update(looked ? outbreak.pools(looked.building, looked.floor, looked.base + FLOOR) : null, at);
     turned.update(outbreak.placed(spot, floor, city.topOf), at, stage.camera, view.orbit(), dt, settle || sure);
     showLying(floor, (spot.inside ? within : outside) as readonly [number, number, number]);
+    if (audio && !settle) {
+      const [using, doing] = [living.using(), speed === 1 ? living.doing() : null];
+      heard.spot = spot;
+      heard.speed = walk.speed();
+      heard.crouched = crouched;
+      heard.yaw = view.orbit().yaw;
+      heard.still = speed === 0;
+      heard.seated = posture !== null;
+      heard.riding = riding !== null;
+      heard.bodies = speed === 1 && outbreak.begun() ? outbreak.crowd?.bodies : undefined;
+      heard.doing = doing?.what ?? null;
+      heard.stamina = living.body.stamina;
+      heard.winded = living.body.winded;
+      heard.health = living.body.health;
+      heard.held = (outbreak.crowd?.holding.length ?? 0) > 0;
+      heard.asleep = living.sleeping() !== null;
+      heard.rain = sky.rain;
+      heard.indoors = isIndoors(spot);
+      heard.power = living.power();
+      heard.glow = glow;
+      heard.tapRunning = using?.kind === 'water' && (using.source.is === 'clean' || using.source.is === 'brown') && doing !== null;
+      worldSound.step(dt, heard);
+    }
   };
   /** What they are at in a fight, as it is drawn: on their guard while the one that they fight is near. */
   const fightPose = (): FightPose | null => {
@@ -821,6 +862,7 @@ export async function openWorld(
       fighting.send(null);
       walk.put(at);
       riding = Object.assign(createRide(now, floor), { building, core });
+      worldSound.onLift('start', at);
     },
     sendInto(building, floor, x, z) {
       fighting.send(null);
@@ -916,6 +958,9 @@ export interface PlayDeps {
   quality: Quality;
   /** The player chose another level. */
   setQuality(quality: Quality): void;
+  /** Shared sound engine and device sound settings. */
+  sound?: SoundEngine;
+  setSound?(next: SoundSetting): void;
   /** Tells the camera which touches are not its own. */
   setStick(stick: Stick | null): void;
   /** Tells tests and the curious what is there. */
@@ -974,7 +1019,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     stage.stop();
     ui.replaceChildren(h('div', 'building', line));
     try {
-      world = await openWorld(stage, view, { place, look, start: startOf(save, place), doorsRule: save.doorsRule, visited: { floors: save.floors, stairs: save.stairs }, quality: deps.quality, seed: save.seed, clock: save.clock, living: save.living, onNews: (news) => tellNews(news), onSafe: () => keepMorning(), onDied: (of) => void dies(of), carry: save.carry, kept: { opened: save.opened, lying: save.lying }, outbreak: { kept: unpackOutbreak(save.outbreak, save.doors) }, onShort: () => notify(S.cannotReach),
+      world = await openWorld(stage, view, { place, look, start: startOf(save, place), doorsRule: save.doorsRule, visited: { floors: save.floors, stairs: save.stairs }, quality: deps.quality, seed: save.seed, clock: save.clock, living: save.living, ...(deps.sound ? { audio: deps.sound } : {}), onNews: (news) => tellNews(news), onSafe: () => keepMorning(), onDied: (of) => void dies(of), carry: save.carry, kept: { opened: save.opened, lying: save.lying }, outbreak: { kept: unpackOutbreak(save.outbreak, save.doors) }, onShort: () => notify(S.cannotReach),
         onPicked: (pile, taken) => notify(taken === 0 ? S.noRoom : taken < pile.n ? fill(S.someLeft, { n: taken }) : fill(S.picked, { what: inWords({ ...pile, n: taken }) })),
         onOpened: (found) => (found ? showThings() : shutThings()),
         onLooks: (next) => void (look = next) }, tell);
@@ -1025,10 +1070,17 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   function tellNews(news: News): void {
     if (news.say === 'held') shutThings();
     if (news.say === 'hurt' && !news.turned) edge.struck();
+    if (news.say === 'woke') deps.sound?.playNow('ui-wake');
+    else if (news.say === 'broke') deps.sound?.playNow('weapon-break');
+    else if (news.say === 'winded') deps.sound?.playNow('breath-pant');
+    else if (news.say === 'power-off' || news.say === 'power-cut') deps.sound?.playNow('power-down');
+    else if (news.say === 'power-back') deps.sound?.playNow('power-up');
     const text = newsText(news);
     if (text) notify(text);
   }
   async function dies(of: Death): Promise<void> {
+    deps.sound?.silenceBeds();
+    deps.sound?.playNow('ui-death');
     shutThings();
     shutBody();
     const at = asItIs();
@@ -1093,6 +1145,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   }
   /** Play stops, and the game stands still. */
   const halt = (): void => {
+    deps.sound?.silenceBeds();
     shutThings();
     shutBody();
     window.removeEventListener('keydown', onKey);
@@ -1128,6 +1181,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     place &&
     button(S.areaMap, () => {
       stage.stop();
+      deps.sound?.silenceBeds();
       const closed = (): void => {
         over = null;
         stage.start();
@@ -1145,6 +1199,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     world &&
     button(S.appearance, () => {
       stage.stop();
+      deps.sound?.silenceBeds();
       const shut = (): void => {
         over = null;
         maker.stop();
@@ -1170,6 +1225,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   /** Closes what is open, or shows what they carry. */
   const toggleBag = (): void => {
     const was = panel !== null;
+    deps.sound?.playNow('bag-zip', 1, was ? 0.92 : 1.06);
     shutThings();
     if (was) return;
     // One stands still to look into a bag: whoever was on their way anywhere stops.
@@ -1200,8 +1256,28 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   window.addEventListener('keydown', onKey);
   const time = world?.time;
   const sky = time && lookPanel(time.override(), () => time.shown().minute / 60, (choice) => time.show(choice));
-  ui.replaceChildren(h('div', 'hud', back, openMap, openBag, level, sky?.toggle ?? null, openMaker));
+  const audioUi = deps.sound && soundPanel({ muted: deps.sound.isMuted(), volume: deps.sound.volume() }, (next) => {
+    deps.sound?.setMuted(next.muted);
+    deps.sound?.setVolume(next.volume);
+    deps.setSound?.(next);
+  });
+  if (sky && audioUi) {
+    sky.toggle.addEventListener('click', () => {
+      if (!sky.panel.hidden) {
+        audioUi.panel.hidden = true;
+        audioUi.toggle.ariaExpanded = 'false';
+      }
+    });
+    audioUi.toggle.addEventListener('click', () => {
+      if (!audioUi.panel.hidden) {
+        sky.panel.hidden = true;
+        sky.toggle.ariaExpanded = 'false';
+      }
+    });
+  }
+  ui.replaceChildren(h('div', 'hud', back, openMap, openBag, level, audioUi?.toggle ?? null, sky?.toggle ?? null, openMaker));
   if (sky) ui.append(sky.panel);
+  if (audioUi) ui.append(audioUi.panel);
   /** How long was played when the file was made that the player may take. */
   let madeAt = 0;
   const note =

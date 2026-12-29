@@ -11,11 +11,11 @@ const DIMMEST = 0.62;
 
 /** Metres. Everything beside them is at the same scale. */
 export const TALL = 1.75;
-/** Drawings a second when walking, and when running. */
+/** Drawings a second when walking, and when running. What is heard of their steps goes by the same. */
 const WALK_RATE = 8;
 const RUN_RATE = 13;
 const CREEP_RATE = 4.5;
-const RUNNING = 2.5;
+export const RUNNING = 2.5;
 /** Seconds for one breath in or out. */
 const BREATH = 0.9;
 
@@ -40,7 +40,7 @@ export function cellFor(seconds: number, speed: number): number {
 }
 
 /** The same for somebody who crouches, on the sheet that has only that. */
-const crouchedCell = (seconds: number, speed: number): number => (speed < 0.05 ? 0 : CROUCHED.still + (Math.floor(seconds * CREEP_RATE) % CROUCHED.walk));
+export const crouchedCell = (seconds: number, speed: number): number => (speed < 0.05 ? 0 : CROUCHED.still + (Math.floor(seconds * CREEP_RATE) % CROUCHED.walk));
 
 /** Somebody who lies: the middle of them, how high, and the way that their head is. `tucked` shows only what is not under a blanket. */
 export interface LiesAt {

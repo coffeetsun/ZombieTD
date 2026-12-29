@@ -111,6 +111,8 @@ export interface OutbreakOf {
   trainDoors?(): readonly HungDoor[];
   /** Whether a spot on the upper level out of doors is in one of them. */
   inTrain?(at: { x: number; z: number }): boolean;
+  /** Told when the player opens or shuts a door, for sound. */
+  onDoor?(door: HungDoor, open: boolean, at: Spot): void;
   now?: () => number;
 }
 
@@ -132,7 +134,7 @@ const LOW = 3;
 /** A floor as the crowd knows it. */
 export const heldFloor = (f: LiveFloor): HeldFloor => ({ building: f.building, floor: f.floor, plan: f.mesh.plan, frame: f.frame, things: f.things, doors: f.doors, stories: f.stories });
 
-export function createOutbreak({ spread, homes, insides, outside, props, seed, kept, air, look, power, platform, trainDoors, inTrain, now = () => performance.now() }: OutbreakOf): Outbreak {
+export function createOutbreak({ spread, homes, insides, outside, props, seed, kept, air, look, power, platform, trainDoors, inTrain, onDoor, now = () => performance.now() }: OutbreakOf): Outbreak {
   const doors = new DoorStates(kept?.doors);
   const floors = new WeakMap<LiveFloor, HeldFloor>();
   let [seen, held]: [readonly LiveFloor[] | null, HeldFloor[]] = [null, []];
@@ -156,7 +158,7 @@ export function createOutbreak({ spread, homes, insides, outside, props, seed, k
     loud = Math.max(loud, carries(kind, air(), at.inside != null));
     if (begun) crowd?.noise(kind, at, true);
   };
-  const doorways = createDoorways({ floors: insides.floors, states: doors, noise, others: () => (begun && crowd ? crowd.bodies : []), ...(power ? { power } : {}), ...(platform ? { platform } : {}) });
+  const doorways = createDoorways({ floors: insides.floors, states: doors, noise, others: () => (begun && crowd ? crowd.bodies : []), ...(power ? { power } : {}), ...(platform ? { platform } : {}), ...(onDoor ? { onDoor } : {}) });
   /** What each of them is marked with, and since when. */
   const marks = new WeakMap<Body, { mark: Placed['mark']; since: number }>();
   const markOf = (b: Body, time: number): { mark: Placed['mark']; marked: number } => {
