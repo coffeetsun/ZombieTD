@@ -155,6 +155,8 @@ export interface Motoring {
 const [THERE, AWAY] = [0.75, 1.3];
 /** Metres that one may stand higher than what they are at. */
 const ARM = 1;
+/** Metres from which on one drives toward a ramp. */
+const RAMP_SEEN = 30;
 /** Seconds between two times that an engine is heard. */
 const HEARD = 0.8;
 /** Kilometres a turn of the pedals... in metres: so far goes a bicycle while its pedals go round once. */
@@ -671,6 +673,13 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
     }
   };
 
+  /** The building whose ramp somebody drives toward, forwards or backwards. */
+  const rampAhead = ({ at: { x, z, turn }, speed }: Motion): number | null => {
+    if (Math.abs(speed) < 1) return null;
+    const [hx, hz] = [Math.cos(turn) * Math.sign(speed), Math.sin(turn) * Math.sign(speed)];
+    const door = insides.doorsNear(x, z, RAMP_SEEN).find((d) => d.kind === 'ramp' && (d.x - x) * hx + (d.z - z) * hz > 0.5 * Math.hypot(d.x - x, d.z - z));
+    return door?.building ?? null;
+  };
   let real = 0;
   /** So much of what is in the tank goes. Without any the engine is off. */
   const burns = (s: Seat, litres: number): boolean => {
@@ -707,6 +716,7 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
       if (offBox(box, at) > AWAY || !isBy(at, spotOf(beside.at))) beside = null;
     }
     const s = seat;
+    insides.drivesTo(s && !s.now.at.inside ? rampAhead(s.now) : null);
     if (!s || dt <= 0) return;
     if (hurried > 0) {
       // Whoever takes the wheel has time go at its own pace again.

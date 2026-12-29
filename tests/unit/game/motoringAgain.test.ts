@@ -344,3 +344,13 @@ describe('what lies beside a car', () => {
     expect(Math.hypot((key?.x ?? 0) - there.x, (key?.z ?? 0) - there.z)).toBeLessThan(3);
   });
 });
+
+test('the deck below a building is there before somebody who drives toward its ramp is', () => {
+  const free = (o: Door): boolean => [14, 18, 22].every((far) => isFree(cityOf('sapporo-station').map, o.x + o.nx * far, o.z + o.nz * far, 1));
+  const door = cityOf('sapporo-station').doors.find((o) => o.kind === 'ramp' && free(o)) as Door;
+  const d = driveIn('sapporo-station', { x: door.x + door.nx * 22, z: door.z + door.nz * 22 });
+  d.sit('saloon', { x: door.x + door.nx * 22, z: door.z + door.nz * 22, turn: Math.atan2(-door.nz, -door.nx) });
+  d.play(2, { wheel: 0, pedal: 0.5 });
+  expect(Math.hypot(d.walk.at().x - door.x, d.walk.at().z - door.z)).toBeGreaterThan(14);
+  expect(d.scene.insides.house(door.building)?.known(-1)).toBeDefined();
+});
