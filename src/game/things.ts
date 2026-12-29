@@ -118,6 +118,8 @@ export interface ThingsDeps {
   insides: Insides;
   walk: () => Walk;
   floorOf(s: Spot): number | null;
+  /** The ground beside the door of what they sit in: what falls out of their hands lies there. Null for whoever is on their feet. */
+  beside?: () => Spot | null;
   start: { carry: Carry; look: Look; kept?: Kept | undefined };
   /** Those who were put down, wherever they lie. */
   dead?: () => readonly Fallen[];
@@ -144,7 +146,7 @@ export interface ThingsDeps {
 }
 
 /** The person among things: finds what is meant, goes there, searches it, and says what then stands open. */
-export function createThings({ place, seed, outside, props, parked, insides, walk, floorOf, start, dead = () => [], isLocked = () => false, hindered = () => 1, ages, on }: ThingsDeps): Things {
+export function createThings({ place, seed, outside, props, parked, insides, walk, floorOf, beside = () => null, start, dead = () => [], isLocked = () => false, hindered = () => 1, ages, on }: ThingsDeps): Things {
   const stuff = createStuff(seed, start.kept);
   const street: readonly Parked[] = parked ? [] : props.filter((p) => p.kind === 'car' || p.kind === 'taxi').map((p) => ({ ...p, home: p }));
   const cars = (): readonly Parked[] => parked?.() ?? street;
@@ -152,7 +154,7 @@ export function createThings({ place, seed, outside, props, parked, insides, wal
 
   const mapHere = (s: Spot): WalkMap | null => (s.air ? (s.air.roof ? (insides.roof?.(s.air.roof) ?? null) : null) : s.inside ? (insides.house(s.inside.building)?.mapOf(s.inside) ?? null) : outside);
   const ground = (): Ground => {
-    const at = walk().at();
+    const at = beside() ?? walk().at();
     const house = at.inside && insides.house(at.inside.building);
     const floor = floorOf(at);
     let { x, z } = at;

@@ -7,7 +7,10 @@ import { REST } from '../../../src/content/body.ts';
 import { CAR } from '../../../src/content/trains.ts';
 import { heightAt } from '../../../src/sim/city/levels.ts';
 import { carAt, inCar, type Train } from '../../../src/sim/city/trains.ts';
-import type { Vehicle } from '../../../src/sim/vehicle/fleet.ts';
+import { type Hold, HOLDS, listIn } from '../../../src/sim/things/carry.ts';
+import { someOf } from '../../../src/sim/things/stack.ts';
+import type { Pile } from '../../../src/sim/things/stuff.ts';
+import { keyOfVehicle, type Vehicle } from '../../../src/sim/vehicle/fleet.ts';
 import { cityOf } from '../../helpers/city.ts';
 import { Ground } from '../../../src/sim/vehicle/ground.ts';
 import { Railway } from '../../../src/sim/vehicle/railway.ts';
@@ -303,5 +306,41 @@ describe('time that is hurried in a car', () => {
     d.play(2, { wheel: 0, pedal: 1 });
     expect(d.living.rate()).toBe(1);
     expect(d.motoring.motion()?.speed ?? 0).toBeGreaterThan(2);
+  });
+});
+
+describe('what lies beside a car', () => {
+  test('what is put down out of its seat can be picked up by whoever gets out, and does not lie under it', () => {
+    const d = driveIn('levittown', { x: 0, z: 0 });
+    d.sit('saloon', roadIn(d), false);
+    d.things.moves.receive(someOf('water-bottle-large', 1));
+    const from = HOLDS.find((h) => listIn(d.things.moves.carry, h).some((o) => o.id === 'water-bottle-large')) as Hold;
+    // The ground is what lies before them last.
+    expect(d.things.moves.give(from, 0, 1, 0)).toBe(1);
+    expect(d.things.moves.inSource(0)).toHaveLength(1);
+    expect(d.motoring.getOut()).toBe(true);
+    const [pile] = d.things.stuff.lying('street');
+    d.things.go(pile as Pile, false);
+    d.play(8);
+    expect(d.things.stuff.lying('street')).toHaveLength(0);
+  });
+
+  test('the key on the ground beside one stays there when it is driven off', () => {
+    const d = driveIn('levittown', { x: 0, z: 0 });
+    const v = d.sit('saloon', roadIn(d), false);
+    d.motoring.getOut();
+    const there = { ...v.at };
+    d.fleet.change(v, { key: 'by', wired: true });
+    upTo(d, v);
+    does(d, 'on');
+    does(d, 'engine');
+    d.play(5, { wheel: 0, pedal: 1 });
+    d.play(5, () => ({ wheel: 0, pedal: (d.motoring.motion()?.speed ?? 0) > 0.3 ? -1 : 0 }));
+    expect(d.motoring.getOut()).toBe(true);
+    expect(Math.hypot(v.at.x - there.x, v.at.z - there.z)).toBeGreaterThan(8);
+    expect(d.fleet.stateOf(v).key).toBe('away');
+    const [key] = d.things.stuff.lying('street');
+    expect(key).toMatchObject({ id: 'car-key', k: keyOfVehicle(v) });
+    expect(Math.hypot((key?.x ?? 0) - there.x, (key?.z ?? 0) - there.z)).toBeLessThan(3);
   });
 });

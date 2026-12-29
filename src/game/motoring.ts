@@ -33,7 +33,8 @@ import { isDown } from '../sim/zombie/body.ts';
 import { type Body, type Cabin, type Crowd, offBox } from '../sim/zombie/crowd.ts';
 import type { Insides } from './insides.ts';
 import type { Living } from './living.ts';
-import type { Things } from './things.ts';
+import { DECK, type Things } from './things.ts';
+import { STREET } from '../sim/things/contents.ts';
 import type { Walk } from './walker.ts';
 
 /** Something that can be done at a vehicle or in it, in words. */
@@ -130,6 +131,8 @@ export interface Motoring {
   /** What can be done just now, and what one sees. Null when they are at none. */
   menu(all: boolean): { title: string; lines: string[]; ways: Way[] } | null;
   getOut(): boolean;
+  /** Where they would stand if they got out of a car now. Null on two wheels and on foot, and where no door opens. */
+  door(): Spot | null;
   engine(): void;
   horn(): void;
   dash(): Dash | null;
@@ -245,6 +248,14 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
   /** They sit in it from now on, or on it. */
   const mount = (v: Vehicle, engine = false): void => {
     const at = v.at;
+    if (fleet.stateOf(v).key === 'by') {
+      // The key on the ground beside it stays there when it is driven off.
+      const spot = standBy(v, walk().at());
+      if (spot && !at.inside) {
+        fleet.change(v, { key: 'away' });
+        things().stuff.lay(at.level === 1 ? DECK : STREET, spot, { id: 'car-key', n: 1, k: keyOfVehicle(v) });
+      }
+    }
     if (v.at === v.home || fleet.ground.isStanding(v.id)) fleet.take(v);
     fleet.moves(v, { ...at });
     const m = standingAt({ ...at }, highAt(at));
@@ -857,6 +868,11 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
       return { title: nameOfVehicle(v), lines: looks(v, state, false), ways: outside(v) };
     },
     getOut: () => getOut(),
+    door() {
+      if (!seat || seat.v.facts.is !== 'car') return null;
+      const spot = standBy(seat.v, seat.v.at, true);
+      return spot && { ...spotOf(seat.v.at), ...spot };
+    },
     engine,
     horn,
     dash() {

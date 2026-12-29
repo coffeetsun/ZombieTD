@@ -67,7 +67,7 @@ export function driveIn(name: Landmark, at: { x: number; z: number }, { kept, st
   const out = { told: [] as string[], noises: [] as NoiseKind[], wounds: [] as GivenWound[], health: 0, thrown: 0, feet: [] as { x: number; z: number }[] };
   const things = createThings({
     place, seed: 1, outside: fleet.ground.map, props: city.props, parked: () => fleet.all.filter((v) => v.facts.is === 'car' && v !== motoring.aboard()).map((v) => ({ id: v.id, ...v.at, variant: v.variant, home: v.home, seats: v.facts.seats })),
-    insides, walk: () => walk, floorOf: (s) => s.inside?.floor ?? null, start: { carry: startingCarry(look), look }, on: { short: () => undefined, picked: () => undefined, opened: () => undefined, looks: () => undefined },
+    insides, walk: () => walk, floorOf: (s) => s.inside?.floor ?? null, beside: () => motoring.door(), start: { carry: startingCarry(look), look }, on: { short: () => undefined, picked: () => undefined, opened: () => undefined, looks: () => undefined },
   });
   const living: Living = createLiving({
     seed: 1, start: body, clock: () => clock, walk: () => walk, things: () => things, insides, floorOf: (s) => s.inside?.floor ?? null, night: () => 0, lit: () => 0, isHunted: () => crowd.isHunted(), wakes: () => crowd.wakes(), isOpen: () => false,

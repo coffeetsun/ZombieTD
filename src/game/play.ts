@@ -359,6 +359,7 @@ export async function openWorld(
   const things: Things = createThings({
     place, seed, outside: map, props, insides, walk: () => walk, floorOf,
     parked: () => cars_,
+    beside: () => motoring.door(),
     start: { carry: carry ?? startingCarry(look), look, kept },
     hindered: () => living.hindered(),
     dead: () => outbreak.crowd?.dead.lying ?? [],
