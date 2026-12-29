@@ -80,6 +80,13 @@ function ridingCell(person: Person, row: number, col: number, joints?: Joints): 
 }
 /** Every drawing of one person on two wheels, in palette slots. Nothing is in their hands but the bars. */
 export const drawRidingSlots = (look: Look): SlotSheet => laySlots(look, RIDING.still + RIDING.round + 1, ridingCell);
+/** The drawing of somebody who sits in a car, as large as every other, and the row that the top of their head is in. */
+export const SEATED = { w: W, h: H, head: 2 } as const;
+/** Somebody in the seat of a car or a train with their hands before them, seen as this row shows them. */
+export function drawSeatedSlots(look: Look, row: number): { slots: Uint8Array; joints: Joints } {
+  const joints: Joints = {};
+  return { slots: ridingCell(personOf(look), row, RIDING.sits, joints), joints };
+}
 /** The columns of somebody on a ladder or a rope: one hand over the other, and one foot. After them one who goes over a sill or a fence. */
 export const CLIMBS = 2;
 export const OVER = CLIMBS;

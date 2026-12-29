@@ -66,6 +66,9 @@ export function showVehicles(world: World, shot: Shot): void {
   const v = nearestOf(world, vehicle.kind);
   if (!v) return;
   const { motoring } = world;
+  // As it was left after a crash.
+  const { damage, panes } = vehicle;
+  if (damage > 0 || panes > 0) motoring.fleet.change(v, { ...(damage > 0 ? { engine: 1 - damage } : {}), ...(panes > 0 ? { glass: panes } : {}) });
   if (vehicle.ride) {
     if (vehicle.turn !== null) boardHere(world, v, vehicle.turn, vehicle.runs);
     else motoring.board(v, { runs: vehicle.runs });

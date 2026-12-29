@@ -11,6 +11,7 @@ import type { Beside, Block, WalkMap } from '../city/walk.ts';
 import type { PlaceFile } from '../place/shape.ts';
 import { spotOf } from '../things/contents.ts';
 import { readKey } from '../things/keys.ts';
+import { isMarred } from './crash.ts';
 import { type Condition, foundLike } from './found.ts';
 import { Ground } from './ground.ts';
 import type { TwoWheels } from './wheels.ts';
@@ -74,6 +75,10 @@ export class Fleet {
   changes = 0;
   /** Those that are not where the street has them, for whoever draws it. */
   readonly away = new Set<Prop>();
+  /** Those, and those that stand in their place and look another than the street has them: dented, or with a pane gone. */
+  readonly apart = new Set<Prop>();
+  /** Goes up when `apart` has others in it. */
+  apartAt = 0;
   private readonly byId: ReadonlyMap<string, Vehicle>;
   private readonly states = new Map<string, Condition>();
   private readonly place: PlaceFile;
@@ -114,6 +119,7 @@ export class Fleet {
       const { at, ...state } = k;
       this.states.set(id, state);
       v.touched = true;
+      this.sorts(v);
       if (!at) continue;
       const building = at.building === undefined ? -1 : place.buildings.findIndex((b) => b.id === at.building);
       this.stands(v, { x: at.x, z: at.z, turn: at.turn, level: at.level, ...(building >= 0 ? { inside: { building, floor: at.floor ?? 0, stair: null } } : {}) });
@@ -151,6 +157,7 @@ export class Fleet {
     this.states.set(v.id, { ...this.stateOf(v), ...to });
     v.touched = true;
     this.changes++;
+    this.sorts(v);
   }
 
   /** It leaves its place: the ground under it is free. */
@@ -161,6 +168,7 @@ export class Fleet {
     this.moved(v);
     // Whoever is in it draws it, from the first moment on.
     if (v.prop) this.away.add(v.prop);
+    this.sorts(v);
   }
 
   /** It is somewhere on its way: nothing else of it changes. */
@@ -199,8 +207,20 @@ export class Fleet {
   private moved(v: Vehicle): void {
     if (v.prop && v.at === v.home) this.away.delete(v.prop);
     else if (v.prop) this.away.add(v.prop);
+    this.sorts(v);
     this.grid = null;
     this.version++;
+  }
+
+  /** Who draws it: the street, or whoever draws those that are not as the street has them. */
+  private sorts({ id, prop }: Vehicle): void {
+    if (!prop) return;
+    const state = this.states.get(id);
+    const is = this.away.has(prop) || (state !== undefined && isMarred(state));
+    if (is === this.apart.has(prop)) return;
+    if (is) this.apart.add(prop);
+    else this.apart.delete(prop);
+    this.apartAt++;
   }
 
   /** The building that one belongs to: the nearest that anybody would drive to. */

@@ -25,6 +25,8 @@ export const CAR = {
   /** The wall of a driver's cab, half of the width of the gap in it, and half of a way from car to car. */
   cab: 8.2,
   cabDoor: 0.42,
+  /** From its middle to the chair in a cab, that is let down for whoever drives. */
+  chair: 8.72,
   gangway: 0.5,
 } as const;
 

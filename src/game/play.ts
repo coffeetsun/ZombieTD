@@ -17,7 +17,7 @@ import type { Stage } from '../render/stage.ts';
 import { TurnedView } from '../render/turned.ts';
 import { TrainsView } from '../render/trains.ts';
 import { Litter } from '../render/litter.ts';
-import { regionOf } from '../content/regions.ts';
+import { drivesLeft, regionOf } from '../content/regions.ts';
 import { ClimbingView, type PaneShown } from '../render/climbing.ts';
 import { LampSwitch, SWITCH_HIGH } from '../render/lampSwitch.ts';
 import { createPathMark } from '../render/pathMark.ts';
@@ -955,11 +955,15 @@ export async function openWorld(
     const on = posture && placeOn(posture, at, walk.heading());
     person.setWorn(living.effect().pace < WORN);
     person.setWounds(living.body.wounds);
-    // Nobody sees who sits in a car.
+    // Whoever sits in a car is seen through its panes, and is drawn there.
     const sits = motoring.onWheels();
-    person.setVisible(!motoring.aboard() || sits !== null);
-    if (motoring.aboard() && !sits) void 0;
+    const inCar = motoring.aboard() !== null && sits === null;
+    const chair = rails.seated();
+    person.setVisible(!inCar);
+    vehiclesView.setSeat(inCar ? person.seated(walk.heading(), view.orbit()) : null, lit[0], drivesLeft(place.centre));
+    if (inCar) void 0;
     else if (sits) person.ride(sits.at, sits.heading, sits, view.orbit());
+    else if (chair) person.sit(chair.at, chair.heading, view.orbit());
     else if (posture?.how === 'lie' && on) person.lay(on);
     else if (on) person.place(on, { x: on.wx, z: on.wz }, 0, dt, view.orbit(), true);
     else {
@@ -980,13 +984,13 @@ export async function openWorld(
     rooms.update(insides.seenFrom(spot), stage.camera.position, { ...at, inside: spot.inside && floor !== null ? { building: spot.inside.building, floor } : null }, settle ? Infinity : dt, { car: living.power() ? carAt : () => ({ at: walk.at().inside?.floor ?? 0, way: 0 }), riding: riding?.core.id ?? null }, standOf, (f) => ({ power: living.power(), lit: sky.windowsLit, night, switched: living.switchedOn(f) }));
     climbView.update((floor ?? 0) < 0 ? [] : climber.rigs(), panesShown(floor));
     city.setOnPlatform(!spot.inside && spot.level === 1 && isOnPlatform(place, spot.x, spot.z));
-    city.setAway(fleet.away, fleet.away.size);
+    city.setAway(fleet.apart, fleet.apartAt);
     const wall = spot.inside ? undefined : (spot.air?.roof?.building ?? spot.air?.climb?.ends.flatMap((e) => e?.inside?.building ?? e?.air?.roof?.building ?? [])[0]);
     city.hold(wall ?? null, spot.air?.roof ? Infinity : at.y - 0.1);
     city.update(stage.camera, at, settle ? Infinity : dt);
     vehiclesView.setLight(night, within);
     vehiclesView.update(motoring.seen(spot, floor), at);
-    carriages.update(trains.seen(spot, floor), at, stage.camera, trains.isOpen, settle ? Infinity : dt);
+    carriages.update(trains.seen(spot, floor), at, stage.camera, trains.isOpen, settle ? Infinity : dt, chair);
     litter.update((floor ?? 0) < 0 ? null : withShards(outbreak.lying(at, litter.within)), at);
     trainLitter.update(outbreak.begun() ? trains.left(spot, floor, seed) : null, at);
     goingLitter.update(outbreak.begun() ? trains.leftGoing(spot, seed) : null, at);

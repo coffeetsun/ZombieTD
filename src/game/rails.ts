@@ -24,6 +24,8 @@ export interface Rails {
   step(dt: number): { dx: number; dy: number; dz: number } | null;
   /** The one that they are in goes, from 0 to 1 of its pace, or null. */
   pace(): number | null;
+  /** Where they sit while they drive one: the foot of the chair, and which way it looks. Null for whoever stands, walks about, or is in no cab. */
+  seated(): { train: string; way: 1 | -1; at: { x: number; y: number; z: number }; heading: { x: number; z: number } } | null;
   /** What `Living` asks while it goes. */
   rides(): { doing: 'stand' | 'walk'; moves: boolean; cabin: null } | null;
   /** Starts the one they are in at once, for looking around by hand and for stills. */
@@ -155,6 +157,15 @@ export function createRails({ railway, trains, insides, walk, crowd, things, liv
       return { dx: to.x - at.x, dy: heightIn(insides, to) - high, dz: to.z - at.z };
     },
     pace: () => (goes() ? (railway.moving()?.speed ?? 0) / TRAIN.top : null),
+    seated() {
+      const own = inside();
+      if (!own?.cab || walk().speed() > 0.1 || !(goes() ? railway.moving()?.way === own.cab : living().doing()?.what === 'start')) return null;
+      const { cab: way, train } = own;
+      const car = way > 0 ? train.cars.at(-1) : train.cars[0];
+      if (!car) return null;
+      const [x, z] = inCar(car, way * CAR.chair, 0);
+      return { train: train.id, way, at: { x, y: car.y + way * CAR.chair * car.rise, z }, heading: { x: car.dx * way, z: car.dz * way } };
+    },
     rides: () => (goes() ? { doing: walk().speed() > 0.1 ? 'walk' : 'stand', moves: true, cabin: null } : null),
   };
 }
