@@ -5,7 +5,7 @@ import { runAll } from '../../src/core/steps.ts';
 import { contains } from '../../src/core/poly.ts';
 import { type Climber, createClimber } from '../../src/game/climber.ts';
 import { createFighting, type Fighting } from '../../src/game/fighting.ts';
-import { createInsides, type Insides, type LiveFloor } from '../../src/game/insides.ts';
+import { createInsides, type Insides, type LiveFloor, type Made } from '../../src/game/insides.ts';
 import { createLiving, type Living, type News } from '../../src/game/living.ts';
 import { createLocksmith, type Locksmith } from '../../src/game/locksmith.ts';
 import { createMishaps, type Mishaps } from '../../src/game/mishaps.ts';
@@ -47,7 +47,7 @@ import { STRETCH } from '../../src/content/time.ts';
 
 /**
  * The whole game with no screen: every part that `play.ts` puts together, in the order in which its frame asks them, and
- * nothing that draws. Its clocks count work and not milliseconds, so the same seed is the same life on every machine.
+ * nothing that draws. Nothing in it asks how fast the machine is, so the same seed is the same life everywhere.
  * `survivor.ts` plays it.
  */
 export interface Life {
@@ -99,10 +99,14 @@ export interface LifeOf {
   seed: number;
   look?: Look;
   start?: Spot;
-  city?: Furnished;
 }
 
-export function lifeIn({ place, seed, look = defaultLook(), start = { x: 0, z: 0, level: 0 }, city = propsAndMap(place, seed) }: LifeOf): Life {
+/** The last city that was made, with its houses: the next life in it need not wait for them again. */
+let last: { place: PlaceFile; seed: number; city: Furnished; made: Made } | null = null;
+
+export function lifeIn({ place, seed, look = defaultLook(), start = { x: 0, z: 0, level: 0 } }: LifeOf): Life {
+  if (last?.place !== place || last.seed !== seed) last = { place, seed, city: propsAndMap(place, seed), made: { houses: new Map(), parts: new WeakMap() } };
+  const { city, made } = last;
   const clock = { day: 1, minute: 480 };
   const { props, map: ground, doors, under } = city;
   const counts = runAll(outbreakSteps(place, seed, clock));
@@ -115,10 +119,8 @@ export function lifeIn({ place, seed, look = defaultLook(), start = { x: 0, z: 0
   });
   const { map } = fleet.ground;
   const powered = (): boolean => hasPower(utilitiesOf(seed), minutesOf(time.clock()));
-  /** A millisecond for each step of work, which is about what one takes. */
-  let work = 0;
-  const now = (): number => (work += 1);
-  const insides = createInsides(place, map, doors, seed, undefined, now, meanwhileOf(() => counts, { homes: () => homes, power: powered, minute: () => minutesOf(time.clock()), unlocked: () => new Set() }), undefined, new Map());
+  // No time goes by while insides are made: they are there at once, whether they were made before or not.
+  const insides = createInsides(place, map, doors, seed, undefined, () => 0, meanwhileOf(() => counts, { homes: () => homes, power: powered, minute: () => minutesOf(time.clock()), unlocked: () => new Set() }), undefined, made);
   const night = (): number => {
     const { elevation } = sunAt(Math.round(time.shown().minute * 2) / 2);
     return Math.max(0, Math.min(1, (0.2 - elevation) / 0.24));
@@ -398,7 +400,8 @@ export function lifeIn({ place, seed, look = defaultLook(), start = { x: 0, z: 0
       if (living.sleeping() && walk.at().air?.climb) climber.falls();
       climber.step(dt);
       motoring.step(speed > 1 ? 0 : dt, hands);
-      fleet.ground.settles(1.5, now);
+      let steps = 0;
+      fleet.ground.settles(1.5, () => (steps += 1));
       mishaps.step(dt);
       living.step(dt, false);
       smith.step();

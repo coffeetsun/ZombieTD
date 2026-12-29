@@ -22,6 +22,7 @@ import { hungOn } from '../sim/building/trainDoors.ts';
 import { windowsOf } from '../sim/building/windows.ts';
 import { type PaneDoor, windowsFound } from '../sim/climb/windows.ts';
 import type { FloorPlan } from '../sim/building/plan.ts';
+import type { Storey } from '../sim/building/storeys.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import type { WalkMap } from '../sim/city/walk.ts';
 import type { Building, PlaceFile } from '../sim/place/shape.ts';
@@ -123,13 +124,20 @@ interface Need {
 }
 const WHOLE = 1e9;
 
+type Parts = Pick<LiveFloor, 'mesh' | 'lamps' | 'pools' | 'rooms' | 'sunspots'>;
+/** Houses, and what was made of their floors, that are not let go of. */
+export interface Made {
+  houses: Map<number, House>;
+  parts: WeakMap<FloorPlan, Parts>;
+}
+
 interface Held {
   house: House;
   live: Map<number, LiveFloor>;
 }
 
 /** Keeps the insides that are near, and only those. */
-export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonly Door[], seed: number, before: Visited = { floors: {}, stairs: {} }, now: () => number = () => performance.now(), meanwhile: Meanwhile = NOTHING, trains?: () => readonly Train[], /** Keeps every building that was made, for as long as this goes on: for whoever lives weeks with no screen, where the time to make them again counts and their room does not. */ made?: Map<number, House>): Insides {
+export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonly Door[], seed: number, before: Visited = { floors: {}, stairs: {} }, now: () => number = () => performance.now(), meanwhile: Meanwhile = NOTHING, trains?: () => readonly Train[], /** Keeps all that was made: for whoever lives weeks with no screen, where the time to make it again counts and its room does not. */ made?: Made): Insides {
   const held = new Map<number, Held | null>();
   const visited: Visited = { floors: { ...before.floors }, stairs: { ...before.stairs } };
   let steppedOn = Object.keys(visited.floors).length;
@@ -184,12 +192,12 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
   function* houseSteps(building: number): Steps<House | null> {
     const known = held.get(building);
     if (known !== undefined) return known?.house ?? null;
-    const frame = made?.get(building)?.frame ?? (yield* frameSteps(place, building, seed, doors, visited.stairs[place.buildings[building]?.id ?? '']));
+    const frame = made?.houses.get(building)?.frame ?? (yield* frameSteps(place, building, seed, doors, visited.stairs[place.buildings[building]?.id ?? '']));
     // Somebody else may have made it meanwhile.
     const by = held.get(building);
     if (by !== undefined) return by?.house ?? null;
-    const house = frame && (made?.get(building) ?? new House(frame, seed, seenOf(building)));
-    if (house) made?.set(building, house);
+    const house = frame && (made?.houses.get(building) ?? new House(frame, seed, seenOf(building)));
+    if (house) made?.houses.set(building, house);
     held.set(building, house && { house, live: new Map() });
     return held.get(building)?.house ?? null;
   }
@@ -202,12 +210,9 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     const storey = h.house.storey(floor);
     if (!plan || !storey) return;
     const kind = place.buildings[building]?.kind ?? 'misc';
-    // Doors are hung by what stands beside them. On a large floor nothing comes into their way: see `Fit`.
-    const mesh = yield* insideSteps(plan, h.house.frame, storey, kind, seed, isLarge(plan) ? [] : h.house.things(floor));
-    const lamps = litOf(plan, h.house.frame, seed);
-    const pools = yield* poolsOf(plan, lamps);
-    const rooms = yield* roomMapSteps(plan);
-    const sunspots = floor < 0 ? null : yield* sunspotSteps(place, h.house.frame, plan, windowsOf(h.house.frame, plan));
+    const parts = made?.parts.get(plan) ?? (yield* partsOf(h.house, plan, storey, kind, floor));
+    made?.parts.set(plan, parts);
+    const { mesh, lamps, pools, rooms, sunspots } = parts;
     yield { done: 0, total: 1 };
     const stories = meanwhile.stories(plan, h.house.frame);
     const hung = [...doorsOf(plan, h.house.frame, seed, mesh.hung, stories, meanwhile.power()), ...h.house.trainsOn(floor).flatMap((t) => hungOn(t, stories.building))];
@@ -221,6 +226,17 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     if (h.house.known(floor) !== plan) return;
     h.live.set(floor, { building, floor, base: storey.base, top: storey.base + storey.height, mesh, stairs: stairsMesh(h.house.frame, storey), cores: h.house.frame.cores, things: h.house.things(floor), lamps, pools, sunspots, rooms, frame: h.house.frame, doors: hung, panes, left, stories });
     list = null;
+  }
+
+  /** What follows from its plan alone. */
+  function* partsOf(house: House, plan: FloorPlan, storey: Storey, kind: Building['kind'], floor: number): Steps<Parts> {
+    // Doors are hung by what stands beside them. On a large floor nothing comes into their way: see `Fit`.
+    const mesh = yield* insideSteps(plan, house.frame, storey, kind, seed, isLarge(plan) ? [] : house.things(floor));
+    const lamps = litOf(plan, house.frame, seed);
+    const pools = yield* poolsOf(plan, lamps);
+    const rooms = yield* roomMapSteps(plan);
+    const sunspots = floor < 0 ? null : yield* sunspotSteps(place, house.frame, plan, windowsOf(house.frame, plan));
+    return { mesh, lamps, pools, rooms, sunspots };
   }
 
   /** One room more of a floor that is there. */
@@ -315,7 +331,7 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
         const keep = needs.filter((n) => n.building === building).map((n) => n.floor as number);
         for (const f of h?.live.keys() ?? []) if (!keep.includes(f)) [list] = [null, h?.live.delete(f)];
         // The ground floor's map stays: its doors lead out.
-        h?.house.keep([...keep, 0, at.inside.floor, at.inside.floor + 1]);
+        if (!made) h?.house.keep([...keep, 0, at.inside.floor, at.inside.floor + 1]);
         continue;
       }
       const wants = (floor: number): boolean => needs.some((n) => n.building === building && n.floor === floor);

@@ -37,15 +37,24 @@ if (!isMainThread) {
   const [names = 'marina-bay-sands,shibuya-crossing,levittown,toa-payoh,lalibela', many = '12', days = '14', kinds = WHO.join()] = words;
   const places = (names === 'all' ? RECORDED.join() : names).split(',') as Landmark[];
   const who = kinds.split(',') as Who[];
-  // Those of one place and one seed one after the other: the worker has the place then.
   const jobs: Job[] = places.flatMap((name) => Array.from({ length: Number(many) }, (_, i) => who.map((w) => ({ name, who: w, seed: i + 1, days: Number(days) }))).flat());
   const done: { name: Landmark; lived: Lived; took: number }[] = [];
   const total = jobs.length;
+  const keyOf = ({ name, seed }: Job): string => `${name} ${seed}`;
+  const taken = new Set<string>();
   await Promise.all(Array.from({ length: Math.min(total, Math.max(1, Number(process.env.CORES ?? availableParallelism()))) }, () => new Promise<void>((resolve, reject) => {
     const worker = new Worker(fileURLToPath(import.meta.url));
+    let had = '';
     const next = (): void => {
-      const job = jobs.shift();
-      if (job) return worker.postMessage(job);
+      // Those of one place and one seed go to the same worker, which has the place then, as long as there are others for the rest.
+      const mine = jobs.findIndex((j) => keyOf(j) === had);
+      const fresh = jobs.findIndex((j) => !taken.has(keyOf(j)));
+      const job = jobs.splice(mine >= 0 ? mine : Math.max(0, fresh), 1)[0];
+      if (job) {
+        had = keyOf(job);
+        taken.add(had);
+        return worker.postMessage(job);
+      }
       void worker.terminate().then(() => resolve());
     };
     worker.on('message', (one: (typeof done)[number]) => {

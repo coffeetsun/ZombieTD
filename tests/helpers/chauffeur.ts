@@ -13,7 +13,8 @@ const [OFF_ROAD, BESIDE] = [3.5, 1.25];
 
 /** The way from here to there with so much room to both sides, or null when there is none. It ends as near as such a thing gets, and within `near` metres. */
 export function wayFor(map: WalkMap, from: At, to: At, { wide, is }: Pick<VehicleFacts, 'wide' | 'is'>, near = 12): number[] | null {
-  const needs = wide / 2 + (is === 'car' ? 0.35 : 0.2);
+  // The map knows of no more room than a metre.
+  const needs = Math.min(0.97, wide / 2 + (is === 'car' ? 0.3 : 0.2));
   const [x0, z0] = [Math.min(from.x, to.x) - AROUND, Math.min(from.z, to.z) - AROUND];
   const [w, h] = [Math.ceil((Math.abs(from.x - to.x) + 2 * AROUND) / CELL), Math.ceil((Math.abs(from.z - to.z) + 2 * AROUND) / CELL)];
   const cost = new Float32Array(w * h).fill(Infinity);
@@ -27,10 +28,13 @@ export function wayFor(map: WalkMap, from: At, to: At, { wide, is }: Pick<Vehicl
     if (had >= 0) return had;
     const [x, z] = [x0 + (i % w) * CELL, z0 + Math.floor(i / w) * CELL];
     const r = room(map, x, z, 0);
-    // The first metres lead out of wherever it stands.
-    const out = Math.hypot(x - from.x, z - from.z) < 3;
+    // The first metres lead out of wherever it stands, between others like it.
+    const far = Math.hypot(x - from.x, z - from.z);
+    const out = far < 2.5 || (far < 11 && r > wide / 2 - 0.12);
     const isRoad = (map.cost[indexAt(map, x, z)] ?? 0) > 10;
-    const own = r < needs && !out ? Infinity : (isRoad ? 1 : is === 'car' ? OFF_ROAD : BESIDE) * (r < needs + 0.8 ? 1.5 : 1);
+    // Dearer where something stands a step further on.
+    const tight = is === 'car' && ([[1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]] as const).some(([dx, dz]) => room(map, x + dx, z + dz, 0) < needs);
+    const own = r < needs && !out ? Infinity : (isRoad ? 1 : is === 'car' ? OFF_ROAD : BESIDE) * (tight ? 4 : r < Math.min(1, needs + 0.5) ? 1.4 : 1);
     each[i] = own;
     return own;
   };
@@ -90,8 +94,11 @@ export function wayFor(map: WalkMap, from: At, to: At, { wide, is }: Pick<Vehicl
   if (far(best) > near) return null;
   const line: number[] = [];
   for (let i = best; i !== -1; i = came[i] as number) line.unshift(x0 + (i % w) * CELL, z0 + Math.floor(i / w) * CELL);
-  // The corners of the squares are smoothed away.
-  for (let round = 0; round < 6; round++) for (let i = 2; i + 3 < line.length; i += 2) for (const k of [0, 1]) line[i + k] = ((line[i + k - 2] as number) + 2 * (line[i + k] as number) + (line[i + k + 2] as number)) / 4;
+  // The corners of the squares are smoothed away, where there is room for it.
+  for (let round = 0; round < 12; round++) for (let i = 2; i + 3 < line.length; i += 2) {
+    const [x, z] = [0, 1].map((k) => ((line[i + k - 2] as number) + 2 * (line[i + k] as number) + (line[i + k + 2] as number)) / 4) as [number, number];
+    if (room(map, x, z, 0) >= needs - 0.02) [line[i], line[i + 1]] = [x, z];
+  }
   return line;
 }
 
@@ -140,7 +147,7 @@ export class Chauffeur {
       return { wheel: -Math.sign(wheel || 1), pedal: -0.7 };
     }
     if (this.stood > 1.6) {
-      [this.stood, this.backs] = [0, isCar ? 2.2 : 1.2];
+      [this.stood, this.backs] = [0, (isCar ? 1.6 : 1) + (this.stuck % 3) * 0.7];
       this.stuck++;
     }
     // How hard the way bends within what it takes to brake.
@@ -150,9 +157,9 @@ export class Chauffeur {
       const by = Math.atan2(c.z - b.z, c.x - b.x) - Math.atan2(b.z - a.z, b.x - a.x);
       bends = Math.max(bends, Math.abs(Math.atan2(Math.sin(by), Math.cos(by))) / 3);
     }
-    const round = Math.sqrt((facts.grip * 0.7) / Math.max(0.01, bends)) * (0.7 + this.bold * 0.6);
+    const round = Math.sqrt((facts.grip * 0.7) / Math.max(0.01, bends)) * (0.55 + this.bold * 0.45);
     const comes = Math.sqrt(2 * facts.brakes * 0.45 * Math.max(0.2, this.left()));
-    const wants = Math.min(facts.top * this.bold, Math.max(1.8, round), Math.max(1, comes), Math.abs(off) > 0.9 ? 2.4 : Infinity);
+    const wants = Math.min(facts.top * this.bold, Math.max(1.8, round), Math.max(1, comes), Math.abs(off) > 0.9 ? 2.2 : Math.abs(off) > 0.45 ? 5 : Infinity, this.nth < 9 ? 2.5 : Infinity);
     return { wheel, pedal: m.speed < wants - 0.2 ? 1 : m.speed > wants + 0.8 ? -0.8 : 0.15 };
   }
 }
