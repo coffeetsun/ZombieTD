@@ -209,7 +209,7 @@ export function createClimber({ place, seed, insides, outside, props, start, doo
     return climb;
   };
   const sillsOf = (building: number, isOk: (p: PaneDoor) => boolean = () => true): Climb[] => (liveAt(building, 0)?.panes ?? NONE).flatMap((p) => (isOpen(p) && isOk(p) ? (through(p) ?? []) : []));
-  let crowdSills = { states: -1, live: undefined as readonly LiveFloor[] | undefined, by: new Map<number, readonly Climb[]>() };
+  let crowdSills = { states: -1, ground: -1, live: undefined as readonly LiveFloor[] | undefined, by: new Map<number, readonly Climb[]>() };
 
   insides.climbs = (houses: readonly House[]): OpenClimb[] => {
     const own = body();
@@ -817,7 +817,8 @@ export function createClimber({ place, seed, insides, outside, props, start, doo
     },
     sills(building) {
       const live = insides.floors();
-      if (crowdSills.states !== doors().version || crowdSills.live !== live) crowdSills = { states: doors().version, live, by: new Map() };
+      // A car may have been left under a window since, or driven away from under it.
+      if (crowdSills.states !== doors().version || crowdSills.ground !== outside.version || crowdSills.live !== live) crowdSills = { states: doors().version, ground: outside.version, live, by: new Map() };
       const own = crowdSills.by.get(building) ?? sillsOf(building);
       crowdSills.by.set(building, own);
       return own;
