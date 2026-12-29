@@ -55,6 +55,8 @@ export interface Debug {
   climbDoes(how: string, what?: 'ladder' | 'rope'): void;
   /** The panes of the floor they are on, or of the ground floors around, the nearest first; and how one stands from now on. */
   panes(): { name: string; x: number; z: number; sill: number; room: number; opens: boolean; barred: boolean; open: boolean; broken: boolean; locked: boolean }[];
+  /** Goes to a pane and opens its menu there, as a tap on it does. False when there is none of that name. */
+  goPane(name: string): boolean;
   setPane(name: string, to: 'open' | 'broken' | 'padded' | 'shut' | 'latched'): void;
   /** Locks the door beside them, by its bolt or its key. */
   lockDoor(): void;
@@ -112,8 +114,8 @@ export interface Debug {
   setVehicle(id: string, change: Partial<Condition>): void;
   /** Puts one where they stand, looking so many radians round, with them in it. */
   boardHere(kind: string, turn?: number, runs?: boolean): string | null;
-  /** So many seconds of driving at once: the wheel from -1 to 1, and the pedals. */
-  drive(wheel: number, pedal: number, seconds: number): void;
+  /** So many seconds of driving at once: the wheel from -1 to 1, and the pedals. The last of them is drawn, or none, for whoever drives a long way in small pieces. */
+  drive(wheel: number, pedal: number, seconds: number, paints?: boolean): void;
   /** The train that goes, and what can be done in the cab they are in. With `true` they are put into the nearest cab and start it. */
   train(starts?: boolean): { moving: { id: string; speed: number; way: number; left: number } | null; lines: string[]; offers: string[]; kept: Record<string, number> } | null;
   /** The same as it is played, a frame after the other: milliseconds of script that they took, the mean, all but one in a hundred, and the worst. */
