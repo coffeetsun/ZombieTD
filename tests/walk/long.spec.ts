@@ -270,8 +270,7 @@ test('levittown: three days with all that there is to do, a death, and the game 
       hands.go({ x: x - 6, z, near: 0.4 });
       const dead = d.fight()?.dead ?? 0;
       d.foes(1, 6);
-      d.walkOn(0.1);
-      const hunted = d.outbreak()?.near.hunting ?? 0;
+      const hunted = hands.until(() => (d.outbreak()?.near.hunting ?? 0) > 0, 3, 0.1);
       const own = d.doors().find((o) => o.name === `${home}:out:0`);
       if (!own) return null;
       const home_ = hands.go({ building: home, floor: 0, x: own.x + 0.8, z: own.z - 0.5, near: 0.4 });
@@ -285,7 +284,7 @@ test('levittown: three days with all that there is to do, a death, and the game 
       const { building } = d.inside() ?? {};
       return { hunted, home: home_, door: d.doors().find((o) => o.name === own.name), within: d.bodies().filter((b) => b.building === building && b.floor === 0).length, more: (d.fight()?.dead ?? 0) - dead, near: d.bodies().filter((b) => Math.hypot(b.x - own.x, b.z - own.z) < 6).length };
     }, [HOME, PORCH.x, PORCH.z] as const);
-    expect(fled?.hunted, JSON.stringify(fled)).toBeGreaterThan(0);
+    expect(fled?.hunted, JSON.stringify([fled, await page.evaluate(() => [window.__debug?.bodies(), window.__debug?.outbreak()])])).toBe(true);
     expect(fled?.home.ok, JSON.stringify(fled)).toBe(true);
     expect(fled?.door).toMatchObject({ open: false });
     expect(fled).toMatchObject({ within: 0, more: 0 });
@@ -343,13 +342,16 @@ test('levittown: three days with all that there is to do, a death, and the game 
       const d = window.__debug;
       const hands = window.__hands;
       if (!d || !hands) return null;
+      // Whoever fled into a bedroom has locked it.
+      for (const [x, z] of [[-26.4, 244.1], [-29.9, 244.1]] as const) hands.go({ building: other, floor: 1, x, z, near: 1.2, forces: true });
       // Their hands are full with a ladder later.
       d.hold();
       d.give('rope', 1);
-      hands.go({ building: other, floor: 1, x: -28, z: 242, near: 3 });
+      const seen: unknown[] = [];
       const panes = ['w-2689,24535', 'w-2988,24503'].map((w) => `${other}:1:${w}`);
       const opened = panes.map((name) => {
         const isThere = d.goPane(name) && hands.until(() => d.climb()?.before === 'pane', 30);
+        seen.push([name.slice(-13), isThere, d.climb()?.offers, d.panes().find((p) => p.name === name), d.person(), d.outbreak()?.near, d.fight()?.held]);
         if (d.climb()?.offers.some((o) => o.how === 'open')) d.climbDoes('open');
         return isThere && d.panes().find((p) => p.name === name)?.open;
       });
@@ -359,9 +361,9 @@ test('levittown: three days with all that there is to do, a death, and the game 
       const on = hands.until(() => d.climb()?.on?.kind === 'rope', 20);
       const high = d.climb()?.height ?? 0;
       const down = hands.until(() => !d.climb()?.on && !d.person()?.inside, 60);
-      return { opened, tied, on, high, down };
+      return { opened, tied, on, high, down, seen };
     }, OTHER);
-    expect(rope).toMatchObject({ opened: [true, true], tied: ['rope'], on: true, down: true });
+    expect(rope, JSON.stringify(rope?.seen)).toMatchObject({ opened: [true, true], tied: ['rope'], on: true, down: true });
     expect(rope?.high).toBeGreaterThan(1);
     const ladder = await page.evaluate(() => {
       const d = window.__debug;

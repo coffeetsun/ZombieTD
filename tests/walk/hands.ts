@@ -18,6 +18,8 @@ export interface Goal {
   /** Metres from it that are near enough, and seconds of play at most. */
   near?: number | undefined;
   most?: number | undefined;
+  /** Doors that are locked are opened with what they have, by the first way that is offered. */
+  forces?: boolean | undefined;
 }
 export interface Went {
   ok: boolean;
@@ -57,7 +59,7 @@ export async function withHands(page: Page): Promise<void> {
     const between = (a: number, b: number): number => Math.atan2(Math.sin(a - b), Math.cos(a - b));
     window.__hands = {
       until,
-      go({ x, z, building, floor = 0, level = 0, near = 1, most = 300 }) {
+      go({ x, z, building, floor = 0, level = 0, near = 1, most = 300, forces = false }) {
         const d = debug();
         const send = (): void => {
           if (building) d.walkInto(building, floor, x, z);
@@ -71,16 +73,26 @@ export async function withHands(page: Page): Promise<void> {
         send();
         let [seconds, still, sent] = [0, 0, 1];
         for (; seconds < most && !there(); seconds += 0.5) {
-          d.walkOn(0.5);
+          const { stood } = d.walkOn(0.5);
           if ((d.fight()?.held ?? 0) > 0) {
             d.attack();
             d.fightOut(20);
             send();
           }
-          if (d.lock().lock) break;
-          still = d.path() === null ? still + 0.5 : 0;
-          if (still <= 3) continue;
-          // They stand, and are not there: once more, and then it is given up.
+          if (d.lock().lock) {
+            if (!forces) break;
+            for (let i = 0; i < 60 && d.lock().lock; i++) {
+              d.setBody({ stamina: 1, winded: false });
+              d.atLock(d.lock().offers.find((o) => o.how !== 'knock')?.how ?? '');
+              until(() => !d.days()?.doing, 40);
+            }
+            if (d.lock().lock) break;
+            send();
+          }
+          // Whoever stands and is still on their way waits for it to be found: after a train or a car has moved that takes some seconds.
+          still = d.path() === null && stood === 0 ? still + 0.5 : 0;
+          if (still <= 2) continue;
+          // They are not there, and go nowhere: once more, and then it is given up.
           if (sent++ > 2) break;
           still = 0;
           send();
