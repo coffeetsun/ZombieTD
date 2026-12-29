@@ -230,6 +230,11 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
       const pane = world?.insides.floors().flatMap((f) => [...f.panes]).find((p) => p.name === name);
       if (world && pane) setPane(world, pane, to);
     },
+    goPane(name) {
+      const pane = world?.insides.floors().flatMap((f) => [...f.panes]).find((p) => p.name === name);
+      if (world && pane) world.climber.go({ is: 'pane', pane, within: world.walk.at().inside != null }, false);
+      return !!pane;
+    },
     atLock: (how) => world?.smith.does(how as Offer['how']),
     lockDoor: () => world?.lockDoor(),
     vehicles() {
@@ -264,9 +269,9 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
       if (world && v) boardHere(world, v, turn, runs);
       return v?.id ?? null;
     },
-    drive(wheel, pedal, seconds) {
+    drive(wheel, pedal, seconds, paints = true) {
       if (world) drives(world, { wheel, pedal }, seconds);
-      stage.frame(0);
+      if (paints) stage.frame(0);
     },
     unlock(name, locked = false) {
       const states = world?.outbreak().doors;

@@ -17,8 +17,8 @@ export interface Stage {
   stop(): void;
   /** Runs before each frame while the stage is going, `dt` seconds after the last. One at a time; null for none. */
   onFrame(act: ((dt: number) => void) | null): void;
-  /** `script` is the milliseconds a frame takes to work out and hand over, not to paint. */
-  stats(): { fps: number; script: number; calls: number; triangles: number };
+  /** `script` is the milliseconds a frame takes to work out and hand over, not to paint. `geometries` and `textures` are those that the graphics card holds now: what is let go of has to go from there too. */
+  stats(): { fps: number; script: number; calls: number; triangles: number; geometries: number; textures: number };
 }
 
 /** With this lens a 1.75 m person, drawn facing the camera, fills about a sixth of the screen's height at the default orbit. */
@@ -103,7 +103,7 @@ export function createStage(canvas: HTMLCanvasElement, quality: Quality): Result
     onFrame(next) {
       act = next;
     },
-    stats: () => ({ fps, script, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }),
+    stats: () => ({ fps, script, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures }),
   });
 }
 
