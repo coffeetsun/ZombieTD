@@ -129,21 +129,21 @@ export function climbMenu(climber: Climber, living: Living, doors: DoorStates, i
   const label = (o: Climbs): string => {
     if (o.how === 'pad') return fill(S.does_pad, { name: nameOf({ id: o.with as ThingId }) });
     if (o.how === 'through') {
-      const does = what.is === 'balcony' ? S.does_through : isIn ? S.does_throughOut : S.does_throughIn;
+      const does = what.is === 'balcony' ? S.near_low : isIn ? S.does_throughOut : S.does_throughIn;
       return o.no === 'cuts' ? fill(S.does_cuts, { does }) : does;
     }
     if (o.how === 'force') return isIn ? S.does_forceIn : S.does_force;
     if (o.how === 'rope') {
       const does = (o.ropes ?? 1) > 1 ? fill(S.does_ropeMany, { n: o.ropes ?? 1 }) : S.does_rope;
-      return o.short ? fill(S.does_ropeShort, { does, m: metres(o.short) }) : does;
+      return o.short ? fill(S.does_short, { does, m: metres(o.short) }) : does;
     }
-    if (o.how === 'down' && o.what) return o.short ? fill(S.does_downShort, { does: S[`does_down_${o.what}`], m: metres(o.short) }) : S[`does_down_${o.what}`];
+    if (o.how === 'down' && o.what) return o.short ? fill(S.does_short, { does: S[`does_down_${o.what}`], m: metres(o.short) }) : S[`does_down_${o.what}`];
     if (o.how === 'up' && o.what) return S[`does_up_${o.what}`];
     if (o.how === 'take' && o.what) return S[`does_take_${o.what}`];
     if (o.how === 'drop') return fill(S.does_drop, { m: metres(o.short ?? 0) });
     if (o.how === 'push') return S.does_push_ladder;
     if (o.how === 'pick') return S.does_pick_ladder;
-    return o.how === 'open' ? S.does_open : o.how === 'shut' ? S.does_shut : o.how === 'latch' ? S.does_latch : o.how === 'ladder' ? S.does_ladder : S.does_over;
+    return o.how === 'open' ? S.does_open : o.how === 'shut' ? S.does_shut : o.how === 'latch' ? S.does_latch : o.how === 'ladder' ? S.does_ladder : S.near_low;
   };
   const WHY = { 'too-high': S.cant_highWall, 'no-ground': S.cant_ground, 'no-room': S.cant_within, 'no-hold': S.cant_anchor, 'no-anchor': S.cant_anchor, arms: S.cant_arms, full: S.cant_full, cuts: '', 'shut-first': '' } as const;
   const offers = climber.offers();
