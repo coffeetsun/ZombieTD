@@ -1,0 +1,126 @@
+import { describe, expect, test } from 'vitest';
+import type { Door } from '../../../src/sim/building/doors.ts';
+import { freeIn } from '../../../src/sim/building/floorWalk.ts';
+import { behindDoor, heightIn } from '../../../src/sim/building/house.ts';
+import { isFree } from '../../../src/sim/city/walk.ts';
+import { CAR } from '../../../src/content/trains.ts';
+import { inCar, type Train } from '../../../src/sim/city/trains.ts';
+import type { Vehicle } from '../../../src/sim/vehicle/fleet.ts';
+import { cityOf } from '../../helpers/city.ts';
+import { type Drive, driveIn } from '../../helpers/motoring.ts';
+
+/** What a second reading of driving found, each as somebody would come upon it (`docs/review/step7.md`). */
+
+const keys = (d: Drive): string[] => d.motoring.menu(true)?.ways.map((w) => w.key) ?? [];
+const does = (d: Drive, key: string): void => {
+  const way = d.motoring.menu(true)?.ways.find((w) => w.key === key);
+  if (!way) throw new Error(`no ${key} among ${keys(d).join()}`);
+  way.does();
+};
+const bicycleOf = (d: Drive): Vehicle => {
+  const v = d.fleet.all.find((o) => o.kind === 'bicycle') as Vehicle;
+  d.fleet.change(v, { locked: false, flat: 0 });
+  return v;
+};
+/** Goes up to one, until they are at it or on it. */
+const upTo = (d: Drive, v: Vehicle): void => {
+  d.motoring.go(v, true);
+  for (let i = 0; i < 90 && !d.motoring.before() && !d.motoring.aboard(); i++) d.play(0.5);
+};
+/** Puts somebody into a cab of a train that can go that way, and says which train. */
+const inCab = (d: Drive, way: 1 | -1, pick: (t: Train) => boolean = () => true): Train => {
+  for (const t of d.rails.railway.trains) {
+    if (!pick(t) || !d.rails.railway.ahead(t, way)) continue;
+    const car = (way > 0 ? t.cars.at(-1) : t.cars[0]) as Train['cars'][number];
+    for (const u of [0.7, 0.6, 0.8, 0.5, 0.9, 0.4]) for (const v of [0, 0.2, -0.2, 0.4, -0.4, 0.6, -0.6]) {
+      const [x, z] = inCar(car, way * (CAR.cab + u), v);
+      if (!isFree(d.fleet.ground.map, x, z, 0.3, 1)) continue;
+      d.walk.put({ x, z, level: 1 });
+      return t;
+    }
+  }
+  throw new Error('no train goes that way');
+};
+const starts = (d: Drive): void => d.rails.menu()?.ways.find((w) => w.key === 'train-start')?.does();
+
+describe('two wheels in a house', () => {
+  for (const deep of [1, 2.5]) test(`one that stands ${deep} m behind the door is pushed, and nobody rides it out through a wall`, () => {
+    const d = driveIn('levittown', { x: 0, z: 0 });
+    const v = bicycleOf(d);
+    const door = cityOf('levittown').doors.find((o) => d.place.buildings[o.building]?.kind === 'house') as Door;
+    const inside = { building: door.building, floor: 0, stair: null };
+    d.scene.insides.settle({ x: door.x, z: door.z, level: 0, inside });
+    const house = d.scene.insides.house(door.building);
+    const [plan, map] = [house?.known(0), house?.mapOf(inside)];
+    if (!plan || !map) throw new Error('no floor');
+    const spot = freeIn(plan, map, behindDoor(door, deep));
+    d.walk.put({ ...spot, level: 0, inside });
+    d.fleet.put(v, { x: spot.x + 0.3, z: spot.z, turn: 0, level: 0, inside });
+    upTo(d, v);
+    expect(d.motoring.aboard()).toBeNull();
+    expect(keys(d)).toContain('push');
+    expect(keys(d)).not.toContain('on');
+    d.play(2, { wheel: 0, pedal: 1 });
+    expect(d.walk.at().inside?.building).toBe(door.building);
+    does(d, 'push');
+    expect(d.motoring.pushes()).toBe(v);
+  });
+});
+
+describe('under a block that stands open', () => {
+  /** A free spot under one of Toa Payoh. */
+  const under = (d: Drive): { x: number; z: number; building: number } => {
+    const { insides } = d.scene;
+    for (let x = -300; x < 300; x += 3) for (let z = -300; z < 300; z += 3) {
+      const building = insides.under(x, z);
+      if (building !== null && [-3, 0, 3].every((o) => insides.under(x + o, z) === building && insides.under(x, z + o) === building) && isFree(d.fleet.ground.map, x, z, 0.9)) return { x, z, building };
+    }
+    throw new Error('no open block');
+  };
+  test('whoever gets off a bicycle there is on the ground floor of it, where its lifts are', () => {
+    const d = driveIn('toa-payoh', { x: 0, z: 0 });
+    const { x, z, building } = under(d);
+    const v = d.sit('bicycle', { x, z, turn: 0 });
+    d.play(0.1);
+    expect(d.motoring.getOut()).toBe(true);
+    expect(d.walk.at().inside).toEqual({ building, floor: 0, stair: null });
+    // And they are beside it still, and can get on again.
+    expect(d.motoring.nearest(1.5)).toBe(v);
+    upTo(d, v);
+    expect(d.motoring.aboard()).toBe(v);
+  });
+
+  test('one that was pushed in there and left is seen from the street', () => {
+    const d = driveIn('toa-payoh', { x: 0, z: 0 });
+    const { x, z, building } = under(d);
+    const v = bicycleOf(d);
+    d.fleet.change(v, { flat: 1 });
+    d.fleet.put(v, { x: x + 0.7, z, turn: 0, level: 0 });
+    const inside = { building, floor: 0, stair: null };
+    d.scene.insides.settle({ x, z, level: 0, inside });
+    d.walk.put({ x, z, level: 0, inside });
+    upTo(d, v);
+    does(d, 'push');
+    d.play(0.5);
+    does(d, 'let-go');
+    expect(d.motoring.seen({ x: x + 40, z, level: 0 }, null).map((s) => s.v)).toContain(v);
+  });
+});
+
+test('nobody in a train that goes high over the street gets onto a bicycle that stands below', () => {
+  const d = driveIn('shibuya-crossing', { x: 0, z: 0 });
+  inCab(d, 1, (t) => (t.cars[0]?.y ?? 0) > 10);
+  starts(d);
+  for (let i = 0; i < 60 && (i < 20 || !isFree(d.fleet.ground.map, d.walk.at().x, d.walk.at().z, 0.9)); i++) d.play(0.5);
+  const here = d.walk.at();
+  const high = heightIn(d.scene.insides, here);
+  expect(high).toBeGreaterThan(5);
+  expect(isFree(d.fleet.ground.map, here.x, here.z, 0.9)).toBe(true);
+  const v = bicycleOf(d);
+  d.fleet.put(v, { x: here.x + 0.5, z: here.z + 0.5, turn: 0, level: 0 });
+  expect(d.rails.railway.moving()).not.toBeNull();
+  d.motoring.go(v, false);
+  d.play(1);
+  expect(d.motoring.aboard()).toBeNull();
+  expect(heightIn(d.scene.insides, d.walk.at())).toBeCloseTo(high, 0);
+});
