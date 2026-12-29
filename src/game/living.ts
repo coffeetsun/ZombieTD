@@ -72,7 +72,7 @@ export type News =
   | { say: 'hurt'; kind: GivenWound['kind']; place: GivenWound['place']; turned: boolean; /** What it came of, when it was not one of them. */ by?: Mishap | 'slip' | 'broke' | 'shoulder' | 'fist' }
   | Tried
   | { say: 'broke' | 'dull'; id: ThingId }
-  | { say: 'held' | 'freed' | 'behind-door' | 'no-way' | 'cannot-hold' }
+  | { say: 'held' | 'freed' | 'behind-door' | 'no-way' | 'cannot-hold' | 'empty' | 'no-rounds' }
   | { say: 'refused'; why: Refused | 'no-water' | 'no-pot' | 'no-power' | 'no-gas' | 'no-fire' | 'nothing-to-boil' | 'nothing-to-fill' | 'dry' | 'no-remedy' };
 
 export interface LivingOf {

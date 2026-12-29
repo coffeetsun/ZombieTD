@@ -220,6 +220,13 @@ test('a gunshot brings those of streets further off a stretch nearer, and loses 
   const moved = [...scene.crowd.shifts.values()];
   expect(moved.length).toBeGreaterThan(4);
   expect(moved.reduce((a, b) => a + b, 0)).toBe(0);
+  // More shots in the same breath bring nobody further than one walks in that time, and later ones do.
+  const after = JSON.stringify([...scene.crowd.shifts]);
+  for (let n = 0; n < 5; n++) (scene.crowd.noise('shot', scene.person.at, true), scene.play(0.2));
+  expect(JSON.stringify([...scene.crowd.shifts])).toBe(after);
+  scene.play(41);
+  scene.crowd.noise('shot', scene.person.at, true);
+  expect(JSON.stringify([...scene.crowd.shifts])).not.toBe(after);
 });
 
 test('whoever waits in a mall as it begins sees them come out of other rooms, and never one appear before their eyes', () => {

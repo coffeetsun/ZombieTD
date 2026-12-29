@@ -7,10 +7,11 @@ import { type Act, type Body, diedOf, effectsOf, freshBody, hurt, isDead, passed
 import { gripOf, wounded } from '../../src/sim/body/wounds.ts';
 import type { Spot } from '../../src/sim/city/levels.ts';
 import { freshSkills, practised, type Skills } from '../../src/sim/fight/blow.ts';
+import { gunOf, withRounds } from '../../src/sim/fight/shot.ts';
 import type { Look } from '../../src/sim/person/look.ts';
 import { defaultLook } from '../../src/sim/person/look.ts';
 import type { Carry } from '../../src/sim/things/carry.ts';
-import { guardOf } from '../../src/sim/things/guard.ts';
+import { costOf, guardOf } from '../../src/sim/things/guard.ts';
 import type { Stack } from '../../src/sim/things/stack.ts';
 import { Crowd } from '../../src/sim/zombie/crowd.ts';
 import { sceneIn, type Scene, strayAt } from './crowd.ts';
@@ -30,8 +31,13 @@ export interface BoutOf {
   skills?: Partial<Skills>;
   wears?: { look?: Partial<Look>; worn?: Carry['worn'] };
   body?: Body;
+  /** Metres off at which they come, in place of some four, and how many rounds are in a gun: all it holds. */
+  from?: number;
+  rounds?: number;
 }
 export interface Bout {
+  /** Shots that went off. */
+  shots: number;
   end: 'won' | 'away' | 'dead' | 'endless';
   seconds: number;
   /** What they have now, by kind. */
@@ -51,23 +57,29 @@ const FRAME = 1 / 30;
 /** Of these one does not run. */
 const LIGHT: ReadonlySet<WoundKind> = new Set<WoundKind>(['bruise', 'scratch']);
 
-export function bout({ held, against, seed, stays = false, skills: known, wears, body: start = freshBody() }: BoutOf): Bout {
+export function bout({ held, against, seed, stays = false, skills: known, wears, body: start = freshBody(), from = 4, rounds }: BoutOf): Bout {
   ground ??= sceneIn(PLACE, HERE, { empty: true });
   const luck = createRng(seed).fork('bout');
   const strays = Array.from({ length: against }, (_, i) => {
     // From one side, some metres apart, as they come down a street.
     const a = (luck.next() - 0.5) * 1.2 + (i - (against - 1) / 2) * 0.5;
-    const far = 4 + luck.next() * 1.5 + i * 0.6;
+    const far = from + luck.next() * 1.5 + i * 0.6;
     const stray = strayAt(seed * 16 + i, { x: HERE.x + Math.cos(a) * far, z: HERE.z + Math.sin(a) * far, level: 0 }, -Math.cos(a), -Math.sin(a));
     return stray;
   });
   const crowd = new Crowd(ground.world, seed, { strays });
   let body = start;
   let skills: Skills = { ...freshSkills(), ...known };
-  let hand: Stack | null = held && { id: held, n: 1 };
+  const gun = held && gunOf(held);
+  let hand: Stack | null = held && (gun ? withRounds({ id: held, n: 1 }, rounds ?? gun.holds) : { id: held, n: 1 });
+  let shots = 0;
   const look = { ...defaultLook(), ...wears?.look };
   let [broke, grabs, minute, seconds] = [false, 0, 600, 0];
-  const effect = () => effectsOf(body, minute);
+  const cost = costOf(look, wears?.worn ?? {});
+  const effect = () => {
+    const e = effectsOf(body, minute);
+    return { ...e, pace: e.pace * cost.pace, breath: e.breath * cost.breath };
+  };
   const walk = createWalk(ground.world.ways.outside, HERE, () => 0, ground.world.ways, () => ({ share: crowd.slows(toward.x, toward.z) * effect().pace, runs: effect().runs && crowd.slows(toward.x, toward.z) > 0.5 }));
   let toward = { x: 1, z: 0 };
   walk.face({ x: 1, z: 0 });
@@ -81,11 +93,12 @@ export function bout({ held, against, seed, stays = false, skills: known, wears,
         else if (one.what === 'wound') body = wounded(body, one.wound, minute);
         else if (one.what === 'learns') skills = practised(skills, one.skill, one.finishes);
         else if (one.what === 'held') grabs++;
+        else if (one.what === 'fires') [hand, shots] = [one.held, shots + 1];
         else if (one.what === 'worn') [hand, broke] = [one.held, broke || one.held === null];
       },
     },
   });
-  const end = (of: Bout['end'], why: string | null = null): Bout => ({ end: of, seconds, wounds: body.wounds.map((w) => w.kind), health: body.health, stamina: body.stamina, broke, grabs, downs: crowd.dead.lying.length, of: why });
+  const end = (of: Bout['end'], why: string | null = null): Bout => ({ end: of, seconds, shots, wounds: body.wounds.map((w) => w.kind), health: body.health, stamina: body.stamina, broke, grabs, downs: crowd.dead.lying.length, of: why });
   let leaves = false;
   crowd.step(0, { at: HERE, speed: 0, crouched: false });
   while (seconds < 240) {
@@ -108,7 +121,7 @@ export function bout({ held, against, seed, stays = false, skills: known, wears,
     crowd.step(FRAME, { at: walk.at(), speed: walk.speed(), crouched: false, hx: walk.heading().x, hz: walk.heading().z });
     fighting.step(FRAME, false);
     const doing: Act['doing'] = fighting.isBusy() ? 'fight' : walk.speed() < 0.1 ? 'stand' : walk.speed() > 2.2 ? 'run' : 'walk';
-    body = passed(body, FRAME * 0.6, { doing }, minute);
+    body = passed(body, FRAME * 0.6, { doing, stifles: cost.breath }, minute);
     if (isDead(body)) return end('dead', diedOf(body, crowd.holding.length > 0, minute));
     [seconds, minute] = [seconds + FRAME, minute + FRAME * 0.6];
   }

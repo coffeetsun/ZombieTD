@@ -1,6 +1,6 @@
 import type { WeaponShape } from '../../content/weapons.ts';
 import type { Pixels, Ramp, Spot } from './pixels.ts';
-import { BAG, CASE, MASK, PACK } from './slots.ts';
+import { BAG, CASE, GOLD, MASK, PACK, WHITE } from './slots.ts';
 
 /** What somebody fights with, as it is drawn in their hand: in a fight, and as they carry it about. */
 
@@ -26,8 +26,13 @@ export const DRAWN: Readonly<Record<Exclude<WeaponShape, 'none'>, Drawn>> = {
   fork: { long: 50, behind: 16, both: true, thrust: true },
   shovel: { long: 50, behind: 18, both: true },
   tool: { long: 11, behind: 1 },
+  pistol: { long: 10, behind: 1 },
+  rifle: { long: 45, behind: 13, both: true },
 };
 const [WOOD, STEEL, IRON, GLASS]: Ramp[] = [BAG, MASK, CASE, PACK] as const;
+
+/** Shorter than this in the picture it points straight at whoever looks. */
+const STRAIGHT = 0.45;
 
 /** Draws a weapon from a hand, `way` being where it points in the picture: shorter than one long when it points away from whoever looks. */
 export function drawWeapon(c: Pixels, shape: WeaponShape, [x, y]: Spot, [wx, wy]: readonly [number, number]): void {
@@ -51,6 +56,24 @@ export function drawWeapon(c: Pixels, shape: WeaponShape, [x, y]: Spot, [wx, wy]
     case 'fork': c.limb(at(tail), at(end - 8), 1, 1, wood); for (const k of [-2.2, 0, 2.2]) c.limb(at(end - 8, k), at(end, k), 0.7, 0.6, steel, k === -2.2); break;
     case 'shovel': c.limb(at(tail), at(end - 9), 1, 1, wood); c.limb(at(end - 8), at(end - 1), 3, 2.4, steel); break;
     case 'tool': c.limb(at(tail), at(end), 1.1, 1.3, steel); c.limb(at(end, -1.4), at(end, 1.4), 1.2, 1.2, steel, false); break;
+    // The grip goes down from the hand, and the barrel ahead of it. Straight at whoever looks only its end is seen.
+    case 'pistol': if (Math.hypot(wx, wy) < STRAIGHT) { c.oval(x, y - 3.2, 2, 2.2, iron); break; } c.limb(at(0), at(-1, wx < 0 ? -3.4 : 3.4), 1.3, 1.2, wood); c.limb(at(0, wx < 0 ? 1 : -1), at(end, wx < 0 ? 1 : -1), 1.5, 1.3, iron); break;
+    case 'rifle': c.limb(at(tail, wx < 0 ? -1.6 : 1.6), at(-1), 2.5, 1.3, wood); c.limb(at(-1), at(12), 1.5, 1.4, wood); c.limb(at(2, wx < 0 ? 1.2 : -1.2), at(end, wx < 0 ? 1.2 : -1.2), 1.1, 0.8, iron); break;
+  }
+}
+
+/** The fire before the barrel as a shot goes off. */
+export function drawFlash(c: Pixels, shape: WeaponShape, [x, y]: Spot, [wx, wy]: readonly [number, number]): void {
+  if (shape === 'none') return;
+  const from = DRAWN[shape].long - DRAWN[shape].behind + 1;
+  const wide = shape === 'rifle' ? 3.2 : 2.3;
+  if (shape === 'pistol' && Math.hypot(wx, wy) < STRAIGHT) {
+    for (let a = 0; a < 6.28; a += 0.12) for (let r = 0; r < (Math.round(a / 0.785) % 2 ? 5 : 3); r += 0.5) c.dot(r < 2 ? WHITE : GOLD, [Math.round(x + Math.cos(a) * r), Math.round(y - 3.4 + Math.sin(a) * r)]);
+    return;
+  }
+  for (let far = 0; far < wide * 3; far += 0.5) {
+    const side = far < wide ? far * 0.9 : (wide * 3 - far) * 0.45;
+    for (let aside = -side; aside <= side; aside += 0.5) c.dot(Math.abs(aside) < side * 0.45 && far < wide * 2 ? WHITE : GOLD, [Math.round(x + wx * (from + far) - wy * aside), Math.round(y + wy * (from + far) + wx * aside)]);
   }
 }
 

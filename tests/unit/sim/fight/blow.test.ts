@@ -3,7 +3,7 @@ import { FRESH } from '../../../../src/content/body.ts';
 import { type ThingId, THING_IDS, THINGS } from '../../../../src/content/things.ts';
 import { CLEANS } from '../../../../src/content/treating.ts';
 import { TAKES_SO_MUCH } from '../../../../src/content/zombies.ts';
-import { HITS, KICK, SHOVE, WEAPONS_BY_ID } from '../../../../src/content/weapons.ts';
+import { GUNS, HITS, KICK, SHOVE, WEAPONS_BY_ID } from '../../../../src/content/weapons.ts';
 import { createRng } from '../../../../src/core/rng.ts';
 import { type Blow, blowOf, freshSkills, lands, practised, type Striker, weaponOf, worn } from '../../../../src/sim/fight/blow.ts';
 
@@ -36,11 +36,11 @@ describe('what somebody holds', () => {
     expect(weaponOf('baseball-bat').rank).toBe('proper');
   });
 
-  test('all that the things say one can hit or cut with is a weapon, but for what is too small, and nothing that stuns, shields or shoots is', () => {
+  test('all that the things say one can hit or cut with is a weapon, but for what is too small, and nothing that stuns or shields is, and of what shoots only the guns', () => {
     const small: ThingId[] = ['wire-cutters'];
     const missing = THING_IDS.filter((id) => THINGS[id].tags.some((t) => t === 'hit' || t === 'cut') && !WEAPONS_BY_ID[id]);
     expect(missing).toEqual(small);
-    expect(THING_IDS.filter((id) => WEAPONS_BY_ID[id] && THINGS[id].tags.some((t) => t === 'stun' || t === 'shield' || t === 'shoot' || t === 'ammo'))).toEqual([]);
+    expect(THING_IDS.filter((id) => WEAPONS_BY_ID[id] && THINGS[id].tags.some((t) => t === 'stun' || t === 'shield' || t === 'shoot' || t === 'ammo'))).toEqual(THING_IDS.filter((id) => GUNS[id]));
   });
 
   test('something proper finishes one in some three to six blows, and something grabbed takes about eight to twelve, by when it is mostly broken', () => {

@@ -6,16 +6,17 @@ import type { ThingId } from './things.ts';
  * blow is here, and the rules in `src/sim/fight/` only use them. Metres, seconds, and shares from 0 to 1. One of the
  * turned takes some 100 of `harm` until it lies for good (`TAKES_SO_MUCH` in `zombies.ts`).
  *
- * Things that stun, shields, bows, slingshots and guns are not here: nobody can use them yet.
+ * What a gun does with a round in it is `GUNS` below; in the first list it is what is left of it without one: a poor club.
+ * Things that stun, shields, bows and slingshots are not here: nobody can use them yet.
  */
 
-export const RANKS = ['hands', 'grabbed', 'proper'] as const;
+export const RANKS = ['hands', 'grabbed', 'proper', 'gun'] as const;
 export type Rank = (typeof RANKS)[number];
 /** What is learned by doing it: each kind of weapon by itself. */
 export const SKILLS = ['hands', 'blunt', 'blade', 'long', 'gun'] as const;
 export type WeaponSkill = (typeof SKILLS)[number];
 /** How it is drawn in a hand. */
-export const SHAPES = ['none', 'stick', 'club', 'bar', 'knife', 'machete', 'hammer', 'axe', 'pan', 'bottle', 'pole', 'spear', 'fork', 'shovel', 'tool'] as const;
+export const SHAPES = ['none', 'stick', 'club', 'bar', 'knife', 'machete', 'hammer', 'axe', 'pan', 'bottle', 'pole', 'spear', 'fork', 'shovel', 'tool', 'pistol', 'rifle'] as const;
 export type WeaponShape = (typeof SHAPES)[number];
 
 export interface Weapon {
@@ -102,6 +103,11 @@ export const WEAPONS_BY_ID: Readonly<Partial<Record<ThingId, Weapon>>> = {
   'garden-shears': w('grabbed', 'blade', 'knife', 0.95, 1.1, 15, 0.36, 0.04, 0.026, 26, both),
   'pocket-knife': w('grabbed', 'blade', 'knife', 0.8, 0.8, 14, 0.22, 0.02, 0.018, 30, { dulls: 0.5, loud: 'scuffle' }),
   'hand-saw': w('grabbed', 'blade', 'machete', 0.95, 1.1, 11, 0.3, 0.03, 0.026, 8),
+  // Guns with nothing in them.
+  pistol: w('gun', 'blunt', 'pistol', 0.86, 1, 11, 0.44, 0.04, 0.022, Infinity),
+  revolver: w('gun', 'blunt', 'pistol', 0.86, 1.05, 12, 0.46, 0.05, 0.023, Infinity),
+  shotgun: w('gun', 'blunt', 'rifle', 1.12, 1.6, 17, 0.7, 0.18, 0.052, Infinity, both),
+  'hunting-rifle': w('gun', 'blunt', 'rifle', 1.15, 1.7, 17, 0.7, 0.18, 0.054, Infinity, both),
   trowel: w('grabbed', 'blade', 'knife', 0.82, 0.85, 10, 0.26, 0.02, 0.019, 40, { loud: 'scuffle' }),
 };
 
@@ -116,7 +122,7 @@ export type HitPart = (typeof HITS)[number]['where'];
 /** What makes a blow surer or not, stronger and faster. */
 export const BLOWS = {
   /** How often a blow of somebody with breath lands on one that comes at them. */
-  sure: { hands: 0.97, grabbed: 0.8, proper: 0.85 },
+  sure: { hands: 0.97, grabbed: 0.8, proper: 0.85, gun: 0.76 },
   least: 0.2,
   most: 0.98,
   /** The share of a blow after which it lands. */
@@ -158,10 +164,67 @@ export const GOES = {
 export const PRACTICE = {
   /** What a blow that lands adds, of what is still missing; one that finishes adds so many times that. */
   each: 0.0045,
+  /** The same for a shot that hits: rounds are few, so each teaches more. */
+  shot: 0.016,
   finish: 3,
   /** What all of it takes off the time and the breath of a blow, and adds to how sure and how hard it is. */
   takes: 0.22,
   tires: 0.3,
   sure: 0.13,
   harm: 0.2,
+} as const;
+
+/** What a gun does with a round in it. No makes: a pistol, a revolver, a pump gun for shot, a rifle for hunting. */
+export interface Gun {
+  /** What it takes, how many of them, and how many are in one that nobody has touched yet. */
+  takes: ThingId;
+  holds: number;
+  found: number;
+  /** Seconds to bring it up and aim, for somebody with breath, and from one shot to the next aim. */
+  aims: number;
+  again: number;
+  /** Metres up to which it is as sure as it gets, and from which nobody tries. */
+  near: number;
+  far: number;
+  /** How often it hits somebody who stands there, near and far, and how often that is the head. */
+  sure: readonly [near: number, far: number];
+  head: readonly [near: number, far: number];
+  /** How hard it lands anywhere but in the head, near and far, and how often that throws them down. They always stagger. */
+  harm: readonly [near: number, far: number];
+  falls: number;
+  /** The share of all breath that holding it up and taking the kick of it costs. */
+  tires: number;
+  /** Seconds that a round takes to load, and that it takes to begin with. */
+  loads: number;
+  opens: number;
+  /** Shot spreads: metres to the side of the one it was meant for in which others get some of it, and the share of its harm. */
+  spreads?: { wide: number; harm: number };
+}
+export const GUNS: Readonly<Partial<Record<ThingId, Gun>>> = {
+  pistol: { takes: 'pistol-ammo', holds: 12, found: 7, aims: 0.95, again: 0.45, near: 3, far: 26, sure: [0.84, 0.1], head: [0.3, 0.08], harm: [30, 24], falls: 0.12, tires: 0.01, loads: 1.1, opens: 1.2 },
+  revolver: { takes: 'pistol-ammo', holds: 6, found: 4, aims: 1.05, again: 0.6, near: 3, far: 28, sure: [0.83, 0.1], head: [0.3, 0.08], harm: [38, 31], falls: 0.18, tires: 0.014, loads: 1.6, opens: 1 },
+  shotgun: { takes: 'shotgun-shells', holds: 5, found: 0, aims: 1.05, again: 0.85, near: 6, far: 26, sure: [0.95, 0.35], head: [0.42, 0.04], harm: [92, 22], falls: 0.7, tires: 0.026, loads: 1.3, opens: 0.5, spreads: { wide: 0.75, harm: 0.35 } },
+  'hunting-rifle': { takes: 'rifle-ammo', holds: 4, found: 0, aims: 1.7, again: 1.25, near: 12, far: 90, sure: [0.92, 0.3], head: [0.36, 0.12], harm: [78, 66], falls: 0.45, tires: 0.022, loads: 1.4, opens: 0.8 },
+};
+/** How many are in a box that nobody has opened yet. */
+export const ROUNDS_IN: Readonly<Partial<Record<ThingId, number>>> = { 'pistol-ammo': 24, 'shotgun-shells': 10, 'rifle-ammo': 12 };
+
+/** What makes a shot surer or not. */
+export const SHOTS = {
+  least: 0.03,
+  most: 0.97,
+  /** What is left of it with no breath at all, and with nothing left of their arms. */
+  tired: 0.5,
+  hurt: 0.45,
+  /** At one that walks, and one that lies there so many metres off or nearer. */
+  moves: 0.86,
+  lying: { within: 2.2, sure: 0.97, head: 0.85 },
+  /** All practice adds this share of what is missing near and far, and takes so much off the time. */
+  practice: { sure: 0.5, head: 0.35, aims: 0.35 },
+  /** Each other one in reach takes the eye off. */
+  beside: 0.07,
+  /** Metres to the side of the line in which somebody else is hit who stands before the one that was meant. */
+  line: 0.24,
+  /** With a bag in one hand, a long one. */
+  handFull: 0.7,
 } as const;

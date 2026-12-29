@@ -1,6 +1,6 @@
 import { holdOf } from '../../content/holds.ts';
 import type { Part } from '../../content/people.ts';
-import { APPEARS_FROM, APPEARS_INSIDE, BEATS, BODY, CLIMBS, COMES, FALLS, HOLD, LIGHTS, LURCH, MIND, MUFFLED, NEAR, NOISES, type NoiseKind, PACE, PACES, PRESS, RESTLESS, STAGGERS, STRAYS, TAKES_SO_MUCH } from '../../content/zombies.ts';
+import { APPEARS_FROM, APPEARS_INSIDE, BEATS, BODY, CALLED_AGAIN, CLIMBS, COMES, FALLS, HOLD, LIGHTS, LURCH, MIND, MUFFLED, NEAR, NOISES, type NoiseKind, PACE, PACES, PRESS, RESTLESS, STAGGERS, STRAYS, TAKES_SO_MUCH } from '../../content/zombies.ts';
 import { createRng, type Rng } from '../../core/rng.ts';
 import type { Steps } from '../../core/steps.ts';
 import { type Core, isWell } from '../building/cores.ts';
@@ -213,6 +213,8 @@ const ALONG = 0.4;
 const OVER_DOORS = 1.5;
 /** Metres from the line of a train's door to its side, at most. */
 const SIDE = 0.5;
+/** Metres around a shot from which those who heard it find the way there. */
+const WAY_TO_SHOT = 130;
 /** Metres between two on a stair. */
 const ON_STAIR = 0.75;
 
@@ -247,6 +249,8 @@ export class Crowd {
   private began = false;
   private person: Someone = { at: { x: 0, z: 0, level: 0 }, speed: 0, crouched: false };
   private readonly personGoal: Goal;
+  /** When those in streets further off were called last. */
+  private called = -Infinity;
   /** How many reach for the person just now. */
   pressing = 0;
   /** Those who hold the person. */
@@ -836,7 +840,11 @@ export class Crowd {
   noise(kind: NoiseKind, at: Spot, byPerson: boolean): void {
     const reach = carries(kind, this.world.air(), at.inside != null);
     this.hear({ kind, at, byPerson }, reach);
-    if (reach > NEAR.within) this.callFar(at, reach);
+    // Several shots one after the other are one call: nobody is a street further in two seconds.
+    if (reach > NEAR.within && this.time >= this.called + CALLED_AGAIN) {
+      this.called = this.time;
+      this.callFar(at, reach);
+    }
   }
 
   private hear({ at, byPerson, kind }: Noise, reach: number): void {
@@ -855,7 +863,7 @@ export class Crowd {
       if (b.state === 'hunting' || b.state === 'beating') continue;
       // One of their own on the same door calls others, and does not call away who is on it already.
       if (kind === 'beat' && b.state === 'drawn' && far < 3) continue;
-      goal ??= this.goalAt(at, 'noise', Math.max(20, Math.min(70, reach * 1.1 + 8)));
+      goal ??= this.goalAt(at, 'noise', Math.max(20, Math.min(kind === 'shot' ? WAY_TO_SHOT : 70, reach * 1.1 + 8)));
       if (b.goal === goal.id && b.state === 'drawn') continue;
       if (b.state === 'still' || b.state === 'wandering') this.tell('woken', b);
       this.send(b, goal, 'drawn');

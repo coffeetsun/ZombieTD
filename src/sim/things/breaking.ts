@@ -87,7 +87,7 @@ export function goesAt(breaks: Breaks, lock: LockKind, list: readonly Stack[], h
   const own = list[held];
   if (breaks.blow !== null && own) {
     const weapon = weaponOf(own.id);
-    if (weapon.rank !== 'hands' && weapon.skill !== 'gun' && weapon.harm >= 8) out.push({ how: 'blow', does: ((weapon.harm / BLOW) * strong) / breaks.blow, seconds: weapon.takes * 1.1, breath: weapon.tires, loud: breaks.glass ? 'clang' : 'force', at: held, lasts: weapon.lasts });
+    if (weapon.rank !== 'hands' && weapon.rank !== 'gun' && weapon.harm >= 8) out.push({ how: 'blow', does: ((weapon.harm / BLOW) * strong) / breaks.blow, seconds: weapon.takes * 1.1, breath: weapon.tires, loud: breaks.glass ? 'clang' : 'force', at: held, lasts: weapon.lasts });
   }
   if (breaks.body !== null) out.push({ how: 'body', does: strong / breaks.body, seconds: SHOVES.seconds, breath: SHOVES.breath, loud: breaks.glass ? 'blow' : 'force', at: -1, lasts: Infinity });
   return out;

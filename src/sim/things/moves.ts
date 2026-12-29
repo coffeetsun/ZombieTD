@@ -3,9 +3,10 @@ import { VESSELS } from '../../content/keeping.ts';
 import type { WornSlot } from '../../content/gear.ts';
 import { THINGS } from '../../content/things.ts';
 import { isWeapon } from '../fight/blow.ts';
+import { gunOf, roundsIn, withRounds } from '../fight/shot.ts';
 import type { Look } from '../person/look.ts';
 import { type Ages, type Freshness, freshnessOf, hoursLeft, moved, NO_AGES } from './ageing.ts';
-import { canTake, type Carry, type Hold, isWorn, listIn, lookWith, type Place, put, stow, strap, swap, takeOff, takeOut, unstrap, wear } from './carry.ts';
+import { canTake, type Carry, type Hold, HOLDS, isWorn, listIn, lookWith, type Place, put, stow, strap, swap, takeOff, takeOut, unstrap, wear } from './carry.ts';
 import type { Container } from './contents.ts';
 import { lockOfKey } from './keys.ts';
 import { added, bare, bulkOf, bulkOfAll, type Stack, swapped, without } from './stack.ts';
@@ -62,6 +63,10 @@ export interface Moves {
   putOn(ref: Ref): boolean;
   /** Takes one of these in their hand to fight with, from wherever it is. What they held goes where there is room. */
   hold(ref: Ref): boolean;
+  /** The gun in their hand: how many rounds are in it, how many it has room for, and how many more they carry. Null without one. */
+  rounds(): { in: number; holds: number; more: number } | null;
+  /** One round out of what they carry into the gun in their hand. False when there is none, or no room for it. */
+  load(): boolean;
   /** Puts away what they hold. */
   unhold(): boolean;
   /** Takes a cap, glasses or a mask off. */
@@ -277,6 +282,25 @@ export function createMoves(stuff: Stuff, start: { carry: Carry; look: Look }, g
       rearm();
       keep(was);
       done();
+      return true;
+    },
+    rounds() {
+      const { held } = carry;
+      const gun = held && gunOf(held.id);
+      if (!held || !gun) return null;
+      return { in: roundsIn(held), holds: gun.holds, more: HOLDS.flatMap((from) => listIn(carry, from)).reduce((n, s) => n + (s.id === gun.takes ? s.n * roundsIn(s) : 0), 0) };
+    },
+    load() {
+      const { held } = carry;
+      const gun = held && gunOf(held.id);
+      if (!held || !gun || roundsIn(held) >= gun.holds) return false;
+      // Out of a box that is begun already, if there is one.
+      const boxes = HOLDS.flatMap((from) => listIn(carry, from).map((s, at) => ({ s, from, at }))).filter(({ s }) => s.id === gun.takes && roundsIn(s) > 0).sort((a, b) => roundsIn(a.s) - roundsIn(b.s));
+      const [box] = boxes;
+      if (!box) return false;
+      const left = roundsIn(box.s) - 1;
+      moves.turn({ from: 'held', at: 0 }, 1, [withRounds(held, roundsIn(held) + 1)]);
+      moves.turn({ from: box.from, at: box.at }, 1, left > 0 ? [withRounds({ ...box.s, n: 1 }, left)] : []);
       return true;
     },
     unhold() {

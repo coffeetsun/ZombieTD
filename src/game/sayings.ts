@@ -16,6 +16,8 @@ import { BLEEDS, type PartOf } from '../content/wounds.ts';
 import { bleedsOf, canHold, effectOf, gripOf, isSoaked, stageOf, type Wound } from '../sim/body/wounds.ts';
 import { isIll } from '../sim/body/body.ts';
 import { weaponOf, isWeapon } from '../sim/fight/blow.ts';
+import { gunOf, roundsIn } from '../sim/fight/shot.ts';
+import { ROUNDS_IN } from '../content/weapons.ts';
 import { HOLDS, listIn } from '../sim/things/carry.ts';
 import { pillOf } from '../sim/things/treat.ts';
 import type { Menu } from '../ui/useMenu.ts';
@@ -38,7 +40,7 @@ const NEWS: Readonly<Record<Exclude<News, { why: unknown } | { say: 'hurt' | 'br
   fell: S.fellAsleep, hunted: S.speedHunted, moving: S.speedMoving, 'power-warns': S.powerWarns, 'power-off': S.powerOff, 'power-cut': S.powerCut, 'power-back': S.powerBack, 'water-brown': S.waterBrown, 'water-off': S.waterOff,
   ill: S.youAreIll, winded: S.winded, batteries: S.newBatteries, 'torch-out': S.torchOut, 'not-tired': S.notTired, kept: S.dayKept, bleeds: S.bleeds, fever: S.haveFever, fester: S.haveFester, 'sewn-badly': S.sewnBadly,
   // The line in the middle of the screen says that they are held.
-  held: '', freed: S.freed, 'behind-door': S.behindDoor, 'no-way': S.noWayTo, 'cannot-hold': S.cannotHold,
+  held: '', freed: S.freed, 'behind-door': S.behindDoor, 'no-way': S.noWayTo, 'cannot-hold': S.cannotHold, empty: S.gunEmpty, 'no-rounds': S.noRounds,
 };
 export function newsText(news: News): string {
   if (news.say === 'woke') return `${S[`woke_${news.why}`]}${news.safe ? S.dayKept : news.weak ? S.dayNotKept : ''}`;
@@ -175,7 +177,7 @@ export function pillsFor(living: Living, moves: Moves): WoundLine['choices'] {
 const hours = (n: number): string => (n < 30 ? fill(S.keepsHours, { n: Math.max(1, Math.round(n)) }) : fill(S.keepsDays, { n: Math.round(n / 24) }));
 
 /** What the screen of things knows beside where things lie: what can be eaten and used, and how it is. */
-export function knowsOf(living: Living, moves: Moves, found: Found | null, close: () => void, refresh: () => void, where: (k: string | undefined) => string = () => ''): Knows {
+export function knowsOf(living: Living, moves: Moves, found: Found | null, close: () => void, refresh: () => void, where: (k: string | undefined) => string = () => '', loads?: () => void): Knows {
   return {
     named: (s, ref) => (isKey(s.id) ? fill(S.keyOf, { key: nameOf(s), where: where(ref ? moves.keyAt(ref) : s.k) }) : null),
     use: found?.use && found.use.use.does === 'water' ? { label: S.use_water, does: () => (close(), living.use(found)) } : null,
@@ -188,10 +190,13 @@ export function knowsOf(living: Living, moves: Moves, found: Found | null, close
       else if (isWeapon(s.id) && mealOf(s) === null) {
         const weapon = weaponOf(s.id);
         const left = s.q ?? 1000;
-        out.push(S[`rank_${weapon.rank === 'proper' ? 'proper' : 'grabbed'}`]);
+        const gun = gunOf(s.id);
+        if (gun) out.push(fill(S.roundsIn, { n: roundsIn(s), of: gun.holds }), fill(S.takesRounds, { name: nameOf({ id: gun.takes }) }), fill(S.shootsFar, { n: gun.far }));
+        else out.push(S[`rank_${weapon.rank === 'proper' ? 'proper' : 'grabbed'}`]);
         if (weapon.both) out.push(S.needsBoth);
         if (weapon.lasts !== Infinity) out.push(weapon.dulls === undefined ? (left > 660 ? S.weapon_whole : left > 280 ? S.weapon_worn : S.weapon_cracked) : left > 600 ? S.blade_sharp : left > 150 ? S.blade_worn : S.blade_dull);
-      } else if (s.q !== undefined) out.push(fill(S.isLeft, { n: Math.max(1, Math.round(s.q / 10)) }));
+      } else if (ROUNDS_IN[s.id]) out.push(fill(S.roundsLeft, { n: roundsIn(s) * s.n }));
+      else if (s.q !== undefined) out.push(fill(S.isLeft, { n: Math.max(1, Math.round(s.q / 10)) }));
       const turned = GUARDS[s.id];
       if (turned) {
         const parts = (from: number, to: number): string => (Object.entries(turned) as [PartOf, number][]).filter(([, v]) => v >= from && v < to).map(([part]) => S[`part_${part}`]).join('、');
@@ -222,7 +227,9 @@ export function knowsOf(living: Living, moves: Moves, found: Found | null, close
       }
       if (living.isPill(s.id)) out.push({ label: S.takePill, primary: ref.from !== 'source', does: () => living.takePill(ref) });
       if (isWeapon(s.id)) {
-        if (ref.from === 'held') out.push({ label: S.putAway, primary: true, does: () => (moves.unhold(), refresh()) });
+        const has = ref.from === 'held' ? moves.rounds() : null;
+        if (has && loads) out.push({ label: S.loadGun, primary: true, can: has.in < has.holds && has.more > 0 && living.doing() === null, does: loads });
+        if (ref.from === 'held') out.push({ label: S.putAway, primary: !has, does: () => (moves.unhold(), refresh()) });
         else out.push({ label: S.holdIt, primary: !does, can: canHold(living.body, weaponOf(s.id)), does: () => (moves.hold(ref), refresh()) });
       }
       if (s.w && living.canPurify()) out.push({ label: S.purify, does: () => living.purify(ref) });

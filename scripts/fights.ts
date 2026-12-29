@@ -3,7 +3,8 @@ import { availableParallelism } from 'node:os';
 import { promisify } from 'node:util';
 import { THING_WORDS } from '../src/content/strings/things.ts';
 import type { ThingId } from '../src/content/things.ts';
-import { WEAPONS_BY_ID } from '../src/content/weapons.ts';
+import { BOTTOMS, SHOES, TOPS } from '../src/content/looks.ts';
+import { GUNS, WEAPONS_BY_ID } from '../src/content/weapons.ts';
 import { TAKES_SO_MUCH } from '../src/content/zombies.ts';
 import { createRng } from '../src/core/rng.ts';
 import { blowOf, freshSkills, lands, type Skills, type Striker, worn } from '../src/sim/fight/blow.ts';
@@ -14,7 +15,8 @@ import { type Bout, type BoutOf, bout } from '../tests/helpers/bout.ts';
  * one, two and three of them three hundred times each with bare hands, something grabbed and something proper, with the
  * rules of the game, each weapon in a process of its own (`node scripts/fights.ts fights 200 baseball-bat,hands` only so many, and only with these; `stays`
  * at the end for somebody who never runs), and `node scripts/fights.ts blows` strikes one that only stands there with
- * each thing a thousand times.
+ * each thing a thousand times. `node scripts/fights.ts clothes 200 baseball-bat,hands` fights the same in different clothes, and
+ * `node scripts/fights.ts guns 200` with each gun, full and with no time to load it, at one, three and five who come from some way off.
  */
 const [what = 'fights', many = '300', only = '', how = ''] = process.argv.slice(2);
 
@@ -53,10 +55,20 @@ if (what === 'blows') {
   }
 }
 
-const HEAD = '| With | Against | Won | Won with a bruise or less | Got away | Died | Has a wound | Has a bite | Weapon broke | Half took less than | Health left | Breath left | Put down |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|';
-if (what === 'fights') {
-  const with_: (ThingId | null)[] = only === '' ? [null, 'umbrella', 'frying-pan', 'scissors', 'kitchen-knife', 'hammer', 'baseball-bat', 'crowbar', 'machete', 'axe', 'homemade-spear'] : only.split(',').map((id) => (id === 'hands' ? null : (id as ThingId)));
-  const percent = (n: number): string => `${Math.round(100 * n)}%`;
+/** What somebody may have on: hardly anything, what one goes out in, and all that turns teeth. */
+const CLOTHES: Readonly<Record<string, BoutOf['wears']>> = {
+  'a T-shirt, shorts and trainers': { look: { top: TOPS.indexOf('tee'), bottom: BOTTOMS.indexOf('shorts'), shoes: SHOES.indexOf('trainers') } },
+  'a jacket, jeans and trainers': { look: { top: TOPS.indexOf('jacket'), bottom: BOTTOMS.indexOf('jeans'), shoes: SHOES.indexOf('trainers') } },
+  'the same with work gloves': { look: { top: TOPS.indexOf('jacket'), bottom: BOTTOMS.indexOf('jeans'), shoes: SHOES.indexOf('trainers') }, worn: { hands: 'work-gloves' } },
+  'a leather jacket, jeans, work boots, gloves, motorcycle helmet, knee pads': { look: { top: TOPS.indexOf('jacket'), bottom: BOTTOMS.indexOf('jeans'), shoes: SHOES.indexOf('boots') }, worn: { top: 'leather-jacket', bottom: 'jeans', shoes: 'work-boots', hands: 'work-gloves', head: 'motorcycle-helmet', knees: 'knee-pads' } },
+};
+
+const HEAD = '| With | Against | Won | Won with a bruise or less | Got away | Died | Has a wound | Has a bite | Weapon broke | Half took less than | Health left | Breath left | Put down | Shots |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|';
+const percent = (n: number): string => `${Math.round(100 * n)}%`;
+/** A gun, from where, and with how much practice. */
+const GUN_ROWS = [['4 m off', { from: 4 }], ['12 m off', { from: 12 }], ['20 m off', { from: 20 }], ['12 m off, practised', { from: 12, skills: { gun: 0.6 } }]] as const;
+if (what === 'fights' || what === 'clothes' || what === 'guns') {
+  const with_: (ThingId | null)[] = only === '' && what === 'guns' ? (Object.keys(GUNS) as ThingId[]) : only === '' && what === 'clothes' ? [null, 'baseball-bat'] : only === '' ? [null, 'umbrella', 'frying-pan', 'scissors', 'kitchen-knife', 'hammer', 'baseball-bat', 'crowbar', 'machete', 'axe', 'homemade-spear'] : only.split(',').map((id) => (id === 'hands' ? null : (id as ThingId)));
   if (with_.length > 1) {
     const run = promisify(execFile);
     const queue = with_.map((id, at) => ({ id: id ?? 'hands', at }));
@@ -74,8 +86,10 @@ if (what === 'fights') {
     const light = (b: Bout): boolean => b.wounds.every((k) => k === 'bruise');
     const bitten = (b: Bout): boolean => b.wounds.includes('bite');
     const mean = (get: (b: Bout) => number): number => all.reduce((s, b) => s + get(b), 0) / all.length;
-    console.log(`| ${name} | ${against} | ${share((b) => b.end === 'won')} | ${share((b) => b.end === 'won' && light(b))} | ${share((b) => b.end === 'away')} | ${share((b) => b.end === 'dead')} | ${share((b) => !light(b))} | ${share(bitten)} | ${share((b) => b.broke)} | ${middle(all.map((b) => b.seconds)).toFixed(0)} s | ${mean((b) => b.health).toFixed(2)} | ${percent(mean((b) => b.stamina))} | ${mean((b) => b.downs).toFixed(1)} |`);
+    console.log(`| ${name} | ${against} | ${share((b) => b.end === 'won')} | ${share((b) => b.end === 'won' && light(b))} | ${share((b) => b.end === 'away')} | ${share((b) => b.end === 'dead')} | ${share((b) => !light(b))} | ${share(bitten)} | ${share((b) => b.broke)} | ${middle(all.map((b) => b.seconds)).toFixed(0)} s | ${mean((b) => b.health).toFixed(2)} | ${percent(mean((b) => b.stamina))} | ${mean((b) => b.downs).toFixed(1)} | ${mean((b) => b.shots).toFixed(1)} |`);
   };
   console.log(HEAD);
-  for (const id of with_) for (const against of [1, 2, 3]) row(id ? `${id} ${THING_WORDS[id][0]}` : 'bare hands 空手', against, { held: id });
+  if (what === 'clothes') for (const id of with_) for (const [name, wears] of Object.entries(CLOTHES)) for (const against of [1, 2]) row(`${id ? THING_WORDS[id][0] : '空手'}, ${name}`, against, { held: id, ...(wears ? { wears } : {}) });
+  else if (what === 'guns') for (const id of with_) for (const [name, more] of GUN_ROWS) for (const against of [1, 3, 5]) row(`${id} ${THING_WORDS[id as ThingId][0]}, ${name}`, against, { held: id, ...more });
+  else for (const id of with_) for (const against of [1, 2, 3]) row(id ? `${id} ${THING_WORDS[id][0]}` : 'bare hands 空手', against, { held: id });
 }

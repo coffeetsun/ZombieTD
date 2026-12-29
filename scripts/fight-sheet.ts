@@ -12,7 +12,7 @@ import { defaultLook } from '../src/sim/person/look.ts';
 /**
  * A fight on sheets, for looking: `node scripts/fight-sheet.ts [out folder] [scale]`. `fight-weapons` has one thing of
  * every shape beside somebody who carries it and strikes with it, `fight-drawings` every drawing of a fight from every
- * side with a bat, and `fight-hands` the same with bare hands. What is printed says what is where.
+ * side with a bat, `fight-hands` the same with bare hands, and `fight-pistol` and `fight-rifle` with guns. What is printed says what is where.
  */
 const [folder = 'out', scaleText = '3'] = process.argv.slice(2);
 const scale = Number(scaleText);
@@ -54,12 +54,12 @@ for (const [n, shape] of shapes.entries()) {
   }
   const carried = drawSheet(looks, false, shape);
   put(weapons, carried, 3, 0, left + PICTURE, top + high - carried.cell.h * scale);
-  put(weapons, drawFight(looks, shape), 2, FIGHT_COLUMNS.indexOf('hits'), left + PICTURE + 40 * scale, top);
+  put(weapons, drawFight(looks, shape), 2, FIGHT_COLUMNS.indexOf(shape === 'pistol' || shape === 'rifle' ? 'aims' : 'hits'), left + PICTURE + 40 * scale, top);
   console.log(`row ${Math.floor(n / across) + 1}, ${(n % across) + 1}: ${THING_WORDS[id][0]} ${id} (${shape})`);
 }
 save('fight-weapons', weapons);
 
-for (const [name, shape] of [['drawings', 'club'], ['hands', 'none']] as const) {
+for (const [name, shape] of [['drawings', 'club'], ['hands', 'none'], ['pistol', 'pistol'], ['rifle', 'rifle']] as const) {
   const sheet = drawFight(looks, shape);
   const png = canvas(FIGHT.w * FIGHT_COLUMNS.length * scale, FIGHT.h * 5 * scale);
   for (const [r, row] of [0, 3, 2, 4, 1].entries()) for (let col = 0; col < FIGHT_COLUMNS.length; col++) put(png, sheet, row, col, col * FIGHT.w * scale, r * FIGHT.h * scale);

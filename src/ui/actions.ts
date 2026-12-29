@@ -1,5 +1,6 @@
 import { NOISES } from '../content/zombies.ts';
 import { S } from '../content/strings/zh.ts';
+import { fill } from '../core/fill.ts';
 import { h, thumbButton } from './dom.ts';
 
 /** What the right thumb can do just now, and how loud the person is. */
@@ -8,6 +9,8 @@ export interface ActionsShown {
   door: { open: boolean; free: boolean; /** Locked, and not from this side. */ locked?: boolean } | null;
   /** They could lock it. */
   lock?: boolean;
+  /** The gun in their hand: rounds in it, how many it has room for, and how many more they carry. */
+  gun?: { in: number; holds: number; more: number } | null;
   crouched: boolean;
   /** What can be used from where they stand, by its word; whether the lamp of the room and their own are on. Null for none. */
   use?: string | null;
@@ -29,13 +32,13 @@ const BARS = [0.5, NOISES.walk - 0.5, NOISES.door - 1, NOISES.run - 0.5, NOISES.
 export const barsOf = (loud: number): number => BARS.filter((from) => loud >= from).length;
 
 /** The buttons at the lower right, where the right thumb rests, and over them the meter of how loud one is. */
-export function actions(on: { door(): void; lock?(): void; crouch(): void; use?(): void; lamp?(): void; torch?(): void }): Actions {
+export function actions(on: { door(): void; lock?(): void; crouch(): void; use?(): void; lamp?(): void; torch?(): void; load?(): void }): Actions {
   const more = (act: (() => void) | undefined): HTMLButtonElement => {
     const b = thumbButton('', () => act?.());
     b.hidden = true;
     return b;
   };
-  const [use, lamp, torch, lock] = [more(on.use), more(on.lamp), more(on.torch), more(on.lock)];
+  const [use, lamp, torch, lock, load] = [more(on.use), more(on.lamp), more(on.torch), more(on.lock), more(on.load)];
   lock.textContent = S.lockDoor;
   const breath = h('div', 'breath', h('i', ''));
   breath.setAttribute('role', 'meter');
@@ -50,7 +53,7 @@ export function actions(on: { door(): void; lock?(): void; crouch(): void; use?(
   meter.setAttribute('aria-label', S.loudness);
   meter.ariaValueMin = '0';
   meter.ariaValueMax = `${BARS.length}`;
-  const element = h('div', 'actions-right', breath, meter, use, lamp, torch, lock, door, crouch);
+  const element = h('div', 'actions-right', breath, meter, load, use, lamp, torch, lock, door, crouch);
   let shown = '';
   return {
     element,
@@ -62,13 +65,18 @@ export function actions(on: { door(): void; lock?(): void; crouch(): void; use?(
         breath.ariaValueNow = `${Math.round(now.breath.share * 100)}`;
       }
       const lit = barsOf(now.loud);
-      const name = `${lit} ${now.crouched} ${now.door?.open} ${now.door?.free} ${now.door?.locked} ${now.lock} ${now.use} ${now.lamp} ${now.torch}`;
+      const name = `${lit} ${now.crouched} ${now.door?.open} ${now.door?.free} ${now.door?.locked} ${now.lock} ${now.use} ${now.lamp} ${now.torch} ${now.gun?.in} ${now.gun?.holds} ${(now.gun?.more ?? 0) > 0}`;
       if (name === shown) return;
       shown = name;
       door.hidden = now.door === null;
       door.textContent = now.door?.open ? S.shutDoor : now.door?.locked ? S.doorLocked : S.openDoor;
       lock.hidden = !now.lock;
       door.disabled = now.door !== null && now.door.open && !now.door.free;
+      load.hidden = !now.gun;
+      if (now.gun) {
+        load.disabled = now.gun.in >= now.gun.holds || now.gun.more === 0;
+        load.textContent = fill(load.disabled ? S.roundsShown : S.loadShown, { n: now.gun.in, of: now.gun.holds });
+      }
       use.hidden = !now.use;
       use.textContent = now.use ?? '';
       lamp.hidden = now.lamp == null;

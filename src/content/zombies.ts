@@ -151,3 +151,5 @@ export const APPEARS_INSIDE = 17;
 export const STRAYS = 320;
 /** Of those in streets further off that hear a noise, the share that comes a stretch nearer. */
 export const COMES = 0.4;
+/** Seconds that they take for a stretch of street: another noise before that does not bring those further off nearer still. */
+export const CALLED_AGAIN = 40;

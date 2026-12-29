@@ -1,7 +1,6 @@
 import { GOES } from '../content/weapons.ts';
 import type { Place } from '../content/wounds.ts';
 import type { Striker } from '../sim/fight/blow.ts';
-import { weaponOf } from '../sim/fight/blow.ts';
 import { Fight, type Told } from '../sim/fight/fight.ts';
 import { isDown } from '../sim/zombie/body.ts';
 import type { Body, Crowd } from '../sim/zombie/crowd.ts';
@@ -70,7 +69,7 @@ export function createFighting({ crowd, seed, walk, striker, guard, free, isShut
     const at = walk().at();
     const [dx, dz] = [target.at.x - at.x, target.at.z - at.z];
     const far = Math.hypot(dx, dz);
-    const { reach } = weaponOf(striker().held?.id ?? null);
+    const reach = Fight.reachOf(striker().held);
     const looks = (): void => {
       halt();
       walk().face({ x: dx, z: dz });

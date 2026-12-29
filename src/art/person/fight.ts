@@ -3,16 +3,16 @@ import type { Look } from '../../sim/person/look.ts';
 import { fromCorner, fromFront, fromSide } from './body.ts';
 import { OUTLINE, Pixels, type Spot } from './pixels.ts';
 import { GLOVE, H, NOSE, paletteOf, type Person, personOf, type Pose, type Rgb, SKIN, type Strikes, W } from './slots.ts';
-import { DRAWN, drawWeapon } from './weapon.ts';
+import { DRAWN, drawFlash, drawWeapon } from './weapon.ts';
 
 /**
- * The person in a fight: on their guard, a blow in three drawings, a shove and a kick in two each, and struggling in
- * somebody's hands in two. What is in their hand is as long as it is beside them, so these drawings are larger than the
+ * The person in a fight: on their guard, a blow in three drawings, a shove and a kick in two each, struggling in
+ * somebody's hands in two, and with a gun aiming, shooting and loading. What is in their hand is as long as it is beside them, so these drawings are larger than the
  * others: their feet stand in the middle at the bottom.
  */
 export const FIGHT = { w: 112, h: 104 } as const;
 const [LEFT, TOP_] = [(FIGHT.w - W) / 2, FIGHT.h - H];
-export const FIGHT_COLUMNS = ['ready', 'back', 'hits', 'through', 'shoves', 'shoved', 'kicks', 'kicked', 'held', 'pulls'] as const;
+export const FIGHT_COLUMNS = ['ready', 'back', 'hits', 'through', 'shoves', 'shoved', 'kicks', 'kicked', 'held', 'pulls', 'aims', 'fires', 'loads'] as const;
 export type FightColumn = (typeof FIGHT_COLUMNS)[number];
 const ROWS = 5;
 
@@ -36,7 +36,21 @@ const THRUST: typeof SWUNG = {
   hits: { right: [1.35, 1.5], left: [0.1, 0.8], points: 1.62, leans: 0.12 },
   through: { right: [0.8, 1.5], left: [0.4, 1.1], points: 1.62, leans: 0.07 },
 };
-const EMPTY: Readonly<Record<Exclude<FightColumn, keyof typeof SWUNG>, Moment>> = {
+type GunColumn = 'aims' | 'fires' | 'loads';
+/** With a short one in both hands before them, and with a long one at the shoulder. */
+const GUN: Readonly<Record<'short' | 'long', Readonly<Record<GunColumn, Moment>>>> = {
+  short: {
+    aims: { right: [1.5, 1.62], left: [1.42, 1.72], points: 1.6, leans: 0.02 },
+    fires: { right: [1.62, 1.85], left: [1.55, 1.95], points: 1.95, leans: -0.03 },
+    loads: { right: [0.35, 1.7], left: [0.55, 1.5], points: 2.2, leans: 0 },
+  },
+  long: {
+    aims: { right: [0.5, 2.45], left: [1.2, 1.75], points: 1.58, leans: 0.03 },
+    fires: { right: [0.35, 2.5], left: [1.15, 1.85], points: 1.72, leans: -0.05 },
+    loads: { right: [0.25, 1.5], left: [0.75, 1.5], points: 2.05, leans: 0 },
+  },
+};
+const EMPTY: Readonly<Record<Exclude<FightColumn, keyof typeof SWUNG | GunColumn>, Moment>> = {
   shoves: { right: [0.5, 2.1], left: [0.6, 2], points: 2.6, leans: -0.03 },
   shoved: { right: [1.5, 1.55], left: [1.62, 1.6], points: 2.3, leans: 0.12 },
   kicks: { right: [0.2, 1], left: [-0.3, 0.6], points: 2.6, leans: -0.06, kick: [1.15, 1.6] },
@@ -46,11 +60,16 @@ const EMPTY: Readonly<Record<Exclude<FightColumn, keyof typeof SWUNG>, Moment>> 
 };
 /** What somebody is at in a fight, and how far on it is, from 0 to 1. */
 export interface FightPose {
-  is: 'ready' | 'blow' | 'shove' | 'kick' | 'held';
+  /** `aims` is on their guard with a round in a gun. */
+  is: 'ready' | 'blow' | 'shove' | 'kick' | 'held' | 'aims' | 'shoot' | 'load';
   share: number;
+  /** The shot is going off. */
+  fires?: boolean;
 }
 /** Which drawing that is. Whoever struggles is pulled to and fro, by the seconds that go by. */
-export function fightColumn({ is, share }: FightPose, seconds: number): FightColumn {
+export function fightColumn({ is, share, fires }: FightPose, seconds: number): FightColumn {
+  if (is === 'aims' || is === 'shoot') return fires ? 'fires' : 'aims';
+  if (is === 'load') return 'loads';
   if (is === 'held') return Math.floor(seconds / 0.26) % 2 === 0 ? 'held' : 'pulls';
   if (is === 'blow') return share < 0.34 ? 'back' : share < 0.55 ? 'hits' : share < 0.8 ? 'through' : 'ready';
   if (is === 'shove') return share < 0.3 ? 'shoves' : share < 0.7 ? 'shoved' : 'ready';
@@ -61,7 +80,10 @@ export function fightColumn({ is, share }: FightPose, seconds: number): FightCol
 /** Fists before them, for whoever has nothing in their hand. */
 const FISTS: Moment = { right: [0.45, 2], left: [0.75, 1.95], points: 0, leans: 0.04 };
 
+const isGun = (shape: WeaponShape): boolean => shape === 'pistol' || shape === 'rifle';
 const momentOf = (col: FightColumn, shape: WeaponShape): Moment => {
+  // Without a gun nobody aims, and is on their guard there.
+  if (col === 'aims' || col === 'fires' || col === 'loads') return isGun(shape) ? GUN[shape === 'rifle' ? 'long' : 'short'][col] : momentOf('ready', shape);
   if (!(col in SWUNG)) return EMPTY[col as keyof typeof EMPTY];
   if (shape === 'none') return FISTS;
   const { thrust, both } = DRAWN[shape];
@@ -89,13 +111,17 @@ export function fightCell(person: Person, row: number, col: FightColumn, shape: 
   const [ahead, down] = [Math.sin(points), Math.cos(points)];
   const way: [number, number] = row === 2 ? [ahead, down] : row > 2 ? [ahead * 0.78, down + ahead * (away ? -0.3 : 0.3)] : [ahead * (away ? 0.22 : -0.22), down * 0.95 + ahead * (away ? -0.42 : 0.42)];
   const isBefore = row === 2 || (away ? ahead < 0 : ahead >= 0);
-  if (!isBefore) drawWeapon(c, shape, grip, way);
+  const shows = (): void => {
+    drawWeapon(c, shape, grip, way);
+    if (col === 'fires' && isGun(shape)) drawFlash(c, shape, grip, way);
+  };
+  if (!isBefore) shows();
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const slot = small.slots[y * W + x] as number;
     if (slot > 0) c.dot(slot, [LEFT + x + off(y), TOP_ + y]);
   }
   if (isBefore) {
-    drawWeapon(c, shape, grip, way);
+    shows();
     // The fist is around it.
     if (shape !== 'none') {
       c.oval(grip[0], grip[1], 2.5, 2.4, person.gear.has('workGloves') || person.gear.has('woolGloves') ? GLOVE : SKIN);

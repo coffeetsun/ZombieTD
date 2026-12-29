@@ -35,7 +35,8 @@ import { someoneAt } from '../sim/zombie/point.ts';
 import { canHold } from '../sim/body/wounds.ts';
 import type { Stack } from '../sim/things/stack.ts';
 import { weaponOf } from '../sim/fight/blow.ts';
-import type { Told } from '../sim/fight/fight.ts';
+import { gunOf, isLoaded } from '../sim/fight/shot.ts';
+import { Fight, type Told } from '../sim/fight/fight.ts';
 import type { Cost } from '../content/gear.ts';
 import { costOf, guardOf } from '../sim/things/guard.ts';
 import { createFighting, type Fighting } from './fighting.ts';
@@ -152,6 +153,8 @@ export interface World {
   fighting: Fighting;
   /** Sends them at one of the turned, or at nobody. */
   fight(target: Body | null, run?: boolean): void;
+  /** Puts rounds into the gun in their hand, one after the other. */
+  loadGun(): void;
   /** Sends them at the nearest that they can see, or lets go of the one that they fight. */
   fightNearest(): void;
   /** How many hold them just now, and how nearly they are free, from 0 to 1. Null for none. */
@@ -409,7 +412,9 @@ export async function openWorld(
   };
   /** What a fight does to them, to what they hold, and to who hears it. */
   const suffers = (one: Told): void => {
-    if (one.what === 'breath') living.spends(one.by * living.effect().breath);
+    if (one.what === 'fires') things.moves.turn({ from: 'held', at: 0 }, 1, [one.held]);
+    else if (one.what === 'empty') onNews({ say: 'empty' });
+    else if (one.what === 'breath') living.spends(one.by * living.effect().breath);
     else if (one.what === 'hurt') living.hurts(one.by);
     else if (one.what === 'learns') living.learn(one.skill, one.finishes);
     else if (one.what === 'noise') outbreak.noise(one.kind, walk.at());
@@ -450,6 +455,18 @@ export async function openWorld(
   const gripped = (): Stack | null => {
     const { held } = things.moves.carry;
     return held && canHold(living.body, weaponOf(held.id)) ? held : null;
+  };
+  /** Round after round into the gun in their hand, until it is full, none is left, or something comes between. */
+  const loadGun = (going = false): void => {
+    const [has, held] = [things.moves.rounds(), gripped()];
+    const gun = held && gunOf(held.id);
+    if (!has || !gun || has.in >= has.holds) return;
+    if (has.more === 0) return void (going || onNews({ say: 'no-rounds' }));
+    if (!going && (riding || living.sleeping() || fighting.isBusy() || living.doing())) return;
+    if (!going && walk.busy()) walk.put(walk.at());
+    living.work('load', (gun.loads + (going ? 0 : gun.opens)) * living.hindered(), () => {
+      if (things.moves.load()) loadGun(true);
+    }, [has.in / has.holds, (has.in + 1) / has.holds]);
   };
   let gripless = false;
   /** Whoever cannot hold any more what they have in their hand is told so, once. */
@@ -716,9 +733,12 @@ export async function openWorld(
   const fightPose = (): FightPose | null => {
     const doing = fighting.doing();
     if (doing) return doing;
+    if (living.doing()?.what === 'load') return { is: 'load', share: 0 };
     const { x, z } = walk.at();
     const foe = fighting.target();
-    return foe && walk.speed() < 0.1 && Math.hypot(foe.at.x - x, foe.at.z - z) < GUARDS ? { is: 'ready', share: 0 } : null;
+    if (!foe || walk.speed() >= 0.1) return null;
+    const far = Math.hypot(foe.at.x - x, foe.at.z - z);
+    return isLoaded(gripped()) && far < Fight.reachOf(gripped()) ? { is: 'aims', share: 0 } : far < GUARDS ? { is: 'ready', share: 0 } : null;
   };
   const lineAt = (right: number, up: number) => ({ from: { ...stage.camera.position }, to: new Vector3(right, up, 0.5).unproject(stage.camera) });
   const found = ({ reached }: Path): void => {
@@ -827,6 +847,7 @@ export async function openWorld(
       const near = crowd.bodies.filter((b) => crowd.isAtHand(b, NEAREST)).sort((a, b) => Math.hypot(a.at.x - walk.at().x, a.at.z - walk.at().z) - Math.hypot(b.at.x - walk.at().x, b.at.z - walk.at().z))[0];
       if (near) goFor(near);
     },
+    loadGun: () => loadGun(),
     held() {
       const doing = fighting.doing();
       return doing?.is === 'held' ? { by: outbreak.crowd?.holding.length ?? 0, share: doing.share } : null;
@@ -1159,7 +1180,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     shutPanel();
     const { moves } = world.things;
     const found = world.things.open();
-    panel = thingsPanel(moves, { close: shutThings, say: notify, knows: knowsOf(world.living, moves, found, shutThings, () => panel?.refresh(), (k) => (place && world ? keyWords(k, place, world.walk.at()) : '')) });
+    panel = thingsPanel(moves, { close: shutThings, say: notify, knows: knowsOf(world.living, moves, found, shutThings, () => panel?.refresh(), (k) => (place && world ? keyWords(k, place, world.walk.at()) : ''), () => world?.loadGun()) });
     ui.append(panel.element);
   }
   function shutPanel(): void {
@@ -1271,7 +1292,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   };
   const openBag = world && button(S.bag, toggleBag);
   const crouch = (): void => world?.crouch(!world.crouched());
-  /** On a PC: E searches what is nearest, B or I opens the bag, Escape closes it; F shuts or opens the door beside them, G locks it, C crouches and gets up again, Q goes at the nearest of the turned or lets go of it. */
+  /** On a PC: E searches what is nearest, B or I opens the bag, Escape closes it; F shuts or opens the door beside them, G locks it, X loads the gun in their hand, C crouches and gets up again, Q goes at the nearest of the turned or lets go of it. */
   const onKey = (e: KeyboardEvent): void => {
     if (over || !world || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     const { living } = world;
@@ -1288,6 +1309,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     else if (e.code === 'KeyE') panel ? shutThings() : world.reach();
     else if (e.code === 'KeyF') world.turnDoor();
     else if (e.code === 'KeyG') world.lockDoor();
+    else if (e.code === 'KeyX') world.loadGun();
     else if (e.code === 'KeyQ') world.fightNearest();
     else if (e.code === 'KeyC') crouch();
   };
@@ -1321,7 +1343,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   let lastSeen = save.playedSeconds;
   const lift = world && liftPanel((floor) => world?.ride(floor));
   if (lift) ui.append(lift.element);
-  const thumb = world && actions({ door: () => world?.turnDoor(), lock: () => world?.lockDoor(), crouch, use: () => world?.useIt(), lamp: () => world?.living.turnLamp(), torch: () => world?.living.turnTorch() });
+  const thumb = world && actions({ door: () => world?.turnDoor(), lock: () => world?.lockDoor(), load: () => world?.loadGun(), crouch, use: () => world?.useIt(), lamp: () => world?.living.turnLamp(), torch: () => world?.living.turnTorch() });
   if (thumb) ui.append(thumb.element);
   const days = world?.living ?? null;
   const hours = days && clockPanel({ pause: () => days.pause(!days.isPaused()), rate: (r) => days.hurry(r), body: toggleBody });
@@ -1372,7 +1394,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
       const { dark: gloom } = days?.here() ?? { dark: 0 };
       const wall = days?.power() && !panel && !cabin ? days.lampSwitch() : null;
       const lamp = wall?.near ? wall : null;
-      thumb?.show({ door: door && { open: door.open, free: door.free, locked: door.locked }, lock: door !== null && !panel && !cabin && world?.canLock() != null, crouched: world?.crouched() ?? false, loud: outbreak?.loud() ?? 0, use: usable ? S[`use_${usable.does}`] : null, lamp: lamp ? lamp.on : null, torch: torch && (torch.on || gloom > 0.3) ? torch.on : null, breath: days ? breathShown(days.body) : null });
+      thumb?.show({ door: door && { open: door.open, free: door.free, locked: door.locked }, lock: door !== null && !panel && !cabin && world?.canLock() != null, gun: panel || cabin ? null : (world?.things.moves.rounds() ?? null), crouched: world?.crouched() ?? false, loud: outbreak?.loud() ?? 0, use: usable ? S[`use_${usable.does}`] : null, lamp: lamp ? lamp.on : null, torch: torch && (torch.on || gloom > 0.3) ? torch.on : null, breath: days ? breathShown(days.body) : null });
       const isStuck = world?.stuckLift() ?? false;
       if (isStuck && !stuck) notify(S.liftDead);
       stuck = isStuck;

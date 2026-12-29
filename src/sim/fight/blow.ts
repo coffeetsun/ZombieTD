@@ -31,7 +31,7 @@ export interface Striker {
 export const weaponOf = (id: ThingId | null): Weapon => (id === null ? SHOVE : (WEAPONS_BY_ID[id] ?? SHOVE));
 export const isWeapon = (id: ThingId): boolean => WEAPONS_BY_ID[id] !== undefined;
 
-export type How = 'blow' | 'shove' | 'kick';
+export type How = 'blow' | 'shove' | 'kick' | 'shoot';
 /** How the one stands who is struck. */
 export interface Stands {
   /** They look another way. */
@@ -103,4 +103,4 @@ export function worn(held: Stack): Stack | null {
 }
 
 /** More practised by one blow that landed. */
-export const practised = (skills: Skills, skill: Skill, finishes: boolean): Skills => ({ ...skills, [skill]: Math.min(1, skills[skill] + (1 - skills[skill]) * PRACTICE.each * (finishes ? PRACTICE.finish : 1)) });
+export const practised = (skills: Skills, skill: Skill, finishes: boolean): Skills => ({ ...skills, [skill]: Math.min(1, skills[skill] + (1 - skills[skill]) * PRACTICE[skill === 'gun' ? 'shot' : 'each'] * (finishes ? PRACTICE.finish : 1)) });
