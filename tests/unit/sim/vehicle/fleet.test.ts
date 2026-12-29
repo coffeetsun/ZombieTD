@@ -6,7 +6,7 @@ import { runAll } from '../../../../src/core/steps.ts';
 import { indexAt, isFree } from '../../../../src/sim/city/walk.ts';
 import { joins } from '../../../../src/sim/city/levels.ts';
 import { outsideWays } from '../../../../src/sim/vehicle/drive.ts';
-import { boxOfVehicle, freshVehicles, keyOfVehicle, type Vehicle } from '../../../../src/sim/vehicle/fleet.ts';
+import { boxOfVehicle, Fleet, freshVehicles, keyOfVehicle, type Vehicle } from '../../../../src/sim/vehicle/fleet.ts';
 import { foundLike } from '../../../../src/sim/vehicle/found.ts';
 import { homeKey } from '../../../../src/sim/things/keys.ts';
 import { cityOf } from '../../../helpers/city.ts';
@@ -172,4 +172,70 @@ test('how they are found follows from what happened there', () => {
 
 test('a car knows its box', () => {
   for (const name of LANDMARKS.slice(0, 2)) for (const v of fleetOf(name).all) expect(boxOfVehicle(v)).toMatchObject({ halfLong: v.facts.long / 2, halfWide: v.facts.wide / 2 });
+});
+
+test('a car that looks another than the street has it is drawn apart, where it stands and where it was left', () => {
+  const fleet = fleetOf('levittown');
+  const [a, b, c] = cars(fleet.all) as [Vehicle, Vehicle, Vehicle];
+  expect(fleet.apart.size).toBe(0);
+  fleet.change(a, { fuel: 3, locked: false });
+  expect(fleet.apart.size).toBe(0);
+  fleet.change(a, { engine: 0.5 });
+  fleet.change(b, { glass: 2 });
+  expect([...fleet.apart]).toEqual([a.prop, b.prop]);
+  expect(fleet.away.size).toBe(0);
+  const was = fleet.apartAt;
+  fleet.take(c);
+  fleet.put(c, { ...c.home, x: c.home.x + 3 });
+  expect(fleet.apart.has(c.prop as NonNullable<typeof c.prop>)).toBe(true);
+  expect(fleet.apartAt).toBeGreaterThan(was);
+  // Back where it was and whole, it is a thing of the street again. One that crashed is not.
+  fleet.put(c, c.home);
+  expect(fleet.apart.has(c.prop as NonNullable<typeof c.prop>)).toBe(false);
+  fleet.take(a);
+  fleet.put(a, a.home);
+  expect(fleet.apart.has(a.prop as NonNullable<typeof a.prop>)).toBe(true);
+  // And from a save.
+  const back = fleetOf('levittown', { kept: fleet.kept(null) });
+  expect([...back.apart].length).toBe(2);
+  expect(back.shows(back.get(a.id) as Vehicle).engine).toBe(0.5);
+});
+
+test('those that ran into something while people fled are seen, and seeing them settles nothing', () => {
+  const fleet = fleetOf('levittown', { story: 'hurry' });
+  const all = cars(fleet.all);
+  const at = all[0]?.home as Vehicle['home'];
+  fleet.notices(at, false);
+  fleet.notices(at, false);
+  const near = all.filter((v) => Math.hypot(v.home.x - at.x, v.home.z - at.z) < 140);
+  const hurt = near.filter((v) => foundLike(1, v.id, v.kind, 'hurry', 0).engine < 1);
+  expect(hurt.length).toBeGreaterThan(0);
+  expect(new Set(fleet.apart)).toEqual(new Set(hurt.map((v) => v.prop)));
+  expect(fleet.kept(null).changed).toEqual({});
+  // Whoever comes to it finds it as it looks.
+  expect(fleet.stateOf(hurt[0] as Vehicle).engine).toBe(fleet.shows(hurt[0] as Vehicle).engine);
+  // From far away nobody sees a dent.
+  fleet.notices({ x: at.x + 1e4, z: at.z }, false);
+  expect(fleet.apart.size).toBe(0);
+});
+
+test('nobody sees a dent come in a car beside them', () => {
+  const place = placeOf('levittown');
+  const { props, map, under } = cityOf('levittown');
+  let story: 'none' | 'hurry' = 'none';
+  const fleet = new Fleet({ place, seed: 1, map, props, under, wheels: [], story: () => story, days: () => 0 });
+  const hurt = cars(fleet.all).find((v) => foundLike(1, v.id, v.kind, 'hurry', 0).engine < 1) as Vehicle;
+  const beside = { x: hurt.home.x + 2, z: hurt.home.z };
+  fleet.notices(beside, false);
+  story = 'hurry';
+  fleet.notices(beside, false);
+  expect(fleet.shows(hurt).engine).toBe(1);
+  fleet.notices({ x: hurt.home.x + 60, z: hurt.home.z }, false);
+  expect(fleet.apart.has(hurt.prop as NonNullable<typeof hurt.prop>)).toBe(true);
+  // A few at a time come to the same.
+  const [once, slow] = [fleetOf('levittown', { story: 'hurry' }), fleetOf('levittown', { story: 'hurry' })];
+  once.notices(beside, false);
+  slow.notices({ x: beside.x + 1000, z: beside.z }, false);
+  for (let n = 0; n < 300; n++) slow.notices(beside, false, 6);
+  expect(new Set(slow.apart)).toEqual(new Set(once.apart));
 });

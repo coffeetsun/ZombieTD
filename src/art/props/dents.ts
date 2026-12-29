@@ -28,7 +28,7 @@ const BLOWS: Readonly<Record<Exclude<Dents, 0>, Blow>> = {
   3: { deep: 0.55, other: 0.75, ridge: 0.3, pull: 0.16, crease: 0.12, ruined: true },
 };
 /** Panels that bend are cut into pieces no longer than this. */
-const PIECE = 0.3;
+const PIECE = 0.45;
 /** The share of the bonnet that a blow may take: what is behind it, with those who sit there, stays whole. */
 const MOST = 0.62;
 /** How much darker the paint is in a fold, at the most. */
@@ -173,13 +173,13 @@ export function dentedModel(model: MeshData, body: (typeof CAR_BODIES)[number], 
         put(piece, was, first, 1);
         continue;
       }
-      const normal = facing(bent, was);
+      const normal = facing(bent);
       if (!normal) continue;
       const tint = 1 - FOLDS * Math.min(1, most / 0.12) * luckAt(bent[0].at, 4);
       const lamps: readonly Region[] = Math.abs(was[2]) > 0.9 ? (was[2] > 0 || ruined ? [CAR_LAMPS_AT.side] : []) : was[0] > 0.9 ? [CAR_LAMPS_AT.right, ...(ruined ? [CAR_LAMPS_AT.left] : [])] : [];
       let parts: Triangle[] = [bent];
       for (const lamp of lamps) parts = parts.flatMap((p) => putOut(p, lamp));
-      for (const p of parts) if (facing(p, normal)) put(p, normal, first, tint);
+      for (const p of parts) if (facing(p)) put(p, normal, first, tint);
     }
   }
   return {
@@ -188,12 +188,11 @@ export function dentedModel(model: MeshData, body: (typeof CAR_BODIES)[number], 
   };
 }
 
-/** Which way a triangle looks, on the side that it looked to before. Null for one with no area. */
-function facing([a, b, c]: Triangle, was: Vec): Vec | null {
+/** Which way a triangle looks, by the order of its corners. Null for one with no area. */
+function facing([a, b, c]: Triangle): Vec | null {
   const [ux, uy, uz, vx, vy, vz] = [b.at[0] - a.at[0], b.at[1] - a.at[1], b.at[2] - a.at[2], c.at[0] - a.at[0], c.at[1] - a.at[1], c.at[2] - a.at[2]];
   const n: Vec = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
   const long = Math.hypot(...n);
   if (long < 1e-7) return null;
-  const way = n[0] * was[0] + n[1] * was[1] + n[2] * was[2] < 0 ? -1 : 1;
-  return [(n[0] / long) * way, (n[1] / long) * way, (n[2] / long) * way];
+  return [n[0] / long, n[1] / long, n[2] / long];
 }

@@ -825,8 +825,8 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
 
   /** What shows of what a car went through. Two wheels show nothing. */
   const marks = (v: Vehicle): Pick<Seen, 'dents' | 'hitLeft' | 'glass'> => {
-    const state = v.facts.is === 'car' ? fleet.stateOf(v) : null;
-    return { dents: state ? dentsOf(state) : 0, hitLeft: isHitLeft(v.id), glass: state?.glass ?? 0 };
+    const { engine, glass } = fleet.shows(v);
+    return v.facts.is === 'car' ? { dents: dentsOf({ engine }), hitLeft: isHitLeft(v.id), glass } : { dents: 0, hitLeft: false, glass: 0 };
   };
 
   const first = fleet.get(aboard);

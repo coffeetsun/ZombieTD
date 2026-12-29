@@ -631,8 +631,8 @@ const BEHIND_GLASS = `
           float z = (k & 2) != 0 ? seat.z : -seat.z;
           float x = seat.x - 0.3 - ((k & 4) != 0 ? 0.95 : 0.0);
           if (x - 0.1 < vFacts.y) continue;
-          vec3 low = vec3(x - (rest ? 0.02 : 0.05), rest ? waist + 0.08 : 0.3, z - (rest ? 0.11 : 0.23));
-          vec3 top = vec3(x + (rest ? 0.05 : 0.07), rest ? waist + 0.27 : waist + 0.06, z + (rest ? 0.11 : 0.23));
+          vec3 low = vec3(x - (rest ? 0.02 : 0.05), rest ? waist + 0.05 : 0.3, z - (rest ? 0.09 : 0.23));
+          vec3 top = vec3(x + (rest ? 0.05 : 0.07), rest ? waist + 0.2 : waist + 0.03, z + (rest ? 0.09 : 0.23));
           vec3 a = (low - vLocal) / ray;
           vec3 b = (top - vLocal) / ray;
           vec3 near = min(a, b);

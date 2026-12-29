@@ -41,7 +41,7 @@ function rideIn(name: Landmark, stand: (t: Train) => Spot, pick: (r: Railway) =>
   const out = { told: [] as string[], noises: [] as NoiseKind[], power: true, went: 0 };
   const rails = createRails({
     railway, trains, insides: scene.insides, walk: () => walk, crowd: () => scene.crowd, things: () => ({ stuff }) as unknown as Things, floorOf: (s) => s.inside?.floor ?? null,
-    living: () => ({ power: () => out.power, hindered: () => 1, work: (_: string, __: number, done: () => void) => done() }) as unknown as Living,
+    living: () => ({ power: () => out.power, hindered: () => 1, work: (_: string, __: number, done: () => void) => done(), doing: () => null }) as unknown as Living,
     doors: { shut: (d) => void scene.states.set(d, false) },
     noise: (kind, spot) => (out.noises.push(kind), scene.crowd.noise(kind, spot, true)),
     on: { tell: (text) => void out.told.push(text), sounds: () => undefined },
@@ -214,4 +214,26 @@ test('the walk map is made anew under a train that goes in little time', () => {
   const began = performance.now();
   for (let i = 0; i < 60; i++) r.railway.step(1 / 30);
   expect((performance.now() - began) / 60).toBeLessThan(6);
+});
+
+test('whoever drives sits on the chair of their cab, and stands up when it stops or when they walk about', () => {
+  const way = toPlatform('shibuya-crossing');
+  const r = rideIn('shibuya-crossing', cab('shibuya-crossing', way), going(way, 'platform'));
+  expect(r.rails.seated()).toBeNull();
+  r.rails.start();
+  r.play(4);
+  const chair = r.rails.seated();
+  const now = r.railway.train(r.train.id) as Train;
+  expect(chair).toMatchObject({ train: r.train.id, way });
+  const car = (way > 0 ? now.cars.at(-1) : now.cars[0]) as Train['cars'][number];
+  const [along, aside] = ofCar(car, chair?.at.x ?? 0, chair?.at.z ?? 0);
+  expect(along * way).toBeCloseTo(CAR.chair, 3);
+  expect(aside).toBeCloseTo(0, 3);
+  // Within reach of where they stand, and looking where it goes.
+  expect(Math.hypot((chair?.at.x ?? 0) - r.walk.at().x, (chair?.at.z ?? 0) - r.walk.at().z)).toBeLessThan(1);
+  expect((chair?.heading.x ?? 0) * car.dx * way + (chair?.heading.z ?? 0) * car.dz * way).toBeCloseTo(1, 5);
+  r.walk.step(1 / 15, { dx: -car.dx * way, dz: -car.dz * way });
+  expect(r.rails.seated()).toBeNull();
+  r.until(() => r.railway.moving() === null);
+  expect(r.rails.seated()).toBeNull();
 });

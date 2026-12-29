@@ -159,6 +159,8 @@ const AHEAD = 0.32;
 const LADDER_AWAY = 40;
 /** Somebody this near to a door goes in when its building is tapped. */
 const AT_DOOR = 2.5;
+/** So many cars are looked at in a frame for whether they are dented: all of a place in a second or two. */
+const CARS_SEEN = 6;
 
 /** A place standing in 3D with the person in it. */
 export interface World {
@@ -984,6 +986,7 @@ export async function openWorld(
     rooms.update(insides.seenFrom(spot), stage.camera.position, { ...at, inside: spot.inside && floor !== null ? { building: spot.inside.building, floor } : null }, settle ? Infinity : dt, { car: living.power() ? carAt : () => ({ at: walk.at().inside?.floor ?? 0, way: 0 }), riding: riding?.core.id ?? null }, standOf, (f) => ({ power: living.power(), lit: sky.windowsLit, night, switched: living.switchedOn(f) }));
     climbView.update((floor ?? 0) < 0 ? [] : climber.rigs(), panesShown(floor));
     city.setOnPlatform(!spot.inside && spot.level === 1 && isOnPlatform(place, spot.x, spot.z));
+    fleet.notices(at, isIndoors(spot), settle ? Infinity : CARS_SEEN);
     city.setAway(fleet.apart, fleet.apartAt);
     const wall = spot.inside ? undefined : (spot.air?.roof?.building ?? spot.air?.climb?.ends.flatMap((e) => e?.inside?.building ?? e?.air?.roof?.building ?? [])[0]);
     city.hold(wall ?? null, spot.air?.roof ? Infinity : at.y - 0.1);
