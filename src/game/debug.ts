@@ -3,6 +3,7 @@ import type { Orbit } from '../render/orbit.ts';
 import type { State } from '../sim/zombie/body.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import type { Path } from '../sim/city/path.ts';
+import type { PlayingSound } from '../render/sound/index.ts';
 import type { Stage } from '../render/stage.ts';
 import type { Body } from '../sim/body/body.ts';
 import type { Look } from '../sim/person/look.ts';
@@ -105,6 +106,10 @@ export interface Debug {
   walkOn(seconds: number): { mean: number; worst: number; stood: number };
   /** Draws so many frames of play at once. The mean milliseconds of script in one, without the painting. */
   measure(frames: number): number;
+  /** Sounds currently playing (voices and active ambient beds). */
+  sounds(): PlayingSound[];
+  /** Mutes or unmutes the sound engine without changing the save. */
+  mute(on: boolean): void;
 }
 
 declare global {

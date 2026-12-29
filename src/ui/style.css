@@ -515,7 +515,8 @@ progress::-webkit-progress-value {
   font-variant-numeric: tabular-nums;
 }
 
-.look {
+.look,
+.sound-panel {
   position: absolute;
   top: calc(max(16px, env(safe-area-inset-top)) + 60px);
   left: max(16px, env(safe-area-inset-left));
@@ -524,32 +525,40 @@ progress::-webkit-progress-value {
   border-radius: 6px;
   background: var(--night);
 }
-.look[hidden] {
+.look[hidden],
+.sound-panel[hidden] {
   display: none;
 }
-.look .row {
+.look .row,
+.sound-panel .row {
   display: flex;
   align-items: center;
   gap: 10px;
 }
-.look .row + .row {
+.look .row + .row,
+.sound-panel .row + .row {
   margin-top: 12px;
 }
-.look span {
+.look span,
+.sound-panel span {
   min-width: 2.5em;
 }
-.look input {
+.look input,
+.sound-panel input {
   width: 240px;
   accent-color: #e2a04e;
 }
-.look output {
+.look output,
+.sound-panel output {
   min-width: 3.2em;
   font-variant-numeric: tabular-nums;
 }
-.look button {
+.look button,
+.sound-panel button {
   padding: 8px 14px;
 }
-.look button[aria-pressed='true'] {
+.look button[aria-pressed='true'],
+.sound-panel button[aria-pressed='true'] {
   border-color: #e2a04e;
   color: #f4cb7f;
 }

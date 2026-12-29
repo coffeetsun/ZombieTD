@@ -40,11 +40,13 @@
 
 - **Mending after step 4 and the stations, part B.** Branch `claude/mending-b`, by `docs/superpowers/plans/2026-12-27-mending-after-step4.md`. **Every save has:** the turned come up out of a station's hall to its platforms after somebody and go down again, and see and catch them up there; shut doors of trains in the open hold them, who beat on them and come in when they give; glass where a pane was beaten in or strewn cuts feet, its edges cut hands and arms, whoever runs up stairs with no breath, or has not slept for days, may fall and sprain something, and a fight that goes badly gives cuts and now and then a deep wound. **Only new games have:** people on the trains when it begins, some of whom turned there and stand in the cars; a second way onto two platforms; lifts from large halls to each platform and down to the trains below ground; a lift in three slim blocks, and a door for half of a mall. The save has the shape it had (12), but new ones say 2 for the rule of the outbreak and 5 for the doors, and their place the fifth way.
 
+- **Part 2, step 6: sound, and part A of the mending.** Branch `claude/bring-in-sound-mending-a`, built by the owner's Antigravity, brought in and reviewed here. **The game is heard**, all of it made by code: steps by the floor that is drawn, doors by what they are, the turned to the left and right and through walls, beating, blows, hands, breath and heart, rain, wind, and the hum of power that one day stops. 声音 has a switch and a volume, kept on the device. **Part A:** one of the turned that is struck reels for a moment and is marked at once; blood and bandages show on the person, on the arm or leg where they are; what takes both hands is held in both; trains have benches to sit on and, where people ran, their bags. No rule, no table that saves depend on and no shape of the save has changed. What the review found and put right is in `docs/handoff/review-sound-mending-a.md`.
+
 ## Next
 
 - **Until Tuesday 29 Dec 2026, 4:00 in Singapore, easy work goes to the owner's Antigravity** (the owner, 27 Dec 2026: usage here is low). Its prompts are in `docs/handoff/antigravity-prompts.md`; it works on branches `antigravity/…` and writes a report into `docs/handoff/`. The main session checks and merges.
-- **Part 2, step 6: sound** was built by Antigravity (`antigravity/part2-step6-sound`) with part A of the mending (`antigravity/mending-a`, five of six tasks); a session is checking both and bringing them in on `claude/bring-in-sound-mending-a`. Its plan: `docs/superpowers/plans/2026-12-27-part2-step6-sound.md`.
-- **Mending after step 4 and the stations**: `docs/superpowers/plans/2026-12-27-mending-after-step4.md`. Part A (easy) is with Antigravity; part B is done and waits to be merged (above).
+- **The owner listens** (the first list below). How loud and how far each sound is stands in `src/content/sounds.ts`, how it is made in `src/render/sound/synth.ts`: nobody has heard any of it on a real speaker yet, only measured it.
+- **Left of the mending** (`docs/superpowers/plans/2026-12-27-mending-after-step4.md`): task 6 of part A, escalators in hotels and towers that stand open. Their walls are walls of the plan: shelves and pictures are set against them, and the turned do not see through them. Glass there is a new kind of wall for the plans of new games, with a rule's version for floors that were visited, and not a change of drawing.
 - **The owner tries the stations** (the list "Stations, trains and escalators" below), in a new game: older ones have none of it but the escalators.
 
 - **The owner tries the fight by touch** (its list is the first below) and says what to turn: every number is in a table, named under "The tables of the fight".
@@ -52,12 +54,52 @@
 - **The owner plays part 1 as a whole on the iPad** (one list below, the most important first).
 - **The owner tries steps 1, 2 and 3 of part 2** (their lists are below, after that of the fight).
 - **Portrait parts.** The second batch and the redraws are cut and on `docs/look/portraits.html`. Nine of the eleven poor parts were drawn again by `docs/portraits/again2-brief.md` and are in (folders `f-again2`, `m-again2`). The image agent could not make two show at the size of a portrait and left them: the woman's mark 07 and mouth 23, both scars on the lip. They stay in use as weak parts.
-- **Part 2, step 5: locks, clothes that protect, guns** is being built on `claude/part2-step5-locks`: `docs/superpowers/plans/2026-12-29-part2-step5-locks-guards-guns.md`. What it finds ready is under "What step 5 finds".
+- **Part 2, step 5: locks, clothes that protect, guns.** It has no plan yet. What it finds ready is under "What step 5 finds".
 - **Asked by the owner on 27 Dec 2026, not planned yet:**
   - **The player chooses their exact drawn portrait** when portraits come into the game, part by part. That exact combination is then given to nobody else; each part alone still is.
   - **Bicycles, motorbikes and a train that are ridden** go into the step for cars (part 2 design, step 7); **ropes and ladders** are step 7b there; **powers that move a person** (high jumps, walls, flight, floating things) are written into the whole-game design for part 4.
 - **Portraits.** All raw pictures are on the branch `portraits/full` (386 by the owner's image agent). The tool in `scripts/portraits/` cuts, stacks and repaints them, living and dead; `docs/look/portraits.html` is for the owner to judge. Nothing of it is in the game yet.
 - **Part 2, survival.** The owner answered the questions (`docs/superpowers/specs/2026-12-26-part2-questions.md`); the design is `docs/superpowers/specs/2026-12-26-part2-survival-design.md` and is approved (26 Dec 2026). Its section 15 is the order of steps; each needs a plan.
+
+## Part 2, step 6: event to sound
+
+Audit of every event emitted today across `Crowd.happened` (`src/sim/zombie/crowd.ts`), `Fight` `Told` (`src/sim/fight/fight.ts`), `Living` `News` / `Doing` (`src/game/living.ts`), and doors (`src/sim/building/passing.ts`, `src/game/doorways.ts`, `src/game/lift.ts`), mapped to synthesized Web Audio sounds:
+
+| Source | Event / state | Sound id | How it sounds & notes |
+|---|---|---|---|
+| `walk` + `person` walk cells | Player footstep (`speed`, `crouched`, surface underfoot) | `step-road`, `step-pavement`, `step-grass`, `step-tile`, `step-wood`, `step-carpet`, `step-metal`, `step-platform` | Filtered noise tap timed to walk/run/creep cells; crouching nearly silent |
+| `doorways.ts` / `passing.ts` | Door opened or pushed shut (`HungDoor.kind`) | `door-wood-open`, `door-wood-shut`, `door-metal-open`, `door-metal-shut`, `door-glass-open`, `door-glass-shut`, `door-slide`, `door-carriage`, `door-shutter` | Short creak, latch click, slide whoosh, or thud by `HoldKind` |
+| `lift.ts` (`createRide`, `Cars`) | Lift doors close/open, ride hum | `lift-door`, `lift-chime` | Soft mechanical slide + gentle arrival tone |
+| `Crowd.happened` | `groan`, `noticed`, `woken`, `reach` | `turned-groan`, `turned-hunt` | Low formant groan (wandering) or sharper raspy groan (hunting), distance <= 40 m, `MUFFLED` wall/floor attenuation, stereo pan |
+| `Crowd.happened` / `Crowd.bodies` | `step` / moving nearby bodies | `turned-step` | Soft dragging shuffle timed per nearby moving body, distance + wall/floor + pan |
+| `Crowd.happened` | `beat` | `door-beat` | Heavy dull thump at door spot, distance + wall/floor + pan |
+| `Crowd.happened` | `beat`, `gave` with `holds` of glass (shops, panes, trains) | `door-beat-glass`, `glass-break` | A pane that rattles, and one that falls |
+| `Crowd.happened` | `gave` (noise `crash`) | `door-crash` | Loud splintering burst at door spot, distance + wall/floor + pan |
+| `Crowd.happened` | `lurch`, `grabbed` | `turned-lurch` | Quick raspy exhale / grab rustle |
+| `Crowd.happened` | `struck`, `fell`, `died` | `body-fall` | Dull thud when one falls or dies (`struck` covered by `Fight` `lands`) |
+| `Crowd.happened` | `lost` | *(silent)* | State transition only |
+| `Fight` `Told` | `swings` (`blow`, `shove`, `kick`) | `swing-light`, `swing-heavy`, `shove`, `kick` | Short air whoosh or cloth/foot sweep |
+| `Fight` `Told` | `lands` (`how`, `blow.weapon.skill`, `blow.weapon.loud`) | `hit-blunt`, `hit-blade`, `hit-clang`, `hit-shove`, `hit-kick` | Short impact thud, crisp slice, or metallic ring; nothing gory |
+| `Fight` `Told` | `misses` | *(covered by `swings`)* | Swing already sounded |
+| `Fight` `Told` | `held` | `held-grab` | Close cloth grab + heartbeat bed starts |
+| `Fight` `Told` | `freed` | `held-free` | Shove-off burst + exhale |
+| `Fight` `Told` | `wound` (`bite`, `scratch`, `bruise`, `turned`) | `wound-bite`, `wound-hit` | Sharp crunch/snap for bite, dull thud for bruise/scratch |
+| `Fight` `Told` | `noise` (`struggle`) | `struggle` | Short muffled scuffle while held |
+| `Fight` `Told` | `breath`, `hurt`, `worn`, `learns`, `done`, `gone` | *(silent / `News` handles `broke`)* | Continuous stats or UI only |
+| `Living` `News` | `woke` | `ui-wake` | Soft low rising tone on waking |
+| `Living` `News` | `power-off`, `power-cut` | `power-down` | Pitch-dropping electrical whine as power dies; stops power hum beds |
+| `Living` `News` | `power-back` | `power-up` | Short hum swell |
+| `Living` `News` | `winded` | `breath-pant` | Out-of-breath exhale (also driven by low stamina after running) |
+| `Living` `News` | `broke` | `weapon-break` | Short wood/glass snap |
+| `Living` `News` | `fell`, `hunted`, `moving`, `power-warns`, `water-brown`, `water-off`, `ill`, `batteries`, `torch-out`, `not-tired`, `kept`, `bleeds`, `fever`, `fester`, `sewn-badly`, `hurt`, `dull`, `held`, `freed`, `behind-door`, `no-way`, `cannot-hold`, `refused` | *(notice only; `hurt`/`held`/`freed` sounded via `Fight`)* | Visual notification or already sounded |
+| `Living` `on.died` | Player death | `ui-death` | Low descending tone on death |
+| `Living` `Doing` | `eat`, `drink`, `fill`, `cook`, `boil`, `pill`, `clean`, `bind`, `sew`, `splint` | `hand-eat`, `hand-drink`, `hand-pour`, `hand-stove`, `hand-bandage` | Quiet, close hand sounds while doing |
+| `Mishaps` | `fell`; cut by glass underfoot or in a frame; a step on glass | `body-fall`, `wound-hit`, `step-glass` | A thud of their own; crunching under each step |
+| `Living` `clicked` | `turnLamp`, `turnTorch` | `switch-click` | Crisp plastic click |
+| `Things` / `play.ts` | Searching (`RUMMAGES`), opening/closing bag (`toggleBag`) | `hand-rummage`, `bag-zip` | Soft rummaging rustle; short zipper sweep |
+| `Body` state | Low stamina after running; held or badly hurt (`health < 0.45`) | `bed-breath`, `bed-heartbeat` | Low rhythmic breath / heartbeat bed |
+| World state | Rain strength, wind, indoor power hum & fridges, powered escalators, running tap | `bed-rain`, `bed-wind`, `bed-hum`, `bed-escalator`, `bed-tap` | Smoothly fading looping beds |
+| UI (`ui/`) | Button press | `ui-tick` | Soft short tick on button click |
 
 ## Numbers from part 2, step 1
 
@@ -762,6 +804,19 @@ Texture memory, reckoned and not measured: 12 MB of tiles, 4 MB of names, 16 MB 
 
 ## For the owner to try on the iPad, the most important first
 
+### Sound, and what else is new with it
+
+In any save.
+
+1. **Does it begin at all?** Open the game and tap 继续: from then on there is sound. The iPad must not be on silent. Go to another app, come back and touch the screen: is it there again?
+2. **The turned, with headphones or the iPad held level.** Stand still in a street and turn the camera: do groans move from one ear to the other? Go in and shut the door: are they half as loud?
+3. **Walk from road to lawn, to a wooden floor, carpet, tiles, and crouch.** Can you tell them apart, and does the step fall with the foot?
+4. **A fight, and somebody beating on your door** until it gives; the glass door of a shop and of a train rattles and breaks in its own way.
+5. **Rain, then indoors.** Is it too loud over all else? Then the hum of a room with a fridge, and the hour in which the power goes.
+6. **What is too loud, too soft, or silly?** 声音 beside 画质 has the volume. Say the name of the thing, and it is one number.
+7. **Look:** let yourself be bitten and bind it: blood, then a bandage, on that arm, also while you run. Strike one of them: does one see that it was hit? Take a bat, then a hatchet: two hands, then one.
+8. **Sit down in a train** (坐 near a bench), and look what people left there.
+
 ### Stations, trains and escalators (side step)
 
 Start a **new game** at a place with a station, best your own. Look at `docs/look/stations.html` first.
@@ -860,7 +915,7 @@ None of this can be tried in Safari from the cloud. **Start a new game for it** 
 ## To know
 
 - **What looks weakest in what was mended (part B), in order.** One platform in Shibuya still has one way only, whose single gap to the street is the planks at its low end, and one there is left out: it lies in a yard between raised tracks, and only a footbridge would lead to it, which the walk map could hold and nobody has drawn. (The other one that was counted as left out, in Sapporo, is the end of its longest platform beyond 230 m.) The lift on a platform is a frame of steel with no doors that move, and one gets no picture of the ride. Three slim blocks of seven to twelve floors have no lift because they are 3.4 m wide with their walls and a stair fills them, and one of 10 m² is a shaft. A fall is a crouch for a second and a half, with no drawing of its own. Glass does not crunch: whoever walks on it is not heard more. Windows cannot be climbed yet, so only a doorway whose pane broke has edges that cut; the same table (`GLASS.pane`) is for windows when step 5 lets them be climbed. Nothing breaks a bone. The turned do not use lifts and are not cut by glass. The hall under a platform is there for as long as somebody is on it, with the stairs nearest to them; it is drawn only within 12 m of its stairs (`seenFrom` in `insides.ts`), which keeps platforms inside the budget: at most 233,274 triangles and 127 calls at High, 132,804 and 70 at Medium, in Jurong East, Sapporo and Shibuya; one on a platform who is after somebody down in the street comes only through a hall that is there, and otherwise by an open stair or a slope, or gives up. One that sees somebody across the tracks, where the way around is over a hundred metres, stands and looks at them. One that came down from a train on a viaduct and stands right under it when the person goes far away is in the train again when they come back.
-- **What looks weakest in the side step of stations, in order.** Nothing can be searched in a train and its benches cannot be sat on (part A of the mending). In hotels and office towers the escalators stand behind plain walls in place of in the open lobby. From the platform an escalator's head looks like a stair's. Trains wear flat colours, so two of a line look alike.
+- **What looks weakest in the side step of stations, in order.** Nothing can be searched in a train; its benches are sat on by the button near them, not by a tap. In hotels and office towers the escalators stand behind plain walls in place of in the open lobby. From the platform an escalator's head looks like a stair's. Trains wear flat colours, so two of a line look alike.
 - **Platforms end where a bridge or a road crosses them**, because the walk map knows one deck over a spot. Some are shorter than in life.
 - **Which edges have a train follows from the place alone**, not from the seed: the same station has the same trains in every game.
 - **Left as they are:** four buildings of more than six floors have no lift (shibuya-crossing 32, 228 and 328, toa-payoh 66). Older games have none in 69, 417 and 428 either, and no door for the second half of the mall at Marina Bay (35).
@@ -908,6 +963,8 @@ None of this can be tried in Safari from the cloud. **Start a new game for it** 
 - The map's marks for shops are on points, and each point says what need it `gives` (food, medicine, tools).
 
 ## Known and left for later
+
+- **From sound and part A of the mending.** A doorway that stands open between two rooms counts as a wall for sound. While time is hurried nothing of the turned is heard. On a bed no wound is drawn. A wound on the further arm does not show from the side.
 
 - **From part 2, step 2.** The torch is drawn without shadows. Lamps of cars that were left on go out with the power of the town. A pile of food takes the mean age of what is put on it when the two are within six hours. A morning on which somebody is close to death of thirst or hunger is not kept, and the last good one stays: they are told so. While somebody sleeps or hurries, play that lasts longer than a slow device can work out in 9 ms a frame only goes by more slowly. A floor of a house further up than the first cannot see whether the door to the street is shut, and counts its stair as open. On a machine that is busy for more than four seconds the first write of a new game can be told as failed (进度没有保存成功); the next one keeps it.
 - **From part 2, step 3.** Past 320 remembered ones the oldest are back where they came from. Three pictures of things have had the same name twice since part 1 (`switches`, `rungs`, `bread-top`): the later one is drawn for both; a test holds that there are no more. A crowd drawn to a noise far off sets out up to 0.6 s late, while its way is worked out; while somebody runs from others at the same time their way comes first, and two in five of the crowd wait longer. Doors to the street of a building nobody is near are beaten and do not give.

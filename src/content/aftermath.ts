@@ -1,3 +1,4 @@
+import type { PieceId } from './furniture.ts';
 import type { Story } from './outbreak.ts';
 import type { AftermathId } from './pieces/aftermath.ts';
 
@@ -47,3 +48,10 @@ export const LEFT_IN_STREET: readonly { piece: AftermathId; hurt: number; ran: n
   { piece: 'glass-strewn', hurt: 0.03, ran: 0.02, most: 3 },
   { piece: 'coffee-spilt', hurt: 0.02, ran: 0.04, most: 3 },
 ];
+
+/** In each car of a train that people ran out of, `few` things to `many`, and what they are. Where nobody ran there is nothing: it stands as it always does. */
+export const LEFT_IN_CAR: Readonly<Partial<Record<Story, { few: number; many: number; of: readonly PieceId[] }>>> = (() => {
+  const lost: PieceId[] = ['bag-lost', 'suitcase', 'shopping-lost', 'bag-lost', 'suitcase', 'papers-strewn', 'coffee-spilt', 'shoe-lost', 'cap-lost', 'phone-lost'];
+  const hurt: PieceId[] = [...lost, 'stain-drops', 'stain-drops', 'stain-smear'];
+  return { hurry: { few: 1, many: 4, of: lost }, turned: { few: 2, many: 5, of: hurt }, died: { few: 3, many: 6, of: hurt } };
+})();

@@ -86,7 +86,7 @@ function crowded(name: Landmark): { street: { x: number; z: number }; halls: { b
 /** Counts what the page gives to textures, whoever asks for them. */
 const countTextures = (): void => {
   const sizes = new Map<unknown, number>();
-  const each = (format: number): number => (format === 0x881a ? 8 : format === 0x8229 || format === 0x1903 ? 1 : format === 0x822b || format === 0x8227 ? 2 : 4);
+  const each = (format: number): number => (format === 0x881a ? 8 : format === 0x8229 || format === 0x1903 ? 1 : format === 0x822b || format === 0x8227 || format === 0x81a5 ? 2 : 4);
   const { prototype } = WebGL2RenderingContext;
   const bound = (gl: WebGL2RenderingContext, target: number): unknown => gl.getParameter(target === gl.TEXTURE_2D ? gl.TEXTURE_BINDING_2D : target === gl.TEXTURE_2D_ARRAY ? gl.TEXTURE_BINDING_2D_ARRAY : target === gl.TEXTURE_3D ? gl.TEXTURE_BINDING_3D : gl.TEXTURE_BINDING_CUBE_MAP);
   const { texStorage2D, texStorage3D, texImage2D, deleteTexture } = prototype;
