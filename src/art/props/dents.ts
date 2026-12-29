@@ -41,11 +41,16 @@ interface Corner {
 }
 type Triangle = readonly [Corner, Corner, Corner];
 
-const luckAt = ([x, y, z]: Vec, salt: number): number => hash32('dent', salt, Math.round(x * 100), Math.round(y * 100), Math.round(z * 100)) / 2 ** 32;
+/** The same for a spot each time, to the centimetre. */
+const luckAt = ([x, y, z]: Vec, salt: number): number => hash32((Math.round(x * 100) + 512) * 1024 + Math.round(y * 100) + 512, (Math.round(z * 100) + 512) * 8 + salt) / 2 ** 32;
 const middle = (a: Corner, b: Corner): Corner => ({ at: [(a.at[0] + b.at[0]) / 2, (a.at[1] + b.at[1]) / 2, (a.at[2] + b.at[2]) / 2], uv: [(a.uv[0] + b.uv[0]) / 2, (a.uv[1] + b.uv[1]) / 2] });
 const apart = (a: Vec, b: Vec): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const within = ([x, y, w, h]: Region, [u, v]: readonly [number, number]): boolean => u * 96 > x && u * 96 < x + w && v * 96 > y && v * 96 < y + h;
 const centre = (t: Triangle): readonly [number, number] => [(t[0].uv[0] + t[1].uv[0] + t[2].uv[0]) / 3, (t[0].uv[1] + t[1].uv[1] + t[2].uv[1]) / 3];
+
+/** Whether a spot is on the bonnet or before it, or on the doors where they are creased. */
+const isOnNose = ({ long, hood }: (typeof CAR_BODIES)[number], x: number): boolean => x > long / 2 - hood;
+const isOnDoors = ({ long, wide, waist }: (typeof CAR_BODIES)[number], [x, y, z]: Vec): boolean => Math.abs(z - wide / 2) < 0.01 && y > 0.3 && y < waist - 0.03 && x > 0.9 - long / 2;
 
 /** Where a spot of a body's panels is after a blow. What is not near it stays where it is. */
 export function dentedAt(body: (typeof CAR_BODIES)[number], dents: Dents, at: Vec): Vec {
@@ -55,9 +60,10 @@ export function dentedAt(body: (typeof CAR_BODIES)[number], dents: Dents, at: Ve
   const { long, wide, waist, hood } = body;
   const [front, half] = [long / 2, wide / 2];
   const right = Math.max(0, Math.min(1, (z / half + 1) / 2));
+  if (!isOnNose(body, x) && !(crease > 0 && isOnDoors(body, at))) return at;
   const luck = luckAt(at, 1);
-  const near = Math.max(0, Math.min(1, (x - (front - hood)) / hood));
-  if (near > 0) {
+  if (isOnNose(body, x)) {
+    const near = Math.min(1, (x - (front - hood)) / hood);
     // The corner that was hit goes furthest, and what is low is held by the frame.
     const share = other + (1 - other) * right ** 1.6;
     const back = Math.min(deep, hood * MOST) * near ** 1.3 * share * (0.7 + 0.45 * luck) * (y < 0.35 ? 0.72 : 1);
@@ -67,8 +73,7 @@ export function dentedAt(body: (typeof CAR_BODIES)[number], dents: Dents, at: Ve
     return [x - back, y + rises, z - Math.sign(z) * edge * pull * near ** 0.5 * share * luckAt(at, 3)];
   }
   // Along the doors on the same side, between the sill and the glass.
-  if (crease > 0 && z > half - 0.01 && z < half + 0.01 && y > 0.3 && y < waist - 0.03 && x > -front + 0.9) return [x, y, z - crease * Math.sin((Math.PI * (y - 0.3)) / (waist - 0.33)) * (0.35 + 0.65 * luck)];
-  return at;
+  return [x, y, z - crease * Math.sin((Math.PI * (y - 0.3)) / (waist - 0.33)) * (0.35 + 0.65 * luck)];
 }
 
 /** Cuts triangles in two until what bends has corners enough. Whether an edge is cut is asked of the edge alone, so that no gap opens between two that share it. */
@@ -137,21 +142,22 @@ function putOut(t: Triangle, [x, y, w, h]: Region): Triangle[] {
 /** The model of a car after a blow. With no dents it is the model as it was, the very same. */
 export function dentedModel(model: MeshData, body: (typeof CAR_BODIES)[number], dents: Dents): MeshData {
   if (dents === 0) return model;
-  const { ruined } = BLOWS[dents];
+  const { ruined, crease } = BLOWS[dents];
   const own = tileIndex('car');
-  const moves = (at: Vec): boolean => apart(dentedAt(body, dents, at), at) > 1e-4;
+  const moves = (at: Vec): boolean => isOnNose(body, at[0]) || (crease > 0 && isOnDoors(body, at));
   const out = { positions: [] as number[], normals: [] as number[], uvs: [] as number[], tiles: [] as number[], more: [] as number[], tints: [] as number[], facts: [] as number[], walls: [] as number[] };
-  const four = (list: ArrayLike<number>, i: number): number[] => [0, 1, 2, 3].map((k) => list[i * 4 + k] as number);
   const put = (t: Triangle, normal: Vec, from: number, tint: number): void => {
     for (const { at, uv } of t) {
-      out.positions.push(...at);
-      out.normals.push(...normal);
-      out.uvs.push(...uv);
-      out.tiles.push(...four(model.tiles, from));
-      out.more.push(...four(model.more, from));
-      out.tints.push(...four(model.tints, from).map((v, k) => (k < 3 ? Math.round(v * tint) : v)));
-      out.facts.push(...four(model.facts, from));
-      out.walls.push(...four(model.walls, from));
+      out.positions.push(at[0], at[1], at[2]);
+      out.normals.push(normal[0], normal[1], normal[2]);
+      out.uvs.push(uv[0], uv[1]);
+      for (let k = from * 4; k < from * 4 + 4; k++) {
+        out.tiles.push(model.tiles[k] as number);
+        out.more.push(model.more[k] as number);
+        out.tints.push(k % 4 < 3 ? Math.round((model.tints[k] as number) * tint) : (model.tints[k] as number));
+        out.facts.push(model.facts[k] as number);
+        out.walls.push(model.walls[k] as number);
+      }
     }
   };
   for (let i = 0; i < model.indexes.length; i += 3) {

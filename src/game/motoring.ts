@@ -1,4 +1,4 @@
-import { CAR_COLOURS } from '../content/props.ts';
+import { CAR_COLOURS, hasLights } from '../content/props.ts';
 import type { SoundId } from '../content/sounds.ts';
 import { THING_WORDS } from '../content/strings/things.ts';
 import { V } from '../content/strings/vehicles.ts';
@@ -933,9 +933,10 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
       const out: Seen[] = [];
       const building = at.inside?.building ?? null;
       for (const v of fleet.around(at.x, at.z, 300)) {
+        // Somebody left the lights of a few of them on, and they burn as they do in the street.
         // Cars that stand as and where they stood on the first morning are things of the street.
         if (v === seat?.v || (v.prop && !fleet.apart.has(v.prop)) || !isSeen(v, floor, building)) continue;
-        out.push({ v, at: v.at, high: highAt(v.at), climbs: 0, leans: v.facts.is === 'car' || v === pushing ? 0 : -0.1, lit: false, ...marks(v), aboard: false });
+        out.push({ v, at: v.at, high: highAt(v.at), climbs: 0, leans: v.facts.is === 'car' || v === pushing ? 0 : -0.1, lit: v.at === v.home && v.prop !== null && living().power() && hasLights(v.prop), ...marks(v), aboard: false });
       }
       if (seat) {
         const m = between(seat);
