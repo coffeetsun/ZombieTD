@@ -44,7 +44,7 @@
 
 - **Part 2, step 6: sound, and part A of the mending.** Branch `claude/bring-in-sound-mending-a`, built by the owner's Antigravity, brought in and reviewed here. **The game is heard**, all of it made by code: steps by the floor that is drawn, doors by what they are, the turned to the left and right and through walls, beating, blows, hands, breath and heart, rain, wind, and the hum of power that one day stops. 声音 has a switch and a volume, kept on the device. **Part A:** one of the turned that is struck reels for a moment and is marked at once; blood and bandages show on the person, on the arm or leg where they are; what takes both hands is held in both; trains have benches to sit on and, where people ran, their bags. No rule, no table that saves depend on and no shape of the save has changed. What the review found and put right is in `docs/handoff/review-sound-mending-a.md`.
 
-- **Part 2, step 8: the finish.** Branch `claude/part2-step8-finish`. **Part 2 is built.** A program lives two weeks by the whole game with no screen (`scripts/weeks.ts`), careful, plain or careless, and the numbers were turned by what it says: being held, being hurt and being followed kill less often, while a fight of somebody unhurt comes out as before. Step 7 was read a second time by one who did not write it: 16 faults, all mended, each with a test (`docs/review/step7.md`). Whoever drives is seen in the seat, and a car that crashed looks it. Going through a window has a drawing, ropes hang clear of balconies, rounds come out of a gun again (退出子弹 in the bag), and the foot of an escalator does not flicker any more. A long game and every old save are played in the browser by a test. `docs/look/part2.html` shows part 2 on one page. Saves stay version 16.
+- **Part 2, step 8: the finish.** Branch `claude/part2-step8-finish`. **Part 2 is built.** A program lives two weeks by the whole game with no screen (`scripts/weeks.ts`), careful, plain or careless, and the numbers were turned by what it says: a fight of somebody hurt or out of breath is no longer lost before it begins, while one of somebody unhurt comes out as before. In quiet places nearly everybody now lives who is careful or plain; in the middle of a large city hardly anybody does, before and now. Step 7 was read a second time by one who did not write it: 16 faults, all mended, each with a test (`docs/review/step7.md`). Whoever drives is seen in the seat, and a car that crashed looks it. Going through a window has a drawing, ropes hang clear of balconies, rounds come out of a gun again (退出子弹 in the bag), and the foot of an escalator does not flicker any more. A long game and every old save are played in the browser by a test. `docs/look/part2.html` shows part 2 on one page. Saves stay version 16.
 
 - **Part 2, step 7b: windows, ladders and ropes.** Branch `claude/part2-step7b-ropes`. Every window that opens is a second way into and out of a building. Some stand open, most are latched, some have bars, by region; whole fronts of glass only break. A button (V on a keyboard) says what is near, 窗户 or 梯子 or 绳子, and its menu what can be done: open, shut, latch, break in, lay a blanket over the splinters, climb through, set a ladder, tie a rope. A ladder of 5 m goes up to a first floor, a balcony or a low flat roof, and can be pulled up or pushed over. A rope is tied to something heavy in the room; as many as it takes are knotted together, and the menu says how far the end is from the ground. It is slow and hard to go up and quick to go down; load, hurt arms and breath count, and whoever has no breath left falls, is hurt by how high it was, and may break something. Low walls, hedges and railings are climbed over. Whoever is sent somewhere takes these ways by themselves when they are shorter, and never one that would hurt. The turned come in by a window on the ground floor that is open or broken, seven seconds each, and climb nothing else: they stand below and beat. An open window on the ground floor makes a room not closed for sleep. A game that is left half way down a rope opens there. `docs/look/climbing.html` shows it. Saves were version 15 with it. **Every save has all of it, and nothing is for new games only**; in buildings that an older save had visited before there were locks no window is latched or stands open until somebody changes it.
 
@@ -56,7 +56,7 @@
 - **The owner tries windows, ladders and ropes** (its list is the one after that).
 - **Steps 5, 7 and 7b are on `main` (`583fcec`, save version 16) and were not deployed on 29 Dec 2026** (the day's Vercel limit was spent by another project): the main session deploys once on the next day.
 - **The owner plays part 2 as a whole**: ten things in one new game, the first list below, with `docs/look/part2.html` before it.
-- **The owner decides about the middle of large cities** ("What only the fixed tables could mend" under the numbers of step 8): in Shibuya and at Marina Bay hardly anybody lives a week, and nothing that may be turned changes that.
+- **The owner decides about the middle of large cities** ("What only the fixed tables could mend" under the numbers of step 8): in Shibuya and at Marina Bay hardly anybody lives a week, and nothing that was turned changed that.
 - **Until Tuesday 29 Dec 2026, 4:00 in Singapore, easy work goes to the owner's Antigravity** (the owner, 27 Dec 2026: usage here is low). Its prompts are in `docs/handoff/antigravity-prompts.md`; it works on branches `antigravity/…` and writes a report into `docs/handoff/`. The main session checks and merges.
 - **The owner listens** (the first list below). How loud and how far each sound is stands in `src/content/sounds.ts`, how it is made in `src/render/sound/synth.ts`: nobody has heard any of it on a real speaker yet, only measured it.
 - **Left of the mending** (`docs/superpowers/plans/2026-12-27-mending-after-step4.md`): task 6 of part A, escalators in hotels and towers that stand open. Their walls are walls of the plan: shelves and pictures are set against them, and the turned do not see through them. Glass there is a new kind of wall for the plans of new games, with a rule's version for floors that were visited, and not a change of drawing.
@@ -213,7 +213,43 @@ So a home feeds one person for four or five days and has one day of drink in it:
 
 ## Numbers from part 2, step 8
 
-@@TABLES@@
+**Who lives.** 120 lives on the tables before this step and 120 on those of now, each two weeks long: ten a place for careful and plain, four for careless, by the same player, the same seeds and the same code (`node scripts/weeks.ts`, kept in `scripts/weeks-numbers.json`).
+
+| Place | Who | Alive after 3 days, before | now | After 7, before | now | After 14, before | now | Days lived, before | now |
+|---|---|---|---|---|---|---|---|---|---|
+| Levittown | careful | 10 of 10 | 9 of 10 | 10 of 10 | 8 of 10 | 9 of 10 | 8 of 10 | 14.0 | 14.0 |
+| Levittown | plain | 10 of 10 | 10 of 10 | 10 of 10 | 10 of 10 | 6 of 10 | 10 of 10 | 14.0 | 14.0 |
+| Levittown | careless | 1 of 4 | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 4 | 0.9 | 0.3 |
+| Lalibela | careful | 10 of 10 | 10 of 10 | 10 of 10 | 10 of 10 | 8 of 10 | 9 of 10 | 14.0 | 14.0 |
+| Lalibela | plain | 10 of 10 | 10 of 10 | 9 of 10 | 10 of 10 | 7 of 10 | 9 of 10 | 14.0 | 14.0 |
+| Lalibela | careless | 4 of 4 | 4 of 4 | 1 of 4 | 1 of 4 | 0 of 4 | 0 of 4 | 5.8 | 5.7 |
+| Toa Payoh | careful | 8 of 10 | 8 of 10 | 3 of 10 | 6 of 10 | 2 of 10 | 4 of 10 | 4.3 | 8.8 |
+| Toa Payoh | plain | 4 of 10 | 5 of 10 | 2 of 10 | 2 of 10 | 0 of 10 | 0 of 10 | 1.8 | 2.9 |
+| Toa Payoh | careless | 1 of 4 | 1 of 4 | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 4 | 0.4 | 0.5 |
+| Shibuya | careful | 3 of 10 | 4 of 10 | 0 of 10 | 0 of 10 | 0 of 10 | 0 of 10 | 1.3 | 2.6 |
+| Shibuya | plain | 3 of 10 | 3 of 10 | 0 of 10 | 0 of 10 | 0 of 10 | 0 of 10 | 1.4 | 2.2 |
+| Shibuya | careless | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 4 | 0.3 | 0.4 |
+| Marina Bay | careful | 3 of 10 | 1 of 10 | 3 of 10 | 1 of 10 | 3 of 10 | 1 of 10 | 1.0 | 1.0 |
+| Marina Bay | plain | 1 of 10 | 3 of 10 | 1 of 10 | 3 of 10 | 0 of 10 | 3 of 10 | 1.1 | 0.8 |
+| Marina Bay | careless | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 4 | 0.2 | 0.2 |
+| **all** | careful | 34 of 50 | 32 of 50 | 26 of 50 | 25 of 50 | 22 of 50 | 22 of 50 | 10.3 | 7.4 |
+| **all** | plain | 28 of 50 | 31 of 50 | 22 of 50 | 25 of 50 | 13 of 50 | 22 of 50 | 5.3 | 6.3 |
+| **all** | careless | 6 of 20 | 5 of 20 | 1 of 20 | 1 of 20 | 0 of 20 | 0 of 20 | 0.4 | 0.4 |
+
+What it says, and what it does not:
+
+- **Turning the tables did nothing that can be shown for somebody careful** (22 of 50 before and now), and probably helped somebody plain: 13 of 50 before, 22 now. A difference like that comes by luck about one time in eleven.
+- **What the plan asked (nine in ten careful, half to two thirds plain) holds in quiet places only.** In Levittown and Lalibela 17 of 20 careful ones live, before and now, and of the plain ones 19 of 20, which is more than was asked (13 before). In Toa Payoh 4 of 10 and none, in Shibuya nobody, at Marina Bay 1 and 3 of 10.
+- **Somebody careless** dies on the first day as a rule, in the open country of Lalibela after about six.
+- They die of teeth: of the 76 deaths of now 53 come while they are held, 19 of blood lost after it, 4 of thirst. The player is a program with plain habits. A person sees more, and also makes other mistakes.
+
+| Who, now | Food found within 100, 300, 800 m (days) | Drink | Wounds | Bites | Fevers | Treated | Nights shut in | Times out | before the water failed | Put down | Ran from | km on foot | on wheels |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| careful | 3.3, 8.2, 0.5 | 1.3, 3.8, 0.2 | 14.1 | 5.2 | 0.2 | 5.6 | 79.5% | 6.9 | 7.4 | 1.6 | 5.8 | 4.7 | 0.1 |
+| plain | 3.1, 6.7, 1.4 | 1.0, 2.5, 0.6 | 15.0 | 6.0 | 0.4 | 10.0 | 85.3% | 9.7 | 11.2 | 2.9 | 6.7 | 6.5 | 0.3 |
+| careless | 0.9, 1.6, 0.0 | 0.6, 0.6, 0.0 | 17.3 | 7.6 | 0.1 | 0.6 | 0.0% | 3.6 | 6.0 | 0.6 | 3.8 | 1.0 | 0.5 |
+
+(Food and drink are what one life found, in days for one person. The means are low because half of the lives end within some days. In Levittown and Lalibela a careful life finds 18 days of food, goes out 11 times, 17 of 18 at least three times before the water fails, has 5 wounds, 1.4 of them bites, and runs from somebody twice.)
 
 **What was turned**, and by which table. Nothing that a save has seen: no contents, no spread, no doors, no vehicles, no day on which something fails.
 
