@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { parseShot } from '../../../src/game/shotMode.ts';
 import { rad } from '../../../src/render/orbit.ts';
 
-const DEFAULTS = { yaw: 0.6, pitch: rad(50), distance: 14.5, quality: 'high', ui: true, place: null, x: 0, z: 0, deck: false, at: false, building: null, floor: 0, doors: 5, hour: 12, weather: 'clear', after: null, open: null, carry: [], lay: [], choose: null, torch: false, lamp: null, pose: null, hud: null, needs: null, uses: null, hold: null, wounds: [], treated: false, fever: 0, foes: 0, dead: 0, fight: null, treats: null };
+const DEFAULTS = { yaw: 0.6, pitch: rad(50), distance: 14.5, quality: 'high', ui: true, place: null, x: 0, z: 0, deck: false, at: false, building: null, floor: 0, doors: 5, hour: 12, weather: 'clear', after: null, open: null, carry: [], lay: [], choose: null, torch: false, lamp: null, pose: null, hud: null, needs: null, uses: null, hold: null, wounds: [], treated: false, fever: 0, foes: 0, dead: 0, fight: null, treats: null, rounds: null, worn: [], lock: null, does: null, far: null };
 
 test('the city of an older save', () => {
   expect(parseShot('?shot=1&doors=2')?.doors).toBe(2);
@@ -66,4 +66,10 @@ test('what a still shows of the days: a lamp, a torch and how they are', () => {
   expect(parseShot('?shot=1&lamp=1&pose=fly')).toEqual({ ...DEFAULTS, lamp: true });
   expect(parseShot('?shot=1&hud=body&needs=worst&use=water')).toEqual({ ...DEFAULTS, hud: 'body', needs: 'worst', uses: 'water' });
   expect(parseShot('?shot=1&hud=all&needs=many&use=it')).toEqual(DEFAULTS);
+});
+
+test('a gun, clothes and locks', () => {
+  expect(parseShot('?shot=1&hold=pistol&rounds=3&fight=aims&far=14&worn=work-gloves,hard-hat')).toMatchObject({ hold: 'pistol', rounds: 3, fight: 'aims', far: 14, worn: ['work-gloves', 'hard-hat'] });
+  expect(parseShot('?shot=1&lock=home&pick=1')).toMatchObject({ lock: 'home', does: 'pick' });
+  expect(parseShot('?shot=1&lock=../x&rounds=-4&far=9000')).toMatchObject({ lock: null, rounds: 0, far: 80 });
 });

@@ -844,7 +844,7 @@ export async function openWorld(
       if (riding || !outbreak.crowd || !outbreak.begun()) return;
       if (fighting.target()) return fighting.send(null);
       const { crowd } = outbreak;
-      const near = crowd.bodies.filter((b) => crowd.isAtHand(b, NEAREST)).sort((a, b) => Math.hypot(a.at.x - walk.at().x, a.at.z - walk.at().z) - Math.hypot(b.at.x - walk.at().x, b.at.z - walk.at().z))[0];
+      const near = crowd.bodies.filter((b) => crowd.isAtHand(b, isLoaded(gripped()) ? Math.max(NEAREST, Fight.reachOf(gripped())) : NEAREST)).sort((a, b) => Math.hypot(a.at.x - walk.at().x, a.at.z - walk.at().z) - Math.hypot(b.at.x - walk.at().x, b.at.z - walk.at().z))[0];
       if (near) goFor(near);
     },
     loadGun: () => loadGun(),

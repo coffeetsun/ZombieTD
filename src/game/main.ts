@@ -26,8 +26,10 @@ import { feltFever } from '../sim/body/wounds.ts';
 import { heldSign, veil, woundSign } from '../ui/woundFigure.ts';
 import { searchRing } from '../ui/searchRing.ts';
 import type { Offer } from './locksmith.ts';
-import { putFoes, putInHand, showFight } from './fightStill.ts';
-import { inSay, knowsOf, menuOf, pillsFor, woundLines } from './sayings.ts';
+import { putFoes, putInHand, putRounds, showFight } from './fightStill.ts';
+import { putOnAll, showLocks } from './lockStill.ts';
+import { actions } from '../ui/actions.ts';
+import { inSay, knowsOf, lockMenu, menuOf, pillsFor, woundLines } from './sayings.ts';
 import type { Save } from '../sim/save/shape.ts';
 import type { Hold } from '../sim/save/store.ts';
 import { showNewGame } from '../ui/newGame.ts';
@@ -68,7 +70,7 @@ async function recorded(name: string): Promise<PlaceFile> {
 function showThings(world: World, shot: Shot, ui: HTMLElement): void {
   const { things } = world;
   const { moves, stuff } = things;
-  if (shot.open && shot.open !== 'bag') things.settle(shot.open);
+  if (shot.open && shot.open !== 'bag' && shot.open !== 'dead') things.settle(shot.open);
   const some = (id: string, n: number): Stack | null => (isThing(id) ? someOf(id, n) : null);
   for (const [id, n] of shot.carry) {
     const s = some(id, n);
@@ -90,9 +92,18 @@ function showThings(world: World, shot: Shot, ui: HTMLElement): void {
     living.use(found);
   }
   world.frame(0, { dx: 0, dz: 0 }, true);
+  showLocks(world, shot);
   showFight(world, shot);
   if (shot.hud) showDays(world, shot.hud, ui);
   if (!shot.open) return;
+  if (shot.open === 'dead') {
+    // The nearest of those who were put down, gone to and searched as in play.
+    const { x, z } = world.walk.at();
+    const [body] = [...(world.outbreak().crowd?.dead.lying ?? [])].sort((a, b) => Math.hypot(a.at.x - x, a.at.z - z) - Math.hypot(b.at.x - x, b.at.z - z));
+    const on = body && things.onDead(body);
+    if (on) things.go(on, false);
+    for (let i = 0; i < 900 && on && !things.open(); i++) world.frame(1 / 30, { dx: 0, dz: 0 }, true);
+  }
   const panel = thingsPanel(moves, { close: () => undefined, say: () => undefined, knows: knowsOf(living, moves, things.open(), () => undefined, () => undefined) });
   ui.append(panel.element);
   if (shot.choose !== null) panel.choose(shot.choose);
@@ -107,7 +118,11 @@ function showDays(world: World, hud: NonNullable<Shot['hud']>, ui: HTMLElement):
   const hidden = hud === 'asleep' || hud === 'dead';
   hours.show({ clock: now, paused: false, rate: 1, hidden });
   words.show(living.body, living.minute(), hidden);
-  menu.show(hidden ? null : menuOf(living));
+  menu.show(hidden ? null : (lockMenu(world.smith, living, (l) => world.lockedBy(l)) ?? menuOf(living)));
+  const thumb = actions({ door: nothing, crouch: nothing });
+  const door = world.door();
+  thumb.show({ door: door && { open: door.open, free: door.free, locked: door.locked }, lock: world.canLock() !== null, gun: world.things.moves.rounds(), crouched: false, loud: world.outbreak().loud() });
+  if (!hidden && (world.things.moves.rounds() || world.smith.before())) ui.append(thumb.element);
   dark.show(hud === 'asleep' ? now : null);
   const [marks, grip, edge] = [woundSign(nothing), heldSign(), veil()];
   marks.show(living.body.wounds, living.minute(), hidden);
@@ -308,7 +323,7 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
       const [target, at] = [fighting.target(), world.walk.at()];
       const { crowd } = world.outbreak();
       const held = things.moves.carry.held;
-      return { target: target && { far: Math.hypot(target.at.x - at.x, target.at.z - at.z), left: target.tough - target.taken, act: target.act?.is ?? null }, doing: fighting.doing()?.is ?? null, held: crowd?.holding.length ?? 0, dead: crowd?.dead.lying.length ?? 0, hand: held?.id ?? null, q: held?.q ?? null, skills: living.skills, wounds: living.body.wounds };
+      return { target: target && { far: Math.hypot(target.at.x - at.x, target.at.z - at.z), left: target.tough - target.taken, act: target.act?.is ?? null }, doing: fighting.doing()?.is ?? null, held: crowd?.holding.length ?? 0, dead: crowd?.dead.lying.length ?? 0, hand: held?.id ?? null, q: held?.q ?? null, rounds: things.moves.rounds(), skills: living.skills, wounds: living.body.wounds };
     },
     foes(count, far = 3) {
       if (world) putFoes(world, count, far);
@@ -319,6 +334,11 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
     hold(id) {
       if (world) putInHand(world, id ?? null);
     },
+    rounds(n) {
+      if (world) putRounds(world, n);
+    },
+    load: () => world?.loadGun(),
+    wear: (...ids) => world && putOnAll(world, ids),
     wound: (kind, where, deep = 0.5) => world?.living.wound({ kind, place: where, deep, luck: [0.99, 0.99] }),
     treat: (nth, does) => world?.living.treat(nth, does),
     fightOut(seconds) {

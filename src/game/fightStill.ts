@@ -2,6 +2,7 @@ import { isThing } from '../content/things.ts';
 import { INFECTION } from '../content/wounds.ts';
 import { bind, clean } from '../sim/body/wounds.ts';
 import { isWeapon } from '../sim/fight/blow.ts';
+import { withRounds } from '../sim/fight/shot.ts';
 import { someOf } from '../sim/things/stack.ts';
 import type { Body, Stray } from '../sim/zombie/crowd.ts';
 import type { World } from './play.ts';
@@ -42,6 +43,13 @@ export function putInHand(world: World, id: string | null): void {
   for (let at = 0; at < moves.inSource(moves.sources.length - 1).length; at++) if (moves.stackAt({ from: 'source', source: moves.sources.length - 1, at })?.id === id) return void moves.hold({ from: 'source', source: moves.sources.length - 1, at });
 }
 
+/** So many rounds into the gun in their hand, out of nowhere. */
+export function putRounds(world: World, n: number): void {
+  const { moves } = world.things;
+  const { held } = moves.carry;
+  if (held && moves.rounds()) moves.turn({ from: 'held', at: 0 }, 1, [withRounds(held, n)]);
+}
+
 /** Goes on in small steps until it is so far, or for so many seconds at most. */
 function until(world: World, seconds: number, is: () => boolean): void {
   for (let i = 0; i < seconds * 30 && !is(); i++) world.frame(1 / 30, { dx: 0, dz: 0 }, true);
@@ -51,6 +59,7 @@ function until(world: World, seconds: number, is: () => boolean): void {
 export function showFight(world: World, shot: Shot): void {
   const { living, fighting, walk } = world;
   if (shot.hold) putInHand(world, shot.hold);
+  if (shot.rounds !== null) putRounds(world, shot.rounds);
   for (const w of shot.wounds) living.wound({ ...w, luck: [0.99, 0.99] });
   if (shot.treated) {
     let { body } = living;
@@ -81,8 +90,13 @@ export function showFight(world: World, shot: Shot): void {
     until(world, 0.7, () => false);
   }
   const { fight } = shot;
+  if (fight === 'loads') {
+    world.loadGun();
+    until(world, 0.8, () => false);
+    return;
+  }
   if (shot.foes === 0) return void world.frame(0, { dx: 0, dz: 0 }, true);
-  const foes = putFoes(world, shot.foes, fight === 'held' || fight === 'winds' ? 0.8 : shot.foes > 3 ? 1.9 : 1.05, shot.foes > 6 ? (Math.PI * 2) / shot.foes : 0.8);
+  const foes = putFoes(world, shot.foes, shot.far ?? (fight === 'held' || fight === 'winds' ? 0.8 : shot.foes > 3 ? 1.9 : 1.05), shot.foes > 6 ? (Math.PI * 2) / shot.foes : shot.far === null ? 0.8 : 1.6 / shot.far);
   const [foe] = foes;
   if (!foe) return;
   // Nothing of it is left to luck that would make another still.
@@ -96,7 +110,9 @@ export function showFight(world: World, shot: Shot): void {
   else if (fight !== null) {
     if (fight === 'kick') crowd?.strike(foe, { harm: 0, does: 'falls' }, walk.at());
     fighting.send(foe);
-    if (fight === 'ready') until(world, 0.1, () => false);
+    if (fight === 'aims') until(world, 6, () => doing()?.is === 'shoot' && (doing()?.share ?? 0) > 0.3);
+    else if (fight === 'shoots') until(world, 6, () => doing()?.fires === true);
+    else if (fight === 'ready') until(world, 0.1, () => false);
     else if (fight === 'back') until(world, 6, () => doing()?.is === 'blow');
     else if (fight === 'hits') until(world, 12, () => (doing()?.is === 'blow' && (doing()?.share ?? 0) > 0.42 && foe.taken > 0 && foe.act !== null));
     else if (fight === 'shove') until(world, 6, () => doing()?.is === 'shove' && (doing()?.share ?? 0) > 0.42);

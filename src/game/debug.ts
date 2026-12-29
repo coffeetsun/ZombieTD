@@ -90,13 +90,18 @@ export interface Debug {
   /** Eats or drinks one helping of what they carry, or with nothing named drinks from what they stand at. False when that cannot be. */
   eat(id?: string): boolean;
   /** The fight: whom they fight (how far off, and how much harm that one still takes), what they are doing, how many hold them, how many lie there for good, and what is in their hand. Null outside a game with a place. */
-  fight(): { target: { far: number; left: number; act: string | null } | null; doing: string | null; held: number; dead: number; hand: string | null; q: number | null; skills: Skills; wounds: readonly Wound[] } | null;
+  fight(): { target: { far: number; left: number; act: string | null } | null; doing: string | null; held: number; dead: number; hand: string | null; q: number | null; /** Of the gun in their hand. */ rounds: { in: number; holds: number; more: number } | null; skills: Skills; wounds: readonly Wound[] } | null;
   /** Puts so many of the turned before the person, so many metres off, who have seen them. */
   foes(count: number, far?: number): void;
   /** Goes at the nearest of them, or with `false` lets go of it. */
   attack(on?: boolean): void;
   /** Takes something in their hand to fight with, out of nowhere; without a name puts it away. */
   hold(id?: string): void;
+  /** Puts so many rounds into the gun in their hand, out of nowhere; and loads it with those that they carry. */
+  rounds(n: number): void;
+  load(): void;
+  /** Puts these clothes on, out of nowhere. */
+  wear(...ids: string[]): void;
   /** Gives them a wound, and treats one with what they have. */
   wound(kind: WoundKind, place: Place, deep?: number): void;
   treat(nth: number, does: Treating): void;

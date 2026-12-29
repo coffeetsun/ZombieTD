@@ -67,8 +67,8 @@ export interface Things {
   go(to: Found | Pile, run: boolean): void;
   /** The nearest thing around them that can be searched or picked up. Nothing when there is none. */
   nearest(): Found | Pile | null;
-  /** Stands before the nearest piece of a kind, or a car, with it searched and open: for stills. False when there is none. */
-  settle(piece: string): boolean;
+  /** Stands before the nearest piece of a kind, or a car, with it searched and open: for stills. Null when there is none. */
+  settle(piece: string, /** Only stands before it. */ shut?: boolean): Found | null;
   /** Every piece of the floor they are on that can be searched. */
   holders(): Placed[];
   /** The piece that stands at a spot of that floor, as something to go to. */
@@ -348,18 +348,19 @@ export function createThings({ place, seed, outside, props, insides, walk, floor
       }
       return null;
     },
-    settle(piece) {
+    settle(piece, isShut = false) {
       const at = walk().at();
       const floor = floorOf(at);
       const by = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z);
       const pieces = at.inside && floor !== null ? (insides.house(at.inside.building)?.things(floor) ?? []).filter((p) => p.piece === piece).sort(by) : [];
       const [car] = piece === 'car' ? [...cars].sort(by) : [];
       const found = car ? carFound(car, at) : at.inside && floor !== null && pieces[0] ? pieceFound(pieces[0], at.inside.building, floor) : null;
-      if (!found) return false;
+      if (!found) return null;
       walk().put(found.stand);
+      if (isShut) return found;
       state = { now: 'open', found, at: found.stand };
       moves.face(found.containers);
-      return true;
+      return found;
     },
     stop: shut,
     step(dt) {
