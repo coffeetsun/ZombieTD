@@ -4,8 +4,8 @@ import { TRAIN } from '../../content/vehicles.ts';
 import { hash32 } from '../../core/rng.ts';
 import { boardingOf, underTrains } from '../city/boarding.ts';
 import type { WalkMap } from '../city/walk.ts';
-import { carsGoing, inCar, liftOffDecks, ofCar, type Stamped, stampOnDecks, type Train, trainsAt } from '../city/trains.ts';
-import { type Run, runsOf } from '../city/runs.ts';
+import { carAt, carsGoing, inCar, liftOffDecks, ofCar, type Stamped, stampOnDecks, type Train, trainsAt } from '../city/trains.ts';
+import { nearestOn, type Run, runsOf, spotOn } from '../city/runs.ts';
 import type { PlaceFile } from '../place/shape.ts';
 import type { Ground } from './ground.ts';
 
@@ -13,7 +13,7 @@ import type { Ground } from './ground.ts';
 export interface Comes {
   /** Metres that it goes until it stands there. */
   metres: number;
-  what: 'platform' | 'train' | 'buffers' | 'edge' | 'tunnel' | 'joins';
+  what: 'platform' | 'train' | 'blocked' | 'buffers' | 'edge' | 'tunnel' | 'joins';
   /** Which platform, and on which side of the train it is. */
   platform: number | null;
   side: 1 | -1;
@@ -29,6 +29,8 @@ export interface Went {
 
 /** Less than this is no way at all, in metres, and so much further than where a train stands the next platform begins. */
 const [NOWHERE, ON] = [6, 8];
+/** Metres that stay free before a car on the rails, from its middle, and how high rails are that a car can stand on. */
+const [CAR_LONG, LOW] = [5, 1];
 
 /**
  * The trains of a place in the open, wherever they are by now. Somebody in a cab starts one; it goes along its run at a set
@@ -45,10 +47,12 @@ export class Railway {
   private readonly ground: Ground;
   private readonly stamps: Map<string, Stamped>;
   private readonly moved = new Set<string>();
-  private going: { id: string; way: 1 | -1; to: number; ends: Comes; speed: number; halts: boolean } | null = null;
+  private going: { id: string; way: 1 | -1; to: number; ends: Comes; speed: number; halts: boolean; top: number } | null = null;
+  /** What else stands about, that may stand on rails: cars that somebody left there. */
+  private readonly blocks: () => readonly { x: number; z: number; level: 0 | 1 }[];
 
-  constructor(place: PlaceFile, ground: Ground, kept: Readonly<Record<string, number>> = {}) {
-    [this.place, this.ground] = [place, ground];
+  constructor(place: PlaceFile, ground: Ground, kept: Readonly<Record<string, number>> = {}, blocks: () => readonly { x: number; z: number; level: 0 | 1 }[] = () => []) {
+    [this.place, this.ground, this.blocks] = [place, ground, blocks];
     this.list = [...trainsAt(place, boardingOf(place))];
     this.runs = this.list.length > 0 ? runsOf(place) : [];
     this.stamps = new Map(underTrains(place));
@@ -57,7 +61,7 @@ export class Railway {
     if (those.length === 0) return;
     const map = ground.openDecks();
     for (const t of those) this.lifts(map, t);
-    for (const t of those) this.stands(map, this.at(t, kept[t.id] as number, false), false);
+    for (const t of those) this.stands(map, this.along(t, kept[t.id] as number, false), false);
     map.version++;
   }
 
@@ -66,6 +70,10 @@ export class Railway {
   }
   train(id: string): Train | undefined {
     return this.list.find((t) => t.id === id);
+  }
+  /** The one that a spot of the upper level is in. */
+  at({ x, z }: { x: number; z: number }): Train | undefined {
+    return this.list.find((t) => carAt(t, x, z) !== null);
   }
   /** Whether it has an engine of its own: then it goes when the power is gone. */
   hasEngine(t: Train): boolean {
@@ -100,15 +108,26 @@ export class Railway {
       if (!apart || metres < NOWHERE || metres >= best.metres) continue;
       best = { metres, what: 'platform', platform: p.id, side: e.side };
     }
+    // It stops before a car that somebody left on the rails, where they lie on the ground.
+    for (const { x, z, level } of this.blocks()) {
+      const { at, off } = nearestOn(run, x, z);
+      const before = (way > 0 ? at - t.to : t.from - at) - CAR_LONG;
+      if (level !== 0 || off > CAR.half + 1.2 || spotOn(run, at).y > LOW || before < -CAR_LONG || before >= best.metres) continue;
+      best = { metres: before, what: 'blocked', platform: null, side: t.side };
+    }
     return best.metres < NOWHERE ? null : best;
   }
+  /** Whether it can go on its battery alone: only where it stands at no platform, and only to one. */
+  crawls(t: Train, way: 1 | -1): boolean {
+    return t.platform === null && this.ahead(t, way)?.what === 'platform';
+  }
 
-  /** Somebody starts it. False when nothing lies before it. */
-  start(id: string, way: 1 | -1): Comes | null {
+  /** Somebody starts it, at full pace or on its battery. Null when nothing lies before it. */
+  start(id: string, way: 1 | -1, crawls = false): Comes | null {
     const t = this.train(id);
     const comes = t && !this.going ? this.ahead(t, way) : null;
     if (!t || !comes) return null;
-    this.going = { id, way, to: t.from + comes.metres * way, ends: comes, speed: 0, halts: false };
+    this.going = { id, way, to: t.from + comes.metres * way, ends: comes, speed: 0, halts: false, top: crawls ? TRAIN.crawls : TRAIN.top };
     return comes;
   }
   /** Stops it where it is, as soon as its brakes can: somebody pulled the lever back, or the power is gone. */
@@ -123,11 +142,11 @@ export class Railway {
     if (!g || !was || dt <= 0) return null;
     const left = Math.max(0, (g.to - was.from) * g.way);
     // As fast as it can still stop before where it goes to.
-    const most = g.halts ? 0 : Math.min(TRAIN.top, Math.sqrt(2 * TRAIN.brakes * left) + 0.05);
+    const most = g.halts ? 0 : Math.min(g.top, Math.sqrt(2 * TRAIN.brakes * left) + 0.05);
     g.speed = g.speed < most ? Math.min(most, g.speed + TRAIN.gains * dt) : Math.max(most, g.speed - TRAIN.brakes * dt * (g.halts ? 1 : 3));
     const goes = Math.min(left, g.speed * dt);
     const ends = left - goes < 0.02 ? g.ends.what : g.halts && g.speed <= 0.01 ? 'halt' : null;
-    const now = this.at(was, was.from + goes * g.way, ends === null, ends === g.ends.what ? g.ends : null);
+    const now = this.along(was, was.from + goes * g.way, ends === null, ends === g.ends.what ? g.ends : null);
     const map = this.ground.openDecks();
     this.lifts(map, was);
     this.stands(map, now, ends === null);
@@ -145,11 +164,11 @@ export class Railway {
   }
 
   /** The train so far along its run. Without a platform it keeps the side that it had. */
-  private at(t: Train, from: number, goes: boolean, comes: Comes | null = null): Train {
+  private along(t: Train, from: number, goes: boolean, comes: Comes | null = null): Train {
     const run = this.runs[t.run as number] as Run;
     const long = t.to - t.from;
     const at = Math.max(0, Math.min(run.long - long, from));
-    const own = goes ? null : (comes ?? this.platformAt(t.run as number, at, at + long));
+    const own = goes ? null : comes && comes.platform !== null ? comes : this.platformAt(t.run as number, at, at + long);
     return { ...t, cars: carsGoing(run, at, t.cars.length, t.up), from: at, to: at + long, side: own?.side ?? t.side, platform: goes ? null : (own?.platform ?? null) };
   }
   private platformAt(run: number, from: number, to: number): { platform: number; side: 1 | -1 } | null {

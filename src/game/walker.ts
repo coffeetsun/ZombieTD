@@ -52,6 +52,8 @@ export interface Walk {
   put(spot: Spot): void;
   /** They are taken along by what they ride: there, looking that way, with their own feet still. */
   ride(spot: Spot, heading: Way): void;
+  /** What they stand in goes along: `by` says where a spot of it is now, and how far that turned. While it `goes` a tap leads them in a straight line, or nowhere. */
+  carry(by: (at: Way) => { x: number; z: number; turn: number } | null, goes: boolean): void;
   /** The way they face, one metre long. */
   heading(): Way;
   /** Turns to look that way while they stand. */
@@ -110,6 +112,7 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
   let heading: Way = { x: 0, z: 1 };
   let speed = 0;
   let looking: { steps: Steps<Path>; opts: SendOptions } | null = null;
+  let rolls = false;
   let path: Path | null = null;
   /** The next of the path's points, and how fast they go to it. */
   let next = 0;
@@ -231,6 +234,14 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
     send(target, opts = {}) {
       drop();
       told = { target, opts };
+      if (rolls) {
+        // What hangs together is not worked out for a floor that is somewhere else in the next moment.
+        const long = Math.hypot(target.x - at.x, target.z - at.z);
+        const n = Math.ceil(long / 0.1);
+        for (let i = 1; i <= n; i++) if (!isFree(map, at.x + ((target.x - at.x) * i) / n, at.z + ((target.z - at.z) * i) / n, PERSON, at.level)) return void (told = null);
+        [path, next, pace, face] = [{ points: [at, { ...at, x: target.x, z: target.z }], reached: true, length: long, door: null }, 1, WALK, opts.face ?? null];
+        return;
+      }
       looking = { steps: search(map, ways, at, target, opts), opts };
     },
     put(spot) {
@@ -240,6 +251,22 @@ export function createWalk(map: WalkMap, start: Spot, now: () => number = () => 
     ride(spot, way) {
       drop();
       [at, heading, speed] = [spot, way, 0];
+    },
+    carry(by, goes) {
+      rolls = goes;
+      const own = by(at);
+      if (!own) return;
+      const [c, s] = [Math.cos(own.turn), Math.sin(own.turn)];
+      const round = (w: Way): Way => ({ x: w.x * c - w.z * s, z: w.x * s + w.z * c });
+      const along = (p: Spot): Spot => {
+        const to = by(p);
+        return to ? { ...p, x: to.x, z: to.z } : p;
+      };
+      looking = null;
+      at = { ...at, x: own.x, z: own.z };
+      heading = round(heading);
+      if (face) face = round(face);
+      if (path) path = { ...path, points: path.points.map(along) };
     },
     find: () => look(Infinity),
     at: () => at,

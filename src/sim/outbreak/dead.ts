@@ -68,6 +68,19 @@ export class Dead {
     if (this.stains.length > DEAD.stains) this.stains.shift();
   }
 
+  /** What they lie on goes along. */
+  carry(over: (at: Spot) => Spot): void {
+    let went = false;
+    this.lying = this.lying.map((f) => {
+      const at = over(f.at);
+      if (at === f.at) return f;
+      went = true;
+      return { ...f, at };
+    });
+    this.stains = this.stains.map(over);
+    if (went) this.version++;
+  }
+
   isSlain({ from, nth }: Origin): boolean {
     return this.slain.get(from)?.has(nth) ?? false;
   }

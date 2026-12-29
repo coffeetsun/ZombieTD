@@ -25,6 +25,8 @@ export interface Stuff {
   lying(place: string): readonly Pile[];
   /** Puts things down around a spot, on a pile of their kind or beside what lies there. `free` says where somebody could stand. */
   lay(place: string, at: { x: number; z: number }, s: Stack, free?: (x: number, z: number) => boolean): void;
+  /** What lies in something that goes is taken along: `over` says where a spot of it is now, or null for what is not in it. */
+  carry(place: string, over: (at: { x: number; z: number }) => { x: number; z: number } | null): void;
   /** Takes so many of a pile. Null when it is not there any more. */
   lift(place: string, pile: Pile, n: number): Stack | null;
   /** Goes up with every change of what lies somewhere. */
@@ -95,6 +97,15 @@ export function createStuff(seed: number, before: Kept = { opened: {}, lying: {}
         left -= n;
       }
       setPiles(place, piles);
+    },
+    carry(place, over) {
+      const piles = lying[place];
+      if (!piles) return;
+      const after = piles.map((p) => {
+        const to = over(p);
+        return to ? { ...p, x: to.x, z: to.z } : p;
+      });
+      if (after.some((p, i) => p !== piles[i])) setPiles(place, after);
     },
     lift(place, pile, n) {
       const piles = lying[place] ?? [];

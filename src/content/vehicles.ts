@@ -197,4 +197,4 @@ export const CAR_SEATS = 0.6;
 export const CHASE = { back: [6, 13], after: 2.2, turns: 0.9 } as const;
 
 /** A train that somebody drives: metres a second, how it gains and loses them, and how far before the end of its rails it stops. */
-export const TRAIN = { top: 11, gains: 0.8, brakes: 0.9, before: 2.5, /** Seconds of hands at the controls. */ starts: 3, /** The share of trains with an engine of their own, by which they go without the power of the line. */ own: 0.3 } as const;
+export const TRAIN = { top: 11, gains: 0.8, brakes: 0.9, before: 2.5, /** Seconds of hands at the controls. */ starts: 3, /** The share of trains with an engine of their own, by which they go without the power of the line. */ own: 0.3, /** Metres a second on its battery, which lasts as far as the next platform: nobody is left between two of them for good. */ crawls: 5, /** Harm to whoever stands on the rails before it, and seconds between two times that it is heard. */ harm: 99, heard: 1.1 } as const;

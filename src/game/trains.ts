@@ -8,6 +8,7 @@ import { hungOn } from '../sim/building/trainDoors.ts';
 import { boardingOf } from '../sim/city/boarding.ts';
 import type { Spot } from '../sim/city/levels.ts';
 import { carAt, doorsOfTrain, type Train, type TrainDoor, trainsAt, trainsBelow } from '../sim/city/trains.ts';
+import type { Railway } from '../sim/vehicle/railway.ts';
 import { leftInTrain } from '../sim/outbreak/aftermath.ts';
 import { storyOf } from '../sim/outbreak/story.ts';
 import type { Spread } from '../sim/outbreak/spread.ts';
@@ -38,7 +39,9 @@ export interface Pointed {
 export interface Trains {
   /** Those in the open, or below ground the one of the station that somebody is in. */
   seen(at: Spot, floor: number | null): readonly Standing[];
-  /** The doors that somebody on a platform or in a train may come to. */
+  /** All doors of one, however they hang. */
+  doorsOf(id: string): readonly HungDoor[];
+  /** The doors that somebody on a platform or in a train may come to. None of one that goes. */
   near(at: Spot): readonly HungDoor[];
   /** The doors of all trains in the open, the same list until something happened at one of them. */
   all(): readonly HungDoor[];
@@ -50,8 +53,10 @@ export interface Trains {
   pointed(line: Line, at: Spot, floor: number | null, most?: number): Pointed | null;
   /** A bench inside a train car within reach of `at` that can be sat on, or null. */
   seatNear(at: Spot, floor: number | null, within?: number): Found | null;
-  /** What people left in the trains that are seen. The same list until something changes there. */
+  /** What people left in the trains that are seen, but for one that goes. The same list until something changes there. */
   left(at: Spot, floor: number | null, seed: number): readonly Placed[];
+  /** And in the one that goes, as far as it is near. Null while none does. */
+  leftGoing(at: Spot, seed: number): readonly Placed[] | null;
 }
 
 /** Metres from a platform to the building of its station, at most, and how near a train is to somebody who may come to its doors. */
@@ -61,23 +66,23 @@ const UNSEEN = 160;
 /** Metres to both sides of a door where somebody stands who goes through it. */
 const STEP = 0.75;
 
-export function createTrains({ place, insides, spread, isOpen }: { place: PlaceFile; insides: Insides; spread(): Spread | null; isOpen(door: Pick<HungDoor, 'name' | 'found'>): boolean }): Trains {
+export function createTrains({ place, insides, spread, isOpen, railway }: { place: PlaceFile; insides: Insides; spread(): Spread | null; isOpen(door: Pick<HungDoor, 'name' | 'found'>): boolean; /** Where they are by now. Left out where none was ever driven. */ railway?: Railway }): Trains {
   const boarding = boardingOf(place);
-  const open: readonly Standing[] = trainsAt(place, boarding).map((train) => ({ train, doors: doorsOfTrain(train) }));
+  let open: readonly Standing[] = (railway?.trains ?? trainsAt(place, boarding)).map((train) => ({ train, doors: doorsOfTrain(train) }));
   const stations = place.buildings.flatMap((b, i) => (isRailway(place, i) ? [{ i, ...centroid(b.rings[0] ?? []) }] : []));
   /** The building that a train in the open belongs to: what happened there happened to it. */
-  const stationOf = open.map(({ train }) => {
+  const stationOf = trainsAt(place, boarding).map((train) => {
     const p = boarding.platforms[train.platform ?? -1];
     const [best] = p ? stations.map((s) => ({ s, far: Math.min(...p.cuts.map((c) => Math.hypot(c.x - s.x, c.z - s.z))) })).sort((a, b) => a.far - b.far) : [];
     return best && best.far < STATION ? best.s.i : null;
   });
-  const hung = new Map<string, { story: Story; doors: readonly HungDoor[] }>();
+  const hung = new Map<string, { of: Train; story: Story; doors: readonly HungDoor[] }>();
   /** The doors of a train with what they were like when it was left, the same ones as long as that is the same. */
   const doorsOn = (t: Train, story: Story): readonly HungDoor[] => {
     const had = hung.get(t.id);
-    if (had?.story === story) return had.doors;
+    if (had?.story === story && had.of === t) return had.doors;
     const doors = hungOn(t, story);
-    hung.set(t.id, { story, doors });
+    hung.set(t.id, { of: t, story, doors });
     return doors;
   };
   /** Where the person was seen last, and which trains have the story that they were found with. */
@@ -88,10 +93,24 @@ export function createTrains({ place, insides, spread, isOpen }: { place: PlaceF
     const { train } = open[n] as Standing;
     const [now, b, had] = [spread(), stationOf[n], hung.get(train.id)];
     const { x = Infinity, z = Infinity } = last ?? {};
-    if (had && told.has(n) && train.cars.some((c) => Math.hypot(c.x - x, c.z - z) < UNSEEN)) return had.doors;
+    if (had && told.has(n) && train.cars.some((c) => Math.hypot(c.x - x, c.z - z) < UNSEEN)) return doorsOn(train, had.story);
     if (now) told.add(n);
     return doorsOn(train, now && b != null ? storyOf(now, b) : 'none');
   };
+  /** Goes with them: asked before anything is said of them. */
+  let version = railway?.version ?? 0;
+  const goes = (): void => {
+    if (!railway || railway.version === version) return;
+    version = railway.version;
+    open = open.map((s, n) => {
+      const train = railway.trains[n] as Train;
+      return s.train === train ? s : { train, doors: doorsOfTrain(train) };
+    });
+  };
+  const goesNow = (n: number): boolean => railway?.moving()?.id === (open[n] as Standing).train.id;
+  const NONE: readonly HungDoor[] = [];
+  /** Those that can be gone through: of one that goes none can. */
+  const usable = (n: number): readonly HungDoor[] => (goesNow(n) ? NONE : outside(n));
   const byFrame = new WeakMap<object, readonly Standing[]>();
   const below = (at: Spot): readonly Standing[] => {
     const house = at.inside && insides.house(at.inside.building);
@@ -107,16 +126,16 @@ export function createTrains({ place, insides, spread, isOpen }: { place: PlaceF
       const ys = new Map(below(at).flatMap((s) => s.doors.map((d) => [d.name, d.y])));
       return (live?.doors ?? []).flatMap((d) => (ys.has(d.name) ? [{ hung: d, y: ys.get(d.name) as number }] : []));
     }
-    return open.flatMap(({ doors }, n) => outside(n).map((d, i) => ({ hung: d, y: (doors[i] as TrainDoor).y })));
+    return open.flatMap(({ doors }, n) => usable(n).map((d, i) => ({ hung: d, y: (doors[i] as TrainDoor).y })));
   };
   let every: { of: readonly (readonly HungDoor[])[]; doors: readonly HungDoor[] } = { of: [], doors: [] };
   const names = new Map<string, () => HungDoor | undefined>(open.flatMap(({ doors }, n) => doors.map((d, i) => [d.name, () => outside(n)[i]] as const)));
   /** The story that a train was found with: that of its doors, so that what lies in it and how they stand tell the same. */
-  const storyIn = (standing: readonly Standing[], n: number, at: Spot): Story => {
-    const id = (standing[n] as Standing).train.id;
-    if (standing === open) return outside(n), hung.get(id)?.story ?? 'none';
+  const storyIn = (list: readonly Standing[], n: number, at: Spot): Story => {
+    const id = (list[n] as Standing).train.id;
+    if (!at.inside) return outside(open.findIndex((s) => s.train.id === id)), hung.get(id)?.story ?? 'none';
     const now = spread();
-    if (!now || !at.inside) return 'none';
+    if (!now) return 'none';
     const had = found.get(id);
     if (had) return had;
     const story = storyOf(now, at.inside.building);
@@ -125,6 +144,16 @@ export function createTrains({ place, insides, spread, isOpen }: { place: PlaceF
   };
   const found = new Map<string, Story>();
   let strewn: { in: readonly Standing[]; stories: Story[]; list: readonly Placed[] } = { in: [], stories: [], list: [] };
+  /** Those in the open that stand, the same list for as long as they are the same. */
+  let still: { of: readonly Standing[]; going: string | null; list: readonly Standing[] } = { of: [], going: null, list: [] };
+  const standing = (): readonly Standing[] => {
+    const going = railway?.moving()?.id ?? null;
+    if (still.of !== open || still.going !== going) {
+      const list = going === null ? open : open.filter((s) => s.train.id !== going);
+      still = { of: open, going, list: list.length === still.list.length && list.every((s, n) => s === still.list[n]) ? still.list : list };
+    }
+    return still.list;
+  };
   const NOTHING: readonly Placed[] = [];
   /** The middles of the benches between the doors of a car. */
   const BENCHES = CAR.doors.slice(1).map((d, n) => (d + (CAR.doors[n] as number)) / 2);
@@ -132,13 +161,20 @@ export function createTrains({ place, insides, spread, isOpen }: { place: PlaceF
   return {
     seen(at, floor) {
       last = at;
+      goes();
       return at.inside && floor !== null && floor < 0 ? below(at) : open;
     },
-    near: ({ x, z, inside, level }) => (inside || level !== 1 ? [] : open.flatMap(({ train }, n) => (train.cars.some((c) => Math.hypot(c.x - x, c.z - z) < NEAR) ? outside(n) : []))),
-    holds: ({ x, z }) => open.some(({ train }) => carAt(train, x, z) !== null),
+    doorsOf(id) {
+      goes();
+      const n = open.findIndex((s) => s.train.id === id);
+      return n < 0 ? NONE : outside(n);
+    },
+    near: ({ x, z, inside, level }) => (goes(), inside || level !== 1 ? [] : open.flatMap(({ train }, n) => (train.cars.some((c) => Math.hypot(c.x - x, c.z - z) < NEAR) ? usable(n) : []))),
+    holds: ({ x, z }) => (goes(), open).some(({ train }) => carAt(train, x, z) !== null),
     all() {
-      const of = open.map((_, n) => outside(n));
-      if (of.some((doors, n) => doors !== every.of[n])) every = { of, doors: of.flat() };
+      goes();
+      const of = open.map((_, n) => usable(n));
+      if (of.length !== every.of.length || of.some((doors, n) => doors !== every.of[n])) every = { of, doors: of.flat() };
       return every.doors;
     },
     isOpen({ name }) {
@@ -167,7 +203,8 @@ export function createTrains({ place, insides, spread, isOpen }: { place: PlaceF
       if (!SEAT_USE) return null;
       if (at.inside && (floor === null || floor >= 0)) return null;
       if (!at.inside && at.level !== 1) return null;
-      const list = at.inside ? below(at) : open;
+      // Nobody sits down in one that goes.
+      const list = at.inside ? below(at) : (goes(), open).filter((_, n) => !goesNow(n));
       let best: { far: number; found: Found } | null = null;
       for (const { train } of list) {
         for (const [ci, car] of train.cars.entries()) {
@@ -204,7 +241,8 @@ export function createTrains({ place, insides, spread, isOpen }: { place: PlaceF
       return best?.found ?? null;
     },
     left(at, floor, seed) {
-      const list = at.inside ? (floor !== null && floor < 0 ? below(at) : null) : open;
+      goes();
+      const list = at.inside ? (floor !== null && floor < 0 ? below(at) : null) : standing();
       if (!list) return NOTHING;
       // Asked in every frame: a new list only when a story became another.
       let same = strewn.in === list && strewn.stories.length === list.length;
@@ -214,6 +252,13 @@ export function createTrains({ place, insides, spread, isOpen }: { place: PlaceF
         strewn = { in: list, stories, list: list.flatMap(({ train }, n) => leftInTrain(train, seed, stories[n] as Story)) };
       }
       return strewn.list;
+    },
+    leftGoing(at, seed) {
+      goes();
+      const n = open.findIndex((_, i) => goesNow(i));
+      if (n < 0 || at.inside) return null;
+      const { train } = open[n] as Standing;
+      return leftInTrain(train, seed, storyIn(open, n, at)).filter((p) => Math.hypot(p.x - at.x, p.z - at.z) < 24);
     },
   };
 }

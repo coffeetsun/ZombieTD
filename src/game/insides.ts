@@ -6,6 +6,7 @@ import type { Save } from '../sim/save/shape.ts';
 import { House, type Seen, type Ways, type WellAt } from '../sim/building/house.ts';
 import { at as inCore, type Core, isWell, longOf } from '../sim/building/cores.ts';
 import { boardingOf, platformAt } from '../sim/city/boarding.ts';
+import type { Train } from '../sim/city/trains.ts';
 import { isLarge } from '../sim/building/halls.ts';
 import { type InsideMesh, insideSteps, type Part } from '../sim/building/insideMesh.ts';
 import { stairsMesh } from '../sim/building/stairsMesh.ts';
@@ -123,7 +124,7 @@ interface Held {
 }
 
 /** Keeps the insides that are near, and only those. */
-export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonly Door[], seed: number, before: Visited = { floors: {}, stairs: {} }, now: () => number = () => performance.now(), meanwhile: Meanwhile = NOTHING): Insides {
+export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonly Door[], seed: number, before: Visited = { floors: {}, stairs: {} }, now: () => number = () => performance.now(), meanwhile: Meanwhile = NOTHING, trains?: () => readonly Train[]): Insides {
   const held = new Map<number, Held | null>();
   const visited: Visited = { floors: { ...before.floors }, stairs: { ...before.stairs } };
   let steppedOn = Object.keys(visited.floors).length;
@@ -169,7 +170,7 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
 
   /** The heads of the stairs of the platform that somebody is on, or beside which their train stands, the nearest first. */
   const hallsBelow = ({ x, z }: { x: number; z: number }): readonly WellAt[] => {
-    const on = platformAt(place, x, z);
+    const on = platformAt(place, x, z, trains?.());
     return on === null ? headsNear(x, z, GROUND) : headsNear(x, z, ALONG).filter((h) => h.platform === on);
   };
   /** The floor that such a stair begins on, and the one of the street, from where others come in. */
@@ -350,7 +351,7 @@ export function createInsides(place: PlaceFile, outside: WalkMap, doors: readonl
     isOpen: (building) => open.some((o) => o.building === building),
     under: (x, z) => open.find((o) => o.covers(x, z))?.building ?? null,
     wellsNear: headsNear,
-    platformAt: (x, z) => platformAt(place, x, z),
+    platformAt: (x, z) => platformAt(place, x, z, trains?.()),
     update(at) {
       const began = now();
       // Whoever stands at a door is about to go in.

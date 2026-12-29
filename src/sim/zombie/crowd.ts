@@ -58,6 +58,8 @@ export interface Surroundings {
   trainDoors?(): readonly HungDoor[];
   /** Whether a spot on the upper level out of doors is in a train. Left out where there are none. */
   inTrain?(at: { x: number; z: number }): boolean;
+  /** Where a train of the counts is by now, when somebody drove it. */
+  trainNow?(id: string): Train | undefined;
   floors(): readonly HeldFloor[];
   air(): Air;
   /** Nobody gets this look. */
@@ -465,7 +467,8 @@ export class Crowd {
       wants.push({ name, far: 0, count: floorsOf(spread, building, spread.turned[building] as number).get(floor) ?? 0, map, list: (n) => onFloor(spread, plan, frame, n, map) });
     }
     // Those of trains: in the open like in a street, and below ground when its platform is there.
-    for (const [i, { train }] of spread.trains.entries()) {
+    for (const [i, { train: first }] of spread.trains.entries()) {
+      const train = this.world.trainNow?.(first.id) ?? first;
       const far = Math.min(...train.cars.map(away));
       const map = train.building === null ? ways.outside : this.floors.get(whereIs(train.building, BELOW_GROUND))?.map;
       if (!map || far > NEAR.within) continue;
@@ -644,11 +647,36 @@ export class Crowd {
     return at !== undefined && stretchName(spread.streets.stretches[at] as { col: number; row: number }) === b.origin.from;
   }
 
+  /** A train goes: whoever is in it goes along, on their feet or not. `by` says where a spot of it is now, and how far that turned. */
+  carry(train: Train, by: (at: { x: number; z: number }) => { x: number; z: number; turn: number } | null): void {
+    const over = <T extends Spot>(at: T): T => {
+      const to = at.inside || at.level !== 1 ? null : by(at);
+      return to ? { ...at, x: to.x, z: to.z } : at;
+    };
+    for (const b of this.bodies) {
+      const to = b.climb || b.at.inside || b.at.level !== 1 ? null : by(b.at);
+      if (!to) continue;
+      const was = by(b.was) ?? { x: b.was.x + to.x - b.at.x, z: b.was.z + to.z - b.at.z };
+      [b.at, b.was] = [{ ...b.at, x: to.x, z: to.z }, { x: was.x, z: was.z }];
+      const [c, s] = [Math.cos(to.turn), Math.sin(to.turn)];
+      [b.hx, b.hz] = [b.hx * c - b.hz * s, b.hx * s + b.hz * c];
+    }
+    this.strays = this.strays.map((s) => {
+      const at = over(s.at);
+      return at === s.at ? s : { ...s, at };
+    });
+    for (const g of this.goals.values()) if (g.id !== 0) g.spot = over(g.spot);
+    this.dead.carry(over);
+    // Where the counts have those aboard is found anew.
+    this.found.delete(trainName(train));
+  }
+
   private readonly aboard = new Map<string, Train>();
   /** The train that a count is of. */
   private trainOf(name: string): Train | undefined {
     if (this.aboard.size === 0) for (const { train } of this.world.spread.trains) this.aboard.set(trainName(train), train);
-    return this.aboard.get(name);
+    const own = this.aboard.get(name);
+    return own && (this.world.trainNow?.(own.id) ?? own);
   }
 
   private fold(b: Body): void {

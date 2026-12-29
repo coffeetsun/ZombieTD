@@ -11,7 +11,7 @@ import { boxOf, nearestOn, type Run, runsOf } from './runs.ts';
 import { fill, indexAt, type WalkMap, write } from './walk.ts';
 import { columnsUnder, postsUnder } from './stationMesh.ts';
 import { platformThings, TAKES } from './stationThings.ts';
-import { carAt, stampOnDecks, type Stamped, trainsAt } from './trains.ts';
+import { carAt, stampOnDecks, type Stamped, type Train, trainsAt } from './trains.ts';
 import { type Well, wellSteps } from './wells.ts';
 
 /**
@@ -372,10 +372,10 @@ const heightOn = (run: { line: readonly (readonly [number, number, number])[]; g
 /** Whether a spot of the upper level is on a platform. */
 export const isOnPlatform = (place: PlaceFile, x: number, z: number): boolean => boardingOf(place).platforms.some((p) => isOn(p, x, z));
 const isOn = (p: Platform, x: number, z: number): boolean => Math.hypot(p.x - x, p.z - z) < p.long / 2 + 16 && contains([p.ring], x, z);
-/** Which platform that is, also for a spot in a train that stands at it. Null for a bridge and for stairs in the open. */
-export function platformAt(place: PlaceFile, x: number, z: number): number | null {
+/** Which platform that is, also for a spot in a train that stands at it: `trains` are those of a game in which some were driven. Null for a bridge and for stairs in the open. */
+export function platformAt(place: PlaceFile, x: number, z: number, trains?: readonly Train[]): number | null {
   const boarding = boardingOf(place);
-  return boarding.platforms.find((p) => isOn(p, x, z))?.id ?? trainsAt(place, boarding).find((t) => carAt(t, x, z) !== null)?.platform ?? null;
+  return boarding.platforms.find((p) => isOn(p, x, z))?.id ?? (trains ?? trainsAt(place, boarding)).find((t) => carAt(t, x, z) !== null)?.platform ?? null;
 }
 
 const FEW = 6;

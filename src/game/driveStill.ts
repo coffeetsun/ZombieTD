@@ -60,6 +60,6 @@ export function driveScreen(world: World, all: boolean): HTMLElement[] {
   const board = driving({ engine: nothing, out: nothing, horn: nothing, more: nothing });
   board.show(dash && { ...dash, more: all });
   const menu = useMenu(nothing);
-  menu.show(motorMenu(world.motoring, world.living, all));
+  menu.show(motorMenu(world.motoring, world.rails, world.living, all));
   return [board.element, menu.element];
 }

@@ -31,6 +31,7 @@ import type { Living, News } from './living.ts';
 import type { Locked, Locksmith, Offer } from './locksmith.ts';
 import type { Found } from './things.ts';
 import type { Motoring } from './motoring.ts';
+import type { Rails } from './rails.ts';
 
 /** What the days of the person say and offer, in words: here the rules meet the string table. */
 
@@ -115,8 +116,8 @@ export function lockMenu(smith: Locksmith, living: Living, isLocked: (l: Locked)
 }
 
 /** What can be done at a vehicle or in it. With `all` also while its engine is on. */
-export function motorMenu(motoring: Motoring, living: Living, all: boolean): Menu | null {
-  const now = motoring.menu(all);
+export function motorMenu(motoring: Motoring, rails: Rails, living: Living, all: boolean): Menu | null {
+  const now = motoring.menu(all) ?? rails.menu();
   if (!now) return null;
   const doing = living.doing();
   if (doing && !motoring.pushes()) return { title: now.title, lines: [S.atWork], choices: [{ label: S.handsOff, primary: true, does: () => living.stop() }] };

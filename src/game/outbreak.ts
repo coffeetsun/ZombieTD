@@ -10,6 +10,7 @@ import { brokenOutside, DoorStates, type HungDoor, QUIET } from '../sim/building
 import type { Spot } from '../sim/city/levels.ts';
 import { FLOOR } from '../sim/city/mesh.ts';
 import type { Prop } from '../sim/city/props.ts';
+import type { Train } from '../sim/city/trains.ts';
 import type { WalkMap } from '../sim/city/walk.ts';
 import { NOBODY_DEAD } from '../sim/outbreak/dead.ts';
 import type { KnownHomes } from '../sim/outbreak/homes.ts';
@@ -117,6 +118,8 @@ export interface OutbreakOf {
   trainDoors?(): readonly HungDoor[];
   /** Whether a spot on the upper level out of doors is in one of them. */
   inTrain?(at: { x: number; z: number }): boolean;
+  /** Where a train is by now, when somebody drove it. */
+  trainNow?(id: string): Train | undefined;
   /** They tried a door that is locked, and one that they opened. */
   locked?(door: HungDoor): void;
   opened?(door: HungDoor): void;
@@ -143,7 +146,7 @@ const LOW = 3;
 /** A floor as the crowd knows it. */
 export const heldFloor = (f: LiveFloor): HeldFloor => ({ building: f.building, floor: f.floor, plan: f.mesh.plan, frame: f.frame, things: f.things, doors: f.doors, stories: f.stories });
 
-export function createOutbreak({ spread, homes, insides, outside, props, seed, kept, air, look, power, platform, trainDoors, inTrain, locked, opened, onDoor, now = () => performance.now() }: OutbreakOf): Outbreak {
+export function createOutbreak({ spread, homes, insides, outside, props, seed, kept, air, look, power, platform, trainDoors, inTrain, trainNow, locked, opened, onDoor, now = () => performance.now() }: OutbreakOf): Outbreak {
   const doors = new DoorStates(kept?.doors);
   const floors = new WeakMap<LiveFloor, HeldFloor>();
   let [seen, held]: [readonly LiveFloor[] | null, HeldFloor[]] = [null, []];
@@ -159,7 +162,7 @@ export function createOutbreak({ spread, homes, insides, outside, props, seed, k
     });
     return held;
   };
-  const crowd = spread && new Crowd({ ways: insides, spread, doors, homes, outside: coverOutside(outside, props), floors: floorsHeld, air, player: look, ...(trainDoors ? { trainDoors } : {}), ...(inTrain ? { inTrain } : {}) }, seed, kept);
+  const crowd = spread && new Crowd({ ways: insides, spread, doors, homes, outside: coverOutside(outside, props), floors: floorsHeld, air, player: look, ...(trainDoors ? { trainDoors } : {}), ...(inTrain ? { inTrain } : {}), ...(trainNow ? { trainNow } : {}) }, seed, kept);
   let begun = false;
   let work: Steps<void> | null = null;
   let loud = 0;
