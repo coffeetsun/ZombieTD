@@ -7,6 +7,8 @@ import { CAR } from '../../../src/content/trains.ts';
 import { inCar, type Train } from '../../../src/sim/city/trains.ts';
 import type { Vehicle } from '../../../src/sim/vehicle/fleet.ts';
 import { cityOf } from '../../helpers/city.ts';
+import { offBox } from '../../../src/sim/zombie/crowd.ts';
+import { strayAt } from '../../helpers/crowd.ts';
 import { type Drive, driveIn } from '../../helpers/motoring.ts';
 
 /** What a second reading of driving found, each as somebody would come upon it (`docs/review/step7.md`). */
@@ -42,6 +44,12 @@ const inCab = (d: Drive, way: 1 | -1, pick: (t: Train) => boolean = () => true):
   throw new Error('no train goes that way');
 };
 const starts = (d: Drive): void => d.rails.menu()?.ways.find((w) => w.key === 'train-start')?.does();
+/** The first long wide road of Levittown: a spot of it and the way it goes. */
+const roadIn = (d: Drive): { x: number; z: number; turn: number } => {
+  const s = d.place.streets.find((o) => o.cls === 'main' && o.pts.length >= 4 && Math.hypot((o.pts[2] as number) - (o.pts[0] as number), (o.pts[3] as number) - (o.pts[1] as number)) > 60) as { pts: number[] };
+  const [ax, az, bx, bz] = s.pts as [number, number, number, number];
+  return { x: ax + (bx - ax) * 0.15, z: az + (bz - az) * 0.15, turn: Math.atan2(bz - az, bx - ax) };
+};
 
 describe('two wheels in a house', () => {
   for (const deep of [1, 2.5]) test(`one that stands ${deep} m behind the door is pushed, and nobody rides it out through a wall`, () => {
@@ -123,4 +131,21 @@ test('nobody in a train that goes high over the street gets onto a bicycle that 
   d.play(1);
   expect(d.motoring.aboard()).toBeNull();
   expect(heightIn(d.scene.insides, d.walk.at())).toBeCloseTo(high, 0);
+});
+
+test('those whom a car was left on come out from under it, and nobody stands in it for ever', () => {
+  const d = driveIn('levittown', { x: 0, z: 0 });
+  const r = roadIn(d);
+  const [c, s] = [Math.cos(r.turn), Math.sin(r.turn)];
+  const v = d.sit('saloon', r);
+  // One in its middle, one under its door, one at its side as near as it was brushed past, and one before its lamps.
+  const spots = [[0, 0], [-1, 0.7], [0.4, -0.95], [2.1, 0.3]] as const;
+  d.scene.crowd.bring(spots.map(([u, w], n) => strayAt(n, { x: r.x + c * u - s * w, z: r.z + s * u + c * w, level: 0 })));
+  d.play(0.2);
+  expect(d.motoring.getOut()).toBe(true);
+  // They know where to: somebody stands ten metres off.
+  d.walk.put({ x: v.at.x + c * 10, z: v.at.z + s * 10, level: 0 });
+  d.play(6);
+  const box = { ...v.at, halfLong: v.facts.long / 2, halfWide: v.facts.wide / 2 };
+  for (const b of d.scene.crowd.bodies) expect(offBox(box, b.at), b.who.id).toBeGreaterThan(0.1);
 });
