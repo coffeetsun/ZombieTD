@@ -602,7 +602,9 @@ export async function openWorld(
     turned.setLight(outside, within, night, beam);
     litter.setLight(outside, city.night());
     pools.setLight(within, dark);
-    trainLitter.setLight(walk.at().inside ? within : outside, walk.at().inside ? dark : city.night());
+    // The lamps of trains shine as long as there is power.
+    const unlit = walk.at().inside ? dark : (1 - glow) * night;
+    trainLitter.setLight(dimmed(room, unlit, false), unlit);
     toward = way.dx !== 0 || way.dz !== 0 ? { x: way.dx, z: way.dz } : walk.heading();
     if (riding) go(riding, dt);
     else walk.step(dt, way);

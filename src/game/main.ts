@@ -322,7 +322,7 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
       if (found) world?.things.go(found, false);
       // The seats of a train are no pieces of a floor.
       else if (does === 'sit') world?.useIt();
-      return !!found || (world?.living.posture() ?? null) !== null;
+      return !!found || (does === 'sit' && world?.living.posture()?.how === 'sit');
     },
     play(seconds) {
       world?.walk.find();

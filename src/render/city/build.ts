@@ -241,6 +241,8 @@ class BuiltCity implements City {
     this.group.add(this.around, this.sun, this.sun.target, this.field.group, this.dome.mesh, this.rain.group);
     this.sun.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
     this.sun.shadow.map = shadowMap();
+    // Drawn once at any hour: a map that never was, as in a game that opens at night, takes the whole city out of the picture.
+    this.sun.shadow.needsUpdate = true;
     this.before = { fog: scene.fog, background: scene.background };
     scene.fog = this.fog;
     scene.background = new THREE.Color();
