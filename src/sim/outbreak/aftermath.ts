@@ -1,6 +1,8 @@
-import { type Left, LEFT_AT_HOME, LEFT_IN, LEFT_IN_STREET, MOST_ON_FLOOR } from '../../content/aftermath.ts';
+import { type Left, LEFT_AT_HOME, LEFT_IN, LEFT_IN_CAR, LEFT_IN_STREET, MOST_ON_FLOOR } from '../../content/aftermath.ts';
 import { pieceOf } from '../../content/furniture.ts';
 import { holdOf } from '../../content/holds.ts';
+import type { Story } from '../../content/outbreak.ts';
+import { CAR } from '../../content/trains.ts';
 import { GLASS } from '../../content/wounds.ts';
 import { contains } from '../../core/poly.ts';
 import { createRng, hash32, type Rng } from '../../core/rng.ts';
@@ -10,6 +12,7 @@ import { homesOf } from '../building/home.ts';
 import { hasHomes } from '../building/household.ts';
 import type { FloorPlan, Room } from '../building/plan.ts';
 import type { DoorStates, HungDoor, Stories } from '../building/shutting.ts';
+import { inCar, type Train } from '../city/trains.ts';
 import { isFree, type WalkMap } from '../city/walk.ts';
 import { stretchName } from './gather.ts';
 import type { Spread } from './spread.ts';
@@ -111,3 +114,22 @@ export const shardsAt = (d: HungDoor, side: 1 | -1, y = 0): Placed[] =>
 
 /** Whether glass lies where somebody stands. */
 export const isOnGlass = (list: readonly Placed[], { x, z }: { x: number; z: number }): boolean => list.some((p) => p.piece === 'glass-strewn' && Math.hypot(p.x - x, p.z - z) < GLASS.lies);
+
+/** Bags, cases and small things in the cars of a train, by what happened there: the same story that its doors have. Scenery, never kept, and on no walk map. */
+export function leftInTrain(train: Train, seed: number, story: Story): Placed[] {
+  const table = LEFT_IN_CAR[story];
+  if (!table) return [];
+  const luck = createRng(seed).fork('left in train', train.id);
+  return train.cars.flatMap((car, nth) => {
+    const own = luck.fork(nth);
+    return Array.from({ length: own.int(table.few, table.many) }, (_, n): Placed => {
+      const one = own.fork(n);
+      const piece = one.pick(table.of);
+      const along = (one.next() * 2 - 1) * (CAR.cab - 1.1);
+      // Beside the benches: the middle of the aisle is for whoever walks through.
+      const across = (one.next() < 0.5 ? -1 : 1) * (0.28 + one.next() * (CAR.within - CAR.seat - 0.4));
+      const [x, z] = inCar(car, along, across);
+      return { piece, x, z, y: car.y + along * car.rise, turn: one.next() * Math.PI * 2, room: 0, finish: one.int(0, pieceOf(piece).finishes.length - 1) };
+    });
+  });
+}

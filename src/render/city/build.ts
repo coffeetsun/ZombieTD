@@ -75,6 +75,16 @@ const FULL = Math.PI;
 /** The sun is never drawn lower than this, or shadows would be endless. */
 const LOWEST_SUN = (8 * Math.PI) / 180;
 const SHADOW_MAP = 2048;
+/** What three.js would make by itself, with half of its bytes: 16 bits are steps of 3 cm over the 1,800 m that the sun looks through, less than the shadows are held off by. */
+function shadowMap(): THREE.WebGLRenderTarget {
+  const map = new THREE.WebGLRenderTarget(SHADOW_MAP, SHADOW_MAP);
+  const depth = new THREE.DepthTexture(SHADOW_MAP, SHADOW_MAP, THREE.UnsignedShortType);
+  depth.format = THREE.DepthFormat;
+  depth.compareFunction = THREE.LessEqualCompare;
+  depth.minFilter = depth.magFilter = THREE.LinearFilter;
+  map.depthTexture = depth;
+  return map;
+}
 /** Metres around somebody on a platform in which its roof is not drawn. */
 const ROOFLESS = 17;
 /** What is around a basement. */
@@ -230,6 +240,7 @@ class BuiltCity implements City {
     if (this.signs.mesh) this.group.add(this.signs.mesh);
     this.group.add(this.around, this.sun, this.sun.target, this.field.group, this.dome.mesh, this.rain.group);
     this.sun.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
+    this.sun.shadow.map = shadowMap();
     this.before = { fog: scene.fog, background: scene.background };
     scene.fog = this.fog;
     scene.background = new THREE.Color();

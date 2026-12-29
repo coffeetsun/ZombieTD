@@ -40,6 +40,25 @@ const kept = ([elbow, hand]: [Spot, Spot], thick: number): [Spot, Spot] => {
   return [nearer(elbow), nearer(hand)];
 };
 
+const partWay = (a: Spot, b: Spot, t: number): [number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+function noteLeg({ joints }: Pose, right: boolean, hip: Spot, knee: Spot, foot: Spot): void {
+  if (!joints) return;
+  joints[right ? 'leg-right' : 'leg-left'] = partWay(hip, knee, 0.8);
+  joints[right ? 'foot-right' : 'foot-left'] = [foot[0], foot[1] + 2];
+}
+function noteArm({ joints }: Pose, right: boolean, shoulder: Spot, elbow: Spot, hand: Spot): void {
+  if (!joints) return;
+  joints[right ? 'arm-right' : 'arm-left'] = partWay(shoulder, elbow, 0.75);
+  joints[right ? 'hand-right' : 'hand-left'] = partWay(elbow, hand, 1.3);
+}
+/** `ahead` is how far their front has gone across the picture. */
+function noteBody({ joints, bob, breath }: Pose, ahead: number): void {
+  if (!joints) return;
+  joints.head = [MIDDLE + ahead, 10 + bob - breath];
+  joints.chest = [MIDDLE + ahead, 30 + bob - breath];
+  joints.belly = [MIDDLE + ahead, 39 + bob];
+}
+
 /** Toward the camera, or away from it. */
 export function fromFront(c: Pixels, p: Person, pose: Pose, away: boolean): void {
   const { build } = p;
@@ -64,6 +83,7 @@ export function fromFront(c: Pixels, p: Person, pose: Pose, away: boolean): void
       const knee: Spot = pose.crouched ? [MIDDLE + side * (apart + 3.4), 56 - lift * 0.5] : [MIDDLE + side * (apart + 0.4), 56 + pose.bob / 2 - lift * 0.35];
       const foot: Spot = [pose.crouched ? MIDDLE + side * (apart + 1.4) : knee[0], 65 - lift];
       legs(c, p, hip, knee, foot, thick);
+      noteLeg(pose, side === (away ? 1 : -1), hip, knee, foot);
       const [fx, fy] = foot;
       c.slab(
         p.boots
@@ -77,6 +97,7 @@ export function fromFront(c: Pixels, p: Person, pose: Pose, away: boolean): void
     }
   };
   both();
+  noteBody(pose, 0);
 
   /** Arms that come toward the camera are drawn over the chest. */
   const turnedArms = (): void => {
@@ -107,6 +128,7 @@ export function fromFront(c: Pixels, p: Person, pose: Pose, away: boolean): void
       const from: Spot = [MIDDLE + side * (build.shoulder + 0.4), y(28) + up];
       const [to, end] = ahead(from, own, side, away ? -1 : 1);
       if (side === holds) strikesWith(pose.strikes, to, end);
+      noteArm(pose, side === holds, from, to, end);
       arms.push(() => arm(c, p, from, to, end, thick * (away ? 1 : 1.06), false));
       if (away) arms.pop()?.();
       continue;
@@ -118,6 +140,7 @@ export function fromFront(c: Pixels, p: Person, pose: Pose, away: boolean): void
     // A runner's hands come up in front of the chest and go back beside the hip.
     const hand: Spot = pose.running && !(p.held && side === holds) ? [MIDDLE + side * (build.shoulder + 1 - Math.max(0, -w) * 5), y(39) + w * 5.5] : [MIDDLE + side * (build.shoulder + 2.2 - Math.max(0, -w) * 1.5), y(44) + w * 2.2];
     arm(c, p, shoulder, elbow, hand, thick, false);
+    noteArm(pose, side === holds, shoulder, elbow, hand);
     if (p.held && side === holds) held.push(hand);
     if (p.weapon && side === (p.held ? -holds : holds)) weapons.push(hand);
   }
@@ -299,6 +322,7 @@ export function fromSide(c: Pixels, p: Person, pose: Pose): void {
     const shoe: Ramp = far ? [SHOE[0], SHOE[0], SHOE[0], SHOE[1]] : SHOE;
     const flat = kick || (pose.moving && Math.cos(stride) < 0.3) ? (kick ? 1 : 0) : 1;
     const foot: Spot = low ? low.foot : [knee[0] + Math.sin(shin) * 9.5, flat ? Math.min(65, knee[1] + Math.cos(shin) * 9.5) : 65];
+    if (!far) noteLeg(pose, true, hip, knee, foot);
     legs(c, p, hip, knee, foot, thick * 1.05, far ? [LEGS[0], LEGS[0], LEGS[0], LEGS[1]] : LEGS, far ? [SKIN[0], SKIN[0], SKIN[1], SKIN[1]] : SKIN, shoe);
     const [fx, fy] = foot;
     c.slab(
@@ -331,6 +355,7 @@ export function fromSide(c: Pixels, p: Person, pose: Pose): void {
       const to: Spot = [from[0] + Math.sin(upper) * 8.5, from[1] + Math.cos(upper) * 8.5];
       const end: Spot = [to[0] + Math.sin(fore) * 7.8, to[1] + Math.cos(fore) * 7.8];
       if (!far) strikesWith(pose.strikes, to, end);
+      if (!far) noteArm(pose, true, from, to, end);
       arm(c, p, from, to, end, thick * 1.05, far);
       return end;
     }
@@ -341,10 +366,12 @@ export function fromSide(c: Pixels, p: Person, pose: Pose): void {
     const elbow: Spot = [shoulder[0] + Math.sin(swing) * 8.5, shoulder[1] + Math.cos(swing) * 8.5];
     const bent = swing + (pose.crouched ? 1 : still ? 0.1 : pose.running ? 1.5 : pose.moving ? 0.45 : 0.2);
     const hand: Spot = [elbow[0] + Math.sin(bent) * 7.5, elbow[1] + Math.cos(bent) * 7.5];
+    if (!far) noteArm(pose, true, shoulder, elbow, hand);
     arm(c, p, shoulder, elbow, hand, thick * 1.05, far);
     return hand;
   };
 
+  noteBody(pose, 2);
   reach(pose.stride, true);
   leg(pose.stride + Math.PI, true);
   leg(pose.stride, false);
@@ -439,6 +466,7 @@ export function fromCorner(c: Pixels, p: Person, pose: Pose, away: boolean): voi
     const low = Math.min(65, 65 + depthOf(stride, far) - lowest);
     const foot: Spot = squats ? [squats.foot[0] + side * 2.2, Math.min(65, squats.foot[1] + (far ? -1 : 0))] : [knee[0] + Math.sin(shin) * 9.5 * SLANT, planted(stride) && !kick ? low : Math.min(low, knee[1] + Math.cos(shin) * 9.5)];
     const shoe = far ? dim(SHOE) : SHOE;
+    noteLeg(pose, !far, hip, knee, foot);
     legs(c, p, hip, knee, foot, thick * 1.02, far ? dim(LEGS) : LEGS, far ? dim(SKIN) : SKIN, shoe);
     const [fx, fy] = foot;
     const [heel, toe] = away ? [4.2, 4.6] : [3.8, 5.4];
@@ -473,6 +501,7 @@ export function fromCorner(c: Pixels, p: Person, pose: Pose, away: boolean): voi
       const to: Spot = [from[0] + side * 0.9 + Math.sin(upper) * 8.5 * SLANT, from[1] + Math.cos(upper) * 8.4 + Math.sin(upper) * down * 1.6];
       const end: Spot = [to[0] + Math.sin(fore) * 7.8 * SLANT, to[1] + Math.cos(fore) * 7.8 + Math.sin(fore) * down * 1.8];
       if (!far) strikesWith(pose.strikes, to, end);
+      noteArm(pose, !far, from, to, end);
       arm(c, p, from, to, end, thick * 1.02, far);
       return end;
     }
@@ -482,6 +511,7 @@ export function fromCorner(c: Pixels, p: Person, pose: Pose, away: boolean): voi
     const elbow: Spot = [shoulder[0] + side * 0.9 + Math.sin(swing) * 8.5 * SLANT, shoulder[1] + Math.cos(swing) * 8.4 + Math.max(0, Math.sin(swing)) * down * 0.8];
     const bent = swing + (pose.crouched ? 0.9 : still ? 0.08 : pose.running ? 1.45 : pose.moving ? 0.42 : 0.12);
     const hand: Spot = [elbow[0] + Math.sin(bent) * 7.5 * SLANT, elbow[1] + Math.cos(bent) * 7.5 + Math.max(0, Math.sin(bent)) * down * (pose.running ? 1.6 : 0.6)];
+    noteArm(pose, !far, shoulder, elbow, hand);
     arm(c, p, shoulder, elbow, hand, thick * 1.02, far);
     return hand;
   };
@@ -492,6 +522,7 @@ export function fromCorner(c: Pixels, p: Person, pose: Pose, away: boolean): voi
     c.slab([[y(13) + up, 6, 24], [y(18) + up, 6, 24]], BAG);
     c.slab([[y(17) + up, 8, 22], [y(20) + up, MIDDLE - build.shoulder - 5.4, 23], [y(43), MIDDLE - build.shoulder - 6, 23], [y(46), MIDDLE - build.shoulder - 3, 22]], PACK);
   }
+  noteBody(pose, away ? -2 : 2);
   reach(pose.stride, true);
   leg(pose.stride + Math.PI, true);
   leg(pose.stride, false);

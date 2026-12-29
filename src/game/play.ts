@@ -8,7 +8,7 @@ import { buildCity, type City } from '../render/city/build.ts';
 import { followStep, INDOORS, zoomStep } from '../render/follow.ts';
 import { InsideView } from '../render/inside/build.ts';
 import type { FightPose } from '../art/person/fight.ts';
-import type { WeaponShape } from '../content/weapons.ts';
+import type { Weapon } from '../content/weapons.ts';
 import type { Orbit } from '../render/orbit.ts';
 import { createPerson, dimmed, indoorLight, personLight, type PersonView } from '../render/person.ts';
 import type { Quality } from '../render/quality.ts';
@@ -231,11 +231,11 @@ export async function openWorld(
   const startOutbreak = (kept?: Remembered): Outbreak => createOutbreak({ spread: counts, homes, insides, outside: map, props, seed, kept, air: () => ({ night: city.night(), rain: time.shown().sky.rain }), look: () => things.moves.look, power: powered, platform: (at) => trains.near(at), trainDoors: () => trains.all(), inTrain: (at) => trains.holds(at), onDoor: (door, open, at) => worldSound.onDoor(door, open, at) });
   const city = await buildCity(stage.scene, place, quality, (done, total) => onProgress(0.5 + (0.5 * done) / total), { seed, props, doors, cars: bays });
   /** What is drawn in their hand. */
-  const inHand = (): WeaponShape | null => {
+  const inHand = (): Weapon | null => {
     const id = things.moves.carry.held?.id;
-    return id ? weaponOf(id).shape : null;
+    return id ? weaponOf(id) : null;
   };
-  let holds: WeaponShape | null = carry?.held ? weaponOf(carry.held.id).shape : null;
+  let holds: Weapon | null = carry?.held ? weaponOf(carry.held.id) : null;
   let person: PersonView = createPerson(stage.scene, look, holds);
   let level = quality;
   const trains: Trains = createTrains({ place, insides, spread: () => counts, isOpen: (d) => outbreak.doors.isOpen(d) });
@@ -255,6 +255,8 @@ export async function openWorld(
   let litter = new Litter(stage.scene, city, level);
   /** What is under the dead on the floor that is looked at. */
   let pools = new Litter(stage.scene, city, level);
+  /** Bags and cases left behind in standing trains. */
+  let trainLitter = new Litter(stage.scene, city, level);
   const doorAt = doorFinder(place, doors);
   /** How the doors of a floor stand, by their places in its plan. */
   const standOf = ({ doors: hung }: LiveFloor) => (door: number) => {
@@ -600,6 +602,7 @@ export async function openWorld(
     turned.setLight(outside, within, night, beam);
     litter.setLight(outside, city.night());
     pools.setLight(within, dark);
+    trainLitter.setLight(walk.at().inside ? within : outside, walk.at().inside ? dark : city.night());
     toward = way.dx !== 0 || way.dz !== 0 ? { x: way.dx, z: way.dz } : walk.heading();
     if (riding) go(riding, dt);
     else walk.step(dt, way);
@@ -636,6 +639,7 @@ export async function openWorld(
     const posture = living.posture();
     const on = posture && placeOn(posture, at, walk.heading());
     person.setWorn(living.effect().pace < WORN);
+    person.setWounds(living.body.wounds);
     if (posture?.how === 'lie' && on) person.lay(on);
     else if (on) person.place(on, { x: on.wx, z: on.wz }, 0, dt, view.orbit(), true);
     else {
@@ -655,6 +659,7 @@ export async function openWorld(
     city.update(stage.camera, at, settle ? Infinity : dt);
     carriages.update(trains.seen(spot, floor), at, stage.camera, trains.isOpen, settle ? Infinity : dt);
     litter.update((floor ?? 0) < 0 ? null : outbreak.lying(at, litter.within), at);
+    trainLitter.update(outbreak.begun() ? trains.left(spot, floor, seed) : null, at);
     const looked = floor === null || !spot.inside ? null : insides.floors().find((f) => f.building === spot.inside?.building && f.floor === floor);
     pools.update(looked ? outbreak.pools(looked.building, looked.floor, looked.base + FLOOR) : null, at);
     turned.update(outbreak.placed(spot, floor, city.topOf), at, stage.camera, view.orbit(), dt, settle || sure);
@@ -764,6 +769,8 @@ export async function openWorld(
       litter = new Litter(stage.scene, city, level);
       pools.dispose();
       pools = new Litter(stage.scene, city, level);
+      trainLitter.dispose();
+      trainLitter = new Litter(stage.scene, city, level);
     },
     door: () => (riding ? null : outbreak.doorways.beside(walk.at())),
     turnDoor() {
@@ -795,16 +802,22 @@ export async function openWorld(
     usable() {
       if (riding || walk.busy() || living.posture() || living.using() || fighting.isBusy()) return null;
       // Asked in every frame, and worked out again only after a step.
-      const { x, z, inside } = walk.at();
-      const name = `${x.toFixed(1)} ${z.toFixed(1)} ${inside?.building} ${inside?.floor} ${inside ? insides.house(inside.building)?.things(inside.floor).length : 0}`;
-      if (name !== beside.name) beside = { name, does: waterHere() ? 'water' : (things.nearestUse(1.7)?.use?.use.does ?? null) };
+      const here = walk.at();
+      const { x, z, level: onLevel, inside } = here;
+      const name = `${x.toFixed(1)} ${z.toFixed(1)} ${onLevel} ${inside?.building} ${inside?.floor} ${inside ? insides.house(inside.building)?.things(inside.floor).length : 0}`;
+      if (name !== beside.name) {
+        const seat = () => trains.seatNear(here, floorOf(here));
+        beside = { name, does: waterHere() ? 'water' : (things.nearestUse(1.7)?.use?.use.does ?? seat()?.use?.use.does ?? null) };
+      }
       return beside.does ? { does: beside.does } : null;
     },
     useIt() {
       if (riding || walk.busy()) return;
       if (waterHere()) return living.usePond();
       const found = things.nearestUse(1.7);
-      if (found) things.go(found, false);
+      if (found) return things.go(found, false);
+      const seat = trains.seatNear(walk.at(), floorOf(walk.at()));
+      if (seat) living.use(seat);
     },
     liesAt(right, up) {
       const line = lineAt(right, up);
@@ -938,6 +951,7 @@ export async function openWorld(
       carriages.dispose();
       litter.dispose();
       pools.dispose();
+      trainLitter.dispose();
       lying.dispose();
       rooms.dispose();
       person.dispose();

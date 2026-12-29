@@ -2,7 +2,7 @@ import type { WeaponShape } from '../../content/weapons.ts';
 import type { Look } from '../../sim/person/look.ts';
 import { fromCorner, fromFront, fromSide } from './body.ts';
 import { OUTLINE, Pixels, type Spot } from './pixels.ts';
-import { H, NOSE, paletteOf, type Person, personOf, type Pose, type Rgb, SKIN, type Strikes, W } from './slots.ts';
+import { H, type Joints, NOSE, paletteOf, type Person, personOf, type Pose, type Rgb, SKIN, type Strikes, W } from './slots.ts';
 import { DRAWN, drawWeapon } from './weapon.ts';
 
 /**
@@ -11,7 +11,7 @@ import { DRAWN, drawWeapon } from './weapon.ts';
  * others: their feet stand in the middle at the bottom.
  */
 export const FIGHT = { w: 112, h: 104 } as const;
-const [LEFT, TOP_] = [(FIGHT.w - W) / 2, FIGHT.h - H];
+export const [LEFT, TOP_] = [(FIGHT.w - W) / 2, FIGHT.h - H];
 export const FIGHT_COLUMNS = ['ready', 'back', 'hits', 'through', 'shoves', 'shoved', 'kicks', 'kicked', 'held', 'pulls'] as const;
 export type FightColumn = (typeof FIGHT_COLUMNS)[number];
 const ROWS = 5;
@@ -61,20 +61,20 @@ export function fightColumn({ is, share }: FightPose, seconds: number): FightCol
 /** Fists before them, for whoever has nothing in their hand. */
 const FISTS: Moment = { right: [0.45, 2], left: [0.75, 1.95], points: 0, leans: 0.04 };
 
-const momentOf = (col: FightColumn, shape: WeaponShape): Moment => {
+const momentOf = (col: FightColumn, shape: WeaponShape, both: boolean): Moment => {
   if (!(col in SWUNG)) return EMPTY[col as keyof typeof EMPTY];
   if (shape === 'none') return FISTS;
-  const { thrust, both } = DRAWN[shape];
+  const { thrust } = DRAWN[shape];
   const own = (thrust ? THRUST : SWUNG)[col as keyof typeof SWUNG];
-  // With both hands on it the left one goes where the right one does.
-  return both ? { ...own, left: [own.right[0] - 0.12, own.right[1] - 0.1] } : own;
+  // With both hands on it the left one meets the shaft beside or ahead of the right.
+  return both ? { ...own, left: thrust ? [own.right[0] + 0.3, own.right[1] + 0.15] : [own.right[0] - 0.16, own.right[1] - 0.14] } : own;
 };
 
-/** One drawing in palette slots, `FIGHT.w` by `FIGHT.h`. */
-export function fightCell(person: Person, row: number, col: FightColumn, shape: WeaponShape): Uint8Array {
-  const { right, left, points, leans, kick } = momentOf(col, shape);
+/** One drawing in palette slots, `FIGHT.w` by `FIGHT.h`. `both` is for what takes both hands. */
+export function fightCell(person: Person, row: number, col: FightColumn, shape: WeaponShape, both = false, joints?: Joints): Uint8Array {
+  const { right, left, points, leans, kick } = momentOf(col, shape, both);
   const strikes: Strikes = { right, left, wide: !kick, ...(kick ? { kick } : {}) };
-  const pose: Pose = { stride: 0, moving: false, running: false, bob: col === 'held' || col === 'pulls' ? 4 : 3, breath: 0, strikes };
+  const pose: Pose = { stride: 0, moving: false, running: false, bob: col === 'held' || col === 'pulls' ? 4 : 3, breath: 0, strikes, ...(joints ? { joints } : {}) };
   const small = new Pixels(W, H);
   const one: Person = { ...person, weapon: null };
   const away = row === 1 || row === 4;
@@ -88,6 +88,7 @@ export function fightCell(person: Person, row: number, col: FightColumn, shape: 
   const grip: Spot = [LEFT + hand[0] + off(hand[1]) + (strikes.hand?.way[0] ?? 0) * 2, TOP_ + hand[1] + (strikes.hand?.way[1] ?? 0) * 2];
   const [ahead, down] = [Math.sin(points), Math.cos(points)];
   const way: [number, number] = row === 2 ? [ahead, down] : row > 2 ? [ahead * 0.78, down + ahead * (away ? -0.3 : 0.3)] : [ahead * (away ? 0.22 : -0.22), down * 0.95 + ahead * (away ? -0.42 : 0.42)];
+  if (joints) for (const at of Object.values(joints)) [at[0], at[1]] = [LEFT + at[0] + off(at[1]), TOP_ + at[1]];
   const isBefore = row === 2 || (away ? ahead < 0 : ahead >= 0);
   if (!isBefore) drawWeapon(c, shape, grip, way);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -96,10 +97,18 @@ export function fightCell(person: Person, row: number, col: FightColumn, shape: 
   }
   if (isBefore) {
     drawWeapon(c, shape, grip, way);
-    // The fist is around it.
+    // The fist is around it, and a second fist grips the shaft on two-handed weapons.
     if (shape !== 'none') {
       c.oval(grip[0], grip[1], 2.5, 2.4, SKIN);
       c.dot(OUTLINE, [Math.round(grip[0] - 0.5), Math.round(grip[1] + 0.6)]);
+      if (both && col in SWUNG) {
+        // Ahead of the first on a shaft, behind it on a handle.
+        const { thrust, long } = DRAWN[shape];
+        const along = thrust && long > 20 ? 6 : -3.5;
+        const second: Spot = [grip[0] + way[0] * along, grip[1] + way[1] * along];
+        c.oval(second[0], second[1], 2.3, 2.2, SKIN);
+        c.dot(OUTLINE, [Math.round(second[0] - 0.5), Math.round(second[1] + 0.5)]);
+      }
     }
   }
   c.outline(NOSE);
@@ -113,17 +122,32 @@ export interface FightSheet {
   cell: { w: number; h: number };
   rows: ['down', 'up', 'side', 'near', 'far'];
 }
-/** Every drawing of one person in a fight, with what they hold: a row for each way they face. */
-export function drawFight(look: Look, shape: WeaponShape): FightSheet {
+export interface FightSlotSheet {
+  width: number;
+  height: number;
+  slots: Uint8Array;
+  cell: { w: number; h: number };
+  rows: ['down', 'up', 'side', 'near', 'far'];
+}
+/** Every drawing of one person in a fight, in palette slots (1 byte per pixel). */
+export function drawFightSlots(look: Look, shape: WeaponShape, both = false): FightSlotSheet {
   const person = personOf(look);
-  const palette = paletteOf(look);
   const [width, height] = [FIGHT.w * FIGHT_COLUMNS.length, FIGHT.h * ROWS];
+  const slots = new Uint8Array(width * height);
+  for (let row = 0; row < ROWS; row++) for (const [col, name] of FIGHT_COLUMNS.entries()) {
+    const cell = fightCell(person, row, name, shape, both);
+    for (let y = 0; y < FIGHT.h; y++) slots.set(cell.subarray(y * FIGHT.w, (y + 1) * FIGHT.w), (row * FIGHT.h + y) * width + col * FIGHT.w);
+  }
+  return { width, height, slots, cell: FIGHT, rows: ['down', 'up', 'side', 'near', 'far'] };
+}
+
+/** Every drawing of one person in a fight, with what they hold: a row for each way they face. */
+export function drawFight(look: Look, shape: WeaponShape, both = false): FightSheet {
+  const palette = paletteOf(look);
+  const { width, height, slots, cell, rows } = drawFightSlots(look, shape, both);
   const pixels = new Uint8ClampedArray(width * height * 4);
   const whole = new Uint32Array(pixels.buffer);
   const inks = new Uint32Array(new Uint8ClampedArray(palette.flatMap((v: Rgb, i) => [...v, i === 0 ? 0 : 255])).buffer);
-  for (let row = 0; row < ROWS; row++) for (const [col, name] of FIGHT_COLUMNS.entries()) {
-    const slots = fightCell(person, row, name, shape);
-    for (let y = 0; y < FIGHT.h; y++) for (let x = 0; x < FIGHT.w; x++) whole[(row * FIGHT.h + y) * width + col * FIGHT.w + x] = inks[slots[y * FIGHT.w + x] as number] as number;
-  }
-  return { width, height, pixels, cell: FIGHT, rows: ['down', 'up', 'side', 'near', 'far'] };
+  for (let i = 0; i < slots.length; i++) whole[i] = inks[slots[i] as number] as number;
+  return { width, height, pixels, cell, rows };
 }

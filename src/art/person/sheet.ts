@@ -2,7 +2,7 @@ import type { WeaponShape } from '../../content/weapons.ts';
 import type { Look } from '../../sim/person/look.ts';
 import { fromCorner, fromFront, fromSide } from './body.ts';
 import { Pixels } from './pixels.ts';
-import { H, NOSE, paletteOf, type Person, personOf, type Pose, type Rgb, W } from './slots.ts';
+import { H, type Joints, NOSE, paletteOf, type Person, personOf, type Pose, type Rgb, W } from './slots.ts';
 
 /** Every drawing of one person: a row for each way they face, first standing, then walking, then running. */
 export interface Sheet {
@@ -25,20 +25,20 @@ const [IDLE, WALK, RUN] = [2, 6, 6] as const;
 const [HANGS, STOOPS] = [4, 0.1];
 
 /** One drawing in palette slots. */
-function cellOf(person: Person, row: number, col: number, worn = false): Uint8Array {
+function cellOf(person: Person, row: number, col: number, worn = false, joints?: Joints): Uint8Array {
   const cell = new Pixels(W, H);
   const moving = col >= IDLE;
   const running = col >= IDLE + WALK;
   const frame = running ? col - IDLE - WALK : col - IDLE;
   const stride = moving ? ((frame + 0.5) / WALK) * Math.PI * 2 : 0;
   const high = moving && Math.abs(Math.sin(stride)) > 0.8;
-  const pose: Pose = { stride, moving, running, bob: 2 + (high ? 1 : 0) + (worn ? HANGS : 0), breath: col === 1 ? 1 : 0 };
+  const pose: Pose = { stride, moving, running, bob: 2 + (high ? 1 : 0) + (worn ? HANGS : 0), breath: col === 1 ? 1 : 0, ...(joints ? { joints } : {}) };
   if (row === 2) fromSide(cell, person, pose);
   else if (row > 2) fromCorner(cell, person, pose, row === 4);
   else fromFront(cell, person, pose, row === 1);
-  if (running && row > 1) lean(cell, row === 2 ? 0.09 : 0.055);
-  if (worn) hang(cell);
-  if (worn && row > 1) lean(cell, row === 2 ? STOOPS : STOOPS * 0.6, 40);
+  if (running && row > 1) lean(cell, row === 2 ? 0.09 : 0.055, joints);
+  if (worn) hang(cell, joints);
+  if (worn && row > 1) lean(cell, row === 2 ? STOOPS : STOOPS * 0.6, joints, 40);
   cell.outline(NOSE);
   return cell.slots;
 }
@@ -49,17 +49,22 @@ export const CROUCHED = { still: 1, walk: 4 } as const;
 const LOWERED = 15;
 
 /** One drawing of somebody low on bent knees. */
-function crouchedCell(person: Person, row: number, col: number): Uint8Array {
+function crouchedCell(person: Person, row: number, col: number, joints?: Joints): Uint8Array {
   const cell = new Pixels(W, H);
   const moving = col >= CROUCHED.still;
   const stride = moving ? ((col - CROUCHED.still) / CROUCHED.walk) * Math.PI * 2 : 0;
-  const pose: Pose = { stride, moving, running: false, crouched: true, bob: LOWERED + (moving && col % 2 === 0 ? -1 : 0), breath: 0 };
+  const pose: Pose = { stride, moving, running: false, crouched: true, bob: LOWERED + (moving && col % 2 === 0 ? -1 : 0), breath: 0, ...(joints ? { joints } : {}) };
   if (row === 2) fromSide(cell, person, pose);
   else if (row > 2) fromCorner(cell, person, pose, row === 4);
   else fromFront(cell, person, pose, row === 1);
-  if (row > 1) lean(cell, row === 2 ? 0.16 : 0.1, 60);
+  if (row > 1) lean(cell, row === 2 ? 0.16 : 0.1, joints, 60);
   cell.outline(NOSE);
   return cell.slots;
+}
+
+/** Every drawing of one person who crouches, in palette slots (1 byte per pixel). */
+export function drawCrouchedSlots(look: Look, weapon: WeaponShape | null = null): SlotSheet {
+  return laySlots(look, CROUCHED.still + CROUCHED.walk, crouchedCell, weapon);
 }
 
 /** Every drawing of one person who crouches. */
@@ -68,7 +73,8 @@ export function drawCrouched(look: Look, weapon: WeaponShape | null = null): Pic
 }
 
 /** Their head sinks between their shoulders: everything down to the neck comes so many pixels lower. */
-function hang(c: Pixels, neck = 29, by = 2): void {
+function hang(c: Pixels, joints?: Joints, neck = 29, by = 2): void {
+  for (const at of Object.values(joints ?? {})) if (at[1] < neck) at[1] += by;
   for (let y = neck; y >= 0; y--) for (let x = 0; x < W; x++) {
     const above = y >= by ? (c.slots[(y - by) * W + x] as number) : 0;
     if (above > 0 || y < neck - 4) c.slots[y * W + x] = above;
@@ -76,7 +82,8 @@ function hang(c: Pixels, neck = 29, by = 2): void {
 }
 
 /** A runner leans into the way they go. */
-function lean(c: Pixels, share: number, from = 50): void {
+function lean(c: Pixels, share: number, joints?: Joints, from = 50): void {
+  for (const at of Object.values(joints ?? {})) at[0] += Math.round(Math.max(0, from - at[1]) * share);
   for (let y = 0; y < from; y++) {
     const by = Math.round((from - y) * share);
     for (let x = W - 1; x >= 0; x--) c.slots[y * W + x] = x - by >= 0 ? (c.slots[y * W + x - by] as number) : 0;
@@ -91,26 +98,67 @@ export function drawCell(look: Look, row: number, col: number): Uint8ClampedArra
   return pixels;
 }
 
+/** Palette-indexed sheet (1 byte per pixel) for compact R8 GPU textures. */
+export interface SlotSheet {
+  width: number;
+  height: number;
+  slots: Uint8Array;
+  cell: { w: 48; h: 72 };
+  rows: Sheet['rows'];
+}
+
+/** A 64-entry RGBA8 palette row for a living person's slot textures (256 bytes). */
+export const PERSON_INKS = 64;
+export function paletteInks(look: Look): Uint8Array {
+  const palette = paletteOf(look);
+  const out = new Uint8Array(PERSON_INKS * 4);
+  for (let i = 1; i < palette.length && i < PERSON_INKS; i++) {
+    const [r, g, b] = palette[i] as Rgb;
+    out.set([r, g, b, 255], i * 4);
+  }
+  return out;
+}
+
+/** Palette-indexed sheet of one person, with `worn` and optional held weapon. */
+export function drawSheetSlots(look: Look, worn = false, weapon: WeaponShape | null = null): SlotSheet & Pick<Sheet, 'idle' | 'walk' | 'run'> {
+  return { ...laySlots(look, IDLE + WALK + RUN, (person, row, col) => cellOf(person, row, col, worn), weapon), idle: IDLE, walk: WALK, run: RUN };
+}
+
 /** With `worn` of somebody who can hardly go on, and with what they have in their hand to fight with. */
 export function drawSheet(look: Look, worn = false, weapon: WeaponShape | null = null): Sheet {
   return { ...lay(look, IDLE + WALK + RUN, (person, row, col) => cellOf(person, row, col, worn), weapon), idle: IDLE, walk: WALK, run: RUN };
 }
 
-/** So many columns of drawings of one person beside each other, a row for each way they face. */
-function lay(look: Look, cols: number, draw: (person: Person, row: number, col: number) => Uint8Array, weapon: WeaponShape | null = null): Pick<Sheet, 'width' | 'height' | 'pixels' | 'cell' | 'rows'> {
+function laySlots(look: Look, cols: number, draw: (person: Person, row: number, col: number) => Uint8Array, weapon: WeaponShape | null = null): SlotSheet {
   const person: Person = { ...personOf(look), weapon };
-  const palette = paletteOf(look);
   const width = W * cols;
   const height = H * ROWS.length;
+  const slots = new Uint8Array(width * height);
+  for (let row = 0; row < ROWS.length; row++) {
+    for (let col = 0; col < cols; col++) {
+      const cell = draw(person, row, col);
+      for (let y = 0; y < H; y++) slots.set(cell.subarray(y * W, (y + 1) * W), (row * H + y) * width + col * W);
+    }
+  }
+  return { width, height, slots, cell: { w: W, h: H }, rows: ROWS };
+}
+
+/** So many columns of drawings of one person beside each other, a row for each way they face. */
+function lay(look: Look, cols: number, draw: (person: Person, row: number, col: number) => Uint8Array, weapon: WeaponShape | null = null): Pick<Sheet, 'width' | 'height' | 'pixels' | 'cell' | 'rows'> {
+  const palette = paletteOf(look);
+  const { width, height, slots, cell, rows } = laySlots(look, cols, draw, weapon);
   const pixels = new Uint8ClampedArray(width * height * 4);
   // Each pixel is written as one number, which is many times quicker than four.
   const whole = new Uint32Array(pixels.buffer);
   const inks = new Uint32Array(new Uint8ClampedArray(palette.flatMap((c, i) => [...c, i === 0 ? 0 : 255])).buffer);
-  for (let row = 0; row < ROWS.length; row++) {
-    for (let col = 0; col < cols; col++) {
-      const slots = draw(person, row, col);
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) whole[(row * H + y) * width + col * W + x] = inks[slots[y * W + x] as number] as number;
-    }
-  }
-  return { width, height, pixels, cell: { w: W, h: H }, rows: ROWS };
+  for (let i = 0; i < slots.length; i++) whole[i] = inks[slots[i] as number] as number;
+  return { width, height, pixels, cell, rows };
+}
+
+/** Where the parts of their body are in one drawing of the sheet, or of the one for somebody who crouches. */
+export function jointsOf(look: Look, row: number, col: number, how: 'stands' | 'worn' | 'crouches'): Joints {
+  const joints: Joints = {};
+  if (how === 'crouches') crouchedCell(personOf(look), row, col, joints);
+  else cellOf(personOf(look), row, col, how === 'worn', joints);
+  return joints;
 }

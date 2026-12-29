@@ -320,7 +320,9 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
     use(does) {
       const found = world?.things.nearestUse(60, does, true);
       if (found) world?.things.go(found, false);
-      return !!found;
+      // The seats of a train are no pieces of a floor.
+      else if (does === 'sit') world?.useIt();
+      return !!found || (world?.living.posture() ?? null) !== null;
     },
     play(seconds) {
       world?.walk.find();

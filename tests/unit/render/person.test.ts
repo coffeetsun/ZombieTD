@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { expect, test } from 'vitest';
+import { drawFightSlots, FIGHT, FIGHT_COLUMNS, fightCell, type FightPose } from '../../../src/art/person/fight.ts';
+import { type CellIn, drawHurts, type WoundMark } from '../../../src/art/person/hurt.ts';
+import { drawCrouchedSlots, drawSheetSlots, jointsOf } from '../../../src/art/person/sheet.ts';
+import { type Joints, personOf } from '../../../src/art/person/slots.ts';
 import { type Weather, WEATHERS } from '../../../src/content/sky.ts';
+import { PLACES } from '../../../src/content/wounds.ts';
 import { skyAt } from '../../../src/sim/world/sun.ts';
 import { cellBox, cellFor, personLight, createPerson, rowFor } from '../../../src/render/person.ts';
 import { defaultLook } from '../../../src/sim/person/look.ts';
@@ -75,4 +80,60 @@ test('a drawing never shows a line of the one beside it on the sheet, even as a 
     const pixel = (share: number, of: number): number => Math.floor(Math.fround(share) * of);
     expect([pixel(left, sheet.width), pixel(right, sheet.width), pixel(top, sheet.height), pixel(bottom, sheet.height)]).toEqual([col * 48, col * 48 + 47, row * 72, row * 72 + 71]);
   }
+});
+
+test('a wound goes with the arm or leg that it is on, and never lies beside the body', () => {
+  const [look, stands, low, fights] = [defaultLook(), drawSheetSlots(defaultLook()), drawCrouchedSlots(defaultLook()), drawFightSlots(defaultLook(), 'club', true)];
+  const into = new Uint8Array(FIGHT.w * FIGHT.h * 4);
+  const spots = (on: Omit<CellIn, 'row' | 'col'>, row: number, col: number, joints: Joints, mark: WoundMark, turned = false): number[] => {
+    drawHurts(into, [mark], joints, { ...on, row, col }, turned);
+    const [left, top] = on.cell.w === FIGHT.w ? [0, 0] : [(FIGHT.w - 48) / 2, FIGHT.h - 72];
+    const found: number[] = [];
+    for (let i = 0; i < into.length / 4; i++) if (into[i * 4 + 3]) {
+      const [x, y] = [(i % FIGHT.w) - left, Math.floor(i / FIGHT.w) - top];
+      expect(on.slots[(row * on.cell.h + y) * on.width + col * on.cell.w + x]).toBeGreaterThan(1);
+      found.push(i);
+    }
+    return found;
+  };
+  for (let row = 0; row < 5; row++) {
+    for (const place of PLACES) for (const bound of [false, true]) {
+      for (let col = 0; col < 14; col++) spots(stands, row, col, jointsOf(look, row, col, 'stands'), { place, bound });
+      for (let col = 0; col < 5; col++) spots(low, row, col, jointsOf(look, row, col, 'crouches'), { place, bound });
+      for (const [col, name] of FIGHT_COLUMNS.entries()) {
+        const joints: Joints = {};
+        fightCell(personOf(look), row, name, 'club', true, joints);
+        spots(fights, row, col, joints, { place, bound });
+      }
+    }
+  }
+  // Every place shows on somebody who stands, from in front.
+  for (const place of PLACES) for (const bound of [false, true]) expect(spots(stands, 0, 0, jointsOf(look, 0, 0, 'stands'), { place, bound }).length).toBeGreaterThan(2);
+  // A foot that is lifted takes its bandage along.
+  const foot = { place: 'foot-right', bound: true } as const;
+  expect(spots(stands, 2, 9, jointsOf(look, 2, 9, 'stands'), foot)).not.toEqual(spots(stands, 2, 0, jointsOf(look, 2, 0, 'stands'), foot));
+  // From the side one sees the nearer arm, which is the left one when they go the other way.
+  const side = jointsOf(look, 2, 0, 'stands');
+  expect([false, true].map((turned) => (['arm-left', 'arm-right'] as const).map((place) => spots(stands, 2, 0, side, { place, bound: true }, turned).length > 0))).toEqual([[false, true], [true, false]]);
+});
+
+test('blood and bandages show, a bruise does not, and what is healed is gone', () => {
+  const scene = new THREE.Scene();
+  const person = createPerson(scene, defaultLook());
+  const over = scene.getObjectByName('person wounds') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  const shown = (wounds: Parameters<typeof person.setWounds>[0], fight: FightPose | null = null): number => {
+    person.setWounds(wounds);
+    person.place({ x: 0, z: 0 }, { x: 0, z: 1 }, 0, 0.1, { yaw: 0, pitch: 0.5 }, false, fight);
+    return over.visible ? ((over.material.map as THREE.DataTexture).image.data as Uint8Array).filter((v, i) => i % 4 === 3 && v > 0).length : 0;
+  };
+  const one = { kind: 'cut', place: 'arm-left', bound: null, sewn: false } as const;
+  expect(shown([])).toBe(0);
+  const blood = shown([one]);
+  expect(blood).toBeGreaterThan(2);
+  expect(shown([{ ...one, bound: { with: 'rag' } }])).toBeGreaterThan(blood);
+  expect(shown([{ ...one, bound: { with: 'rag' } }], { is: 'ready', share: 0 })).toBeGreaterThan(blood);
+  expect(shown([{ ...one, kind: 'bruise' }])).toBe(0);
+  expect(shown([{ ...one, kind: 'break', sewn: true }])).toBeGreaterThan(0);
+  expect(shown([])).toBe(0);
+  person.dispose();
 });
