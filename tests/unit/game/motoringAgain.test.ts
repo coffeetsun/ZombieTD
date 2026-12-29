@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { Door } from '../../../src/sim/building/doors.ts';
+import { createRng } from '../../../src/core/rng.ts';
 import { freeIn } from '../../../src/sim/building/floorWalk.ts';
 import { behindDoor, heightIn } from '../../../src/sim/building/house.ts';
 import { isFree } from '../../../src/sim/city/walk.ts';
@@ -8,7 +9,8 @@ import { CAR } from '../../../src/content/trains.ts';
 import { heightAt } from '../../../src/sim/city/levels.ts';
 import { carAt, inCar, type Train } from '../../../src/sim/city/trains.ts';
 import { type Hold, HOLDS, listIn } from '../../../src/sim/things/carry.ts';
-import { someOf } from '../../../src/sim/things/stack.ts';
+import type { Container } from '../../../src/sim/things/contents.ts';
+import { someOf, type Stack } from '../../../src/sim/things/stack.ts';
 import type { Pile } from '../../../src/sim/things/stuff.ts';
 import { keyOfVehicle, type Vehicle } from '../../../src/sim/vehicle/fleet.ts';
 import { cityOf } from '../../helpers/city.ts';
@@ -353,4 +355,40 @@ test('the deck below a building is there before somebody who drives toward its r
   d.play(2, { wheel: 0, pedal: 0.5 });
   expect(Math.hypot(d.walk.at().x - door.x, d.walk.at().z - door.z)).toBeGreaterThan(14);
   expect(d.scene.insides.house(door.building)?.known(-1)).toBeDefined();
+});
+
+test('3,000 moves by chance between hands, boot, seats and road, driving in between, lose nothing and make nothing', () => {
+  const d = driveIn('levittown', { x: 0, z: 0 });
+  d.sit('estate', roadIn(d));
+  const { moves, stuff } = d.things;
+  for (const id of ['tin-beans', 'rucksack', 'crowbar', 'water-bottle-large', 'plastic-bag', 'pillow'] as const) moves.receive(someOf(id, 2));
+  const parts: Container[] = [];
+  for (const key of ['boot', 'cabin'] as const) {
+    does(d, key);
+    for (let i = 0; i < 20 && !d.things.open(); i++) d.play(1);
+    parts.push(...(d.things.open()?.containers ?? []));
+    d.things.stop();
+  }
+  expect(parts.map((c) => c.piece)).toEqual(['boot', 'glove', 'seats']);
+  const all = (list: readonly Stack[]): number => list.reduce((n, s) => n + s.n + all(s.in ?? []), 0);
+  const carried = (): number => {
+    const { hand, held, worn } = moves.carry;
+    return HOLDS.reduce((n, h) => n + all(listIn(moves.carry, h)), 0) + (hand ? 1 : 0) + (held ? 1 : 0) + (['back', 'shoulder'] as const).filter((p) => moves.carry[p]).length + Object.values(worn).filter(Boolean).length;
+  };
+  const count = (): number => carried() + parts.reduce((n, c) => n + all(stuff.open(c)), 0) + all(stuff.lying('street')) + all(stuff.lying('deck'));
+  const luck = createRng(5);
+  const before = count();
+  for (let i = 0; i < 3000; i++) {
+    moves.face(parts);
+    const [hold, source] = [luck.pick(HOLDS), luck.int(0, parts.length)];
+    const [mine, theirs] = [listIn(moves.carry, hold).length, moves.inSource(source).length];
+    const what = luck.int(0, 6);
+    if (what <= 1 && theirs > 0) moves.take(source, luck.int(0, theirs - 1), luck.int(1, 4));
+    else if (what <= 3 && mine > 0) moves.give(hold, luck.int(0, mine - 1), luck.int(1, 4), source);
+    else if (what === 4 && mine > 0) moves.putOn({ from: hold, at: luck.int(0, mine - 1) });
+    else if (what === 5) moves.setDown(luck.pick(['back', 'shoulder', 'hand'] as const), luck.next() < 0.5);
+    else if (i % 20 === 0) d.motoring.step(0.1, { wheel: luck.next() - 0.5, pedal: luck.next() < 0.5 ? 1 : -1 });
+    if (i % 100 === 0) expect(count(), `after ${i}`).toBe(before);
+  }
+  expect(count()).toBe(before);
 });
