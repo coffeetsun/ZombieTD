@@ -107,6 +107,10 @@ interface Model {
   paint: THREE.InstancedBufferAttribute;
   building: THREE.InstancedBufferAttribute;
   props: Prop[];
+  /** A ball that holds the model whichever way it stands: how high its middle is, and how large it is, in metres. */
+  ball: { y: number; r: number };
+  /** Those that are drawn, the nearest first only when there are too many. */
+  shown: readonly Prop[];
 }
 
 /** Everything that stands in the streets and on roofs. Each model is drawn once for all of its kind that are near. */
@@ -167,7 +171,25 @@ export class PropField {
     if (kind === 'tree' || kind === 'bush') mesh.customDepthMaterial = this.leafShadow(material);
     this.things.push(geometry, mesh);
     this.group.add(mesh);
-    return { kind, mesh, paint, building, props };
+    return { kind, mesh, paint, building, props, ball: ballOf(data.positions), shown: [] };
+  }
+
+  /**
+   * Each kind of thing is a call of its own, and from high up or in a large hall most of what is around the person is beside
+   * the picture: a kind that has nothing in it is left out. What throws a shadow stays, because that may fall into it.
+   */
+  look(camera: THREE.Camera): void {
+    this.seen.setFromProjectionMatrix(this.lens.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const { mesh, shown, ball } of this.models) mesh.visible = (mesh.castShadow && this.quality === 'high' && shown.length > 0) || shown.some((p) => this.isSeen(p, ball));
+  }
+  private readonly seen = new THREE.Frustum();
+  private readonly lens = new THREE.Matrix4();
+  private readonly one = new THREE.Sphere();
+  private isSeen(p: Prop, ball: Model['ball']): boolean {
+    const scale = scaleOf(p);
+    this.one.center.set(p.x, p.y + ball.y * scale, p.z);
+    this.one.radius = ball.r * scale;
+    return this.seen.intersectsSphere(this.one);
   }
 
   private leaves: THREE.Material | null = null;
@@ -217,10 +239,12 @@ export class PropField {
       const [c, s] = [Math.cos(p.turn) * scale, Math.sin(p.turn) * scale];
       return matrix.set(c, 0, -s, p.x, 0, scale, 0, y, s, 0, c, p.z, 0, 0, 0, 1);
     };
-    for (const { kind, mesh, paint, building, props } of this.models) {
+    for (const model of this.models) {
+      const { kind, mesh, paint, building, props } = model;
       const { far, most, above } = REACH[kind];
       const there = (kind === 'car' || kind === 'taxi') && this.away.size > 0 ? props.filter((p) => !this.away.has(p)) : props;
       const shown = above || away < ABOVE ? near(there, x, z, far * share + away * (above ? 1 : 0.4), Math.min(mesh.instanceMatrix.count, Math.ceil(most * share))) : [];
+      model.shown = shown;
       mesh.visible = shown.length > 0;
       mesh.count = shown.length;
       mesh.castShadow = REACH[kind].shadow && away < SHADOWS;
@@ -266,6 +290,15 @@ export class PropField {
   dispose(): void {
     for (const thing of this.things) thing.dispose();
   }
+}
+
+function ballOf(positions: ArrayLike<number>): Model['ball'] {
+  let [low, high, wide] = [Infinity, -Infinity, 0];
+  for (let i = 0; i < positions.length; i += 3) {
+    const [x, y, z] = [positions[i] as number, positions[i + 1] as number, positions[i + 2] as number];
+    [low, high, wide] = [Math.min(low, y), Math.max(high, y), Math.max(wide, Math.hypot(x, z))];
+  }
+  return { y: (low + high) / 2, r: Math.hypot((high - low) / 2, wide) };
 }
 
 /** The nearest things within reach, at most so many. */

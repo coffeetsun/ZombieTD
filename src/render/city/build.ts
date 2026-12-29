@@ -186,6 +186,7 @@ class BuiltCity implements City {
   private readonly scene: THREE.Scene;
   private readonly cutaway: Cutaway;
   private readonly field: PropField;
+  private readonly onLook: THREE.Scene['onBeforeRender'] = (_renderer, _scene, camera) => this.field.look(camera);
   private readonly signs: Signs;
   private readonly dome = new Dome();
   private readonly rain = new Rain(this.without);
@@ -240,6 +241,8 @@ class BuiltCity implements City {
 
     this.group.add(warmUp(this.holed));
     this.field = new PropField(props, place.radius, this.light, this.cutaway.texture);
+    // The camera is where it will be only when the frame is drawn.
+    scene.onBeforeRender = this.onLook;
     this.signs = new Signs([...chunks.flatMap((c) => c.signs), ...stationSigns(place)], place.radius, this.light, this.cutaway.texture);
     if (this.signs.mesh) this.group.add(this.signs.mesh);
     this.group.add(this.around, this.sun, this.sun.target, this.field.group, this.dome.mesh, this.rain.group);
@@ -472,6 +475,7 @@ class BuiltCity implements City {
   dispose(): void {
     this.scene.remove(this.group);
     this.scene.fog = this.before.fog;
+    if (this.scene.onBeforeRender === this.onLook) this.scene.onBeforeRender = () => undefined;
     this.scene.background = this.before.background;
     const things = new Set<{ dispose(): void }>([this.sun, this.cutaway, this.walls, this.holed, this.landMap, this.field, this.signs, this.rain]);
     for (const child of this.group.children) {
