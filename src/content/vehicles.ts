@@ -56,8 +56,6 @@ export const VEHICLES: Readonly<Record<VehicleKind, VehicleFacts>> = {
   van: car(4.4, 1.72, 1.95, 1750, 17, 2.1, 5.7, 60, 1.7, 190),
   estate: car(4.4, 1.76, 1.48, 1420, 21, 3, 5.2, 50, 1.2, 270),
 };
-/** Kilograms of whoever rides. */
-export const RIDER = 70;
 /** From so many metres a second on it is called fast: louder, and somebody on a bicycle runs out of breath. */
 export const FAST = 11;
 
@@ -122,7 +120,7 @@ export const CRASH = {
   /** Slower than this it is a bump. */
   from: 2.2,
   /** Stopping from this many over what its front takes ruins an engine, and it goes up like this. */
-  ruins: 17,
+  ruins: 13,
   steep: 1.5,
   /** The share of it for something hit with the back or the side. */
   aside: 0.4,

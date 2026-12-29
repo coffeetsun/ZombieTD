@@ -13,7 +13,8 @@ export function battered(facts: VehicleFacts, was: Condition, speed: number, ahe
   const over = Math.max(0, speed - facts.soft);
   const front = CRASH.aside + (1 - CRASH.aside) * Math.max(0, ahead);
   const [pane, tyre, side] = [luck.next(), luck.next(), luck.next()];
-  const engine = Math.max(0, was.engine - ((over / CRASH.ruins) ** CRASH.steep) * front);
+  // A bicycle has nothing in it that breaks but its tyres.
+  const engine = facts.is === 'bicycle' ? was.engine : Math.max(0, was.engine - ((over / CRASH.ruins) ** CRASH.steep) * front);
   const glass = facts.is === 'car' && pane < CRASH.glass * over ? was.glass | (ahead > 0.5 || side < 0.4 ? 1 : 2) : was.glass;
   const flat = tyre < CRASH.tyre * over ? Math.min(facts.is === 'car' ? 4 : 2, was.flat + 1) : was.flat;
   return { ...was, engine: engine < 0.02 ? 0 : Math.round(engine * 1000) / 1000, glass, flat };
@@ -61,7 +62,7 @@ export function dented(facts: VehicleFacts, was: Condition, speed: number, luck:
   const pace = Math.abs(speed);
   if (pace < RUNS_DOWN.falls) return was;
   const [pane, bends] = [luck.next(), luck.next()];
-  const engine = Math.max(0, was.engine - RUNS_DOWN.engine * pace * (0.5 + bends));
+  const engine = facts.is === 'bicycle' ? was.engine : Math.max(0, was.engine - RUNS_DOWN.engine * pace * (0.5 + bends));
   return { ...was, engine: engine < 0.02 ? 0 : Math.round(engine * 1000) / 1000, glass: facts.is === 'car' && pane < RUNS_DOWN.glass * pace ? was.glass | 1 : was.glass };
 }
 /** Whether whoever rides two wheels goes down when they hit one. */

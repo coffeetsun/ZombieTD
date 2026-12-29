@@ -1,4 +1,4 @@
-import { CRASH, FAST, RIDER, type VehicleFacts } from '../../content/vehicles.ts';
+import { CRASH, FAST, type VehicleFacts } from '../../content/vehicles.ts';
 import { heightAt, joins } from '../city/levels.ts';
 import { indexAt, room, type WalkMap } from '../city/walk.ts';
 import type { Condition } from './found.ts';
@@ -75,17 +75,16 @@ export function circlesOf({ long, wide }: Pick<VehicleFacts, 'long' | 'wide'>): 
 const [LOOK, MOST] = [0.25, 0.4];
 
 /** One step on its way. */
-export function drive(m: Motion, hands: Hands, facts: VehicleFacts, can: ReturnType<typeof able>, ways: Ways, load = 0): { motion: Motion; met: Met | null } {
+export function drive(m: Motion, hands: Hands, facts: VehicleFacts, can: ReturnType<typeof able>, ways: Ways): { motion: Motion; met: Met | null } {
   const [wheel, pedal] = [clamp(hands.wheel, -1, 1), clamp(hands.pedal, -1, 1)];
   const { at } = m;
   const onRoad = ways.isRoad(at.x, at.z, at);
   const most = can.top * (onRoad ? 1 : facts.rough);
-  const heavy = facts.weighs / (facts.weighs + load + (facts.is === 'car' ? 0 : RIDER * 0.3));
   let { speed } = m;
   if (pedal > 0) {
     if (speed < -0.05) speed = toward(speed, 0, facts.brakes * pedal * STEP);
     // It gains less the faster it is, and has its top at which it gains nothing any more.
-    else if (speed < most) speed = Math.min(most, speed + can.gains * heavy * pedal * (1 - (speed / Math.max(0.1, most)) ** 2 * 0.85) * STEP);
+    else if (speed < most) speed = Math.min(most, speed + can.gains * pedal * (1 - (speed / Math.max(0.1, most)) ** 2 * 0.85) * STEP);
   } else if (pedal < 0) {
     if (speed > 0.05) speed = toward(speed, 0, facts.brakes * -pedal * STEP);
     else if (can.gains > 0 || facts.is !== 'car') speed = Math.max(-facts.back, speed - Math.max(can.gains, 0.8) * 0.6 * -pedal * STEP);
