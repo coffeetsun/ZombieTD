@@ -150,6 +150,8 @@ const ARM = 1;
 const HEARD = 0.8;
 /** Kilometres a turn of the pedals... in metres: so far goes a bicycle while its pedals go round once. */
 const ROUND = 4.2;
+/** So many steps of a drive are gone in one frame at the most: a fifth of a second. */
+const MOST_STEPS = 12;
 /** Slower than this one may get out. */
 const STANDS = 0.6;
 /** Metres a second at which somebody who has no breath left still pedals. */
@@ -701,10 +703,11 @@ export function createMotoring({ seed, place, fleet, insides, walk, things, livi
     if (tired) can.top = Math.min(can.top, SPENT);
     if (facts.is === 'bicycle') can.top *= Math.min(1, living().effect().pace * 1.05);
     const ways: Ways = vehicleWays(insides, s.now.at, feet());
-    s.rest += dt;
+    // A frame longer than that was a stop, for a car like for whoever walks: what was missed is not made up for.
+    s.rest = Math.min(s.rest + dt, MOST_STEPS * STEP);
     let metres = 0;
     const before = s.now;
-    for (let n = 0; s.rest >= STEP && n < 12; n++) {
+    while (s.rest >= STEP) {
       s.rest -= STEP;
       s.was = s.now;
       const { motion, met } = drive(s.now, hands, facts, can, ways);

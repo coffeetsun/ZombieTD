@@ -149,3 +149,17 @@ test('those whom a car was left on come out from under it, and nobody stands in 
   const box = { ...v.at, halfLong: v.facts.long / 2, halfWide: v.facts.wide / 2 };
   for (const b of d.scene.crowd.bodies) expect(offBox(box, b.at), b.who.id).toBeGreaterThan(0.1);
 });
+
+test('after a frame that took two seconds a car goes on from where it is, and does not race', () => {
+  const d = driveIn('levittown', { x: 0, z: 0 });
+  d.sit('saloon', roadIn(d));
+  d.play(2, { wheel: 0, pedal: 1 });
+  d.motoring.step(2, { wheel: 0, pedal: 0 });
+  for (let i = 0; i < 20; i++) {
+    const [a, pace] = [d.walk.at(), Math.abs(d.motoring.motion()?.speed ?? 0)];
+    d.motoring.step(1 / 60, { wheel: 0, pedal: 0 });
+    const b = d.walk.at();
+    // A frame of a sixtieth: two steps at the very most.
+    expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeLessThan((pace + 0.5) / 30);
+  }
+});
