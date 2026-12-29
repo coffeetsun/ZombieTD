@@ -604,7 +604,7 @@ export const write = (map: WalkMap, ax: number, az: number, bx: number, bz: numb
   });
 
 /** Metres to the nearest thing that blocks, read between the four squares around. */
-function room(map: WalkMap, x: number, z: number, level: 0 | 1): number {
+export function room(map: WalkMap, x: number, z: number, level: 0 | 1): number {
   const clear = level === 1 ? map.decks?.clear : map.clear;
   const u = (x - map.originX) / map.cell - 0.5;
   const v = (z - map.originZ) / map.cell - 0.5;
