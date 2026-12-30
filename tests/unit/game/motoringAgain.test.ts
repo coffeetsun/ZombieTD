@@ -283,7 +283,9 @@ describe('a train that goes', () => {
     const off = (p: { x: number; z: number }): number => Math.hypot(p.x - x, p.z - z);
     expect(off(v.at)).toBeLessThan(0.1);
     expect(off(d.things.stuff.lying('deck')[0] as { x: number; z: number })).toBeLessThan(0.5);
-    expect(body && off(body.at)).toBeLessThan(6);
+    // They may walk about up there, but nobody comes down or goes along.
+    expect(body?.at.level).toBe(1);
+    expect(body && off(body.at)).toBeLessThan(10);
   });
 });
 

@@ -31,7 +31,8 @@ describe('a wound', () => {
     const lost = (kind: WoundKind, deep: number): number => 1 - give(kind, 'arm-left', deep).health;
     for (const kind of WOUND_KINDS) expect(lost(kind, 1)).toBeGreaterThan(lost(kind, 0));
     expect(lost('deep', 0.5)).toBeGreaterThan(lost('bite', 0.5));
-    expect(lost('bite', 0.5)).toBeGreaterThan(lost('scratch', 0.5) * 3);
+    // Three times as much until step 8, which made the bite itself lighter (its fever is what kills).
+    expect(lost('bite', 0.5)).toBeGreaterThan(lost('scratch', 0.5) * 2.5);
     const body = give('bite');
     expect(BodySchema.parse(JSON.parse(JSON.stringify(body)))).toEqual(body);
   });

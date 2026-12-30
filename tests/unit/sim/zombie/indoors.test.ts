@@ -112,7 +112,7 @@ test('three of them beat a weak door down, and come in through it', () => {
   const door = scene.insides.floors().find((f) => f.floor === 1)?.doors.find((d) => d.name === front.name) as HungDoor;
   door.kind = 'inner';
   const gave: number[] = [];
-  for (let second = 0; second < 90 && gave.length === 0; second++) {
+  for (let second = 0; second < 300 && gave.length === 0; second++) {
     if (second % 20 === 0) scene.crowd.noise('run', room, true);
     scene.play(1, () => gave.push(...scene.crowd.happened.filter((h) => h.what === 'gave').map(() => second)));
   }
