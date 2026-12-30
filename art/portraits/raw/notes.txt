@@ -23,3 +23,8 @@ Second batch (more-brief): all 110 files were made; none were skipped.
 
 Again2 batch (again2-brief): f-again2/mark-07 was skipped after four tries; the healed scar under the nose through the upper lip never showed clearly at 100 pixels wide.
 Again2 batch (again2-brief): f-again2/mouth-23 was skipped after four tries; the pale healed scar through one corner of the lips never showed clearly at 100 pixels wide (tries drew a faint line across the cheek instead).
+Worn batch (worn-brief): f-worn/wear-motorcycle was skipped after eight tries over two rounds; the helmet opening always exposed the cheeks and the whole lower nose instead of showing only the eyes, eyebrows and bridge of the nose.
+Worn batch (worn-brief): f-worn/hurt-scab was skipped after eight tries over two rounds; the scab was always faint and shorter than the mouth is wide at 100 pixels wide.
+Worn batch (worn-brief): m-worn/wear-cap was skipped after eight tries over two rounds; the brim always sat too low, covering part of the forehead's lower half.
+Worn batch (worn-brief): m-worn/hurt-scab was skipped after eight tries over two rounds; the scab was always faint and shorter than the mouth is wide at 100 pixels wide.
+Worn batch (worn-brief): m-worn/hurt-bandage was skipped after eight tries over two rounds; the bandage never came down over the tops of both ears.
