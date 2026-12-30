@@ -54,7 +54,8 @@
 
 - **The owner tries driving** (the first list below) and says what to turn: "The tables of driving" names them.
 - **The owner tries windows, ladders and ropes** (its list is the one after that).
-- **All of part 2 is on `main` and live** (`e766807`, save version 16, deployed 30 Dec 2026). The owner decides what the middle of a large city should be ("For the owner to decide" in the step 8 numbers).
+- **All of part 2 is on `main` and live** (`e766807`, save version 16, deployed 30 Dec 2026).
+- **The owner decided (30 Dec 2026): the middle of a large city stays as deadly as it is, and the game only warns** (这里人太多) before a new game starts there, and lets it start all the same. No third spread rule. Quiet places stay as easy as they are until the owner has played. The warning is being built on the branch `claude/crowded-warning`.
 - **The owner plays part 2 as a whole**: ten things in one new game, the first list below, with `docs/look/part2.html` before it.
 - **The owner decides about the middle of large cities** ("The middle of a large city" under the numbers of step 8: say it before the start, or a third spread rule): in Shibuya and at Marina Bay hardly anybody lives a week, and neither the tables nor beginning at home nor thinner streets mended that.
 - **Until Tuesday 29 Dec 2026, 4:00 in Singapore, easy work goes to the owner's Antigravity** (the owner, 27 Dec 2026: usage here is low). Its prompts are in `docs/handoff/antigravity-prompts.md`; it works on branches `antigravity/…` and writes a report into `docs/handoff/`. The main session checks and merges.
