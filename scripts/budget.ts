@@ -18,6 +18,7 @@ import { trainsAt } from '../src/sim/city/trains.ts';
  * turned stand closest, in a street and in a hall:
  * `node scripts/budget.ts [landmarks, by commas] [medium,low,high] [address of a preview] [turned|night|stations|driving]`:
  * with `driving` only a car at speed through the street where the turned stand closest, with the time of single frames; with `stations` only platforms with their trains; with the other two only the views with the turned, and with a fight among them, or only those at night without power and with a torch, on the sixth day.
+ * Ask for one level at a time when the script time matters: they are measured beside each other, and paint on the same processor. What is over is told by triangles and calls.
  * Start `npm run preview` first. The budget is 400,000 triangles, 150 calls, 4 ms of script and 64 MB of textures at
  * High, and half of the first two at Medium.
  */

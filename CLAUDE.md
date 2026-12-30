@@ -174,7 +174,7 @@ Addresses for looking: `?shot=1&yaw=&pitch=&distance=&quality=high|medium|low&ui
 
 **The sun on floors** is worked out once a floor from its panes and what stands around (`sunspots.ts`) and moves in the shader. Lifts have a car that is somewhere (`src/game/lift.ts`), which their signs show and the ride moves.
 
-**Street things** are placed by `src/sim/city/props.ts` from the seed, and are on the walk map from the start. `render` draws the nearest of each kind, one instanced mesh a model, within the limits in `src/render/city/props.ts`. What stands on roofs is among them. A tree's variant is its shape in `TREE_SHAPES`, and as many again for a small one; `hasLights` says which parked cars shine.
+**Street things** are placed by `src/sim/city/props.ts` from the seed, and are on the walk map from the start. `render` draws the nearest of each kind, one instanced mesh a model, within the limits in `src/render/city/props.ts`. A kind of which nothing is in the picture is left out just before the frame is drawn (`look`), but for what throws a shadow at High. What stands on roofs is among them. A tree's variant is its shape in `TREE_SHAPES`, and as many again for a small one; `hasLights` says which parked cars shine.
 
 **Somebody who crouches** goes half as fast, is heard at 1.2 m and seen at two fifths of the distance, and is hidden behind what is lower than somebody standing. Their drawings are a small sheet of their own (`drawCrouched`), made when they crouch for the first time.
 

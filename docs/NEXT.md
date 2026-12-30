@@ -312,6 +312,17 @@ So **beginning at home changes nothing**, and thinner streets help only somebody
 1. **Say it before** (our pick): the screen that warns of a place with hardly any map also says 这里人太多 for one like this, and starts all the same. The place that is picked is then how hard the game is. Half a day's work, and no rule changes.
 2. **A third spread rule** with fewer of them in such places, in the streets and behind doors both. That has to be tuned by `weeks.ts` first; thinning the streets alone is not enough. The second rule stays for games that have it.
 
+### What a frame costs
+
+`node scripts/budget.ts` on all eleven landmarks, one level after the other and nothing else running: every street, the largest insides, the crowd, a fight among sixty dead, by torchlight, platforms and a car at speed. **All of it is inside, for the first time everywhere.** Four insides had been over the 75 calls of Medium: an office in Toa Payoh (83), the hall of the station in Sapporo (80) and the same with 500 piles lying (76), and a mall at Marina Bay (79). Every kind of thing in the street was one call as soon as one of it was near, also when all of them were beside or behind the picture. Now a kind that has nothing in the picture is left out (`look` in `src/render/city/props.ts`); at High what throws a shadow stays. Ninety views before and after are the same to the pixel.
+
+| The most in any view | Triangles | Calls | Textures |
+|---|---|---|---|
+| High (400,000, 150, 64 MB) | 366,873 | 133 | 61 MB |
+| Medium (200,000, 75) | 180,079 | 64 | 35 MB |
+
+**Script** is what the machine here says least about: it paints in software, and a frame waits for the ones before it. `budget.ts` asks for the first six frames after the camera has jumped, in which shaders and new figures are made, and says 3.1 ms at Medium and 3.9 at High for the middle view, and up to 21 once. A hundred frames on end, in a fresh browser, `main` before this step and this one by turns (the middle one of a hundred, two runs each): a fight in Digbeth at High 2.9 and 2.7 before, 3.1 and 2.2 now; a street in Shibuya 2.3 and 1.8, now 2.2 and 2.2; Levittown 1.4 and 1.7, now 1.8 and 2.0; the office in Toa Payoh 3.7 and 2.5, now 2.8 and 2.8. So this step made no frame slower that can be told from noise, and an ordinary one is under the 4 ms. One in twenty takes 4 to 6 ms here. Only the iPad can say more.
+
 ### What step 8 left
 
 - **Things in the street that give way to a car** (bins, cones, signs) were not made. A tree, a post and a parked car stopping it is right, a cone is not. How: what the squares beside each light thing were before anything was put there is kept, as it is for cars (`beside` in `walk.ts`); a square then is that, and the nearest of all that still stands. Which ones lie there is a new field of the save (version 17), and they are drawn turned on their side. A day's work with its tests; it was not worth the risk to the walk map at the end of a part.
