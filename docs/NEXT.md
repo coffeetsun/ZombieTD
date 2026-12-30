@@ -54,6 +54,7 @@
 
 ## Next
 
+- **Portraits come into the game next** (the owner, 30 Dec 2026: the player and the dead have one; skin, hair colour and length of hair are linked with the pixel person; things worn and wounds of the head show; built before part 3). Design and plan: `docs/superpowers/plans/2026-12-30-portraits-in-the-game.md`.
 - **The owner tries driving** (the first list below) and says what to turn: "The tables of driving" names them.
 - **The owner tries windows, ladders and ropes** (its list is the one after that).
 - **All of part 2 is on `main` and live** (`e766807`, save version 16, deployed 30 Dec 2026).
