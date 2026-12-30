@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { DOORS_RULE } from '../building/doors.ts';
 import { defaultLook, type Look, LookSchema } from '../person/look.ts';
+import { type Face, FaceSchema } from '../person/face.ts';
+import { faceOfSave } from '../person/faceLook.ts';
 import { StoredCoreSchema, StoredFloorSchema } from '../building/stored.ts';
 import { noRigs, RigsSchema } from '../climb/rigs.ts';
 import { DoorsSchema, freshOutbreak, OutbreakSchema } from '../outbreak/kept.ts';
@@ -12,7 +14,7 @@ import { THINGS_RULE } from '../things/contents.ts';
 import { LyingSchema, OpenedSchema } from '../things/stuff.ts';
 
 /** Raise this with every change of shape, and add a migration in migrate.ts. */
-export const SAVE_VERSION = 16;
+export const SAVE_VERSION = 17;
 
 export const SaveSchema = z.object({
   version: z.literal(SAVE_VERSION),
@@ -25,6 +27,8 @@ export const SaveSchema = z.object({
   doorsRule: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
   /** How the player's person looks. */
   person: LookSchema,
+  /** Their drawn face. It agrees with `person` in what the two have in common: `src/sim/person/faceLook.ts`. */
+  face: FaceSchema,
   player: z.object({
     x: z.number(),
     z: z.number(),
@@ -73,7 +77,7 @@ export const SaveSchema = z.object({
 export type Save = z.infer<typeof SaveSchema>;
 
 /** A fresh save: outside at the pin, at eight in the morning of the first day, with the bag that the person was given. */
-export function newSave(id: string, name: string, seed: number, person: Look = defaultLook()): Save {
+export function newSave(id: string, name: string, seed: number, person: Look = defaultLook(), face: Face = faceOfSave(person, seed)): Save {
   return {
     version: SAVE_VERSION,
     id,
@@ -82,6 +86,7 @@ export function newSave(id: string, name: string, seed: number, person: Look = d
     place: null,
     doorsRule: DOORS_RULE,
     person,
+    face,
     player: { x: 0, z: 0, floor: 0, building: null, stair: null },
     clock: { day: 1, minute: 480 },
     floors: {},

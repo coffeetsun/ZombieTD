@@ -1,4 +1,4 @@
-import type { Kind, Sex } from './face.ts';
+import type { Kind, Sex } from '../../src/content/faces.ts';
 
 /** Parts judged by eye, from the pictures on the page. Weak ones are used all the same. */
 export interface Poor { readonly sex: Sex; readonly kind: Kind; readonly n: number; readonly why: string; readonly weak?: true }

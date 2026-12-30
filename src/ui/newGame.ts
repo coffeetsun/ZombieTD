@@ -8,7 +8,6 @@ import type { RawFeatures } from '../sim/place/raw.ts';
 import { type FetchProblem, type MapSource, type Theme, THEMES } from '../sim/place/source.ts';
 import type { Need } from '../sim/place/shape.ts';
 import { summarise } from '../sim/place/summary.ts';
-import type { Look } from '../sim/person/look.ts';
 import { newSave, type Save } from '../sim/save/shape.ts';
 import type { SaveStore } from '../sim/save/store.ts';
 import { button, h, randomId } from './dom.ts';
@@ -206,12 +205,12 @@ export function showNewGame(root: HTMLElement, deps: NewGameDeps, on: { start(sa
   let maker: Maker | null = null;
   const start = once(async () => {
     if (state.at !== 'person' || !maker) return;
-    const person: Look = maker.look();
+    const { look, face } = maker.made();
     const { place, seed } = state;
     send({ type: 'save' });
     try {
       const listed = await deps.store.list();
-      const save: Save = { ...newSave(randomId(), newSaveName(listed.ok ? listed.value : []), seed, person), place };
+      const save: Save = { ...newSave(randomId(), newSaveName(listed.ok ? listed.value : []), seed, look, face), place };
       const written = await deps.store.write(save, deps.now());
       if (written.ok) {
         close();

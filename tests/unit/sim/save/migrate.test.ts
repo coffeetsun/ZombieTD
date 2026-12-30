@@ -13,6 +13,7 @@ import { freshLiving } from '../../../../src/sim/save/living.ts';
 import { freshOutbreak } from '../../../../src/sim/outbreak/kept.ts';
 import { beginsAt } from '../../../../src/sim/outbreak/spread.ts';
 import { lookWith, startingCarry, wornIn } from '../../../../src/sim/things/carry.ts';
+import { faceOfSave, sameBasics } from '../../../../src/sim/person/faceLook.ts';
 import { freshVehicles } from '../../../../src/sim/vehicle/fleet.ts';
 import { newSave } from '../../../../src/sim/save/shape.ts';
 import { placeOf } from '../../../helpers/places.ts';
@@ -29,7 +30,10 @@ const morning = (seed: number) => ({ clock: { day: 1, minute: 480 }, outbreak: f
 /** What every save from before there were insides gets: outside, and no floor visited. */
 /** Of every save from before there were locks: the buildings that somebody was in, where nothing is found locked. */
 const unlockedIn = (old: object): string[] => [...new Set(Object.keys(('floors' in old ? old.floors : {}) as object).map((name) => name.replace(/:-?\d+$/, '')))];
-const now = <T extends { player: object; seed: number }>(old: T) => ({ version: 16, climbing: noRigs(), vehicles: freshVehicles(), unlocked: [], ...unpacked, ...morning(old.seed), backup: { at: 0, remind: true }, doorsRule: 1, player: { ...old.player, building: null, stair: null }, floors: {}, stairs: {} });
+const now = <T extends { player: object; seed: number }>(old: T) => ({ version: 17, face: faceOfSave(defaultLook(), old.seed), climbing: noRigs(), vehicles: freshVehicles(), unlocked: [], ...unpacked, ...morning(old.seed), backup: { at: 0, remind: true }, doorsRule: 1, player: { ...old.player, building: null, stair: null }, floors: {}, stairs: {} });
+
+/** The face that a save from before there were portraits gets, by its seed and how its person looks. */
+const faceIn = (old: object) => { const { person, seed } = old as { person: Look; seed: number }; return faceOfSave(person, seed); };
 
 /** What a place from before step 10 says since: nothing. */
 const lessKnown = <T extends { buildings: object[]; streets: object[]; ground: object[] }>(place: T) => ({
@@ -91,7 +95,7 @@ test('version 4 keeps its doors, its floors and its stairs, and its points have 
   const old = v4();
   const r = parseSave(old);
   if (!r.ok) throw new Error(r.error);
-  expect(r.value).toEqual({ ...v4(), version: 16, climbing: noRigs(), vehicles: freshVehicles(), unlocked: unlockedIn(v4()), ...unpacked, ...morning(old.seed as number), backup: { at: 0, remind: true }, doorsRule: 1, place: lessKnown({ ...old.place, buildings: old.place.buildings.map((b) => ({ ...b, sort: null })), points: old.place.points.map((p) => ({ ...p, trade: null })) }) });
+  expect(r.value).toEqual({ ...v4(), version: 17, face: faceIn(old), climbing: noRigs(), vehicles: freshVehicles(), unlocked: unlockedIn(v4()), ...unpacked, ...morning(old.seed as number), backup: { at: 0, remind: true }, doorsRule: 1, place: lessKnown({ ...old.place, buildings: old.place.buildings.map((b) => ({ ...b, sort: null })), points: old.place.points.map((p) => ({ ...p, trade: null })) }) });
   expect(old).toEqual(v4());
   expect(newSave('a', 'x', 5).doorsRule).toBe(5);
 });
@@ -103,7 +107,7 @@ test('version 5 keeps everything, and its buildings have no sort', () => {
   const old = v5();
   const r = parseSave(old);
   if (!r.ok) throw new Error(r.error);
-  expect(r.value).toEqual({ ...v5(), version: 16, climbing: noRigs(), vehicles: freshVehicles(), unlocked: unlockedIn(v5()), ...unpacked, ...morning(old.seed as number), backup: { at: 0, remind: true }, place: lessKnown({ ...old.place, buildings: old.place.buildings.map((b) => ({ ...b, sort: null })) }) });
+  expect(r.value).toEqual({ ...v5(), version: 17, face: faceIn(old), climbing: noRigs(), vehicles: freshVehicles(), unlocked: unlockedIn(v5()), ...unpacked, ...morning(old.seed as number), backup: { at: 0, remind: true }, place: lessKnown({ ...old.place, buildings: old.place.buildings.map((b) => ({ ...b, sort: null })) }) });
   expect(old).toEqual(v5());
   expect(Object.keys(old.floors).length).toBeGreaterThan(8);
 });
@@ -115,7 +119,7 @@ test('version 7 keeps its place, its doors and its floors, and its place says no
   const old = v7();
   const r = parseSave(old);
   if (!r.ok) throw new Error(r.error);
-  expect(r.value).toEqual({ ...v7(), version: 16, climbing: noRigs(), vehicles: freshVehicles(), unlocked: unlockedIn(v7()), ...unpacked, ...morning(old.seed as number), place: lessKnown(old.place) });
+  expect(r.value).toEqual({ ...v7(), version: 17, face: faceIn(old), climbing: noRigs(), vehicles: freshVehicles(), unlocked: unlockedIn(v7()), ...unpacked, ...morning(old.seed as number), place: lessKnown(old.place) });
   expect([r.value.place?.formatVersion, r.value.doorsRule]).toEqual([2, 3]);
   expect(old).toEqual(v7());
   // It is the place that the second way still makes.
@@ -131,7 +135,7 @@ test('version 8 keeps everything, and the person has the bags that they were dra
   const r = parseSave(old);
   if (!r.ok) throw new Error(r.error);
   const bag = (id: string) => ({ id, n: 1, in: [] });
-  expect(r.value).toEqual({ ...v8(), version: 16, climbing: noRigs(), vehicles: freshVehicles(), unlocked: unlockedIn(v8()), ...morning(old.seed as number), carry: { worn: {}, hands: [], pockets: [], back: bag('rucksack'), shoulder: bag('messenger-bag'), hand: null, held: null }, thingsRule: 1, opened: {}, lying: {} });
+  expect(r.value).toEqual({ ...v8(), version: 17, face: faceIn(old), climbing: noRigs(), vehicles: freshVehicles(), unlocked: unlockedIn(v8()), ...morning(old.seed as number), carry: { worn: {}, hands: [], pockets: [], back: bag('rucksack'), shoulder: bag('messenger-bag'), hand: null, held: null }, thingsRule: 1, opened: {}, lying: {} });
   expect(old).toEqual(v8());
   expect(r.value.place).toEqual(placeOf('levittown', 1, 3));
   // What they wear is still told by their look.
@@ -157,7 +161,7 @@ test('version 9 opens on the morning it begins, where the person stands, with al
   const r = parseSave(old);
   if (!r.ok) throw new Error(r.error);
   expect(old.clock).toEqual({ day: 3, minute: 1130 });
-  expect(r.value).toEqual({ ...v9(), version: 16, climbing: noRigs(), vehicles: freshVehicles(), unlocked: unlockedIn(v9()), ...morning(1), carry: { ...(v9().carry as object), held: null } });
+  expect(r.value).toEqual({ ...v9(), version: 17, face: faceIn(old), climbing: noRigs(), vehicles: freshVehicles(), unlocked: unlockedIn(v9()), ...morning(1), carry: { ...(v9().carry as object), held: null } });
   expect(r.value.player.building).not.toBeNull();
   expect(r.value.outbreak.began).toBe(beginsAt(1));
   expect(old).toEqual(v9());
@@ -171,7 +175,7 @@ test('version 10 goes on where it was, at its hour, with a person who is rested 
   const old = v10();
   const r = parseSave(old);
   if (!r.ok) throw new Error(r.error);
-  expect(r.value).toEqual({ ...v10(), version: 16, climbing: noRigs(), vehicles: freshVehicles(), unlocked: unlockedIn(v10()), living: freshLiving(), carry: { ...(v10().carry as object), held: null }, outbreak: { ...(v10().outbreak as object), dead: [], stains: [], slain: {} } });
+  expect(r.value).toEqual({ ...v10(), version: 17, face: faceIn(old), climbing: noRigs(), vehicles: freshVehicles(), unlocked: unlockedIn(v10()), living: freshLiving(), carry: { ...(v10().carry as object), held: null }, outbreak: { ...(v10().outbreak as object), dead: [], stains: [], slain: {} } });
   expect(r.value.clock).toEqual({ day: 6, minute: 860 });
   expect(old).toEqual(v10());
   expect(r.value.place).toEqual(placeOf('lalibela', 1, 3));
@@ -185,7 +189,7 @@ test('version 11 goes on with the same body, whole and unpractised, with nothing
   const r = parseSave(old);
   if (!r.ok) throw new Error(r.error);
   expect(r.value).toEqual({
-    ...old, version: 16, climbing: noRigs(), vehicles: freshVehicles(), unlocked: unlockedIn(old), carry: { ...old.carry, held: null },
+    ...old, version: 17, face: faceIn(old), climbing: noRigs(), vehicles: freshVehicles(), unlocked: unlockedIn(old), carry: { ...old.carry, held: null },
     outbreak: { ...old.outbreak, dead: [], stains: [], slain: {} },
     living: { ...old.living, skills: { hands: 0, blunt: 0, blade: 0, long: 0, gun: 0, treat: 0, pick: 0, wire: 0 }, body: { ...old.living.body, ill: [{ kind: 'stomach', from: 3600, until: 5100 }], wounds: [], pills: { pain: 0, fever: 0, medicine: null } } },
   });
@@ -204,7 +208,7 @@ test('version 12 goes on as it was, with nothing locked in the house that they h
   const old = v12() as { living: { skills: object } & object; doors: object; floors: object; carry: object };
   const r = parseSave(old);
   if (!r.ok) throw new Error(r.error);
-  expect(r.value).toEqual({ ...old, version: 16, climbing: noRigs(), vehicles: freshVehicles(), unlocked: ['a60ec2d6-41c3-4238-b9f3-43fcb104cd8b'], living: { ...old.living, skills: { ...old.living.skills, gun: 0, pick: 0, wire: 0 } } });
+  expect(r.value).toEqual({ ...old, version: 17, face: faceIn(old), climbing: noRigs(), vehicles: freshVehicles(), unlocked: ['a60ec2d6-41c3-4238-b9f3-43fcb104cd8b'], living: { ...old.living, skills: { ...old.living.skills, gun: 0, pick: 0, wire: 0 } } });
   expect(Object.keys(r.value.doors)).toHaveLength(4);
   expect(r.value.carry.held).toEqual({ id: 'crowbar', n: 1, q: 870 });
   expect(r.value.living.body.wounds).toHaveLength(2);
@@ -220,9 +224,25 @@ test('version 15 goes on as it was, with every vehicle where its rule has it', (
   expect(old.version).toBe(15);
   const r = parseSave(old);
   if (!r.ok) throw new Error(r.error);
-  expect(r.value).toEqual({ ...old, version: 16, vehicles: { rule: 1, changed: {}, aboard: null, trains: {} }, living: { ...old.living, skills: { ...old.living.skills, wire: 0 } } });
+  expect(r.value).toEqual({ ...old, version: 17, face: faceIn(old), vehicles: { rule: 1, changed: {}, aboard: null, trains: {} }, living: { ...old.living, skills: { ...old.living.skills, wire: 0 } } });
   expect(Object.values(r.value.opened.street ?? {})).toEqual([1, 0]);
   expect(old).toEqual(v15());
+});
+
+/** The same a version later, before there were portraits: a woman with grey hair in a tail, glasses and earrings, a cut on her head, and a car that was moved. */
+const v16 = (): Record<string, unknown> => JSON.parse(gunzipSync(readFileSync(new URL('./fixtures/v16-lalibela.json.gz', import.meta.url))).toString());
+
+test('version 16 goes on as it was, with a face that agrees with how the person looks', () => {
+  const old = v16() as { version: number; person: Look; seed: number };
+  expect(old.version).toBe(16);
+  const r = parseSave(old);
+  if (!r.ok) throw new Error(r.error);
+  expect(r.value).toEqual({ ...old, version: 17, face: r.value.face });
+  expect(sameBasics(old.person, r.value.face)).toBe(true);
+  expect(r.value.face).toMatchObject({ sex: 'f', tones: { skin: 5 } });
+  const again = parseSave(v16());
+  expect(again.ok && again.value.face).toEqual(r.value.face);
+  expect(old).toEqual(v16());
 });
 
 test('vehicles that were moved, driven and hurt come back as they were', () => {
@@ -238,7 +258,7 @@ test('version 13 goes on as it was, with their feet on the ground and nothing se
   const old = v13() as { doors: object; living: { skills: object } & object };
   const r = parseSave(old);
   if (!r.ok) throw new Error(r.error);
-  expect(r.value).toEqual({ ...old, version: 16, vehicles: freshVehicles(), living: { ...old.living, skills: { ...old.living.skills, wire: 0 } }, climbing: { air: null, rigs: [], padded: [], taken: [] } });
+  expect(r.value).toEqual({ ...old, version: 17, face: faceIn(old), vehicles: freshVehicles(), living: { ...old.living, skills: { ...old.living.skills, wire: 0 } }, climbing: { air: null, rigs: [], padded: [], taken: [] } });
   expect(Object.values(r.value.doors)).toContainEqual([1, 6, 1]);
   expect(old).toEqual(v13());
 });
@@ -274,7 +294,7 @@ test('wounds, skills, what is held and the dead come back as they were', () => {
 
 test('a save keeps its place', () => {
   const s = { ...newSave('a', 'x', 5), place: twoBuildings() };
-  expect(s.version).toBe(16);
+  expect(s.version).toBe(17);
   expect(parseSave(JSON.parse(JSON.stringify(s)))).toEqual(ok(s));
 });
 

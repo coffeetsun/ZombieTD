@@ -2,9 +2,8 @@ import { existsSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import sharp from 'sharp';
 import { createRng } from '../src/core/rng.ts';
-import {
-  COUNTS, DEAD_KINDS, EXTRA_KINDS, FACE_KINDS, LIVING_KINDS, makeDead, nameOf, pickFace, type Dead, type DeadKind, type Face, type Kind, type LivingKind, type Sex,
-} from './portraits/face.ts';
+import { COUNTS, DEAD_KINDS, EXTRA_KINDS, FACE_KINDS, LIVING_KINDS, nameOf, type DeadKind, type Kind, type LivingKind, type Sex } from '../src/content/faces.ts';
+import { type Dead, type Face, makeDead, pickFace } from '../src/sim/person/face.ts';
 import { ALIKE, POOR, type Poor } from './portraits/poor.ts';
 import { stack } from './portraits/store.ts';
 

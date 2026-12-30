@@ -783,12 +783,35 @@ progress::-webkit-progress-value {
   user-select: none;
   -webkit-user-select: none;
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 6fr) minmax(0, 5fr);
+  gap: 16px;
   place-items: center;
   min-width: 0;
   min-height: 0;
   padding: 24px;
-  --feet: 84%;
-  background: radial-gradient(ellipse 190px 34px at 50% var(--feet), rgb(0 0 0 / 0.45), transparent 70%), linear-gradient(#3a4149, #2b3037 calc(var(--feet) - 6%), #343a41 calc(var(--feet) - 6%), #2a2f35);
+  --feet: 72%;
+  background: radial-gradient(ellipse 130px 26px at 76% var(--feet), rgb(0 0 0 / 0.45), transparent 70%), linear-gradient(#3a4149, #2b3037 calc(var(--feet) - 6%), #343a41 calc(var(--feet) - 6%), #2a2f35);
+}
+/* A drawn face, wherever one is shown. */
+.portrait {
+  display: block;
+  min-width: 0;
+  aspect-ratio: 9 / 10;
+  box-sizing: border-box;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: #4e565e;
+}
+.portrait[hidden] {
+  display: none;
+}
+.stand .portrait {
+  width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.stand .figure {
+  height: min(52%, 420px);
 }
 .figure {
   width: auto;
@@ -804,9 +827,9 @@ progress::-webkit-progress-value {
 .turns {
   position: absolute;
   bottom: 14px;
-  left: 50%;
+  left: 76%;
   display: flex;
-  gap: min(190px, 34vw);
+  gap: min(110px, 14vw);
   transform: translateX(-50%);
 }
 .turns button {
@@ -861,6 +884,37 @@ progress::-webkit-progress-value {
   image-rendering: pixelated;
   pointer-events: none;
 }
+/* The drawn parts: a tab for each kind over the grid of one. */
+.maker .kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.maker .kinds button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 8px;
+  font-size: 15px;
+}
+.maker .kinds button[aria-selected='true'] {
+  border-color: var(--lit);
+  color: #f4cb7f;
+}
+.maker .face .options {
+  align-content: flex-start;
+  max-height: 290px;
+  padding: 2px;
+  overflow-y: auto;
+}
+.option.part {
+  box-sizing: border-box;
+  padding: 0;
+}
+.option.part canvas {
+  object-fit: cover;
+  image-rendering: auto;
+}
 .option:is(.gender, .build) {
   width: 60px;
   height: 84px;
@@ -888,6 +942,14 @@ progress::-webkit-progress-value {
   }
   .figure {
     height: 92%;
+  }
+  .stand .portrait {
+    width: auto;
+    height: 100%;
+    max-width: 100%;
+  }
+  .stand .figure {
+    height: 84%;
   }
 }
 
@@ -1063,8 +1125,18 @@ progress::-webkit-progress-value {
   height: 104px;
   padding: 0 8px;
 }
+.things .body .portrait {
+  flex: none;
+  align-self: flex-start;
+  height: 160px;
+}
+.things .there > .portrait {
+  width: 216px;
+  margin: 0 auto 12px;
+}
 .things .worn {
   flex: 1;
+  align-content: start;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
   gap: 8px;
@@ -1286,9 +1358,12 @@ progress::-webkit-progress-value {
   align-items: center;
   margin: 10px 0 12px;
 }
-.bodily .figure {
+.bodily .portrait {
   flex: none;
-  height: 168px;
+  height: 180px;
+}
+.bodily.hurt {
+  width: min(500px, calc(100vw - 32px));
 }
 .bodily {
   max-height: calc(100dvh - 100px);
@@ -1521,6 +1596,9 @@ body:has(.using:not([hidden])) .notices {
   background: rgb(14 10 11 / 95%);
   text-align: center;
   animation: falls 1.4s ease-out;
+}
+.dead .portrait {
+  height: min(300px, 40vh);
 }
 .dead h1 {
   margin: 0;

@@ -1,16 +1,17 @@
-import { drawCell } from '../art/person/sheet.ts';
 import { type Effect, HEALTH, STAMINA } from '../content/body.ts';
 import { S } from '../content/strings/zh.ts';
 import { fill } from '../core/fill.ts';
 import { type Body, isIll, isWorse, type NeedName, stagesOf } from '../sim/body/body.ts';
 import { bleeding } from '../sim/body/wounds.ts';
 import { drawWounds } from './woundFigure.ts';
-import type { Look } from '../sim/person/look.ts';
+import type { Face } from '../sim/person/face.ts';
+import { type Seen, shownFace } from '../sim/person/faceLook.ts';
 import type { Clock } from '../sim/world/clock.ts';
 import type { Tap } from '../sim/world/utilities.ts';
 import { button, h } from './dom.ts';
 import { hourText } from './lookPanel.ts';
 import { type Icon, icon } from './icons.ts';
+import { portrait } from './portrait.ts';
 
 /** How bad something is, for its colour. */
 type Tone = 'good' | 'low' | 'bad' | 'worst';
@@ -87,15 +88,12 @@ export interface BodyFacts {
 export interface BodyPanel {
   readonly element: HTMLElement;
   show(now: BodyFacts): void;
+  stop(): void;
 }
 
 /** The body in full, in words: how each need is, what it does to them, and whether there is power and water in the town. */
-export function bodyPanel(look: Look, close: () => void): BodyPanel {
-  const figure = h('canvas', 'figure');
-  figure.width = 48;
-  figure.height = 72;
-  figure.setAttribute('aria-hidden', 'true');
-  figure.getContext('2d')?.putImageData(new ImageData(drawCell(look, 0, 0), 48, 72), 0, 0);
+export function bodyPanel(face: Face, seen: Omit<Seen, 'wounds'>, close: () => void): BodyPanel {
+  const drawn = portrait(360);
   const marks = h('canvas', 'marks');
   marks.setAttribute('aria-hidden', 'true');
   const hurts = h('div', 'hurts');
@@ -103,13 +101,15 @@ export function bodyPanel(look: Look, close: () => void): BodyPanel {
   const line = h('p', '');
   const town = h('p', 'quiet');
   const shut = button(S.close, close);
-  const element = h('section', 'bodily', h('header', '', h('h2', '', S.body), shut), h('div', 'inner', figure, marks, rows), line, hurts, town);
+  const element = h('section', 'bodily', h('header', '', h('h2', '', S.body), shut), h('div', 'inner', drawn.element, marks, rows), line, hurts, town);
   element.setAttribute('role', 'dialog');
   element.setAttribute('aria-label', S.body);
   let shown = '';
   return {
     element,
+    stop: drawn.stop,
     show({ body, minute, effect, power, tap, kept, wounds = [], pills = [] }) {
+      drawn.show(shownFace(face, { ...seen, wounds: body.wounds }));
       const stages = stagesOf(body);
       const health = healthOf(body);
       const all: [Icon, string, string, Tone][] = [
@@ -128,9 +128,9 @@ export function bodyPanel(look: Look, close: () => void): BodyPanel {
       shown = name;
       rows.replaceChildren(...all.map(([sign, what, word, tone]) => h('div', tone, icon(sign), h('dt', '', what), h('dd', '', word))));
       line.textContent = says.length > 0 ? says.join(' ') : goes;
-      // Whoever is hurt sees where, in place of how they look.
+      // Whoever is hurt sees where.
       marks.hidden = body.wounds.length === 0;
-      figure.hidden = !marks.hidden;
+      element.classList.toggle('hurt', !marks.hidden);
       if (body.wounds.length > 0) drawWounds(marks, body.wounds, minute);
       const buttons = (choices: WoundLine['choices']): HTMLElement | null => (choices.length === 0 ? null : h('div', 'choices', ...choices.map((c) => {
         const b = button(c.label, c.does);

@@ -50,6 +50,7 @@ import type { Fallen } from '../sim/outbreak/dead.ts';
 import { KnownHomes } from '../sim/outbreak/homes.ts';
 import { packOutbreak, type Remembered, unpackOutbreak } from '../sim/outbreak/kept.ts';
 import type { Death } from '../sim/body/body.ts';
+import { diedFace, faceOfDead, shownFace } from '../sim/person/faceLook.ts';
 import type { Look } from '../sim/person/look.ts';
 import type { PlaceFile } from '../sim/place/shape.ts';
 import type { Clock } from '../sim/world/clock.ts';
@@ -1445,6 +1446,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   const { place } = save;
   let world: World | null = null;
   let look: Look = save.person;
+  let { face } = save;
   /** What lies before them and what they carry, while it is on the screen. */
   let panel: ThingsPanel | null = null;
   /** The save of the last sleep, as this tab knows it, and when that is. */
@@ -1482,7 +1484,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     const at = world?.walk.at();
     const player = at && place ? playerAt(at, place) : save.player;
     const outbreak = world?.outbreak().kept();
-    return { ...save, ...world?.insides.visited(), ...(world ? withoutGone(world) : {}), ...(outbreak ? { outbreak: packOutbreak(outbreak), doors: outbreak.doors } : {}), ...(world ? { living: world.living.kept(), climbing: world.climber.kept(at?.air), vehicles: world.motoring.kept(world.rails.railway.kept()) } : {}), person: look, backup, player, clock: world ? { ...world.time.clock() } : save.clock, playedSeconds: clock.seconds(performance.now()) };
+    return { ...save, ...world?.insides.visited(), ...(world ? withoutGone(world) : {}), ...(outbreak ? { outbreak: packOutbreak(outbreak), doors: outbreak.doors } : {}), ...(world ? { living: world.living.kept(), climbing: world.climber.kept(at?.air), vehicles: world.motoring.kept(world.rails.railway.kept()) } : {}), person: look, face, backup, player, clock: world ? { ...world.time.clock() } : save.clock, playedSeconds: clock.seconds(performance.now()) };
   };
   /** The next write is also the morning that the game goes back to. */
   let morningDue = false;
@@ -1534,7 +1536,8 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     // Whoever closes the game now opens it on that morning.
     await keep();
     if (left) return;
-    ui.append(deathScreen({ of, clock: at.clock, back: ended.clock }, () => {
+    const last = diedFace(shownFace(face, { look, worn: at.carry.worn, wounds: at.living.body.wounds }), of, createRng(save.seed).fork('died', at.clock.day));
+    ui.append(deathScreen({ of, clock: at.clock, back: ended.clock, face: last }, () => {
       const next = ended as Save;
       halt();
       left = true;
@@ -1561,7 +1564,9 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
     shutPanel();
     const { moves } = world.things;
     const found = world.things.open();
-    panel = thingsPanel(moves, { close: shutThings, say: notify, knows: knowsOf(world.living, moves, found, shutThings, () => panel?.refresh(), (k) => (place && world ? keyWords(k, place, world.walk.at()) : ''), () => world?.loadGun(), world.motoring) });
+    const { living } = world;
+    const who = found?.fallen?.who;
+    panel = thingsPanel(moves, { face, wounds: () => living.body.wounds, dead: who ? faceOfDead(save.seed, who, { look, face }) : null, close: shutThings, say: notify, knows: knowsOf(world.living, moves, found, shutThings, () => panel?.refresh(), (k) => (place && world ? keyWords(k, place, world.walk.at()) : ''), () => world?.loadGun(), world.motoring) });
     ui.append(panel.element);
   }
   function shutPanel(): void {
@@ -1572,6 +1577,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   /** The body in full, while it is on the screen. */
   let bodily: BodyPanel | null = null;
   function shutBody(): void {
+    bodily?.stop();
     bodily?.element.remove();
     bodily = null;
   }
@@ -1579,7 +1585,7 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
   const toggleBody = (): void => {
     if (!world || bodily) return shutBody();
     shutThings();
-    bodily = bodyPanel(look, shutBody);
+    bodily = bodyPanel(face, { look, worn: world.things.moves.carry.worn }, shutBody);
     ui.append(bodily.element);
   };
   function shutThings(): void {
@@ -1650,13 +1656,16 @@ export async function startPlay(deps: PlayDeps): Promise<void> {
         maker.element.remove();
         stage.start();
       };
-      const maker = makePerson(look, createRng(clock.seconds(performance.now()) * 1000).fork('person', save.seed), {
+      const maker = makePerson({ look, face }, createRng(clock.seconds(performance.now()) * 1000).fork('person', save.seed), {
         note: S.personInPlay,
         clothes: false,
+        worn: world.things.moves.carry.worn,
+        wounds: world.living.body.wounds,
         back: shut,
         done(next) {
-          world?.setLook(next);
-          look = world?.things.moves.look ?? next;
+          world?.setLook(next.look);
+          look = world?.things.moves.look ?? next.look;
+          face = next.face;
           shut();
           void keep();
         },

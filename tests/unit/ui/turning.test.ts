@@ -36,8 +36,9 @@ test('of a real person: a rucksack shows them from behind, a new jacket, a face 
   const turned = (next: Look, facing = 0): number => turnFor(shownBy(look, next), facing);
   const back = turned(pick(look, 'carried', 0));
   expect([2, 3, 4, 5, 6]).toContain(back);
-  for (const [key, choice] of [['top', (look.top + 1) % 4], ['skin', look.skin === 0 ? 1 : 0], ['shoes', look.shoes === 0 ? 1 : 0], ['gender', look.gender === 'male' ? 1 : 0]] as const) expect(turned(pick(look, key, choice)), key).toBe(0);
+  for (const [key, choice] of [['top', (look.top + 1) % 4], ['shoes', look.shoes === 0 ? 1 : 0], ['gender', look.gender === 'male' ? 1 : 0]] as const) expect(turned(pick(look, key, choice)), key).toBe(0);
+  expect(turned({ ...look, skin: look.skin === 0 ? 1 : 0 })).toBe(0);
   // Whoever is seen from behind turns round for another colour of their eyes.
-  expect([7, 0, 1, 6, 2]).toContain(turned(pick(look, 'eyeColour', look.eyeColour === 0 ? 1 : 0), 4));
+  expect([7, 0, 1, 6, 2]).toContain(turned({ ...look, eyeColour: look.eyeColour === 0 ? 1 : 0 }, 4));
   expect(drawCell(look, 0, 0).length).toBe(48 * 72 * 4);
 });

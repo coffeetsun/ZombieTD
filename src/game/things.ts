@@ -39,6 +39,8 @@ export interface Found {
   containers: Container[];
   /** What it is good for beside holding things, with the piece as it stands and what it is known by. */
   use: { use: Use; placed: Placed; place: string; key: string; base: number } | null;
+  /** Whose pockets these are. */
+  fallen?: Fallen;
   stand: Spot;
   face: { x: number; z: number };
   top: { x: number; y: number; z: number };
@@ -230,7 +232,7 @@ export function createThings({ place, seed, outside, props, parked, insides, wal
     const spots = [[0.5 * side, 0], [-0.5 * side, 0], [0.55 * side, -0.5], [-0.55 * side, -0.5]].map(([a, u]) => ({ x: cx - f.hz * (a as number) + f.hx * (u as number), z: cz + f.hx * (a as number) + f.hz * (u as number) }));
     const spot = (f.at.inside?.stair ? undefined : spots.find((s) => map && isFree(map, s.x, s.z, BODY, f.at.level))) ?? { x: f.at.x, z: f.at.z };
     const off = Math.hypot(cx - spot.x, cz - spot.z) || 1;
-    return { piece: 'pockets', containers: [pocketsOf(f, region, place.buildings)], use: null, stand: { ...f.at, ...spot }, face: { x: (cx - spot.x) / off, z: (cz - spot.z) / off }, top: { x: cx, y: heightIn(insides, f.at) + 0.5, z: cz } };
+    return { piece: 'pockets', containers: [pocketsOf(f, region, place.buildings)], use: null, fallen: f, stand: { ...f.at, ...spot }, face: { x: (cx - spot.x) / off, z: (cz - spot.z) / off }, top: { x: cx, y: heightIn(insides, f.at) + 0.5, z: cz } };
   };
   /** A list of piles is remembered by where it is, so that one is found again after others have changed. */
   const lyingAt = (name: string): readonly Pile[] => stuff.lying(name);

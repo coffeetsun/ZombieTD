@@ -2,6 +2,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig } from 'vitest/config';
 import packageJson from './package.json' with { type: 'json' };
 import { S } from './src/content/strings/zh.ts';
+import { portraitPacks } from './scripts/portraits/pack.ts';
 import { recordedPlaces } from './tests/helpers/server.ts';
 
 const NIGHT = '#14161a';
@@ -14,13 +15,14 @@ export default defineConfig({
   build: { target: 'es2023', chunkSizeWarningLimit: 1500 },
   plugins: [
     recordedPlaces(),
+    portraitPacks(),
     VitePWA({
       // A new version waits until the game is next started. It never changes the game mid-play.
       registerType: 'prompt',
       includeManifestIcons: false,
       injectRegister: 'script-defer',
       // No `runtimeCaching`: only the game's own files are kept. Map and search answers must never be.
-      workbox: { globPatterns: ['**/*.{js,css,html,png,svg,ico,json,woff2,webp}'], maximumFileSizeToCacheInBytes: 20_000_000 },
+      workbox: { globPatterns: ['**/*.{js,css,html,png,svg,ico,json,woff2,webp,pack}'], maximumFileSizeToCacheInBytes: 20_000_000 },
       manifest: {
         name: S.title,
         short_name: S.title,

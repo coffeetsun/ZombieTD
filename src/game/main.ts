@@ -8,7 +8,11 @@ import { attachOrbit, clampOrbit, DEFAULT_ORBIT, type Orbit } from '../render/or
 import { rowFor } from '../render/person.ts';
 import { firstQuality, QUALITIES } from '../render/quality.ts';
 import { aimCamera, createStage, type Stage } from '../render/stage.ts';
-import { defaultLook } from '../sim/person/look.ts';
+import type { Face } from '../sim/person/face.ts';
+import { diedFace, faceOfDead, faceOfSave, shownFace } from '../sim/person/faceLook.ts';
+import { defaultLook, type Look, randomLook } from '../sim/person/look.ts';
+import { portraitsDone } from '../render/portraits.ts';
+import { createRng } from '../core/rng.ts';
 import { loadSheets } from '../art/things/sheets.ts';
 import { inLift } from '../sim/building/pickInside.ts';
 import { type PlaceFile, PlaceSchema } from '../sim/place/shape.ts';
@@ -71,6 +75,10 @@ async function recorded(name: string): Promise<PlaceFile> {
   return PlaceSchema.parse(await answer.json());
 }
 
+/** Whoever stands in a still, and the face that goes with them. */
+const whoIn = ({ as }: Shot): Look => (as === null ? defaultLook() : randomLook(createRng(as).fork('still')));
+const faceIn = (shot: Shot): Face => faceOfSave(whoIn(shot), shot.as ?? 1);
+
 /** What a still shows of things: what they carry, what lies about, and the screen for it. */
 function showThings(world: World, shot: Shot, ui: HTMLElement): void {
   const { things } = world;
@@ -102,7 +110,7 @@ function showThings(world: World, shot: Shot, ui: HTMLElement): void {
   showClimb(world, shot);
   showFight(world, shot);
   if (shot.hud === 'drive' || shot.hud === 'drive-more') ui.append(...driveScreen(world, shot.hud === 'drive-more'));
-  else if (shot.hud) showDays(world, shot.hud, ui);
+  else if (shot.hud) showDays(world, shot.hud, ui, faceIn(shot));
   if (!shot.open) return;
   if (shot.open === 'dead') {
     // The nearest of those who were put down, gone to and searched as in play.
@@ -112,17 +120,18 @@ function showThings(world: World, shot: Shot, ui: HTMLElement): void {
     if (on) things.go(on, false);
     for (let i = 0; i < 900 && on && !things.open(); i++) world.frame(1 / 30, { dx: 0, dz: 0 }, true);
   }
-  const panel = thingsPanel(moves, { close: () => undefined, say: () => undefined, knows: knowsOf(living, moves, things.open(), () => undefined, () => undefined) });
+  const who = things.open()?.fallen?.who;
+  const panel = thingsPanel(moves, { face: faceIn(shot), wounds: () => living.body.wounds, dead: who ? faceOfDead(1, who, { look: moves.look, face: faceIn(shot) }) : null, close: () => undefined, say: () => undefined, knows: knowsOf(living, moves, things.open(), () => undefined, () => undefined) });
   ui.append(panel.element);
   if (shot.choose !== null) panel.choose(shot.choose);
 }
 
 /** The screen of the days in a still, as it stands there in play. */
-function showDays(world: World, hud: Exclude<Shot['hud'], null | 'drive' | 'drive-more'>, ui: HTMLElement): void {
+function showDays(world: World, hud: Exclude<Shot['hud'], null | 'drive' | 'drive-more'>, ui: HTMLElement, face: Face): void {
   const { living, time } = world;
   const nothing = (): void => undefined;
   const now = time.clock();
-  const [hours, words, menu, dark, body] = [clockPanel({ pause: nothing, rate: nothing, body: nothing }), signs(nothing), useMenu(nothing), night(nothing), bodyPanel(world.things.moves.look, nothing)];
+  const [hours, words, menu, dark, body] = [clockPanel({ pause: nothing, rate: nothing, body: nothing }), signs(nothing), useMenu(nothing), night(nothing), bodyPanel(face, { look: world.things.moves.look, worn: world.things.moves.carry.worn }, nothing)];
   const hidden = hud === 'asleep' || hud === 'dead';
   hours.show({ clock: now, paused: false, rate: 1, hidden });
   words.show(living.body, living.minute(), hidden);
@@ -149,7 +158,7 @@ function showDays(world: World, hud: Exclude<Shot['hud'], null | 'drive' | 'driv
     body.show({ body: living.body, minute, effect: living.effect(), power: !living.power() ? 'off' : isFailing(living.utilities, minute) ? 'failing' : 'on', tap: tapAt(living.utilities, minute), kept: { day: now.day, minute: 400 }, wounds: woundLines(living), pills: pillsFor(living, world.things.moves) });
     ui.append(body.element);
   }
-  if (hud === 'dead') ui.append(deathScreen({ of: 'thirst', clock: now, back: { day: now.day - 1, minute: 430 } }, nothing, inSay));
+  if (hud === 'dead') ui.append(deathScreen({ of: 'thirst', clock: now, back: { day: now.day - 1, minute: 430 }, face: diedFace(shownFace(face, { look: world.things.moves.look, worn: world.things.moves.carry.worn, wounds: living.body.wounds }), 'thirst', createRng(1)) }, nothing, inSay));
 }
 
 /** A body whose needs are all so far gone. */
@@ -464,12 +473,12 @@ async function run(stage: Stage, canvas: HTMLCanvasElement, ui: HTMLElement): Pr
     if (shot.place !== null) {
       grey.show(false);
       place = await recorded(shot.place);
-      world = await openWorld(stage, view, { place, look: defaultLook(), start: { x: shot.x, z: shot.z, level: shot.deck ? 1 : 0 }, doorsRule: shot.doors, quality: shot.quality, seed: 1, plain: shot.lamp === null, ...(shot.needs || shot.pose === 'worn' ? { living: needing(shot.needs ?? 'worst') } : {}), clock: shot.after === null ? { day: 1, minute: 720 } : clockAt(BEGAN + shot.after * 60), outbreak: shot.after === null ? null : { began: BEGAN } }, () => undefined);
+      world = await openWorld(stage, view, { place, look: whoIn(shot), start: { x: shot.x, z: shot.z, level: shot.deck ? 1 : 0 }, doorsRule: shot.doors, quality: shot.quality, seed: 1, plain: shot.lamp === null, ...(shot.needs || shot.pose === 'worn' ? { living: needing(shot.needs ?? 'worst') } : {}), clock: shot.after === null ? { day: 1, minute: 720 } : clockAt(BEGAN + shot.after * 60), outbreak: shot.after === null ? null : { began: BEGAN } }, () => undefined);
       world.time.show({ hour: shot.hour, weather: shot.weather }, true);
       world.frame(0, { dx: 0, dz: 0 });
       if (shot.building !== null) world.enter(indexOf(shot.building) ?? -1, shot.floor, shot.at ? { x: shot.x, z: shot.z } : undefined);
       showThings(world, shot, ui);
-      await Promise.all([world.pictures, loadSheets()]);
+      await Promise.all([world.pictures, loadSheets(), portraitsDone()]);
     }
   } else {
     attachOrbit(canvas, () => orbit, setOrbit, (e) => stick?.takes(e) ?? false);

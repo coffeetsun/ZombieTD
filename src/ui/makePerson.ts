@@ -1,13 +1,20 @@
 import { drawCell } from '../art/person/sheet.ts';
-import { BOTTOMS, BUILDS, CARRIED, CLOTH_COLOURS, EYE_COLOURS, FACE_SHAPES, GENDERS, HAIR_COLOURS, HAIRS, MARKS, SHOES, SKINS, STARTERS, TOPS } from '../content/looks.ts';
+import { FRAMES, PATCH } from '../content/faceJoins.ts';
+import { COUNTS, EYES as EYE_TONES, HAIRS as HAIR_TONES, SKINS as SKIN_TONES, type Sex } from '../content/faces.ts';
+import { BOTTOMS, BUILDS, CARRIED, CLOTH_COLOURS, FACE_SHAPES, GENDERS, HAIRS, MARKS, SHOES, STARTERS, TOPS } from '../content/looks.ts';
 import { S } from '../content/strings/zh.ts';
+import type { Colour } from '../core/colour.ts';
 import type { Rng } from '../core/rng.ts';
+import { askPortrait, forgetParts, type View } from '../render/portraits.ts';
+import type { Face } from '../sim/person/face.ts';
+import { choicesOf, facePlayer, hairsFor, lookWithFace, lookWithPart, type Seen, sexOf, shownFace } from '../sim/person/faceLook.ts';
 import { defaultLook, type Look, randomLook } from '../sim/person/look.ts';
 import { followFingers } from '../render/fingers.ts';
 import { button, h } from './dom.ts';
+import { portrait } from './portrait.ts';
 import { dragged, toward, turnFor } from './turning.ts';
 
-export type RowKey = 'gender' | 'build' | 'skin' | 'faceShape' | 'eyeColour' | 'hair' | 'hairColour' | 'top' | 'topColour' | 'bottom' | 'bottomColour' | 'shoes' | 'carried' | 'marks';
+export type RowKey = 'gender' | 'build' | 'faceShape' | 'hair' | 'top' | 'topColour' | 'bottom' | 'bottomColour' | 'shoes' | 'carried' | 'marks';
 
 /** One row of choices. */
 export interface Row {
@@ -35,12 +42,9 @@ const BEARD = MARKS.indexOf('beard');
 export const ROWS: readonly Row[] = [
   { key: 'gender', choices: () => each(GENDERS), has: (look, choice) => look.gender === GENDERS[choice], name: (_, choice) => S[`gender_${GENDERS[choice] ?? 'male'}`], shows: { part: WHOLE } },
   plain('build', (look) => BUILDS[look.gender], { part: WHOLE }),
-  plain('skin', () => SKINS, { colour: (at) => SKINS[at] ?? '' }),
-  // The portrait will know more shapes than the pixel person can show: somebody with one of those has the one that they go by here.
+  // A look knows more shapes than the pixel person can show: somebody with one of those has the one that they go by here.
   { ...plain('faceShape', () => FACE_SHAPES, { part: FACE }, (_, at) => S[`face_${FACE_SHAPES[at]?.name ?? 'oval'}`]), has: (look, choice) => look.faceShape % FACE_SHAPES.length === choice },
-  plain('eyeColour', () => EYE_COLOURS, { colour: (at) => EYE_COLOURS[at] ?? '' }),
   plain('hair', (look) => HAIRS[look.gender], { part: HEAD }),
-  plain('hairColour', () => HAIR_COLOURS, { colour: (at) => HAIR_COLOURS[at] ?? '' }),
   plain('top', () => TOPS, { part: BODY }, (_, at) => S[`top_${TOPS[at] ?? 'jacket'}`]),
   plain('topColour', () => CLOTH_COLOURS, { colour: (at) => CLOTH_COLOURS[at] ?? '' }),
   plain('bottom', () => BOTTOMS, { part: LEGS }, (_, at) => S[`bottom_${BOTTOMS[at] ?? 'trousers'}`]),
@@ -90,9 +94,71 @@ export function dressedAs(worn: Look, other: Look): Look {
 /** Anybody at all. */
 export const randomise = (rng: Rng): Look => randomLook(rng);
 
+/** Somebody as they are made: the pixel person, and the drawn face that leads it in skin, hair and eyes. */
+export interface Made {
+  look: Look;
+  face: Face;
+}
+/** The tones that both have. */
+const TONES = { skin: ['row_skin', SKIN_TONES], hair: ['row_hairColour', HAIR_TONES], eyes: ['row_eyeColour', EYE_TONES] } as const satisfies Record<string, readonly [string, readonly Colour[]]>;
+export type Tone = keyof typeof TONES;
+export function pickTone({ look, face }: Made, tone: Tone, choice: number): Made {
+  const next = { ...face, tones: { ...face.tones, [tone]: choice } };
+  return { look: lookWithFace(look, next), face: next };
+}
+
+/** The kinds of drawn parts in the order in which they are offered, each with what a small picture shows of the face, and its size on the screen. */
+const KINDS = {
+  hair: { view: [0.05, 0, 0.9, 1], w: 76, h: 84 },
+  eyes: { view: [0.31, 0.27, 0.38, 0.19], w: 104, h: 52 },
+  brows: { view: [0.31, 0.27, 0.38, 0.19], w: 104, h: 52 },
+  nose: { view: [0.36, 0.33, 0.28, 0.28], w: 72, h: 72 },
+  mouth: { view: [0.36, 0.33, 0.28, 0.28], w: 72, h: 72 },
+  beard: { view: [0.2, 0.1, 0.6, 0.6], w: 76, h: 76 },
+  mark: { view: [0.27, 0.16, 0.46, 0.46], w: 84, h: 84 },
+  makeup: { view: [0.29, 0.25, 0.42, 0.35], w: 90, h: 75 },
+  ornament: { view: [0.25, 0.36, 0.5, 0.5], w: 84, h: 84 },
+  wear: { view: [0.27, 0.16, 0.46, 0.46], w: 84, h: 84 },
+} as const satisfies Record<string, { view: View; w: number; h: number }>;
+export type PartKind = keyof typeof KINDS;
+const GLASSES = MARKS.indexOf('glasses');
+/** Those that somebody may be without. */
+const OPTIONAL: ReadonlySet<PartKind> = new Set<PartKind>(['beard', 'mark', 'makeup', 'ornament', 'wear']);
+export const kindsFor = (sex: Sex): PartKind[] => (Object.keys(KINDS) as PartKind[]).filter((kind) => COUNTS[sex][kind] > 0);
+
+/** What of a kind can be chosen, 0 for nothing. Glasses are a thing: where clothes are not chosen, somebody who wears some chooses the frame, and nobody else has any. */
+export function partsFor({ look, face: { sex } }: Made, kind: PartKind, clothes = true): number[] {
+  if (kind !== 'wear') return [...(OPTIONAL.has(kind) ? [0] : []), ...choicesOf(sex, kind)];
+  if (clothes) return [0, ...FRAMES[sex], PATCH[sex]];
+  return look.marks.includes(GLASSES) ? [...FRAMES[sex]] : [0, PATCH[sex]];
+}
+/** Whether a part is the one that shows. */
+export function hasPart({ look, face: { sex, parts } }: Made, kind: PartKind, choice: number): boolean {
+  if (kind !== 'wear') return parts[kind] === choice;
+  const frame = FRAMES[sex].includes(parts.wear);
+  return look.marks.includes(GLASSES) ? (frame ? parts.wear : FRAMES[sex][0]) === choice : (frame ? 0 : parts.wear) === choice;
+}
+export function pickPart({ look, face }: Made, kind: PartKind, choice: number, clothes = true): Made {
+  const next: Face = { ...face, parts: { ...face.parts, [kind]: choice } };
+  if (kind === 'hair') return { look: lookWithFace(look, next), face: next };
+  if (kind === 'beard' || kind === 'ornament' || kind === 'mark') return { look: lookWithPart(look, next, kind), face: next };
+  if (kind !== 'wear' || !clothes) return { look, face: next };
+  const marks = look.marks.filter((m) => m !== GLASSES);
+  return { look: { ...look, marks: FRAMES[face.sex].includes(choice) ? [GLASSES, ...marks].sort((a, b) => a - b) : marks }, face: next };
+}
+/** Clothes that hide no necklace. */
+const OPEN_NECK: Readonly<Record<Sex, number>> = { f: 12, m: 4 };
+/** The face on which a part is shown before it is chosen: with nothing before the eyes, the mouth or on the head that would hide it. */
+function sampleOf({ look, face }: Made, kind: PartKind, choice: number): Face {
+  const own = shownFace({ ...face, parts: { ...face.parts, [kind]: choice } }, { look: { ...look, marks: [] } });
+  const { cloth: _, ...tones } = own.tones;
+  if (kind === 'ornament') return { ...own, parts: { ...own.parts, ornament: choice, clothes: OPEN_NECK[face.sex] }, tones };
+  return kind === 'wear' ? { ...own, parts: { ...own.parts, wear: choice } } : own;
+}
+
 export interface Maker {
   element: HTMLElement;
-  look(): Look;
+  made(): Made;
   /** While the choice is being kept nothing can be pressed. */
   busy(is: boolean): void;
   /** A line of warning, or null for none. */
@@ -130,22 +196,29 @@ function paint(canvas: HTMLCanvasElement, look: Look, row: number, col: number, 
   ctx.drawImage(whole, x, y, w, h_, 0, 0, w, h_);
 }
 
-/** The screen where somebody makes their person: large on one side, walking on the spot; what can be chosen on the other. They face whoever looks and turn by a finger. */
-export function makePerson(from: Look | null, rng: Rng, on: { note: string; done(look: Look): void; back(): void; /** Whether they can choose clothes and bags too: only before a game begins. In play these are things. */ clothes?: boolean }): Maker {
-  let look: Look = structuredClone(from ?? defaultLook());
+/** The screen where somebody makes their person: on one side their portrait and the pixel person, walking on the spot; what can be chosen on the other. They face whoever looks and turn by a finger. */
+export function makePerson(from: Made | null, rng: Rng, on: Omit<Seen, 'look'> & { note: string; done(made: Made): void; back(): void; /** Whether they can choose clothes and bags too: only before a game begins. In play these are things. */ clothes?: boolean }): Maker {
+  let look: Look = structuredClone(from?.look ?? defaultLook());
+  let face: Face = structuredClone(from?.face ?? facePlayer(look, rng));
+  /** The last face that each sex had here, for whoever only looks at the other. */
+  const had: Partial<Record<Sex, Face>> = {};
   let turning = false;
   const { clothes = true } = on;
   const own = clothes ? ROWS : ROWS.filter((r) => !OF_THINGS.has(r.key)).map((r) => (r.key === 'marks' ? { ...r, choices: (l: Look) => r.choices(l).filter((at) => !WORN_MARKS.has(at)) } : r));
   const figure = h('canvas', 'figure');
   figure.setAttribute('aria-hidden', 'true');
-  const stand = h('div', 'stand', figure, h('div', 'turns', arrow('left', S.turnLeft, -1), arrow('right', S.turnRight, 1)));
+  const drawn = portrait(640);
+  const stand = h('div', 'stand', drawn.element, figure, h('div', 'turns', arrow('left', S.turnLeft, -1), arrow('right', S.turnRight, 1)));
   const rows = h('div', 'rows');
   const warning = h('p', 'warning');
   warning.setAttribute('role', 'alert');
   warning.hidden = true;
   const buttons = [
-    button(S.done, () => on.done(structuredClone(look)), 'primary'),
-    button(S.random, () => change(clothes ? randomise(rng) : dressedAs(look, randomise(rng)))),
+    button(S.done, () => on.done(structuredClone({ look, face })), 'primary'),
+    button(S.random, () => {
+      const other = randomise(rng);
+      change({ look: clothes ? other : dressedAs(look, other), face: facePlayer(other, rng.fork('face', rng.next())) });
+    }),
     button(S.back, on.back),
   ];
   const element = h('main', 'maker', stand, h('section', 'panel', h('h2', '', S.personTitle), h('p', 'quiet', on.note), rows, warning, h('div', 'choices', ...buttons)));
@@ -160,25 +233,113 @@ export function makePerson(from: Look | null, rng: Rng, on: { note: string; done
     if (waiting.length > 0) working = requestAnimationFrame(work);
   };
 
+  /** The tones, which the drawn face and the pixel person have in common. */
+  const toneRows = (Object.keys(TONES) as Tone[]).map((tone) => {
+    const [name, list] = TONES[tone];
+    const swatches = list.map(([r, g, b], at) => {
+      const el = button('', () => change(pickTone({ look, face }, tone, at)));
+      el.className = 'option colour';
+      el.style.setProperty('--colour', `rgb(${r} ${g} ${b})`);
+      el.setAttribute('aria-label', `${S[name]} ${at + 1}`);
+      return el;
+    });
+    const row = h('div', 'options', ...swatches);
+    row.dataset.row = `tone-${tone}`;
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', S[name]);
+    return { head: h('h3', '', S[name]), row, show: () => swatches.forEach((el, at) => el.setAttribute('aria-pressed', String(face.tones[tone] === at))) };
+  });
+
+  /** The drawn parts: a tab for each kind, and the grid of the one that is open. Only that one is painted. */
+  let open: PartKind = 'hair';
+  const tabs = h('div', 'kinds');
+  tabs.setAttribute('role', 'tablist');
+  const grid = h('div', 'options');
+  grid.setAttribute('role', 'tabpanel');
+  let asked: (() => void)[] = [];
+  /** The small pictures of the kind that is open, and what each shows. */
+  let small: { choice: number; el: HTMLButtonElement; canvas: HTMLCanvasElement; shows: string }[] = [];
+  let gridOf = '';
+  function showParts(): void {
+    const kinds = kindsFor(face.sex);
+    if (!kinds.includes(open)) open = 'hair';
+    if (tabs.dataset.of !== kinds.join()) {
+      tabs.dataset.of = kinds.join();
+      tabs.replaceChildren(...kinds.map((kind) => {
+        const tab = button(S[`kind_${kind}`], () => {
+          open = kind;
+          showParts();
+        });
+        tab.setAttribute('role', 'tab');
+        tab.dataset.kind = kind;
+        return tab;
+      }));
+    }
+    for (const tab of tabs.children) tab.setAttribute('aria-selected', String((tab as HTMLElement).dataset.kind === open));
+    const kind = open;
+    const { view, w, h: high } = KINDS[kind];
+    const choices = partsFor({ look, face }, kind, clothes);
+    const name = `${face.sex} ${kind} ${choices.join()}`;
+    if (name !== gridOf) {
+      gridOf = name;
+      small = choices.map((choice) => {
+        const canvas = h('canvas', '');
+        [canvas.width, canvas.height] = [w * 2, high * 2];
+        const el = button('', () => change(pickPart({ look, face }, kind, choice, clothes)));
+        el.className = 'option part';
+        el.style.width = `${w}px`;
+        el.style.height = `${high}px`;
+        el.setAttribute('aria-label', choice === 0 ? `${S[`kind_${kind}`]} ${S.noPart}` : `${S[`kind_${kind}`]} ${choice}`);
+        el.append(canvas);
+        return { choice, el, canvas, shows: '' };
+      });
+      grid.dataset.kind = kind;
+      grid.setAttribute('aria-label', S[`kind_${kind}`]);
+      grid.replaceChildren(...small.map(({ el }) => el));
+      grid.scrollTop = 0;
+    }
+    for (const stop of asked) stop();
+    asked = [];
+    for (const one of small) {
+      one.el.setAttribute('aria-pressed', String(hasPart({ look, face }, kind, one.choice)));
+      const sample = sampleOf({ look, face }, kind, one.choice);
+      const shows = JSON.stringify(sample);
+      if (shows === one.shows) continue;
+      delete one.el.dataset.made;
+      const { canvas } = one;
+      asked.push(askPortrait({ face: sample, view, w: canvas.width, h: canvas.height, done(picture) {
+        canvas.getContext('2d')?.putImageData(picture, 0, 0);
+        one.shows = shows;
+        one.el.dataset.made = '1';
+      } }));
+    }
+  }
+  const faceRows = h('div', 'face', tabs, grid);
+  rows.append(h('h3', '', S.row_face), faceRows, ...toneRows.flatMap(({ head, row }) => [head, row]));
+
   const made = new Map<string, HTMLButtonElement>();
   function show(): void {
     waiting = [];
+    drawn.show(shownFace(face, { ...on, look }));
+    for (const row of toneRows) row.show();
+    showParts();
     for (const row of own) {
       const { key, shows } = row;
-      const choices = row.choices(look);
+      const choices = key === 'hair' ? hairsFor(face) : row.choices(look);
       const old = rows.querySelector<HTMLElement>(`[data-row="${key}"]`);
       const list = old ?? h('div', 'options');
       if (!old) {
         list.dataset.row = key;
         list.setAttribute('role', 'group');
         list.setAttribute('aria-label', S[`row_${key}`]);
-        rows.append(h('h3', '', S[`row_${key}`]), list);
+        // Who they are comes before how they look.
+        rows[key === 'gender' ? 'prepend' : 'append'](h('h3', '', S[`row_${key}`]), list);
       }
       const options = choices.map((choice) => {
         const name = `${key} ${choice}`;
         let el = made.get(name);
         if (!el) {
-          el = button('', () => change(pick(look, key, choice)));
+          el = button('', () => change(key === 'gender' ? asOther(choice) : { look: pick(look, key, choice), face }));
           el.className = 'colour' in shows ? 'option colour' : `option ${key}`;
           if ('colour' in shows) el.style.setProperty('--colour', shows.colour(choice));
           else el.append(h('canvas', ''));
@@ -239,16 +400,27 @@ export function makePerson(from: Look | null, rng: Rng, on: { note: string; done
     shown = next;
     paint(figure, look, row, col, [0, 0, W, H], flip);
   };
-  function change(to: Look): void {
-    goal = turnFor(shownBy(look, to), goal);
-    look = to;
+  /** The same person as a man or a woman: with the face that they had as one here, or one by chance, in the tones that they have now. */
+  function asOther(choice: number): Made {
+    const next = pick(look, 'gender', choice);
+    const sex = sexOf(next);
+    if (sex === face.sex) return { look, face };
+    had[face.sex] = face;
+    const { skin, hair, eyes } = face.tones;
+    const other = had[sex] ?? facePlayer(next, rng);
+    const same = { ...other, tones: { ...other.tones, skin, hair, eyes } };
+    return { look: lookWithFace(next, same), face: same };
+  }
+  function change(to: Made): void {
+    goal = turnFor(shownBy(look, to.look), goal);
+    ({ look, face } = to);
     shown = '';
     show();
   }
   show();
   return {
     element,
-    look: () => structuredClone(look),
+    made: () => structuredClone({ look, face }),
     busy: (is) => {
       for (const b of buttons) b.disabled = is;
     },
@@ -260,11 +432,16 @@ export function makePerson(from: Look | null, rng: Rng, on: { note: string; done
       loop ??= requestAnimationFrame(walk);
       // What was left when they last went away.
       if (waiting.length > 0) working ??= requestAnimationFrame(work);
+      drawn.show(shownFace(face, { ...on, look }));
+      showParts();
     },
     stop() {
       if (loop !== null) cancelAnimationFrame(loop);
       if (working !== null) cancelAnimationFrame(working);
       [loop, working] = [null, null];
+      drawn.stop();
+      for (const stop of asked) stop();
+      forgetParts();
     },
   };
 }

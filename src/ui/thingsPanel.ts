@@ -8,12 +8,16 @@ import { THINGS } from '../content/things.ts';
 import { fill } from '../core/fill.ts';
 import { followFingers } from '../render/fingers.ts';
 import { isWeapon } from '../sim/fight/blow.ts';
+import type { Face } from '../sim/person/face.ts';
+import { shownFace } from '../sim/person/faceLook.ts';
 import type { Look } from '../sim/person/look.ts';
+import type { Wound } from '../sim/body/wounds.ts';
 import type { WornSlot } from '../content/gear.ts';
 import { felt, type Hold, HOLDS, isWorn, listIn, litresIn, paceOf, type Place, PLACES, usedIn, wornIn } from '../sim/things/carry.ts';
 import type { Moves, Ref } from '../sim/things/moves.ts';
 import { bulkOf, bulkOfAll, cutOf, type Stack, weightOf } from '../sim/things/stack.ts';
 import { button, h } from './dom.ts';
+import { portrait } from './portrait.ts';
 import { thingPicture } from './thingPicture.ts';
 
 export interface ThingsPanel {
@@ -82,7 +86,7 @@ const sameChoice = (a: Chosen | null, b: Chosen): boolean => a !== null && JSON.
  * What lies before somebody on one side, what they carry on the other. With a container open a tap moves a pile over, and a
  * hold asks how many. With only the floor before them it is the bag screen: a tap chooses, and what can be done stands below.
  */
-export function thingsPanel(moves: Moves, on: { close(): void; say(text: string): void; knows?: Knows }): ThingsPanel {
+export function thingsPanel(moves: Moves, on: { close(): void; say(text: string): void; knows?: Knows; /** The face of whoever carries all this, with their wounds, and that of one of the dead whose pockets lie open. */ face: Face; wounds?: () => readonly Wound[]; dead?: Face | null }): ThingsPanel {
   const looting = moves.sources.length > 1;
   let source = 0;
   let chosen: Chosen | null = null;
@@ -103,6 +107,10 @@ export function thingsPanel(moves: Moves, on: { close(): void; say(text: string)
   });
   const close = button(S.close, on.close);
   const there = h('div', 'pile');
+  const mine = portrait(320);
+  const theirs = on.dead ? portrait(480) : null;
+  if (on.dead) theirs?.show(on.dead);
+  const showMine = (): void => mine.show(shownFace(on.face, { look: moves.look, worn: moves.carry.worn, wounds: on.wounds?.() ?? [] }));
   const room = h('span', 'quiet');
   const load = h('div', 'load', h('span', ''), h('i', '', h('b', '')), h('span', 'quiet'));
   const worn = h('div', 'worn');
@@ -116,8 +124,8 @@ export function thingsPanel(moves: Moves, on: { close(): void; say(text: string)
     'section',
     looting ? 'things looting' : 'things',
     h('header', '', tabs, room, on.knows?.use ? button(on.knows.use.label, on.knows.use.does) : null, takeAll, close),
-    h('div', 'there', there),
-    h('div', 'mine', load, h('div', 'body', figure, worn), holds),
+    h('div', 'there', theirs?.element ?? null, there),
+    h('div', 'mine', load, h('div', 'body', mine.element, figure, worn), holds),
     detail,
   );
   element.setAttribute('aria-label', looting ? pieceName((moves.sources[0] as { container: { piece: string } }).container.piece) : S.bagTitle);
@@ -275,6 +283,8 @@ export function thingsPanel(moves: Moves, on: { close(): void; say(text: string)
       drawn = look;
       figure.getContext('2d')?.putImageData(new ImageData(drawCell(look, 0, 0), 48, 72), 0, 0);
     }
+    showMine();
+    if (theirs) theirs.element.hidden = source !== 0;
     holds.replaceChildren(
       // What they hold to fight with comes first.
       ...(['held', ...HOLDS.filter((o) => o !== 'held')] as const).flatMap((hold): HTMLElement[] => {
@@ -332,6 +342,7 @@ export function thingsPanel(moves: Moves, on: { close(): void; say(text: string)
     element,
     refresh,
     sync() {
+      showMine();
       if (lies() === drawnAs) return;
       if (chosen && stackOf(chosen)?.id !== chosenId) chosen = null;
       refresh();
@@ -344,6 +355,8 @@ export function thingsPanel(moves: Moves, on: { close(): void; say(text: string)
     stop() {
       clearTimeout(timer);
       off.abort();
+      mine.stop();
+      theirs?.stop();
     },
   };
 }

@@ -3,7 +3,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { cutHead, cutPart } from './portraits/cut.ts';
-import type { Kind, Sex } from './portraits/face.ts';
+import type { Kind, Sex } from '../src/content/faces.ts';
 import { readMaster, type Master } from './portraits/master.ts';
 import { readPicture } from './portraits/raster.ts';
 import { SEXES, writeHole, writeSheet } from './portraits/store.ts';

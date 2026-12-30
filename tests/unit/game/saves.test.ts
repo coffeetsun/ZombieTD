@@ -4,6 +4,7 @@ import { gunzipSync } from 'node:zlib';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { err, ok } from '../../../src/core/result.ts';
 import { type ListedSave, openSaves, type SaveStore } from '../../../src/game/saves.ts';
+import { faceOfSave } from '../../../src/sim/person/faceLook.ts';
 import { defaultLook } from '../../../src/sim/person/look.ts';
 import { freshLiving } from '../../../src/sim/save/living.ts';
 import { freshOutbreak } from '../../../src/sim/outbreak/kept.ts';
@@ -116,7 +117,7 @@ test('a file that is refused changes nothing', async () => {
 test('an old file as text is brought up to date on import', async () => {
   const store = await openSaves(new IDBFactory());
   const r = await store.importFile(new TextEncoder().encode(JSON.stringify({ game: 'moshi', version: 0, save: { ...v0Fixture, id: 'b' } })), 'c', 2);
-  expect(r).toEqual(ok({ ...v0Fixture, id: 'b', version: SAVE_VERSION, vehicles: { rule: 1, changed: {}, aboard: null, trains: {} }, carry: startingCarry(defaultLook()), thingsRule: 1, opened: {}, lying: {}, clock: { day: 1, minute: 480 }, outbreak: freshOutbreak(v0Fixture.seed), doors: {}, unlocked: [], climbing: noRigs(), living: freshLiving(), backup: { at: 0, remind: true }, doorsRule: 1, player: { ...v0Fixture.player, building: null, stair: null }, person: defaultLook(), floors: {}, stairs: {}, playedSeconds: 0 }));
+  expect(r).toEqual(ok({ ...v0Fixture, id: 'b', version: SAVE_VERSION, vehicles: { rule: 1, changed: {}, aboard: null, trains: {} }, carry: startingCarry(defaultLook()), thingsRule: 1, opened: {}, lying: {}, clock: { day: 1, minute: 480 }, outbreak: freshOutbreak(v0Fixture.seed), doors: {}, unlocked: [], climbing: noRigs(), living: freshLiving(), backup: { at: 0, remind: true }, doorsRule: 1, player: { ...v0Fixture.player, building: null, stair: null }, person: defaultLook(), face: faceOfSave(defaultLook(), v0Fixture.seed), floors: {}, stairs: {}, playedSeconds: 0 }));
 });
 
 test('that a save was taken out is written down, and its place in the list stays', async () => {

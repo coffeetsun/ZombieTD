@@ -20,6 +20,7 @@ const OLD: readonly (readonly [version: number, file: string])[] = [
   [13, 'v13-lalibela'],
   [14, 'v13-lalibela'],
   [15, 'v15-lalibela'],
+  [16, 'v16-lalibela'],
 ];
 
 /** Everything that somebody has with them, as names and numbers. */

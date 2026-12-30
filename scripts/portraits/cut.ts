@@ -1,5 +1,5 @@
 import { bloody, cutAdded, found, hasIris, isAdded, likeSkin, LIPS, lipShares, PALE, skinHue, unpale } from './added.ts';
-import type { Kind } from './face.ts';
+import type { Kind } from '../../src/content/faces.ts';
 import {
   AREAS, boxes, browsOf, chroma, far, greenness, inside, paintBetween, paintMap, settle, solid, warmth, withoutMagenta,
   type Cut, type Master,

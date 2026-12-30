@@ -1,4 +1,5 @@
-import { DRAWN_SKIN, type Kind, type Sex } from './face.ts';
+import { DRAWN_SKIN } from '../../src/art/person/portrait.ts';
+import type { Kind, Sex } from '../../src/content/faces.ts';
 import {
   boxes, chroma, far, inside, paintBetween, paintMap, solid, warmth, withoutMagenta,
   type Cut, type Master, type Sheet,

@@ -3,7 +3,8 @@ import { NO_PILLS } from '../body/wounds.ts';
 import { freshSkills } from '../fight/blow.ts';
 import { noRigs } from '../climb/rigs.ts';
 import { freshOutbreak } from '../outbreak/kept.ts';
-import { defaultLook, LookSchema } from '../person/look.ts';
+import { faceOfSave } from '../person/faceLook.ts';
+import { defaultLook, type Look, LookSchema } from '../person/look.ts';
 import { startingCarry } from '../things/carry.ts';
 import { freshVehicles } from '../vehicle/fleet.ts';
 import { freshLiving } from './living.ts';
@@ -53,6 +54,8 @@ const MIGRATIONS: readonly Migration[] = [
   { from: 14, run: (old) => ({ ...old, version: 15, climbing: noRigs() }) },
   // Nothing was ridden or driven before: every vehicle stands where its rule has it, and nobody had wired one.
   { from: 15, run: (old) => ({ ...old, version: 16, vehicles: freshVehicles(), ...('living' in old ? { living: withSkills(old.living) } : {}) }) },
+  // Nobody had a drawn face before. One is found by the seed that agrees with how they look, which does not change.
+  { from: 16, run: (old) => ({ ...old, version: 17, face: faceOfSave(lookOf(old), seedOf(old)) }) },
 ];
 
 const seedOf = (old: object): number => ('seed' in old && typeof old.seed === 'number' ? old.seed : 0);
@@ -62,10 +65,11 @@ const withTrades = (place: unknown): unknown =>
 const withSorts = (place: unknown): unknown =>
   isObject(place) && 'buildings' in place && Array.isArray(place.buildings) ? { ...place, buildings: place.buildings.map((b: unknown) => (isObject(b) ? { ...b, sort: null } : b)) } : place;
 
-const carryOf = (old: object): unknown => {
+const lookOf = (old: object): Look => {
   const look = LookSchema.safeParse('person' in old ? old.person : null);
-  return startingCarry(look.success ? look.data : defaultLook());
+  return look.success ? look.data : defaultLook();
 };
+const carryOf = (old: object): unknown => startingCarry(lookOf(old));
 const withWounds = (living: unknown): unknown => {
   if (!isObject(living) || !('body' in living) || !isObject(living.body)) return living;
   const ill = 'ill' in living.body ? living.body.ill : null;

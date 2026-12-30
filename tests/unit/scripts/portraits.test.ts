@@ -1,10 +1,9 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../../../src/core/rng.ts';
-import {
-  COUNTS, DEAD_KINDS, deadSkin, EXTRA_KINDS, FACE_KINDS, HATTED, isBare, KINDS, layersOf, LIVING_KINDS, makeDead, nameOf, pickFace, repaint, SKINS,
-  type Face, type Kind, type Layer, type Tones,
-} from '../../../scripts/portraits/face.ts';
+import { deadSkin, repaint } from '../../../src/art/person/portrait.ts';
+import { COUNTS, DEAD_KINDS, EXTRA_KINDS, FACE_KINDS, HATTED, KINDS, LIVING_KINDS, nameOf, SKINS, type Kind } from '../../../src/content/faces.ts';
+import { type Face, isBare, type Layer, layersOf, makeDead, pickFace, type Tones } from '../../../src/sim/person/face.ts';
 import { HATS } from '../../../scripts/portraits/cut.ts';
 import { ALIKE, POOR } from '../../../scripts/portraits/poor.ts';
 

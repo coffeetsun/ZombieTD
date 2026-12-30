@@ -1,4 +1,4 @@
-import type { Sex } from './face.ts';
+import type { Sex } from '../../src/content/faces.ts';
 import {
   at, blur, clamp, grow, keepPatches, luma, moved, paintOver, PIXELS, plane, planeOf, ramp, shiftBetween, SIZE,
   type Box, type Picture, type Plane,
