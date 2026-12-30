@@ -52,9 +52,13 @@
 
 - **A warning before a crowded place.** Branch `claude/crowded-warning`. Whoever chooses the middle of a large city for a new game is told 这里人太多, and that few last two weeks there, before they make their person: 还是在这里开始 goes on, 换个地方 goes back to the search. A person who was made already is kept, a place is asked about once, and a quiet one says nothing. No rule and no save changed.
 
+- **Drawn portraits in the game.** Branch `claude/portraits-in-game`, plan `docs/superpowers/plans/2026-12-30-portraits-in-the-game.md`. The player builds their face part by part (五官 on the screen of making, and behind 外貌), or by 随机; skin, hair colour, eyes and the length of the hair move the pixel person with it. The portrait is on the screens of the body and the bag, in the clothes, hat, glasses and mask that they wear, with cuts and plasters of the head. Whoever is put down and searched has their own face, dead, and nobody has the player's. Saves are version 17; older ones get a face that agrees with how the person looks. `docs/look/faces.html` shows it.
+
 ## Next
 
-- **Portraits come into the game next** (the owner, 30 Dec 2026: the player and the dead have one; skin, hair colour and length of hair are linked with the pixel person; things worn and wounds of the head show; built before part 3). Design and plan: `docs/superpowers/plans/2026-12-30-portraits-in-the-game.md`.
+- **The owner tries the faces** (the first list below).
+- **Pictures that are missing**: `docs/portraits/worn-brief.md` is ready for the image agent, 37 pictures: caps, helmets, a gas mask, sunglasses, a bite, stitches, a bandage and a rag around the head, and clothes that dye well. Until they come the portrait shows nothing for these, or the nearest clothes.
+- **Portraits are in the game** on a branch, to be merged (the owner, 30 Dec 2026: the player and the dead have one; skin, hair colour and length of hair are linked with the pixel person; things worn and wounds of the head show; built before part 3). Design and plan: `docs/superpowers/plans/2026-12-30-portraits-in-the-game.md`.
 - **The owner tries driving** (the first list below) and says what to turn: "The tables of driving" names them.
 - **The owner tries windows, ladders and ropes** (its list is the one after that).
 - **All of part 2 is on `main` and live** (`e766807`, save version 16, deployed 30 Dec 2026).
@@ -74,8 +78,30 @@
 - **Asked by the owner on 27 Dec 2026, not planned yet:**
   - **The player chooses their exact drawn portrait** when portraits come into the game, part by part. That exact combination is then given to nobody else; each part alone still is.
   - Bicycles, motorbikes and a train that are ridden are built (step 7); **ropes and ladders** are step 7b there; **powers that move a person** (high jumps, walls, flight, floating things) are written into the whole-game design for part 4.
-- **Portraits.** All raw pictures are on the branch `portraits/full` (386 by the owner's image agent). The tool in `scripts/portraits/` cuts, stacks and repaints them, living and dead; `docs/look/portraits.html` is for the owner to judge. Nothing of it is in the game yet.
+- **Portraits.** All raw pictures are on the branch `portraits/full` (386 by the owner's image agent). The tool in `scripts/portraits/` cuts, stacks and repaints them, living and dead; `docs/look/portraits.html` is for the owner to judge.
 - **Part 2, survival.** The owner answered the questions (`docs/superpowers/specs/2026-12-26-part2-questions.md`); the design is `docs/superpowers/specs/2026-12-26-part2-survival-design.md` and is approved (26 Dec 2026). Its section 15 is the order of steps; each needs a plan.
+
+## Try first: faces
+
+In a new game, or in an old one behind 外貌:
+
+1. Make a person with 五官: a tab for each kind, a tap for each part. Is anything hard to hit, too small, or slow to come?
+2. 随机 a few times. Say which faces look wrong; a part is named by its kind and number.
+3. Change skin, hair colour and hair: the small person goes along. Within the same length 小人的发型 gives others.
+4. Open 背包, put on glasses, a dust mask and a woolly hat: the portrait has them. A helmet or sunglasses do not show yet on every head.
+5. Search one of those you put down: their face, dead. Search them again: the same.
+6. Get a cut on the head, look at the body, bind it: a plaster.
+7. When you die you see your own face dead. Say if you do not want that (`dies` in `src/game/play.ts` and `deathScreen`).
+
+### What portraits cost (measured 30 Dec 2026, Chromium painting in software; an iPad is faster)
+
+| Side of a part | All 740 files | One face: work | One face: until it is there |
+|---|---|---|---|
+| **640, as shipped** | 6.5 MB | 0.09 to 0.12 s | 0.26 to 0.33 s |
+| 512 | 4.9 MB | 0.12 to 0.17 s | 0.32 to 0.48 s |
+| 384 | 3.2 MB | 0.07 to 0.11 s | 0.17 to 0.26 s |
+
+The differences in time between 640 and 512 are noise of the machine; making is spread over frames, 5 ms in each or a quarter of a slow one, and no frame had more than 10 ms of it. A part that is opened is 3.3 MB at most (colour and shares of paint), but only the box with something in it is kept: 16 MB in all while a face is being changed, and nothing once it is made. A made portrait is 1.5 MB at the largest, and 8 MB of them are kept. On an iPad (two pixels a point) the portrait is some 620 pixels wide where a person is made, 540 high at the end, 480 high for one who is searched, 360 at the body, 320 in the bag. So 640 is what the largest needs, and it is shipped. The parts go into the build as 30 packs, one for each kind.
 
 ## Part 2, step 6: event to sound
 

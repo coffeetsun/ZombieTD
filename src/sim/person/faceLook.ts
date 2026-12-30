@@ -150,7 +150,8 @@ export function shownFace(face: Face, { look, worn = {}, wounds = [] }: Seen): F
   const { clothes, cloth } = clothesOf(sex, look, worn.top && on.top?.id === worn.top ? worn.top : undefined);
   const drawn = (slot: 'head' | 'eyes' | 'mouth'): WornPart => (on[slot] && WORN_PARTS[sex][on[slot].id]) || {};
   const { hat } = drawn('head');
-  const hair = hat && (hat.for?.includes(drawnHairClass(sex, parts.hair)) ?? true) ? hat.hair : parts.hair;
+  const covers = hat && (hat.for?.includes(drawnHairClass(sex, parts.hair)) ?? true) ? hat : null;
+  const hair = covers?.hair ?? parts.hair;
   const isFrame = FRAMES[sex].includes(parts.wear);
   const eyes = !on.eyes ? (isFrame ? 0 : parts.wear) : (drawn('eyes').wear ?? (on.eyes.id === 'glasses' ? (isFrame ? parts.wear : (FRAMES[sex][0] as number)) : 0));
   const wear = OVER_HAIR.has(nameOf(sex, 'wear', eyes)) && HATTED.has(nameOf(sex, 'hair', hair)) ? 0 : eyes;
@@ -161,7 +162,7 @@ export function shownFace(face: Face, { look, worn = {}, wounds = [] }: Seen): F
   return {
     ...bare,
     parts: { ...parts, hair, clothes, wear, ornament: isBare(clothes, nameOf(sex, 'ornament', parts.ornament)) ? parts.ornament : 0 },
-    tones: { ...own, ...(cloth ? { cloth } : {}) },
+    tones: { ...own, hat: covers?.tone ?? own.hat, ...(cloth ? { cloth } : {}) },
     ...(mask ? { mask } : {}),
     ...(hurts.length > 0 ? { hurts } : {}),
   };

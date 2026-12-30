@@ -222,6 +222,7 @@ async function make(one: Wanted): Promise<void> {
   one.done(ready);
 }
 const wanted = new Set<Wanted>();
+let keeps = false;
 
 async function work(): Promise<void> {
   for (let one = waiting.shift(); one; one = waiting.shift()) {
@@ -230,6 +231,7 @@ async function work(): Promise<void> {
     wanted.delete(one);
   }
   busy = null;
+  if (!keeps) parts.empty();
 }
 
 /** Asks for a portrait. What comes back lets go of it. One that is there already comes at once. */
@@ -245,8 +247,11 @@ export function askPortrait(one: Wanted, first = false): () => void {
   busy ??= work();
   return () => void wanted.delete(one);
 }
-/** The opened parts are only worth their memory while a face is being changed. */
-export const forgetParts = (): void => parts.empty();
+/** The opened parts are worth their memory only while a face is being changed. Otherwise they go once all that was asked for is made. */
+export function keepParts(on: boolean): void {
+  keeps = on;
+  if (!on) parts.empty();
+}
 /** When nothing is being made any more, for stills. */
 export async function portraitsDone(): Promise<void> {
   while (busy) await busy;

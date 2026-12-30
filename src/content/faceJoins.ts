@@ -46,20 +46,20 @@ export const SCARS: Readonly<Record<Sex, readonly number[]>> = { f: [5, 6, 7, 14
 export const FRAMES: Readonly<Record<Sex, readonly number[]>> = { f: [1, 2, 3, 4, 5], m: [1, 2, 3] };
 export const PATCH: Readonly<Record<Sex, number>> = { f: 9, m: 6 };
 
-/** Hair with the hat on it: `for` says with which hair it can be shown, and all when left out. */
-export interface Hat { readonly hair: number; readonly for?: readonly HairClass[] }
+/** Hair with the hat on it, `tone` a place in `HATS` near the colour that the pixel person's has. `for` says with which hair it can be shown, and all when left out. */
+export interface Hat { readonly hair: number; readonly tone: number; readonly for?: readonly HairClass[] }
 /** What is drawn of a thing on a head: hair with a hat, or a part of `wear`. */
 export interface WornPart { readonly hat?: Hat; readonly wear?: number; readonly mask?: number }
 export const WORN_PARTS: Readonly<Record<Sex, Readonly<Partial<Record<ThingId, WornPart>>>>> = {
   f: {
     // The cap has a long tail of hair through its back.
-    cap: { hat: { hair: 33, for: [L, T] } },
-    'woolly-hat': { hat: { hair: 34 } },
+    cap: { hat: { hair: 33, tone: 1, for: [L, T] } },
+    'woolly-hat': { hat: { hair: 34, tone: 2 } },
     // Drawn pushed up over the forehead.
     sunglasses: { wear: 6 },
     'dust-mask': { mask: 7 },
   },
-  m: { 'woolly-hat': { hat: { hair: 14 } }, 'dust-mask': { mask: 4 } },
+  m: { 'woolly-hat': { hat: { hair: 14, tone: 2 } }, 'dust-mask': { mask: 4 } },
 };
 /**
  * Drawn clothes for a garment. The first of a list that has the garment's colour among `colours` is taken as it is

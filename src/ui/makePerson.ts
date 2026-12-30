@@ -5,7 +5,7 @@ import { BOTTOMS, BUILDS, CARRIED, CLOTH_COLOURS, FACE_SHAPES, GENDERS, HAIRS, M
 import { S } from '../content/strings/zh.ts';
 import type { Colour } from '../core/colour.ts';
 import type { Rng } from '../core/rng.ts';
-import { askPortrait, forgetParts, type View } from '../render/portraits.ts';
+import { askPortrait, keepParts, type View } from '../render/portraits.ts';
 import type { Face } from '../sim/person/face.ts';
 import { choicesOf, facePlayer, hairsFor, lookWithFace, lookWithPart, type Seen, sexOf, shownFace } from '../sim/person/faceLook.ts';
 import { defaultLook, type Look, randomLook } from '../sim/person/look.ts';
@@ -429,6 +429,7 @@ export function makePerson(from: Made | null, rng: Rng, on: Omit<Seen, 'look'> &
       warning.textContent = text;
     },
     start() {
+      keepParts(true);
       loop ??= requestAnimationFrame(walk);
       // What was left when they last went away.
       if (waiting.length > 0) working ??= requestAnimationFrame(work);
@@ -441,7 +442,7 @@ export function makePerson(from: Made | null, rng: Rng, on: Omit<Seen, 'look'> &
       [loop, working] = [null, null];
       drawn.stop();
       for (const stop of asked) stop();
-      forgetParts();
+      keepParts(false);
     },
   };
 }
