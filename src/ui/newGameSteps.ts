@@ -1,3 +1,4 @@
+import type { Crowding } from '../content/crowding.ts';
 import { type LatLon, toMetres } from '../core/geo.ts';
 import type { RawFeatures } from '../sim/place/raw.ts';
 import type { PlaceFile } from '../sim/place/shape.ts';
@@ -41,6 +42,19 @@ interface Searching extends Trail {
   better?: BetterPin | null;
 }
 
+/** A place that was made, and is looked at before the game begins there. */
+interface Made extends Trail {
+  place: PlaceFile;
+  seed: number;
+  colourBy: 'kind' | 'height';
+  /** Where there is more, when there is little here. */
+  better: BetterPin | null;
+  /** How crowded it is, when there is something to warn of. */
+  crowding: Crowding | null;
+  /** They were told so, and stay. */
+  stays: boolean;
+}
+
 export type NewGameState =
   | (Searching & { at: 'search' })
   | (Searching & { at: 'results' })
@@ -53,23 +67,9 @@ export type NewGameState =
       bytes: number;
     })
   | (OnMap & { at: 'problem'; problem: FetchProblem; partial: Partial<RawFeatures> })
-  | (Trail & {
-      at: 'confirm';
-      place: PlaceFile;
-      seed: number;
-      colourBy: 'kind' | 'height';
-      /** Where there is more, when there is little here. */
-      better: BetterPin | null;
-    })
-  | (Trail & {
-      at: 'person';
-      place: PlaceFile;
-      seed: number;
-      colourBy: 'kind' | 'height';
-      better: BetterPin | null;
-      saving: boolean;
-      message: 'not-kept' | null;
-    });
+  | (Made & { at: 'confirm' })
+  | (Made & { at: 'crowded' })
+  | (Made & { at: 'person'; saving: boolean; message: 'not-kept' | null });
 
 export type NewGameEvent =
   | { type: 'search'; query: string }
@@ -83,11 +83,12 @@ export type NewGameEvent =
   | { type: 'progress'; progress: FetchProgress }
   | { type: 'fetchFailed'; problem: FetchProblem; partial: Partial<RawFeatures> }
   | { type: 'tooFew'; better?: BetterPin | null }
-  | { type: 'made'; place: PlaceFile; seed: number; better?: BetterPin | null }
+  | { type: 'made'; place: PlaceFile; seed: number; better?: BetterPin | null; crowding?: Crowding | null }
   | { type: 'better' }
   | { type: 'retry' }
   | { type: 'colour'; by: 'kind' | 'height' }
   | { type: 'chosen' }
+  | { type: 'stay' }
   | { type: 'save' }
   | { type: 'saveFailed' }
   | { type: 'back' };
@@ -97,6 +98,7 @@ export const FIRST: NewGameState = { at: 'search', query: '', found: [], busy: f
 type In<At extends NewGameState['at']> = Extract<NewGameState, { at: At }>;
 
 const trailOf = ({ query, found }: Trail): Trail => ({ query, found });
+const madeOf = (s: Made): Made => ({ ...trailOf(s), place: s.place, seed: s.seed, colourBy: s.colourBy, better: s.better, crowding: s.crowding, stays: s.stays });
 
 const isFar = (map: LatLon, pin: LatLon): boolean => {
   const { x, z } = toMetres(map, pin);
@@ -154,6 +156,9 @@ const toPin = (s: OnMap): NewGameState => {
   return pinning(pin, { type: 'move', centre: s.centre });
 };
 
+const toPerson = (s: Made): NewGameState => ({ at: 'person', ...madeOf(s), saving: false, message: null });
+const toSearch = (s: Trail): NewGameState => ({ at: 'search', ...trailOf(s), busy: false, message: null });
+
 /** The next state. An event that makes no sense in this one gives back the same state. */
 export function step(s: NewGameState, event: NewGameEvent): NewGameState {
   switch (s.at) {
@@ -180,6 +185,8 @@ export function step(s: NewGameState, event: NewGameEvent): NewGameState {
             seed: event.seed,
             colourBy: 'kind',
             better: event.better ?? null,
+            crowding: event.crowding ?? null,
+            stays: false,
           };
         case 'back':
           return toPin(s);
@@ -199,12 +206,15 @@ export function step(s: NewGameState, event: NewGameEvent): NewGameState {
         case 'better':
           return toBetter(s, s.better);
         case 'chosen':
-          return { ...s, at: 'person', saving: false, message: null };
+          return s.crowding !== null && !s.stays ? { at: 'crowded', ...madeOf(s) } : toPerson(s);
         case 'back':
-          return { at: 'search', ...trailOf(s), busy: false, message: null };
+          return toSearch(s);
         default:
           return s;
       }
+    case 'crowded':
+      if (event.type === 'stay') return toPerson({ ...s, stays: true });
+      return event.type === 'back' ? toSearch(s) : s;
     case 'person':
       switch (event.type) {
         case 'save':
@@ -212,7 +222,7 @@ export function step(s: NewGameState, event: NewGameEvent): NewGameState {
         case 'saveFailed':
           return s.saving ? { ...s, saving: false, message: 'not-kept' } : s;
         case 'back':
-          return s.saving ? s : { at: 'confirm', ...trailOf(s), place: s.place, seed: s.seed, colourBy: s.colourBy, better: s.better };
+          return s.saving ? s : { at: 'confirm', ...madeOf(s) };
         default:
           return s;
       }

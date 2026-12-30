@@ -90,6 +90,10 @@ export async function toConfirm(page: Page): Promise<void> {
 export async function newGame(page: Page): Promise<void> {
   await toConfirm(page);
   await tap(page, S.next);
+  const stay = page.getByRole('button', { name: S.stayHere, exact: true });
+  // A crowded place says so first.
+  await expect(stay.or(page.getByRole('heading', { name: S.personTitle }))).toBeVisible();
+  if (await stay.isVisible()) await stay.tap();
   await tap(page, S.done);
   await expect(page.getByRole('button', { name: S.backToTitle })).toBeVisible();
 }

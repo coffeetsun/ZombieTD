@@ -162,3 +162,76 @@ test('a double tap on the way to the download does not cancel it', async ({ page
   if (!here || !back) throw new Error('no buttons');
   expect(back.x).toBeGreaterThanOrEqual(here.x + here.width);
 });
+
+test('a crowded place says so before the person is made, and another place keeps that person', async ({ page }) => {
+  const map = await fakeMap(page, 'marina-bay-sands');
+  await page.goto('/');
+  await toConfirm(page);
+  const next = await page.getByRole('button', { name: S.next, exact: true }).boundingBox();
+  await tap(page, S.next);
+  const head = page.getByRole('heading', { name: S.crowdedTitle });
+  await expect(head).toBeVisible();
+  await expect(page.getByText(S.crowdedHardest)).toBeVisible();
+  await expect(page).toHaveScreenshot('newgame-crowded.png');
+  // A double tap on the way here answers nothing.
+  if (!next) throw new Error('no button');
+  await page.touchscreen.tap(next.x + next.width / 2, next.y + next.height / 2);
+  await expect(head).toBeVisible();
+
+  // They stay, and make somebody.
+  await tap(page, S.stayHere);
+  const woman = page.getByRole('button', { name: S.gender_female, exact: true });
+  await expect(woman).toHaveAttribute('aria-pressed', 'false');
+  await woman.tap();
+  // Back and on again asks no second time.
+  await tap(page, S.back);
+  await tap(page, S.next);
+  await expect(woman).toHaveAttribute('aria-pressed', 'true');
+
+  // Another place after all: nothing is read again until a pin is set, and a new place is asked about anew.
+  await tap(page, S.back);
+  const before = map.asked.length;
+  await tap(page, S.chooseAgain);
+  await expect(page.getByRole('searchbox')).toHaveValue('Marina');
+  expect(map.asked.length).toBe(before);
+  // the search service allows one request a second
+  await page.waitForTimeout(1100);
+  await tap(page, S.search);
+  await page.locator('.results button').first().tap();
+  await tap(page, S.here);
+  await tap(page, S.next);
+  await expect(head).toBeVisible();
+  await tap(page, S.elsewhere);
+  await expect(page.getByRole('searchbox')).toHaveValue('Marina');
+  await page.waitForTimeout(1100);
+  await tap(page, S.search);
+  await page.locator('.results button').first().tap();
+  await tap(page, S.here);
+  await tap(page, S.next);
+  await tap(page, S.stayHere);
+  await expect(woman).toHaveAttribute('aria-pressed', 'true');
+  await tap(page, S.done);
+  await expect(page.getByRole('button', { name: S.backToTitle })).toBeVisible();
+});
+
+test('the warning on an upright screen keeps clear of where the last button was', async ({ page }) => {
+  await page.setViewportSize(UPRIGHT);
+  await fakeMap(page, 'marina-bay-sands');
+  await page.goto('/');
+  await toConfirm(page);
+  const next = await page.getByRole('button', { name: S.next, exact: true }).boundingBox();
+  await tap(page, S.next);
+  await expect(page).toHaveScreenshot('newgame-crowded-upright.png');
+  const stay = await page.getByRole('button', { name: S.stayHere, exact: true }).boundingBox();
+  if (!next || !stay) throw new Error('no buttons');
+  expect(stay.y + stay.height).toBeLessThan(next.y);
+});
+
+test('a quiet place says nothing', async ({ page }) => {
+  await fakeMap(page);
+  await page.goto('/');
+  await toConfirm(page);
+  await tap(page, S.next);
+  await expect(page.getByRole('heading', { name: S.personTitle })).toBeVisible();
+  await expect(page.getByText(S.crowdedTitle)).toHaveCount(0);
+});

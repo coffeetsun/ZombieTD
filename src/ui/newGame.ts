@@ -1,7 +1,9 @@
+import type { Crowding } from '../content/crowding.ts';
 import { S } from '../content/strings/zh.ts';
 import { fill } from '../core/fill.ts';
 import { createRng } from '../core/rng.ts';
 import { type LatLon, toLatLon, toMetres } from '../core/geo.ts';
+import { crowdingOf, peopleAround } from '../sim/outbreak/crowding.ts';
 import { betterPin, FEW_BUILDINGS, makePlace, sketchPlace } from '../sim/place/make.ts';
 import type { RawFeatures } from '../sim/place/raw.ts';
 import { type FetchProblem, type MapSource, type Theme, THEMES } from '../sim/place/source.ts';
@@ -41,6 +43,7 @@ const SEARCH_WORDS: Record<SearchMessage, string> = {
   'too-few': S.tooFewBuildings,
 };
 const FETCH_WORDS: Record<FetchProblem, string> = { offline: S.fetchOffline, 'no-release': S.fetchNoRelease, failed: S.fetchFailed };
+const CROWDED_WORDS: Record<Crowding, string> = { crowded: S.crowdedHard, very_crowded: S.crowdedHardest };
 const THEME_WORDS: Record<Theme, string> = {
   buildings: S.theme_buildings,
   transportation: S.theme_transportation,
@@ -62,7 +65,7 @@ const swatch = (colour: string): HTMLElement => {
 };
 const fact = (name: string, value: string | number): HTMLElement => h('div', '', h('dt', '', name), h('dd', '', String(value)));
 
-/** The screens of a new game: search, pin, download, confirm, and the player's own person. It takes the whole of `root`. */
+/** The screens of a new game: search, pin, download, confirm, a warning where it is too crowded, and the player's own person. It takes the whole of `root`. */
 export function showNewGame(root: HTMLElement, deps: NewGameDeps, on: { start(save: Save): void; cancel(): void }): void {
   let state: NewGameState = FIRST;
   /** Raised when what is being waited for no longer matters. Late answers are then dropped. */
@@ -90,7 +93,7 @@ export function showNewGame(root: HTMLElement, deps: NewGameDeps, on: { start(sa
     const shape = `${size.width}x${size.height}`;
     if (!touched && shape !== fittedTo) view = null;
     fittedTo = shape;
-    if (state.at === 'confirm') {
+    if (state.at === 'confirm' || state.at === 'crowded') {
       view ??= fitView(size, PLACE_RADIUS);
       drawPlace(ctx, state.place, view, { colourBy: state.colourBy });
       return;
@@ -107,7 +110,7 @@ export function showNewGame(root: HTMLElement, deps: NewGameDeps, on: { start(sa
     canvas,
     () => view ?? fitView({ width: canvas.clientWidth, height: canvas.clientHeight }, PLACE_RADIUS),
     (next) => {
-      if (state.at !== 'pin' && state.at !== 'confirm') return;
+      if (state.at !== 'pin' && state.at !== 'confirm' && state.at !== 'crowded') return;
       touched = true;
       setView(next);
     },
@@ -182,7 +185,7 @@ export function showNewGame(root: HTMLElement, deps: NewGameDeps, on: { start(sa
         const place = makePlace(got.value, seed, centre, PLACE_RADIUS);
         const few = !place.ok || place.value.buildings.length < FEW_BUILDINGS;
         const better = few ? betterPin(got.value, centre, PLACE_RADIUS) : null;
-        return place.ok ? { type: 'made', place: place.value, seed, better } : { type: 'tooFew', better };
+        return place.ok ? { type: 'made', place: place.value, seed, better, crowding: crowdingOf(peopleAround(place.value, seed)) } : { type: 'tooFew', better };
       },
       { type: 'fetchFailed', problem: 'failed', partial: resume },
     );
@@ -349,6 +352,14 @@ export function showNewGame(root: HTMLElement, deps: NewGameDeps, on: { start(sa
     ];
   };
 
+  const crowdedPanel = (s: At<'crowded'>): HTMLElement[] => [
+    h('h2', '', S.crowdedTitle),
+    h('p', '', S.crowdedNote),
+    ...(s.crowding === null ? [] : [alert(CROWDED_WORDS[s.crowding])]),
+    // Right under the words, away from where the last screen had its main button: a double tap there must not answer.
+    h('div', 'choices near', button(S.stayHere, () => send({ type: 'stay' }), 'primary'), button(S.elsewhere, () => send({ type: 'back' }))),
+  ];
+
   const panelFor = (s: NewGameState): HTMLElement[] => {
     switch (s.at) {
       case 'search':
@@ -362,6 +373,8 @@ export function showNewGame(root: HTMLElement, deps: NewGameDeps, on: { start(sa
         return problemPanel(s);
       case 'confirm':
         return confirmPanel(s);
+      case 'crowded':
+        return crowdedPanel(s);
       case 'person':
         return [];
     }

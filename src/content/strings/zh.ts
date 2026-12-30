@@ -98,6 +98,13 @@ export const S = {
   chooseAgain: '重新选择',
   next: '下一步',
 
+  crowdedTitle: '这里人太多',
+  crowdedNote: '一旦出事，街上和楼里到处都会是它们。',
+  crowdedHard: '在这里活下去会很难，多数人撑不过两周。',
+  crowdedHardest: '在这里活下去会极难，几乎没有人撑得过两周。',
+  stayHere: '还是在这里开始',
+  elsewhere: '换个地方',
+
   personTitle: '你是谁？',
   personNote: '以后还可以改。',
   turnLeft: '向左转',

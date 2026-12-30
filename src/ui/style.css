@@ -286,6 +286,9 @@ canvas.flat {
 .panel .choices .primary {
   flex: 1;
 }
+.panel .choices.near {
+  margin-top: 10px;
+}
 
 .newgame:is([data-at='search'], [data-at='results']) {
   grid-template-columns: minmax(0, 1fr);
@@ -442,6 +445,11 @@ progress::-webkit-progress-value {
     padding-left: max(24px, env(safe-area-inset-left));
     border-top: 1px solid var(--edge);
     border-left: 0;
+  }
+  /* As high as the screen before it, so that the map stays where it is. */
+  [data-at='crowded'] > .panel {
+    box-sizing: border-box;
+    height: 48vh;
   }
   .newgame:is([data-at='search'], [data-at='results']) {
     grid-template-rows: minmax(0, 1fr);

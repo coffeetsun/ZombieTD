@@ -113,9 +113,28 @@ test('an event that makes no sense changes nothing', () => {
     downloading: [{ type: 'here' }, { type: 'retry' }, { type: 'move', centre: station }, { type: 'search', query: 'x' }],
     problem: [],
     person: [],
+    crowded: [],
     confirm: [{ type: 'here' }, { type: 'retry' }, { type: 'save' }, { type: 'progress', progress: { theme: 'base', done: 1, total: 1, bytes: 1 } }],
   };
   for (const state of states) for (const event of senseless[state.at]) expect(step(state, event), `${state.at} ${event.type}`).toBe(state);
+});
+
+test('a crowded place says so once before the person is made, and another one is asked again', () => {
+  const crowded: NewGameEvent = { type: 'made', place, seed: 5, crowding: 'crowded' };
+  const told = after(...toDownload, crowded, { type: 'colour', by: 'height' }, { type: 'chosen' });
+  expect(told).toMatchObject({ at: 'crowded', crowding: 'crowded', place });
+  for (const senseless of [{ type: 'chosen' }, { type: 'save' }, { type: 'retry' }] as const) expect(step(told, senseless)).toBe(told);
+  const person = step(told, { type: 'stay' });
+  expect(person).toMatchObject({ at: 'person', saving: false, place });
+  // Whoever said that they stay is not asked again about the same place.
+  const again = step(person, { type: 'back' });
+  expect(again).toMatchObject({ at: 'confirm', colourBy: 'height' });
+  expect(step(again, { type: 'chosen' }).at).toBe('person');
+  // The other answer is a search, with what was found still there.
+  const search = step(told, { type: 'back' });
+  expect(search).toMatchObject({ at: 'search', query: 'st', found: [station, island] });
+  const back = [...toDownload, crowded, { type: 'chosen' } as const].reduce(step, search);
+  expect(back.at).toBe('crowded');
 });
 
 test('where there is little, the better pin near by is offered, and taken on a map of its own', () => {
