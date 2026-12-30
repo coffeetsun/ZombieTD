@@ -1,9 +1,8 @@
-import type { Crowding } from '../content/crowding.ts';
 import { S } from '../content/strings/zh.ts';
 import { fill } from '../core/fill.ts';
 import { createRng } from '../core/rng.ts';
 import { type LatLon, toLatLon, toMetres } from '../core/geo.ts';
-import { crowdingOf, peopleAround } from '../sim/outbreak/crowding.ts';
+import { isCrowded } from '../sim/outbreak/crowding.ts';
 import { betterPin, FEW_BUILDINGS, makePlace, sketchPlace } from '../sim/place/make.ts';
 import type { RawFeatures } from '../sim/place/raw.ts';
 import { type FetchProblem, type MapSource, type Theme, THEMES } from '../sim/place/source.ts';
@@ -43,7 +42,6 @@ const SEARCH_WORDS: Record<SearchMessage, string> = {
   'too-few': S.tooFewBuildings,
 };
 const FETCH_WORDS: Record<FetchProblem, string> = { offline: S.fetchOffline, 'no-release': S.fetchNoRelease, failed: S.fetchFailed };
-const CROWDED_WORDS: Record<Crowding, string> = { crowded: S.crowdedHard, very_crowded: S.crowdedHardest };
 const THEME_WORDS: Record<Theme, string> = {
   buildings: S.theme_buildings,
   transportation: S.theme_transportation,
@@ -185,7 +183,7 @@ export function showNewGame(root: HTMLElement, deps: NewGameDeps, on: { start(sa
         const place = makePlace(got.value, seed, centre, PLACE_RADIUS);
         const few = !place.ok || place.value.buildings.length < FEW_BUILDINGS;
         const better = few ? betterPin(got.value, centre, PLACE_RADIUS) : null;
-        return place.ok ? { type: 'made', place: place.value, seed, better, crowding: crowdingOf(peopleAround(place.value, seed)) } : { type: 'tooFew', better };
+        return place.ok ? { type: 'made', place: place.value, seed, better, crowded: isCrowded(place.value, seed) } : { type: 'tooFew', better };
       },
       { type: 'fetchFailed', problem: 'failed', partial: resume },
     );
@@ -352,10 +350,10 @@ export function showNewGame(root: HTMLElement, deps: NewGameDeps, on: { start(sa
     ];
   };
 
-  const crowdedPanel = (s: At<'crowded'>): HTMLElement[] => [
+  const crowdedPanel = (): HTMLElement[] => [
     h('h2', '', S.crowdedTitle),
     h('p', '', S.crowdedNote),
-    ...(s.crowding === null ? [] : [alert(CROWDED_WORDS[s.crowding])]),
+    alert(S.crowdedHard),
     // Right under the words, away from where the last screen had its main button: a double tap there must not answer.
     h('div', 'choices near', button(S.stayHere, () => send({ type: 'stay' }), 'primary'), button(S.elsewhere, () => send({ type: 'back' }))),
   ];
@@ -374,7 +372,7 @@ export function showNewGame(root: HTMLElement, deps: NewGameDeps, on: { start(sa
       case 'confirm':
         return confirmPanel(s);
       case 'crowded':
-        return crowdedPanel(s);
+        return crowdedPanel();
       case 'person':
         return [];
     }

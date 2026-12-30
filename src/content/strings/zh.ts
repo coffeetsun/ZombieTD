@@ -100,8 +100,7 @@ export const S = {
 
   crowdedTitle: '这里人太多',
   crowdedNote: '一旦出事，街上和楼里到处都会是它们。',
-  crowdedHard: '在这里活下去会很难，多数人撑不过两周。',
-  crowdedHardest: '在这里活下去会极难，几乎没有人撑得过两周。',
+  crowdedHard: '在这里活下去会非常难，很少有人撑得过两周。',
   stayHere: '还是在这里开始',
   elsewhere: '换个地方',
 

@@ -7,8 +7,8 @@
 export const AROUND = 150;
 export const COUNTED_AT = 9 * 60 + 30;
 
-/** From the fullest down. */
-export const GRADES = ['very_crowded', 'crowded'] as const;
-export type Crowding = (typeof GRADES)[number];
-/** Grown people on each hectare (100 by 100 m) from which on a place is that. */
-export const CROWDED_FROM: Readonly<Record<Crowding, number>> = { very_crowded: 700, crowded: 350 };
+/**
+ * Grown people on each hectare (100 by 100 m) from which on a place is crowded. Between the fullest landmark where most
+ * live through two weeks (some 220) and the emptiest where most do not (some 540).
+ */
+export const CROWDED_FROM = 350;

@@ -171,7 +171,7 @@ test('a crowded place says so before the person is made, and another place keeps
   await tap(page, S.next);
   const head = page.getByRole('heading', { name: S.crowdedTitle });
   await expect(head).toBeVisible();
-  await expect(page.getByText(S.crowdedHardest)).toBeVisible();
+  await expect(page.getByText(S.crowdedHard)).toBeVisible();
   await expect(page).toHaveScreenshot('newgame-crowded.png');
   // A double tap on the way here answers nothing.
   if (!next) throw new Error('no button');

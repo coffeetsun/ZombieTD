@@ -50,14 +50,15 @@
 
 - **Part 2, step 7: things ridden and driven.** Branch `claude/part2-step7-driven`. Every car in the street can be got into: open by what happened there, or with its key, a pick, or an elbow through the window, which is loud and may cut. It starts with its key or by its wires, which is learned by doing. The left thumb steers, the right one has the pedals, and the camera comes round behind. A tank is finite; cans fill it, a hose draws from others, a battery and a tyre can be changed or pumped. Whoever drives into something loses engine, glass and tyres, and is hurt by how hard it was. The turned hear an engine for a hundred metres and come, are run down, and beat on a car with somebody in it until its window gives. Cars go down the ramps into car parks. Bicycles, scooters and motorbikes stand beside doors: a bicycle is hardly heard and goes by breath. Boot, glove box and seats hold things and go along. One can sleep on the seats, with everybody around looking in. In the cab of a train that stands in the open one lever starts it: it goes along its track to the next platform, or to the end of it, with everybody aboard. **All of it is in every game**, older ones too; trains only where a place has them (those made since stations can be boarded). Saves are version 16. `docs/look/driving.html` shows it.
 
+- **A warning before a crowded place.** Branch `claude/crowded-warning`. Whoever chooses the middle of a large city for a new game is told 这里人太多, and that few last two weeks there, before they make their person: 还是在这里开始 goes on, 换个地方 goes back to the search. A person who was made already is kept, a place is asked about once, and a quiet one says nothing. No rule and no save changed.
+
 ## Next
 
 - **The owner tries driving** (the first list below) and says what to turn: "The tables of driving" names them.
 - **The owner tries windows, ladders and ropes** (its list is the one after that).
 - **All of part 2 is on `main` and live** (`e766807`, save version 16, deployed 30 Dec 2026).
-- **The owner decided (30 Dec 2026): the middle of a large city stays as deadly as it is, and the game only warns** (这里人太多) before a new game starts there, and lets it start all the same. No third spread rule. Quiet places stay as easy as they are until the owner has played. The warning is being built on the branch `claude/crowded-warning`.
+- **The owner decided (30 Dec 2026): the middle of a large city stays as deadly as it is, and the game only warns** (这里人太多) before a new game starts there, and lets it start all the same. No third spread rule. Quiet places stay as easy as they are until the owner has played. The warning is built on the branch `claude/crowded-warning`, to be merged and deployed ("The warning before a crowded place" under the numbers of step 8).
 - **The owner plays part 2 as a whole**: ten things in one new game, the first list below, with `docs/look/part2.html` before it.
-- **The owner decides about the middle of large cities** ("The middle of a large city" under the numbers of step 8: say it before the start, or a third spread rule): in Shibuya and at Marina Bay hardly anybody lives a week, and neither the tables nor beginning at home nor thinner streets mended that.
 - **Until Tuesday 29 Dec 2026, 4:00 in Singapore, easy work goes to the owner's Antigravity** (the owner, 27 Dec 2026: usage here is low). Its prompts are in `docs/handoff/antigravity-prompts.md`; it works on branches `antigravity/…` and writes a report into `docs/handoff/`. The main session checks and merges.
 - **The owner listens** (the first list below). How loud and how far each sound is stands in `src/content/sounds.ts`, how it is made in `src/render/sound/synth.ts`: nobody has heard any of it on a real speaker yet, only measured it.
 - **Left of the mending** (`docs/superpowers/plans/2026-12-27-mending-after-step4.md`): task 6 of part A, escalators in hotels and towers that stand open. Their walls are walls of the plan: shelves and pictures are set against them, and the turned do not see through them. Glass there is a new kind of wall for the plans of new games, with a rule's version for floors that were visited, and not a change of drawing.
@@ -308,10 +309,35 @@ Two cures were tried in a copy, ten lives a place and kind, against the ten of t
 | Marina Bay, plain: the same | 3, 2, 1 | 3, 1, 0 | 0.8, 1.2, 1.1 |
 | Toa Payoh, careful: as it is, from a home | 6, 5 | 4, 5 | 8.8, 9.7 |
 
-So **beginning at home changes nothing**, and thinner streets help only somebody careful in Shibuya. Those behind the doors of flats and shops are as much of it as those in the street. For the owner to decide, for new games only:
+So **beginning at home changes nothing**, and thinner streets help only somebody careful in Shibuya. Those behind the doors of flats and shops are as much of it as those in the street. The owner chose the first of these on 30 Dec 2026:
 
 1. **Say it before** (our pick): the screen that warns of a place with hardly any map also says 这里人太多 for one like this, and starts all the same. The place that is picked is then how hard the game is. Half a day's work, and no rule changes.
 2. **A third spread rule** with fewer of them in such places, in the streets and behind doors both. That has to be tuned by `weeks.ts` first; thinning the streets alone is not enough. The second rule stays for games that have it.
+
+### The warning before a crowded place
+
+**The measure** is how many grown people the census has in the buildings within 150 m of the pin at half past nine, on each hectare (`src/sim/outbreak/crowding.ts`). From **350** on a place is crowded. The six landmarks that had no lives yet got theirs for it (`node scripts/weeks.ts`, the same player, seeds from 1 on, the tables of now); those are only here, not in `scripts/weeks-numbers.json`.
+
+| Place | People a hectare (seeds 1 to 6) | Alive on day 14, careful | plain | Days lived, the middle one, careful | plain | Warned |
+|---|---|---|---|---|---|---|
+| Kansas crossroads | 0 | 4 of 5 | 2 of 5 | 14.0 | 11.2 | no |
+| Lalibela | 1 | 9 of 10 | 9 of 10 | 14.0 | 14.0 | no |
+| Levittown | 95 to 110 | 8 of 10 | 10 of 10 | 14.0 | 14.0 | no |
+| Harvard Yard | 187 to 188 | 7 of 10 | 4 of 10 | 14.0 | 10.2 | no |
+| Digbeth | 207 to 223 | 8 of 10 | 6 of 10 | 14.0 | 14.0 | no |
+| Toa Payoh | 536 to 569 | 4 of 10 | 0 of 10 | 8.8 | 2.9 | yes |
+| Shibuya | 911 to 943 | 0 of 10 | 0 of 10 | 2.6 | 2.2 | yes |
+| Bowdoin Square | 1,051 to 1,058 | 0 of 5 | 0 of 5 | 6.6 | 1.2 | yes |
+| Sapporo station | 1,200 to 1,222 | 0 of 5 | 0 of 5 | 1.4 | 1.5 | yes |
+| Jurong East | 1,461 to 1,570 | 3 of 5 | 0 of 5 | 14.0 | 3.7 | yes |
+| Marina Bay | 4,312 to 4,340 | 1 of 10 | 3 of 10 | 1.0 | 0.8 | yes |
+
+- **The cut is clear**: 67 of 90 live where there is no warning, 11 of 90 where there is one, and no landmark lies between 223 and 536. What is not known is what happens between those two numbers.
+- **There is one grade, not two.** Above the cut more people do not mean fewer who live: Jurong East has nearly three times as many as Toa Payoh and comes out no worse. So nothing measured here could say "very crowded" and be right.
+- **Harvard Yard is the nearest to a warning** by its lives (11 of 20).
+- **Why 150 m.** Landmarks were recorded with 300 to 800 m around them and a game has 800, so only what is near the pin can be compared. Within 200 m Harvard Yard and Toa Payoh have the same number (some 440), and at 150 m they are nearly three times apart.
+- **Where to turn it:** `CROWDED_FROM` and `AROUND` in `src/content/crowding.ts`; the words are `crowded…` in `src/content/strings/zh.ts`. `crowding.test.ts` holds every landmark to its lives.
+- Counting takes 0.1 s here for Marina Bay and 0.5 s for a place of 6,000 buildings, once, when the place is made. It was not measured on the iPad.
 
 ### What a frame costs
 

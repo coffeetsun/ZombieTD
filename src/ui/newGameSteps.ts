@@ -1,4 +1,3 @@
-import type { Crowding } from '../content/crowding.ts';
 import { type LatLon, toMetres } from '../core/geo.ts';
 import type { RawFeatures } from '../sim/place/raw.ts';
 import type { PlaceFile } from '../sim/place/shape.ts';
@@ -49,8 +48,8 @@ interface Made extends Trail {
   colourBy: 'kind' | 'height';
   /** Where there is more, when there is little here. */
   better: BetterPin | null;
-  /** How crowded it is, when there is something to warn of. */
-  crowding: Crowding | null;
+  /** So many people that it has to be said before the game begins. */
+  crowded: boolean;
   /** They were told so, and stay. */
   stays: boolean;
 }
@@ -83,7 +82,7 @@ export type NewGameEvent =
   | { type: 'progress'; progress: FetchProgress }
   | { type: 'fetchFailed'; problem: FetchProblem; partial: Partial<RawFeatures> }
   | { type: 'tooFew'; better?: BetterPin | null }
-  | { type: 'made'; place: PlaceFile; seed: number; better?: BetterPin | null; crowding?: Crowding | null }
+  | { type: 'made'; place: PlaceFile; seed: number; better?: BetterPin | null; crowded?: boolean }
   | { type: 'better' }
   | { type: 'retry' }
   | { type: 'colour'; by: 'kind' | 'height' }
@@ -98,7 +97,7 @@ export const FIRST: NewGameState = { at: 'search', query: '', found: [], busy: f
 type In<At extends NewGameState['at']> = Extract<NewGameState, { at: At }>;
 
 const trailOf = ({ query, found }: Trail): Trail => ({ query, found });
-const madeOf = (s: Made): Made => ({ ...trailOf(s), place: s.place, seed: s.seed, colourBy: s.colourBy, better: s.better, crowding: s.crowding, stays: s.stays });
+const madeOf = (s: Made): Made => ({ ...trailOf(s), place: s.place, seed: s.seed, colourBy: s.colourBy, better: s.better, crowded: s.crowded, stays: s.stays });
 
 const isFar = (map: LatLon, pin: LatLon): boolean => {
   const { x, z } = toMetres(map, pin);
@@ -185,7 +184,7 @@ export function step(s: NewGameState, event: NewGameEvent): NewGameState {
             seed: event.seed,
             colourBy: 'kind',
             better: event.better ?? null,
-            crowding: event.crowding ?? null,
+            crowded: event.crowded ?? false,
             stays: false,
           };
         case 'back':
@@ -206,7 +205,7 @@ export function step(s: NewGameState, event: NewGameEvent): NewGameState {
         case 'better':
           return toBetter(s, s.better);
         case 'chosen':
-          return s.crowding !== null && !s.stays ? { at: 'crowded', ...madeOf(s) } : toPerson(s);
+          return s.crowded && !s.stays ? { at: 'crowded', ...madeOf(s) } : toPerson(s);
         case 'back':
           return toSearch(s);
         default:

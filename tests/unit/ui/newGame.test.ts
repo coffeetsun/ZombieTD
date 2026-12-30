@@ -120,9 +120,9 @@ test('an event that makes no sense changes nothing', () => {
 });
 
 test('a crowded place says so once before the person is made, and another one is asked again', () => {
-  const crowded: NewGameEvent = { type: 'made', place, seed: 5, crowding: 'crowded' };
+  const crowded: NewGameEvent = { type: 'made', place, seed: 5, crowded: true };
   const told = after(...toDownload, crowded, { type: 'colour', by: 'height' }, { type: 'chosen' });
-  expect(told).toMatchObject({ at: 'crowded', crowding: 'crowded', place });
+  expect(told).toMatchObject({ at: 'crowded', crowded: true, place });
   for (const senseless of [{ type: 'chosen' }, { type: 'save' }, { type: 'retry' }] as const) expect(step(told, senseless)).toBe(told);
   const person = step(told, { type: 'stay' });
   expect(person).toMatchObject({ at: 'person', saving: false, place });

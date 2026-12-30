@@ -1,4 +1,4 @@
-import { AROUND, COUNTED_AT, CROWDED_FROM, type Crowding, GRADES } from '../../content/crowding.ts';
+import { AROUND, COUNTED_AT, CROWDED_FROM } from '../../content/crowding.ts';
 import { contains, distanceToRing } from '../../core/poly.ts';
 import { runAll } from '../../core/steps.ts';
 import type { PlaceFile } from '../place/shape.ts';
@@ -20,5 +20,5 @@ export function peopleAround(place: PlaceFile, seed: number): number {
   return people / ((Math.PI * AROUND ** 2) / 10_000);
 }
 
-/** The grade of so many people on a hectare, or null where there is nothing to warn of. */
-export const crowdingOf = (people: number): Crowding | null => GRADES.find((grade) => people >= CROWDED_FROM[grade]) ?? null;
+/** Whether it is so crowded that somebody should be told before they begin there. */
+export const isCrowded = (place: PlaceFile, seed: number): boolean => peopleAround(place, seed) >= CROWDED_FROM;
