@@ -22,7 +22,7 @@ export interface Sheet {
   readonly paint: Picture;
 }
 /** `back` goes behind the body: hair that hangs down behind the neck. `hole` is what the part
- * takes away from the head. `torn` is a wound seen through a hole in the clothes, for whoever has clothes there. */
+ * takes away from the head, or from hair when it is a hat. `torn` is a wound seen through a hole in the clothes, for whoever has clothes there. */
 export interface Cut { readonly front: Sheet; readonly back?: Sheet; readonly hole?: Plane; readonly torn?: Sheet }
 
 interface Areas {

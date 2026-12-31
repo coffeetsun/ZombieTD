@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import sharp from 'sharp';
-import { type Canvas, groundOf, laySteps, type Sheet as Cut } from '../../src/art/person/portrait.ts';
+import { type Canvas, groundOf, laySteps, type Sheet as Cut, takesFrom } from '../../src/art/person/portrait.ts';
 import type { Sex } from '../../src/content/faces.ts';
 import { runAll } from '../../src/core/steps.ts';
 import { type Face, layersOf } from '../../src/sim/person/face.ts';
@@ -31,7 +31,7 @@ export async function writeSheet(file: string, sheet: Sheet, size: number): Prom
   return colour.size + shares.size;
 }
 
-/** `x.hole.webp` says what a part takes away from the head: 0 for nothing. */
+/** `x.hole.webp` says what a wound takes away from the head, or a hat from the hair: 0 for nothing. */
 export async function writeHole(file: string, hole: Plane, size: number): Promise<number> {
   const grey = Buffer.from(Uint8ClampedArray.from(hole, (v) => 255 * v));
   return (await sharp(grey, { raw: { width: SIZE, height: SIZE, channels: 1 } }).resize(size, size).webp({ quality: 90 }).toFile(`${file}.webp`)).size;
@@ -64,7 +64,7 @@ function loadHole(file: string): Promise<Buffer | undefined> {
 /** A face put together from its cut parts, repainted, on a plain ground. */
 export async function stack(folder: string, face: Face, ground: readonly [number, number, number]): Promise<{ data: Buffer; size: number }> {
   const laid = layersOf(face);
-  const taken = (await Promise.all(laid.map(({ name }) => loadHole(`${folder}/${name}`)))).filter((hole) => hole !== undefined);
+  const taken = await Promise.all(laid.map(({ name }) => loadHole(`${folder}/${name}`)));
   let picture: Canvas | undefined;
   for (const one of laid) {
     const sheet = await load(`${folder}/${one.name}`);
@@ -72,7 +72,7 @@ export async function stack(folder: string, face: Face, ground: readonly [number
     if (!sheet && one.layer !== 'back') throw new Error(`${folder}/${one.name}.webp is missing: cut the parts first`);
     if (!sheet) continue;
     picture ??= groundOf(sheet.w, sheet.h, ground);
-    runAll(laySteps(picture, one, sheet, face, taken));
+    runAll(laySteps(picture, one, sheet, face, laid.flatMap((by, k) => (takesFrom(by.layer, one.layer) ? (taken[k] ?? []) : []))));
   }
   if (!picture) throw new Error(`no cut parts in ${folder}`);
   return { data: Buffer.from(Uint8ClampedArray.from(picture.out)), size: picture.w };

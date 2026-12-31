@@ -1,5 +1,7 @@
 # Brief for the image agent: what is worn on the head, and wounds of the living
 
+**Done 31 Dec 2026.** 32 of the 37 pictures came and are in the game. Not drawn: the woman's motorcycle helmet, the man's cap and head bandage, and the scab for both.
+
 The portraits are in the game (`docs/look/faces.html`). A portrait shows what the person wears and where they are hurt, but only where a part is drawn. For the things below there is none, so the portrait shows nothing, or clothes that only come near. This brief asks for them: 37 pictures. Read `docs/portraits/guide.md` first: its rules hold here too. Every person is clearly a grown adult. No names of artists, studios, games or real people. No real brands, no logos, no badges, no words, letters or numbers on anything. Every picture 1024 by 1024, PNG.
 
 Work on the branch `portraits/full`. Do not overwrite or change anything there: save into the two new folders `art/portraits/raw/f-worn/` and `art/portraits/raw/m-worn/`. Commit only PNG files. Push once at the end. Nobody checks between pictures and you wait for nobody. Skip a file that is there already.

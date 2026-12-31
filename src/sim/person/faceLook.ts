@@ -2,7 +2,7 @@ import type { Death } from '../body/body.ts';
 import { stageOf, type Wound } from '../body/wounds.ts';
 import { COUNTS, type FaceKind, LINED, nameOf, OVER_HAIR, PLACES, HATTED, type Sex, EXTRAS } from '../../content/faces.ts';
 import {
-  BITES, BLOWS, type Cut, CUT_OF, CUTS, DRAWN_HAIR, type Dressing, EARRINGS, EYE_JOIN, FRAMES, HAIR_JOIN, type HairClass, HEAD_WOUNDS, type HurtPart, LEFT_OUT, PASSING, PIXEL_HAIR, SCARS, SKIN_JOIN,
+  BITES, BLOWS, type Cut, CUT_OF, CUTS, CUTS_NOW, DRAWN_HAIR, type Dressing, EARRINGS, EYE_JOIN, FRAMES, HAIR_JOIN, type HairClass, HEAD_WOUNDS, type HurtPart, LEFT_OUT, PASSING, PIXEL_HAIR, SCARS, SKIN_JOIN,
   STRUCK, WASTED, WHITE, WORN_PARTS, type WornPart,
 } from '../../content/faceJoins.ts';
 import { HAIRS, MARKS, TOPS } from '../../content/looks.ts';
@@ -116,11 +116,11 @@ export const facePlayer = (look: Look, rng: Rng): Face => faceFor(look, rng, { w
 /** The face of a player whose game knows only their look: always the same one for a game. */
 export const faceOfSave = (look: Look, seed: number): Face => facePlayer(look, createRng(seed).fork('own face'));
 
-/** Which drawn clothes a garment is, and what they are dyed with. */
-function clothesOf(sex: Sex, look: Look, top: Carry['worn']['top']): Pick<Face['parts'], 'clothes'> & Pick<Face['tones'], 'cloth'> {
+/** Which drawn clothes a garment is, and what they are dyed with. `first` is how it was before more were drawn. */
+function clothesOf(sex: Sex, look: Look, top: Carry['worn']['top'], first: boolean): Pick<Face['parts'], 'clothes'> & Pick<Face['tones'], 'cloth'> {
+  const style = TOPS[look.top] ?? TOPS[0];
   const known = top && CUT_OF[sex][top];
-  if (known) return { clothes: known };
-  const list: readonly Cut[] = CUTS[sex][TOPS[look.top] ?? TOPS[0]];
+  const list: readonly Cut[] = known ? [known] : ((first ? undefined : CUTS_NOW[sex][style]) ?? CUTS[sex][style]);
   const cut = list.find((c) => c.colours?.includes(look.topColour)) ?? (list.at(-1) as Cut);
   return { clothes: cut.n, ...(cut.light !== undefined && !cut.colours ? { cloth: { colour: look.topColour, light: cut.light } } : {}) };
 }
@@ -142,41 +142,49 @@ export interface Seen {
   look: Look;
   worn?: Carry['worn'];
   wounds?: readonly Wound[];
+  /** In the clothes that a garment was before more were drawn. */
+  first?: boolean;
 }
 /** The face as it is seen now: in the clothes, the hat, the glasses and the mask that they have on, with their wounds. */
-export function shownFace(face: Face, { look, worn = {}, wounds = [] }: Seen): Face {
+export function shownFace(face: Face, { look, worn = {}, wounds = [], first = false }: Seen): Face {
   const { sex, parts, tones } = face;
   const on = wornIn(look, worn);
-  const { clothes, cloth } = clothesOf(sex, look, worn.top && on.top?.id === worn.top ? worn.top : undefined);
+  const { clothes, cloth } = clothesOf(sex, look, worn.top && on.top?.id === worn.top ? worn.top : undefined, first);
   const drawn = (slot: 'head' | 'eyes' | 'mouth'): WornPart => (on[slot] && WORN_PARTS[sex][on[slot].id]) || {};
-  const { hat } = drawn('head');
+  const { hat, head, tone } = drawn('head');
   const covers = hat && (hat.for?.includes(drawnHairClass(sex, parts.hair)) ?? true) ? hat : null;
   const hair = covers?.hair ?? parts.hair;
+  const helmet = covers ? undefined : head;
   const isFrame = FRAMES[sex].includes(parts.wear);
   const eyes = !on.eyes ? (isFrame ? 0 : parts.wear) : (drawn('eyes').wear ?? (on.eyes.id === 'glasses' ? (isFrame ? parts.wear : (FRAMES[sex][0] as number)) : 0));
   const wear = OVER_HAIR.has(nameOf(sex, 'wear', eyes)) && HATTED.has(nameOf(sex, 'hair', hair)) ? 0 : eyes;
   const { cloth: _, ...own } = tones;
-  const { mask: __, hurts: ___, ...bare } = face;
+  const { mask: __, head: ____, hurts: ___, ...bare } = face;
   const { mask } = drawn('mouth');
   const hurts = hurtsOf(sex, wounds);
   return {
     ...bare,
     parts: { ...parts, hair, clothes, wear, ornament: isBare(clothes, nameOf(sex, 'ornament', parts.ornament)) ? parts.ornament : 0 },
-    tones: { ...own, hat: covers?.tone ?? own.hat, ...(cloth ? { cloth } : {}) },
+    tones: { ...own, hat: covers?.tone ?? tone ?? own.hat, ...(cloth ? { cloth } : {}) },
     ...(mask ? { mask } : {}),
+    ...(helmet ? { head: helmet } : {}),
     ...(hurts.length > 0 ? { hurts } : {}),
   };
 }
 
 /** One of the dead who had turned, as they are found: bitten once, for that is why they turned, and mostly struck on the head, for that is how they fell. */
 export function fallenFace(face: Face, look: Look, rng: Rng): Face {
-  const { mask: _, ...shown } = shownFace(face, { look });
+  const { mask: _, ...shown } = shownFace(face, { look, first: true });
   const dead = makeDead(shown, rng, LEFT_OUT);
   const fits = (list: readonly number[]): number[] => list.filter((n) => isBare(shown.parts.clothes, nameOf(face.sex, 'dead-wound', n)));
   const bite = rng.fork('bite').pick(fits(BITES));
   const blow = rng.fork('struck').next() < STRUCK ? rng.fork('blow').pick(fits(BLOWS).filter((n) => PLACES[n] !== PLACES[bite])) : null;
   const wounds = blow === null ? [bite] : [bite, blow].sort((a, b) => a - b);
-  return { ...dead, dead: { ...(dead.dead as NonNullable<Face['dead']>), wounds } };
+  // The same garment as it is drawn now, unless it would hide what is theirs.
+  const now = shownFace(face, { look });
+  const shows = isBare(now.parts.clothes, nameOf(face.sex, 'ornament', dead.parts.ornament)) && wounds.every((n) => isBare(now.parts.clothes, nameOf(face.sex, 'dead-wound', n)));
+  const [clothes, tones] = shows ? [now.parts.clothes, now.tones] : [dead.parts.clothes, dead.tones];
+  return { ...dead, parts: { ...dead.parts, clothes }, tones, dead: { ...(dead.dead as NonNullable<Face['dead']>), wounds } };
 }
 
 /** The face of somebody who turned and was put down, by who they were: with the look that lies there, and never the player's. */

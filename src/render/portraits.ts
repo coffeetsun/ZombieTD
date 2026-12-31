@@ -1,4 +1,4 @@
-import { type Canvas, groundOf, laySteps, type Sheet } from '../art/person/portrait.ts';
+import { type Canvas, groundOf, laySteps, type Sheet, takesFrom } from '../art/person/portrait.ts';
 import { packName } from '../content/faces.ts';
 import type { Colour } from '../core/colour.ts';
 import type { Steps } from '../core/steps.ts';
@@ -155,8 +155,9 @@ async function openAll(names: readonly string[], { view, w, h }: Wanted): Promis
 
 function* laid(face: Face, own: readonly Opened[], w: number, h: number): Steps<ImageData> {
   const made: Canvas = groundOf(w, h, GROUND);
-  const holes = own.flatMap(({ hole }) => hole ?? []);
-  for (const [i, layer] of layersOf(face).entries()) {
+  const all = layersOf(face);
+  for (const [i, layer] of all.entries()) {
+    const holes = all.flatMap((by, k) => (takesFrom(by.layer, layer.layer) ? (own[k]?.hole ?? []) : []));
     const sheet = own[i]?.sheet;
     if (sheet) yield* laySteps(made, layer, sheet, face, holes);
     yield { done: i, total: own.length };

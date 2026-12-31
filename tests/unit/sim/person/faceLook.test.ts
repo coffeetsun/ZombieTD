@@ -1,11 +1,16 @@
 import { expect, test } from 'vitest';
-import { CUTS, DRAWN_HAIR, HAIR_JOIN, HEAD_WOUNDS, PIXEL_HAIR, SKIN_JOIN, WORN_PARTS } from '../../../../src/content/faceJoins.ts';
-import { COUNTS, LIVING_KINDS, nameOf, type Sex, SKINS as DRAWN_SKINS } from '../../../../src/content/faces.ts';
+import { CUT_OF, CUTS, CUTS_NOW, DRAWN_HAIR, DRESSINGS, HAIR_JOIN, HEAD_WOUNDS, NO_PICTURE, PIXEL_HAIR, SKIN_JOIN, WORN_PARTS } from '../../../../src/content/faceJoins.ts';
+import { byChance, COUNTS, KINDS, LIVING_KINDS, nameOf, type Sex, SKINS as DRAWN_SKINS } from '../../../../src/content/faces.ts';
 import { CLOTH_COLOURS, HAIR_COLOURS, HAIRS, MARKS, SKINS, TOPS } from '../../../../src/content/looks.ts';
 import { WARDROBES } from '../../../../src/content/wear.ts';
 import { createRng } from '../../../../src/core/rng.ts';
 import { freshLiving } from '../../../../src/sim/save/living.ts';
-import { bind, wounded } from '../../../../src/sim/body/wounds.ts';
+import { WOUND_KINDS, WOUNDS } from '../../../../src/content/wounds.ts';
+import { GEAR } from '../../../../src/content/gear.ts';
+import { THING_IDS, THINGS } from '../../../../src/content/things.ts';
+import { facePrints } from '../../../helpers/facesBefore.ts';
+import before from './fixtures/faces-before-worn.json' with { type: 'json' };
+import { bind, sew, wounded } from '../../../../src/sim/body/wounds.ts';
 import { type Face, FaceSchema, isBare, layersOf } from '../../../../src/sim/person/face.ts';
 import { choicesOf, diedFace, drawnHairClass, faceFor, faceOfDead, faceOfSave, hairsFor, hurtsOf, lookWithFace, lookWithPart, sameBasics, sameFace, shownFace } from '../../../../src/sim/person/faceLook.ts';
 import { defaultLook, type Look, randomLook } from '../../../../src/sim/person/look.ts';
@@ -19,8 +24,11 @@ test('the tables have a line for all that is drawn, and each length of hair is t
     expect(PIXEL_HAIR[sex]).toHaveLength(HAIRS[gender].length);
     for (const is of new Set(DRAWN_HAIR[sex])) if (is !== 'covered') expect(PIXEL_HAIR[sex], `${sex} ${is}`).toContain(is);
     for (const is of new Set(PIXEL_HAIR[sex])) expect(DRAWN_HAIR[sex], `${sex} ${is}`).toContain(is);
-    for (const top of TOPS) for (const { n } of CUTS[sex][top]) expect(n >= 1 && n <= COUNTS[sex].clothes).toBe(true);
-    for (const { hat, wear, mask } of Object.values(WORN_PARTS[sex])) expect([hat?.hair ?? 1, wear ?? 1, mask ?? 1].every((n) => n >= 1 && n <= COUNTS[sex].hair)).toBe(true);
+    for (const top of TOPS) for (const { n } of [...CUTS[sex][top], ...(CUTS_NOW[sex][top] ?? []), ...Object.values(CUT_OF[sex])]) expect(n >= 1 && n <= COUNTS[sex].clothes).toBe(true);
+    for (const { hat, wear, mask, head } of Object.values(WORN_PARTS[sex])) {
+      if (hat) expect(hat.hair >= 1 && hat.hair <= COUNTS[sex].hair).toBe(true);
+      for (const n of [wear, mask, head]) if (n !== undefined) expect(n >= 1 && n <= COUNTS[sex].wear).toBe(true);
+    }
   }
   expect([SKIN_JOIN.drawn.length, SKIN_JOIN.pixel.length, HAIR_JOIN.drawn.length]).toEqual([SKINS.length, DRAWN_SKINS.length, HAIR_COLOURS.length]);
 });
@@ -105,12 +113,15 @@ test('what is worn shows, and what has no picture shows nothing', () => {
   const both = shownFace(face, { look: { ...woman, marks: [GLASSES, MASK] } });
   expect(both.parts.wear).toBe(face.parts.wear);
   expect(isPart(both, 'wear')).toEqual(['f/wear-07', nameOf('f', 'wear', face.parts.wear)]);
-  // The cap has long hair through its back, so only long and tied hair goes with it.
+  // One cap has long hair through its back, so only long and tied hair goes with it. The other is for the rest.
   expect(shownFace(face, { look: { ...woman, marks: [CAP] } }).parts.hair).toBe(33);
   const short: Face = { ...face, parts: { ...face.parts, hair: 1 } };
-  expect(shownFace(short, { look: { ...woman, hair: 3, marks: [CAP] } }).parts.hair).toBe(1);
+  const capped = shownFace(short, { look: { ...woman, hair: 3, marks: [CAP] } });
+  expect([capped.parts.hair, capped.head]).toEqual([1, 11]);
+  expect(shownFace(face, { look: { ...woman, marks: [CAP] } }).head).toBeUndefined();
   expect(shownFace(face, { look: woman, worn: { head: 'woolly-hat' } }).parts.hair).toBe(34);
-  expect(shownFace(face, { look: woman, worn: { head: 'motorcycle-helmet', mouth: 'gas-mask' } })).toEqual(plain);
+  expect(shownFace(face, { look: woman, worn: { head: 'motorcycle-helmet' } })).toEqual(plain);
+  expect(shownFace(face, { look: woman, worn: { head: 'hard-hat', mouth: 'gas-mask' } })).toMatchObject({ head: 13, mask: 14, tones: { hat: 6 } });
 });
 
 test('clothes follow the garment and its colour in every cut', () => {
@@ -129,9 +140,12 @@ test('a wound of the head shows, a plaster in its place once it is bound, and no
   const hurt = wounded(wounded(freshLiving().body, { kind: 'cut', place: 'head', deep: 0.5, luck }, 0), { kind: 'cut', place: 'leg-left', deep: 0.5, luck }, 0);
   expect(hurtsOf('f', hurt.wounds)).toEqual([{ kind: 'dead-wound', n: 2 }]);
   expect(hurtsOf('m', bind(hurt, 0, 'bandage', 1).wounds)).toEqual([{ kind: 'mark', n: 7 }]);
-  // There is no picture of a rag or of a bite on a living head yet.
-  expect(hurtsOf('m', bind(hurt, 0, 'rag', 1).wounds)).toEqual([]);
-  expect(HEAD_WOUNDS.bite).toEqual({});
+  expect(hurtsOf('m', bind(hurt, 0, 'rag', 1).wounds)).toEqual([{ kind: 'hurt', n: 3 }]);
+  const deep = sew(wounded(freshLiving().body, { kind: 'deep', place: 'head', deep: 0.5, luck }, 0), 0, true, 1);
+  expect(hurtsOf('f', deep.wounds)).toEqual([{ kind: 'hurt', n: 2 }]);
+  expect(hurtsOf('f', bind(deep, 0, 'bandage', 1).wounds)).toEqual([{ kind: 'hurt', n: 4 }]);
+  // No bandage around the head of a man was drawn, so his is a rag.
+  expect(hurtsOf('m', bind(deep, 0, 'bandage', 1).wounds)).toEqual([{ kind: 'hurt', n: 3 }]);
   expect(isPart(shownFace(faceOfSave(woman, 1), { look: woman, wounds: hurt.wounds }), 'dead-wound')).toEqual(['f/dead-wound-02']);
 });
 
@@ -146,7 +160,38 @@ test('the player who died has their own face', () => {
 
 /** What saves mean by their numbers. A list grows at its end: add there, and to this. */
 test('no part changes its number', () => {
-  expect(COUNTS.f).toMatchObject({ eyes: 30, brows: 24, nose: 24, mouth: 30, hair: 40, beard: 0, clothes: 30, wear: 10, ornament: 8, makeup: 8, mark: 14 });
-  expect(COUNTS.m).toMatchObject({ eyes: 10, brows: 8, nose: 8, mouth: 10, hair: 14, beard: 8, clothes: 12, wear: 6, ornament: 2, makeup: 0, mark: 10 });
+  const first = {
+    f: { eyes: 30, brows: 24, nose: 24, mouth: 30, hair: 40, beard: 0, clothes: 30, wear: 10, ornament: 8, makeup: 8, mark: 14 },
+    m: { eyes: 10, brows: 8, nose: 8, mouth: 10, hair: 14, beard: 8, clothes: 12, wear: 6, ornament: 2, makeup: 0, mark: 10 },
+  };
+  // Chance chooses from as many as it did first, however many are drawn since.
+  for (const sex of SEXES) for (const kind of LIVING_KINDS) expect(byChance(sex, kind), `${sex} ${kind}`).toBe(first[sex][kind]);
+  expect(COUNTS.f).toMatchObject({ ...first.f, clothes: 37, wear: 15, hurt: 4 });
+  expect(COUNTS.m).toMatchObject({ ...first.m, clothes: 20, wear: 11, hurt: 3 });
+  for (const sex of SEXES) for (const kind of KINDS) expect(COUNTS[sex][kind]).toBeGreaterThanOrEqual(byChance(sex, kind));
   expect(DRAWN_SKINS.map((c) => c.join()).join(' ')).toBe('243,214,192 236,198,166 223,180,140 207,159,118 184,131,90 156,106,69 128,84,58 104,68,48');
+});
+
+test('nobody in a game that is kept gets another face by what was drawn since', () => {
+  expect(facePrints()).toEqual(before);
+});
+
+test('everything for a head, the eyes and the mouth has a picture for both, or is named as missing', () => {
+  const things = THING_IDS.filter((id) => ['head', 'eyes', 'mouth'].includes(GEAR[id]?.slot ?? THINGS[id].garment?.slot ?? ''));
+  expect(things.length).toBeGreaterThanOrEqual(9);
+  // Glasses are the pair that somebody has in mind.
+  for (const sex of SEXES) expect(things.filter((id) => id !== 'glasses' && !WORN_PARTS[sex][id]), sex).toEqual(NO_PICTURE[sex]);
+});
+
+test('every wound of a head, open and with whatever can be done for it, has a picture for both', () => {
+  for (const kind of WOUND_KINDS) {
+    if (kind === 'sprain' || kind === 'break') continue;
+    const { wants } = WOUNDS[kind];
+    for (const how of DRESSINGS) {
+      const can = how === 'open' || wants.includes(how === 'sewn' ? 'sew' : 'bind');
+      const part = HEAD_WOUNDS[kind][how];
+      expect(part !== undefined, `${kind} ${how}`).toBe(can);
+      if (part) for (const sex of SEXES) expect(part[sex].n >= 1 && part[sex].n <= COUNTS[sex][part[sex].kind], `${sex} ${kind} ${how}`).toBe(true);
+    }
+  }
 });

@@ -2,7 +2,8 @@ import { existsSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import sharp from 'sharp';
 import { createRng } from '../src/core/rng.ts';
-import { COUNTS, DEAD_KINDS, EXTRA_KINDS, FACE_KINDS, LIVING_KINDS, nameOf, type DeadKind, type Kind, type LivingKind, type Sex } from '../src/content/faces.ts';
+import { WORN_PARTS } from '../src/content/faceJoins.ts';
+import { byChance, COUNTS, DEAD_KINDS, EXTRA_KINDS, FACE_KINDS, LIVING_KINDS, nameOf, type DeadKind, type Kind, type LivingKind, type Sex } from '../src/content/faces.ts';
 import { type Dead, type Face, makeDead, pickFace } from '../src/sim/person/face.ts';
 import { ALIKE, POOR, type Poor } from './portraits/poor.ts';
 import { stack } from './portraits/store.ts';
@@ -26,11 +27,11 @@ const HEAD: View = [0.22, 0.06, 0.56, 0.66];
 /** Down to the collar bones and out to the shoulders. */
 const BUST: View = [0.06, 0.2, 0.68, 0.68];
 const VIEWS: Readonly<Record<Kind, View>> = { eyes: EYES, brows: EYES, nose: NEAR, mouth: NEAR, hair: WHOLE, beard: [0.2, 0.1, 0.6, 0.7], clothes: WHOLE,
-  wear: HEAD, ornament: [0.27, 0.36, 0.46, 0.5], makeup: [0.29, 0.26, 0.42, 0.38], mark: HEAD,
+  wear: HEAD, ornament: [0.27, 0.36, 0.46, 0.5], makeup: [0.29, 0.26, 0.42, 0.38], mark: HEAD, hurt: HEAD,
   'dead-eyes': EYES, 'dead-mouth': [0.33, 0.38, 0.34, 0.28], 'dead-wound': BUST, 'dead-skin': HEAD,
 };
 const NAMES: Readonly<Record<Kind, string>> = { eyes: 'Eyes', brows: 'Eyebrows', nose: 'Nose', mouth: 'Mouth', hair: 'Hair', beard: 'Beard', clothes: 'Clothes',
-  wear: 'Worn on the face', ornament: 'Ornaments', makeup: 'Make-up', mark: 'Marks',
+  wear: 'Worn on the face', ornament: 'Ornaments', makeup: 'Make-up', mark: 'Marks', hurt: 'Wounds of the living',
   'dead-eyes': 'Eyes of the dead', 'dead-mouth': 'Mouth of the dead', 'dead-wound': 'Wounds of the dead', 'dead-skin': 'Skin of the dead',
 };
 
@@ -86,6 +87,10 @@ function withPart(sex: Sex, kind: Kind, n: number): Face {
   // Hair in a lighter brown than usual, so that its drawing can be judged.
   const tones = kind === 'hair' || kind === 'beard' ? { ...plain.tones, hair: 3 } : plain.tones;
   const isDead = (DEAD_KINDS as readonly Kind[]).includes(kind);
+  if (kind === 'hurt') return { sex, parts: plain.parts, tones, hurts: [{ kind, n }] };
+  // What is worn as a thing lies where the game puts it: a hat and a gas mask over the hair.
+  const worn = kind === 'wear' ? Object.values(WORN_PARTS[sex]).find(({ head, mask }) => head === n || (mask === n && n > byChance(sex, kind))) : undefined;
+  if (worn) return { sex, parts: plain.parts, tones: { ...tones, hat: worn.tone ?? tones.hat }, ...(worn.head === n ? { head: n } : { mask: n }) };
   if (!isDead) return { sex, parts: { ...plain.parts, [kind as LivingKind]: n }, tones };
   const dead: Dead = { eyes: 1, mouth: 3, skin: 0, wounds: [] };
   return { sex, parts: plain.parts, tones, dead: kind === 'dead-wound' ? { ...dead, wounds: [n] } : { ...dead, [(kind as DeadKind).slice(5)]: n } };
@@ -131,7 +136,7 @@ const alike = `<ul>${ALIKE.map(({ sex, kind, groups }) => `<li><b>${sex === 'f' 
 
 const [women, men] = [await people('f', 60), await people('m', 30)];
 const became = [await pairs('f', 8), await pairs('m', 4)];
-const [added, long, face] = [await rowsOf([...EXTRA_KINDS, ...DEAD_KINDS]), await longHair(), await rowsOf(FACE_KINDS)];
+const [added, long, face] = [await rowsOf([...EXTRA_KINDS, 'hurt', ...DEAD_KINDS]), await longHair(), await rowsOf(FACE_KINDS)];
 
 const html = `<!doctype html>
 <html lang="en">

@@ -9,25 +9,35 @@ export type Sex = 'f' | 'm';
 export type FaceKind = 'eyes' | 'brows' | 'nose' | 'mouth' | 'hair' | 'beard' | 'clothes';
 /** What a living face may have besides: 0 of each is usual. */
 export type ExtraKind = 'wear' | 'ornament' | 'makeup' | 'mark';
+/** Wounds of somebody alive, and what is wound around a head for them. */
+export type HurtKind = 'hurt';
 export type DeadKind = 'dead-eyes' | 'dead-mouth' | 'dead-wound' | 'dead-skin';
 export type LivingKind = FaceKind | ExtraKind;
-export type Kind = LivingKind | DeadKind;
+export type Kind = LivingKind | HurtKind | DeadKind;
 
 /** How many of each kind are drawn. Their numbers begin at 1. */
 export const COUNTS: Readonly<Record<Sex, Readonly<Record<Kind, number>>>> = {
-  f: { eyes: 30, brows: 24, nose: 24, mouth: 30, hair: 40, beard: 0, clothes: 30, wear: 10, ornament: 8, makeup: 8, mark: 14, 'dead-eyes': 6, 'dead-mouth': 6, 'dead-wound': 10, 'dead-skin': 4 },
-  m: { eyes: 10, brows: 8, nose: 8, mouth: 10, hair: 14, beard: 8, clothes: 12, wear: 6, ornament: 2, makeup: 0, mark: 10, 'dead-eyes': 6, 'dead-mouth': 6, 'dead-wound': 10, 'dead-skin': 4 },
+  f: { eyes: 30, brows: 24, nose: 24, mouth: 30, hair: 40, beard: 0, clothes: 37, wear: 15, ornament: 8, makeup: 8, mark: 14, hurt: 4, 'dead-eyes': 6, 'dead-mouth': 6, 'dead-wound': 10, 'dead-skin': 4 },
+  m: { eyes: 10, brows: 8, nose: 8, mouth: 10, hair: 14, beard: 8, clothes: 20, wear: 11, ornament: 2, makeup: 0, mark: 10, hurt: 3, 'dead-eyes': 6, 'dead-mouth': 6, 'dead-wound': 10, 'dead-skin': 4 },
 };
+/**
+ * Where a list has more than chance may choose from. What came later is only put on as a thing: with one more to choose
+ * from, everybody in a game that is kept would get another face.
+ */
+const BY_CHANCE: Readonly<Record<Sex, Readonly<Partial<Record<Kind, number>>>>> = { f: { clothes: 30, wear: 10 }, m: { clothes: 12, wear: 6 } };
+export const byChance = (sex: Sex, kind: Kind): number => BY_CHANCE[sex][kind] ?? COUNTS[sex][kind];
 export const FACE_KINDS: readonly FaceKind[] = ['eyes', 'brows', 'nose', 'mouth', 'hair', 'beard', 'clothes'];
 export const EXTRA_KINDS: readonly ExtraKind[] = ['wear', 'ornament', 'makeup', 'mark'];
 export const LIVING_KINDS: readonly LivingKind[] = [...FACE_KINDS, ...EXTRA_KINDS];
 export const DEAD_KINDS: readonly DeadKind[] = ['dead-eyes', 'dead-mouth', 'dead-wound', 'dead-skin'];
-export const KINDS: readonly Kind[] = [...LIVING_KINDS, ...DEAD_KINDS];
+export const KINDS: readonly Kind[] = [...LIVING_KINDS, 'hurt', ...DEAD_KINDS];
 
 export const SKINS: readonly Colour[] = ['#f3d6c0', '#ecc6a6', '#dfb48c', '#cf9f76', '#b8835a', '#9c6a45', '#80543a', '#684430'].map(colourOf);
 export const HAIRS: readonly Colour[] = ['#2f2c30', '#40322d', '#5e4231', '#83603f', '#80432c', '#b8935a', '#d9c08d', '#8c8b8d', '#cfccc6', '#5b2f3c'].map(colourOf);
 export const EYES: readonly Colour[] = ['#4b3226', '#74502f', '#8f7434', '#5d7a48', '#6b7f8a', '#3f7fb5'].map(colourOf);
-export const HATS: readonly Colour[] = ['#3b4048', '#5c5f45', '#7a3b35', '#3f546b', '#9a8f7c'].map(colourOf);
+export const HATS: readonly Colour[] = ['#3b4048', '#5c5f45', '#7a3b35', '#3f546b', '#9a8f7c', '#5f8fc0', '#e0ac34'].map(colourOf);
+/** So many of them come by chance. The others are those of helmets. */
+export const ANY_HATS = 5;
 /** The middle ones come up more often. */
 export const ANY_SKINS = [0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 5, 5, 6, 7];
 /** Dyed hair is dyed; the brows with it are not. */
@@ -76,18 +86,18 @@ export const PLACES: Readonly<Record<number, string>> = { 1: 'neck', 2: 'cheek',
 export const LAST: ReadonlySet<number> = new Set([2, 5]);
 
 /** The clothes with which a part around the neck or on the chest is seen: measured, and looked at. */
-const WITH_CHAIN = [1, 4, 7, 8, 10, 11, 12, 13, 14, 15, 17, 18, 20, 25];
-const HIGH_NECKS = [6, 19, 23, 28];
+const WITH_CHAIN = [1, 4, 7, 8, 10, 11, 12, 13, 14, 15, 17, 18, 20, 25, 31];
+const HIGH_NECKS = [6, 19, 23, 28, 35];
 const womensBut = (...these: readonly number[]): readonly number[] => Array.from({ length: COUNTS.f.clothes }, (_, i) => i + 1).filter((n) => !these.includes(n));
 export const SHOWN: Readonly<Record<string, readonly number[]>> = {
   'f/ornament-05': WITH_CHAIN, 'f/ornament-06': WITH_CHAIN, 'f/ornament-07': womensBut(...HIGH_NECKS), 'f/ornament-08': [11, 12, 15, 18, 20, 25],
   'm/ornament-02': [3, 4, 6, 7, 8, 12],
-  'f/dead-wound-01': womensBut(...HIGH_NECKS), 'm/dead-wound-01': [1, 2, 3, 4, 6, 7, 8, 9, 10, 12],
-  'f/dead-wound-09': [1, 4, 5, 7, 8, 10, 11, 12, 13, 15, 17, 18, 20, 21, 22, 25, 30], 'm/dead-wound-09': [1, 4, 6, 7, 9, 12],
-  'f/dead-wound-10': womensBut(...HIGH_NECKS, 2, 16, 24, 29), 'm/dead-wound-10': [1, 2, 3, 4, 6, 7, 8, 9, 10, 12],
+  'f/dead-wound-01': womensBut(...HIGH_NECKS, 37), 'm/dead-wound-01': [1, 2, 3, 4, 6, 7, 8, 9, 10, 12, 13, 15, 16, 18, 20],
+  'f/dead-wound-09': [1, 4, 5, 7, 8, 10, 11, 12, 13, 15, 17, 18, 20, 21, 22, 25, 30, 31], 'm/dead-wound-09': [1, 4, 6, 7, 9, 12, 13, 15, 18, 20],
+  'f/dead-wound-10': womensBut(...HIGH_NECKS, 2, 16, 24, 29, 32, 34, 36, 37), 'm/dead-wound-10': [1, 2, 3, 4, 6, 7, 8, 9, 10, 12, 13, 15, 16, 18, 20],
 };
 /** Clothes without sleeves. With any other a bite in the shoulder is seen through a hole in them. */
-export const SLEEVELESS: Readonly<Record<Sex, readonly number[]>> = { f: [20, 21], m: [] };
+export const SLEEVELESS: Readonly<Record<Sex, readonly number[]>> = { f: [20, 21, 32], m: [] };
 export const SHOULDER = 4;
 
 /** Make-up of the lips is drawn with the mouth, so it stands in its place. */
@@ -97,6 +107,10 @@ export const OVER_BROWS: ReadonlySet<string> = new Set(['f/mark-05', 'm/mark-03'
 /** Wounds that go on over cloth and brows. The others are on skin, and clothes hide them. */
 export const OVER_ALL: ReadonlySet<number> = new Set([2, 3, 5, 6, 7, 8]);
 export const OVER_HAIR = PUSHED_UP;
+/** Worn over the whole face, and its straps over the hair. */
+export const FULL_MASKS: ReadonlySet<string> = new Set(['f/wear-14', 'm/wear-10']);
+/** Wound around the head: over the hair, and under a hat. */
+export const BANDS: ReadonlySet<string> = new Set(['f/hurt-03', 'f/hurt-04', 'm/hurt-03']);
 
 /** Around the neck: cloth lies over it. */
 export const HUNG: ReadonlySet<string> = new Set(['f/ornament-05', 'f/ornament-06', 'f/ornament-07', 'f/ornament-08', 'm/ornament-02']);

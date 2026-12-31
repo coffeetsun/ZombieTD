@@ -73,7 +73,10 @@ export function groundOf(w: number, h: number, ground: Colour): Canvas {
 const ROWS = 24;
 const at = (list: ArrayLike<number>, i: number): number => list[i] as number;
 
-/** Lays one part over what is there. `holes` say what wounds take away from the head, a number a spot of the whole picture. */
+/** What a part with a hole takes something away from: a hat from hair that would stand higher than it, and a wound from the head. */
+export const takesFrom = (by: Layer, layer: Layer): boolean => (by === 'wear' ? layer === 'hair' || layer === 'back' : layer === 'head');
+
+/** Lays one part over what is there. `holes` say what others take away from it (`takesFrom`), a number a spot of the whole picture. */
 export function* laySteps({ w, out, bare }: Canvas, { layer, on }: Laid, sheet: Sheet, face: Face, holes: readonly ArrayLike<number>[] = []): Steps<void> {
   const { rgba, paint } = sheet;
   const dead = face.dead !== undefined;
@@ -84,7 +87,7 @@ export function* laySteps({ w, out, bare }: Canvas, { layer, on }: Laid, sheet: 
       let a = at(rgba, 4 * from + 3) / 255;
       if (a === 0) continue;
       if (on === 'skin') a *= at(bare, i);
-      if (layer === 'head') for (const hole of holes) a *= 1 - at(hole, i) / 255;
+      for (const hole of holes) a *= 1 - at(hole, i) / 255;
       if (a === 0) continue;
       const skin = at(paint, 4 * from) / 255;
       const colour = repaint(layer, face.sex, face.tones, [at(rgba, 4 * from), at(rgba, 4 * from + 1), at(rgba, 4 * from + 2)], skin, at(paint, 4 * from + 1) / 255, at(paint, 4 * from + 2) / 255, dead);

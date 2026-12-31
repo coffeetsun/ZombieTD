@@ -53,11 +53,12 @@
 - **A warning before a crowded place.** Branch `claude/crowded-warning`. Whoever chooses the middle of a large city for a new game is told 这里人太多, and that few last two weeks there, before they make their person: 还是在这里开始 goes on, 换个地方 goes back to the search. A person who was made already is kept, a place is asked about once, and a quiet one says nothing. No rule and no save changed.
 
 - **Drawn portraits in the game.** Branch `claude/portraits-in-game`, plan `docs/superpowers/plans/2026-12-30-portraits-in-the-game.md`. The player builds their face part by part (五官 on the screen of making, and behind 外貌), or by 随机; skin, hair colour, eyes and the length of the hair move the pixel person with it. The portrait is on the screens of the body and the bag, in the clothes, hat, glasses and mask that they wear, with cuts and plasters of the head. Whoever is put down and searched has their own face, dead, and nobody has the player's. Saves are version 17; older ones get a face that agrees with how the person looks. `docs/look/faces.html` shows it.
+- **What is worn, and wounds of the living, in the portraits.** Branch `claude/portraits-worn`. 32 new pictures are cut and joined, none was left out. Women have a cap for short hair, both have a bicycle helmet, a hard hat, a gas mask and sunglasses, men a motorcycle helmet; hair that would stand higher than a hat is taken away. A bite, stitches, a rag and a bandage show on a head. T-shirts, waistcoats, dungarees, raincoats, winter coats, a protective vest, a firefighter's coat and a man's sweater are drawn as such and dyed. Nobody in an old save has another face: chance chooses only from the parts that there were, and the wounds of the dead are the same; their clothes are the better drawn ones, and a woman with short hair who had a cap shows it. The save stays version 17. `docs/look/faces.html#worn` shows each part.
 
 ## Next
 
 - **The owner tries the faces** (the first list below).
-- **Pictures that are missing**: `docs/portraits/worn-brief.md` is ready for the image agent, 37 pictures: caps, helmets, a gas mask, sunglasses, a bite, stitches, a bandage and a rag around the head, and clothes that dye well. Until they come the portrait shows nothing for these, or the nearest clothes.
+- **Pictures that are missing**: five of `docs/portraits/worn-brief.md` that the image agent could not get right: a motorcycle helmet on a woman, a cap on a man, a clean bandage around a man's head (he has the rag), and a scab for both. Stitches are on the forehead, so hair that falls over it hides them.
 - **Portraits are in the game** on a branch, to be merged (the owner, 30 Dec 2026: the player and the dead have one; skin, hair colour and length of hair are linked with the pixel person; things worn and wounds of the head show; built before part 3). Design and plan: `docs/superpowers/plans/2026-12-30-portraits-in-the-game.md`.
 - **The owner tries driving** (the first list below) and says what to turn: "The tables of driving" names them.
 - **The owner tries windows, ladders and ropes** (its list is the one after that).
@@ -88,7 +89,7 @@ In a new game, or in an old one behind 外貌:
 1. Make a person with 五官: a tab for each kind, a tap for each part. Is anything hard to hit, too small, or slow to come?
 2. 随机 a few times. Say which faces look wrong; a part is named by its kind and number.
 3. Change skin, hair colour and hair: the small person goes along. Within the same length 小人的发型 gives others.
-4. Open 背包, put on glasses, a dust mask and a woolly hat: the portrait has them. A helmet or sunglasses do not show yet on every head.
+4. Open 背包, put on glasses, a dust mask and a woolly hat: the portrait has them. Helmets, a gas mask and sunglasses show too, but no motorcycle helmet on a woman and no cap on a man.
 5. Search one of those you put down: their face, dead. Search them again: the same.
 6. Get a cut on the head, look at the body, bind it: a plaster.
 7. When you die you see your own face dead. Say if you do not want that (`dies` in `src/game/play.ts` and `deathScreen`).
@@ -101,7 +102,7 @@ In a new game, or in an old one behind 外貌:
 | 512 | 4.9 MB | 0.12 to 0.17 s | 0.32 to 0.48 s |
 | 384 | 3.2 MB | 0.07 to 0.11 s | 0.17 to 0.26 s |
 
-The differences in time between 640 and 512 are noise of the machine; making is spread over frames, 5 ms in each or a quarter of a slow one, and no frame had more than 10 ms of it. A part that is opened is 3.3 MB at most (colour and shares of paint), but only the box with something in it is kept: 16 MB in all while a face is being changed, and nothing once it is made. A made portrait is 1.5 MB at the largest, and 8 MB of them are kept. On an iPad (two pixels a point) the portrait is some 620 pixels wide where a person is made, 540 high at the end, 480 high for one who is searched, 360 at the body, 320 in the bag. So 640 is what the largest needs, and it is shipped. The parts go into the build as 30 packs, one for each kind.
+The differences in time between 640 and 512 are noise of the machine; making is spread over frames, 5 ms in each or a quarter of a slow one, and no frame had more than 10 ms of it. A part that is opened is 3.3 MB at most (colour and shares of paint), but only the box with something in it is kept: 16 MB in all while a face is being changed, and nothing once it is made. A made portrait is 1.5 MB at the largest, and 8 MB of them are kept. On an iPad (two pixels a point) the portrait is some 620 pixels wide where a person is made, 540 high at the end, 480 high for one who is searched, 360 at the body, 320 in the bag. So 640 is what the largest needs, and it is shipped. The parts go into the build as 32 packs, one for each kind.
 
 ## Part 2, step 6: event to sound
 

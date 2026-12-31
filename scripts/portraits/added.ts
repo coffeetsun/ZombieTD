@@ -1,18 +1,18 @@
 import { DRAWN_SKIN } from '../../src/art/person/portrait.ts';
-import type { Kind, Sex } from '../../src/content/faces.ts';
+import { BANDS, type Kind, type Sex } from '../../src/content/faces.ts';
 import {
   boxes, chroma, far, inside, paintBetween, paintMap, solid, warmth, withoutMagenta,
   type Cut, type Master, type Sheet,
 } from './master.ts';
-import { at, blur, clamp, fillHoles, grow, keepPatches, luma, PIXELS, plane, planeOf, ramp, type Box, type Picture, type Plane } from './raster.ts';
+import { at, blur, clamp, fillHoles, grow, keepPatches, luma, PIXELS, plane, planeOf, ramp, SIZE, type Box, type Picture, type Plane } from './raster.ts';
 
 /**
  * Cuts what was added to a whole face: things worn, ornaments, make-up, marks, wounds and the dead's skin. Such a part is all
  * that differs from the master, wherever it is. It is laid over the face of somebody else, so whatever it covers it must
  * cover wholly (a frame over a brow), and whatever is only a shade must stay one.
  */
-export type AddedKind = 'wear' | 'ornament' | 'makeup' | 'mark' | 'dead-wound' | 'dead-skin';
-export const isAdded = (kind: Kind): kind is AddedKind => ['wear', 'ornament', 'makeup', 'mark', 'dead-wound', 'dead-skin'].includes(kind);
+export type AddedKind = 'wear' | 'ornament' | 'makeup' | 'mark' | 'hurt' | 'dead-wound' | 'dead-skin';
+export const isAdded = (kind: Kind): kind is AddedKind => ['wear', 'ornament', 'makeup', 'mark', 'hurt', 'dead-wound', 'dead-skin'].includes(kind);
 
 /** Where a part is, for those that are too faint to be found, and those drawn with something that does not belong to them. */
 const ONLY: Readonly<Record<string, readonly Box[]>> = {
@@ -27,6 +27,8 @@ const ONLY: Readonly<Record<string, readonly Box[]>> = {
   // The ears came out a little different as well.
   'f/ornament-02': [[300, 452, 378, 512], [646, 452, 722, 512]],
   'm/dead-wound-06': [[300, 340, 440, 660]],
+  // The bandage only: its ends on the tips of the ears would lie on whatever hair is there.
+  'f/hurt-04': [[300, 150, 730, 345]],
 };
 const FAINT: ReadonlySet<string> = new Set(['f/makeup-01', 'f/makeup-07', 'f/mark-01', 'm/mark-01']);
 /** Made with the lips, so they are cut as a mouth and stand in the place of one. */
@@ -60,6 +62,44 @@ const CRACKED: Readonly<Record<string, Box>> = { 'f/wear-05': [354, 344, 480, 44
 const GREY: ReadonlySet<string> = new Set(['f/dead-mouth-04', 'm/dead-mouth-04', 'f/dead-skin-02', 'm/dead-skin-02']);
 /** Wounds that take something of the head away. */
 const HOLES: Readonly<Record<string, Box>> = { 'f/dead-wound-06': [296, 340, 352, 430], 'm/dead-wound-06': [300, 345, 356, 435] };
+/**
+ * What cloth or a shell covers wholly, also where its grey is as light as the skin under it: whatever is no skin where the
+ * master has skin, with its lines and small gaps. A gap in which the master is seen stays open.
+ */
+function coverOf(picture: Picture, master: Master, where: Plane, alphaIn: Plane, band: boolean): Plane {
+  const sure = planeOf((i) => {
+    if (at(where, i) < 0.5 || at(alphaIn, i) < 0.5) return 0;
+    if (at(master.alpha, i) < 0.5) return 1;
+    // Skin in the slits of a helmet: there the hair of whoever wears it is seen.
+    if (!band && at(master.skin, i) > 0.5 && warmth(picture, i) > 0.5 && luma(picture, i) > 110) return 0;
+    return far(picture, master.picture, i) > 45 || (warmth(picture, i) < 0.5 && at(master.skin, i) > 0.5) ? 1 : 0;
+  });
+  const big = keepPatches(grow(grow(sure, 4), -4), ({ pixels }) => pixels.length > 400);
+  const whole = fillHoles(big, ({ pixels }) => {
+    let skin = 0;
+    for (const i of pixels) if (warmth(picture, i) > 0.5 && luma(picture, i) > 110) skin++;
+    return pixels.length < 150 || (pixels.length < 12_000 && skin < 0.5 * pixels.length);
+  });
+  if (band) {
+    // Beige cloth is nearly skin. A band goes all the way across, so in each column it is whole.
+    const [top, bottom] = [new Float32Array(SIZE).fill(SIZE), new Float32Array(SIZE).fill(-1)];
+    for (let i = 0; i < PIXELS; i++) if (at(whole, i) > 0.5) {
+      const [x, y] = [i % SIZE, Math.floor(i / SIZE)];
+      top[x] = Math.min(at(top, x), y);
+      bottom[x] = Math.max(at(bottom, x), y);
+    }
+    // Where its very edge was not told from skin, it goes on as beside it.
+    const near = (list: Float32Array, x: number): number => [...list.subarray(Math.max(0, x - 40), x + 41)].sort((a, b) => a - b)[40] ?? 0;
+    const [over, under] = [top.map((y, x) => (y < SIZE && y > near(top, x) + 12 ? near(top, x) : y)), bottom.map((y, x) => (y >= 0 && y < near(bottom, x) - 12 ? near(bottom, x) : y))];
+    return blur(grow(planeOf((_, x, y) => (y >= at(over, x) && y <= at(under, x) ? 1 : 0)), -1), 1);
+  }
+  return blur(grow(whole, -1), 1);
+}
+/** Hats and helmets, and whether they were drawn in light grey to be dyed. They were drawn on a bald head. */
+const HEADGEAR: Readonly<Record<string, { readonly dyed: boolean; /** Nothing of the hair is seen in it. */ readonly closed?: true }>> = {
+  'f/wear-11': { dyed: true }, 'f/wear-12': { dyed: true }, 'f/wear-13': { dyed: true },
+  'm/wear-07': { dyed: false, closed: true }, 'm/wear-08': { dyed: true }, 'm/wear-09': { dyed: true },
+};
 /** Eyes of the dead that still have an iris to be coloured. All others keep the colour they were drawn in. */
 const WITH_IRIS: ReadonlySet<string> = new Set(['f/dead-eyes-06', 'm/dead-eyes-06']);
 export const hasIris = (id: string): boolean => !id.includes('dead') || WITH_IRIS.has(id);
@@ -123,7 +163,7 @@ export function found(id: string, picture: Picture, master: Master): Plane {
 
 const NONE = plane();
 export function cutAdded(kind: AddedKind, id: string, picture: Picture, master: Master, where: Plane): Cut {
-  const thing = kind === 'wear' || kind === 'ornament';
+  const thing = kind === 'wear' || kind === 'ornament' || BANDS.has(id);
   // Nothing that is worn is purple, so what is purple is the magenta seen through a loop or a ring.
   const alphaIn = solid(picture, thing || id in HOLES);
   const clean = withoutMagenta(picture, alphaIn);
@@ -133,13 +173,16 @@ export function cutAdded(kind: AddedKind, id: string, picture: Picture, master: 
   if (piece) return { front: { colour: picture, alpha: blur(within(piece), 1), paint: paintMap(() => [0, 0, 0]) } };
   const { colour, alpha } = paintBetween(picture, master.picture, where, slope, thing ? 140 : 90);
   const cracked = CRACKED[id];
+  const covers = id in HEADGEAR || BANDS.has(id);
+  let core = NONE;
   if (thing) {
     // What a thing covers is gone, also where it happens to be as dark as the master's brow or lashes under it.
     const sure = planeOf((i) => (at(where, i) > 0.5 && at(alphaIn, i) > 0.5 && far(picture, master.picture, i) > 45 ? 1 : 0));
     const dark = planeOf((i) => (luma(picture, i) < 100 ? 1 : 0));
     const closed = grow(grow(sure, 5), -5);
+    if (covers) core = coverOf(picture, master, where, alphaIn, BANDS.has(id));
     const whole = fillHoles(planeOf((i) => Math.max(at(sure, i), at(closed, i) * at(dark, i))), ({ pixels }) => pixels.length < 600);
-    const core = blur(grow(whole, -1), 1);
+    if (!covers) core = blur(grow(whole, -1), 1);
     for (let i = 0; i < PIXELS; i++) {
       const c = at(core, i);
       if (c <= at(alpha, i)) continue;
@@ -165,14 +208,33 @@ export function cutAdded(kind: AddedKind, id: string, picture: Picture, master: 
   if (kind === 'dead-wound') for (let i = 0; i < PIXELS; i++) if (at(near, i) < 0.5 && at(master.alpha, i) > 0.97) alpha[i] = at(alpha, i) * ramp(chroma(picture, i) - chroma(master.picture, i), 6, 24);
   // Shreds of the vest that hang over the bite are cloth.
   if (TORN.has(id)) for (let i = 0; i < PIXELS; i++) alpha[i] = at(alpha, i) * ramp(strength(picture, i), 0.1, 0.2);
-  const skin = (i: number): number => (thing || OWN_COLOUR.has(id) ? 0 : kind === 'dead-wound' ? 1 - bloody(picture, i) : 1);
-  const front: Sheet = { colour: likeSkin(id, colour, master.sex), alpha, paint: paintMap((i) => [skin(i), 0, 0]) };
+  // Beside a hat there is only its shadow on skin.
+  const skin = (i: number): number => (covers ? 1 - at(core, i) : thing || OWN_COLOUR.has(id) ? 0 : kind === 'dead-wound' || kind === 'hurt' ? 1 - bloody(picture, i) : 1);
+  const front: Sheet = { colour: likeSkin(id, colour, master.sex), alpha, paint: paintMap((i) => [skin(i), 0, HEADGEAR[id]?.dyed ? 1 - warmth(picture, i) : 0]) };
+  if (HEADGEAR[id]) return { front, hole: aboveHat(core, HEADGEAR[id].closed ?? false) };
   if (TORN.has(id)) return { front, torn: tornOpen(front, picture, master) };
   const hole = HOLES[id];
   if (!hole) return { front };
   const gone = grow(keepPatches(planeOf((i) => at(boxOf(hole), i) * (at(alphaIn, i) < 0.5 && at(master.alpha, i) > 0.06 ? 1 : 0)), ({ pixels }) => pixels.length > 200), 1);
   const open = blur(gone, 1);
   return { front: { ...front, alpha: planeOf((i) => at(alpha, i) * (1 - at(open, i))) }, hole: open };
+}
+/**
+ * Where no hair may be with a hat on: beside the hat and above its brim. Farther out the line falls, so that hair which
+ * stands out below the brim is round at the top and not cut level. Inside the hat hair stays, for it is seen through slits.
+ */
+function aboveHat(core: Plane, closed: boolean): Plane {
+  const hat = keepPatches(planeOf((i) => (at(core, i) > 0.5 ? 1 : 0)), ({ pixels }) => pixels.length > 2000);
+  const lowest = new Float32Array(SIZE).fill(-1);
+  for (let i = 0; i < PIXELS; i++) if (at(hat, i) > 0.5) lowest[i % SIZE] = Math.floor(i / SIZE);
+  const across = [...lowest.keys()].filter((x) => at(lowest, x) >= 0);
+  const [left, right] = [Math.min(...across), Math.max(...across)];
+  const within = closed ? NONE : grow(fillHoles(hat, ({ box }) => box[1] > 0), -2);
+  return blur(planeOf((i, x, y) => {
+    if (at(within, i) > 0.5) return 0;
+    const off = Math.max(left - x, x - right, 0);
+    return y < at(lowest, clamp(x, left, right)) + 0.8 * off ? 1 : 0;
+  }), 1);
 }
 /** Where the bite in a shoulder is, for whoever has it covered: a hole in the cloth with a ragged dark edge, and skin in it. */
 const TORN: ReadonlySet<string> = new Set(['f/dead-wound-04', 'm/dead-wound-04']);

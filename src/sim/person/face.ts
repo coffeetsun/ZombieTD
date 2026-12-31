@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import {
-  ANY_EYES, ANY_HAIRS, ANY_SKINS, COUNTS, DARK_EYES, DARK_HAIRS, DARK_SKIN, EXTRAS, GREYING, HATS, HATTED, HUNG, LAST, LINED, LIPSTICK, MASKS, nameOf, OVER_ALL, OVER_BROWS, OVER_HAIR,
+  ANY_EYES, ANY_HAIRS, ANY_HATS, ANY_SKINS, BANDS, byChance, DARK_EYES, DARK_HAIRS, DARK_SKIN, EXTRAS, FULL_MASKS, GREYING, HATTED, HUNG, LAST, LINED, LIPSTICK, MASKS, nameOf, OVER_ALL, OVER_BROWS, OVER_HAIR,
   PLACES, PUSHED_UP, SHOULDER, SHOWN, SLEEVELESS, type DeadKind, type ExtraKind, type FaceKind, type Kind, type LivingKind, type Sex,
 } from '../../content/faces.ts';
 import type { HurtPart } from '../../content/faceJoins.ts';
@@ -23,13 +23,14 @@ export interface Face {
   readonly parts: Readonly<Record<LivingKind, number>>;
   readonly tones: Tones;
   readonly dead?: Dead;
-  /** Of one that is shown: a mask besides what is before the eyes, and wounds with what covers them. */
+  /** Of one that is shown: a mask besides what is before the eyes, a hat or a helmet, and wounds with what covers them. The first two are parts of `wear`. */
   readonly mask?: number;
+  readonly head?: number;
   readonly hurts?: readonly HurtPart[];
 }
 
 const numbers = (sex: Sex, kind: Kind, without: ReadonlySet<string>): number[] =>
-  Array.from({ length: COUNTS[sex][kind] }, (_, i) => i + 1).filter((n) => !without.has(nameOf(sex, kind, n)));
+  Array.from({ length: byChance(sex, kind) }, (_, i) => i + 1).filter((n) => !without.has(nameOf(sex, kind, n)));
 
 /** Any living face, from a seeded stream. Parts in `without` (named as `nameOf` does) are never taken. */
 export function pickFace(sex: Sex, rng: Rng, without: ReadonlySet<string> = new Set()): Face {
@@ -63,7 +64,7 @@ export function pickFace(sex: Sex, rng: Rng, without: ReadonlySet<string> = new 
       skin,
       hair: grey ? rng.fork('grey').pick(GREYING) : usual,
       eyes: rng.fork('eye colour').pick(skin >= DARK_SKIN ? DARK_EYES : ANY_EYES),
-      hat: rng.fork('hat colour').int(0, HATS.length - 1),
+      hat: rng.fork('hat colour').int(0, ANY_HATS - 1),
     },
   };
 }
@@ -100,7 +101,7 @@ export function layersOf(face: Face): readonly Laid[] {
   const add = (layer: Layer, n: number, on: 'all' | 'skin' = 'all'): void => {
     if (n > 0) out.push({ layer, name: layer === 'back' ? `${nameOf(sex, 'hair', n)}.back` : layer === 'head' ? `${sex}/head` : nameOf(sex, layer, n), on });
   };
-  const [makeup, mark, wear] = [nameOf(sex, 'makeup', parts.makeup), nameOf(sex, 'mark', parts.mark), nameOf(sex, 'wear', parts.wear)];
+  const [makeup, scar, wear] = [nameOf(sex, 'makeup', parts.makeup), nameOf(sex, 'mark', parts.mark), nameOf(sex, 'wear', parts.wear)];
   add('back', parts.hair);
   add('head', 1);
   // Clothes have the skin below the neck, so what lies on skin comes after them.
@@ -109,20 +110,30 @@ export function layersOf(face: Face): readonly Laid[] {
   add('nose', parts.nose);
   if (dead) add('dead-mouth', dead.mouth); else if (LIPSTICK.has(makeup)) add('makeup', parts.makeup); else add('mouth', parts.mouth);
   if (dead) add('dead-skin', dead.skin, 'skin');
-  if (!OVER_BROWS.has(mark)) add('mark', parts.mark, 'skin');
+  if (!OVER_BROWS.has(scar)) add('mark', parts.mark, 'skin');
   if (!LIPSTICK.has(makeup)) add('makeup', parts.makeup, 'skin');
   add('brows', parts.brows);
-  if (OVER_BROWS.has(mark)) add('mark', parts.mark);
+  if (OVER_BROWS.has(scar)) add('mark', parts.mark);
   for (const n of dead?.wounds ?? []) {
     if (n === SHOULDER && !SLEEVELESS[sex].includes(parts.clothes)) out.push({ layer: 'dead-wound', name: `${nameOf(sex, 'dead-wound', n)}.torn`, on: 'all' });
     else add('dead-wound', n, OVER_ALL.has(n) ? 'all' : 'skin');
   }
-  for (const { kind, n } of face.hurts ?? []) add(kind, n, kind === 'dead-wound' && OVER_ALL.has(n) ? 'all' : 'skin');
+  const isBand = ({ kind, n }: HurtPart): boolean => BANDS.has(nameOf(sex, kind, n));
+  const bands = (): void => { for (const hurt of face.hurts ?? []) if (isBand(hurt)) add(hurt.kind, hurt.n); };
+  for (const hurt of face.hurts ?? []) if (!isBand(hurt)) add(hurt.kind, hurt.n, hurt.kind === 'dead-wound' && OVER_ALL.has(hurt.n) ? 'all' : 'skin');
   add('beard', parts.beard);
   add('ornament', parts.ornament, HUNG.has(nameOf(sex, 'ornament', parts.ornament)) ? 'skin' : 'all');
-  add('wear', face.mask ?? 0);
+  const mask = face.mask ?? 0;
+  const isFull = FULL_MASKS.has(nameOf(sex, 'wear', mask));
+  if (!isFull) add('wear', mask);
   if (!OVER_HAIR.has(wear)) add('wear', parts.wear);
+  // Hair that is drawn with its hat hides a bandage as the hat would.
+  const isHatted = HATTED.has(nameOf(sex, 'hair', parts.hair));
+  if (isHatted) bands();
   add('hair', parts.hair);
+  if (!isHatted) bands();
   if (OVER_HAIR.has(wear)) add('wear', parts.wear);
+  if (isFull) add('wear', mask);
+  add('wear', face.head ?? 0);
   return out;
 }
