@@ -6,6 +6,7 @@ const STREET = '/?shot=1&place=levittown&quality=low&ui=1';
 
 for (const [name, url] of [
   ['bag', `${STREET}&open=bag&as=4&carry=rucksack:1&worn=glasses,dust-mask,woolly-hat`],
+  ['helmet', `${STREET}&open=bag&as=4&carry=rucksack:1&worn=hard-hat,gas-mask`],
   ['body', `${STREET}&hud=body&as=5&wounds=cut:head:0.5,bite:arm-left:0.6`],
   ['searched', `${STREET}&as=5&dead=3&open=dead&after=8`],
   ['died', `${STREET}&hud=dead&as=3`],
